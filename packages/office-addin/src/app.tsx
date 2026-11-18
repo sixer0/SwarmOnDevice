@@ -83,20 +83,24 @@ function Pane(props: AppProps) {
             onCopy: pane.copy,
             copied: pane.copied(),
           }}
+          agent={{
+            onSelect: pane.selectTarget,
+            onRevert: pane.revert,
+            onRetry: (turn) => void pane.retryTurn(turn),
+            busy: pane.busy() || pane.writing(),
+          }}
+          legacy={pane.legacy()}
           preview={pane.preview()}
           slot={props.preview ?? previewSlot(pane)}
           onClosePreview={pane.closePreview}
         />
         <Composer
-          excel={excel()}
           acknowledged={pane.acknowledged()}
-          scope={pane.scope()}
           draft={pane.draft()}
           busy={pane.busy()}
           canSend={pane.canSend()}
           tooLarge={pane.tooLarge()}
           onAcknowledge={pane.acknowledge}
-          onScope={pane.setScope}
           onDraft={pane.setDraft}
           onSend={() => void pane.send()}
           onStop={() => void pane.stop()}

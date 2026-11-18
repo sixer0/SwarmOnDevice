@@ -59,6 +59,23 @@ async function plan(context: Excel.RequestContext, action: WriteAction, reply: s
   }
 }
 
+/**
+ * 1.3.5 row 39: the one assignment point of the agent value write and the pane Revert
+ * (`../actions/excel.ts`), kept in this adapter file by U-LINT-02. The caller orders the
+ * calls (every numberFormat before the values, SEC-23 c); a numberFormat is applied to a
+ * one-cell range; `null` in values leaves that cell unchanged (S5 AC-S5-8).
+ */
+export function assignAgentRange(
+  range: Excel.Range,
+  assignment: { property: "numberFormat"; value: string } | { property: "values"; value: (string | number | boolean | null | undefined)[][] },
+) {
+  if (assignment.property === "numberFormat") {
+    range.numberFormat = [[assignment.value]]
+    return
+  }
+  range.values = assignment.value
+}
+
 export function excelHost(): ExcelHost {
   const supported = () => Office.context.requirements.isSetSupported("ExcelApi", "1.1")
   return {

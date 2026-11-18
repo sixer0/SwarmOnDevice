@@ -7,17 +7,19 @@ import { createOfficeApi } from "../api/client"
 import { fakeBridge } from "../api/fake-bridge"
 import type { PerfMarkName } from "../api/marks"
 import { App } from "../app"
-import { memoryExcelHost, memoryWordHost } from "../host/memory"
+import { memoryExcelHost, memoryExcelWorkbook, memoryWordActions, memoryWordHost } from "../host/memory"
 import type { ExcelHost, WordHost } from "../host/types"
 import { convertCell } from "../excel"
 import { I18nProvider } from "../i18n"
 import { Grid } from "./preview"
 import type { Locale } from "../i18n"
-import type { ContextScope } from "../state/prompt"
+import type { ContextScope, OfficeHost, OutlineRead } from "../state/prompt"
 import { memoryStore } from "../state/test-store"
 import { readToken, type PaneStore } from "../state/storage"
 import { createPaneController, type Timers } from "./controller"
 import type { PreviewSlot } from "./thread"
+import type { OfficeActionSources } from "../actions/runner"
+import type { ActivityTarget } from "./activity"
 
 export const TOKEN = "swo1_" + "A".repeat(43)
 
@@ -78,6 +80,12 @@ export type MountOptions = {
   partitionKey?: string
   // M8-07: awaited before every adapter write, so a test can hold a write "running".
   writeGate?: () => Promise<void>
+  // 1.3.5 row 37: replaces the outline read of Send (default: the action twins of
+  // host/memory.ts over the same document, one paragraph per line, one sheet).
+  outline?: (host: OfficeHost) => Promise<OutlineRead>
+  // 1.3.5 row 45: the agent action sources (memory twins) and the activity-line select.
+  actions?: (host: OfficeHost) => OfficeActionSources
+  select?: (target: ActivityTarget) => unknown
 }
 
 export async function mount(options: MountOptions = {}) {
@@ -127,9 +135,24 @@ export async function mount(options: MountOptions = {}) {
       return excel.write(action, text, expected)
     },
   }
+  // 1.3.5 row 37: every outline read of Send, by host (FR-01: at a user action only).
+  const outlines: OfficeHost[] = []
+  const twinOutline = (host: OfficeHost) =>
+    host === "Excel"
+      ? memoryExcelWorkbook({ sheets: [{ name: excel.book.sheet, cells: Object.fromEntries(excel.book.cells) }] }).readOutline({})
+      : memoryWordActions({
+          paragraphs: word.doc.body
+            .split(/\r\n|\r|\n/)
+            .filter((text, index, all) => text !== "" || index < all.length - 1)
+            .map((text) => ({ text, style: "Normal", level: null, tableLevel: 0 })),
+        }).readOutline({})
   const controller = createPaneController({
     api,
     store,
+    outline: (host) => {
+      outlines.push(host)
+      return (options.outline ?? twinOutline)(host)
+    },
     adapter: (host) => (host === "Excel" ? excelAdapter : wordAdapter),
     documentUrl: () => options.documentUrl ?? "/Users/test/Doc.docx",
     officePresent: () => !options.noOffice,
@@ -143,6 +166,8 @@ export async function mount(options: MountOptions = {}) {
       }),
     onError: (source) => void errors.push(source),
     now: options.now,
+    actions: options.actions,
+    select: options.select,
   })
   const [reduced] = createSignal(options.reducedMotion === true)
   const container = document.createElement("div")
@@ -175,6 +200,7 @@ export async function mount(options: MountOptions = {}) {
     copied,
     errors,
     reads,
+    outlines,
     q: <T extends Element = HTMLElement>(selector: string) => container.querySelector<T>(selector),
     qa: <T extends Element = HTMLElement>(selector: string) => [...container.querySelectorAll<T>(selector)],
     controls: () => [...container.querySelectorAll("[data-control]")].map((el) => el.getAttribute("data-control")),

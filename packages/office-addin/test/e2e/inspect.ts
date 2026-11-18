@@ -5,7 +5,16 @@
 //
 // Word: body paragraphs of word/document.xml (soft breaks <w:br/> shown as "\n" inside a
 // paragraph, tabs as "\t"), SHA-256 of the body text (paragraphs joined with "\n"), and
-// the text of headers, footers and footnotes.
+// the text of headers, footers and footnotes. The body is the text with every tracked
+// change accepted: inserted runs (<w:t> inside <w:ins>) are in it, deleted runs
+// (<w:delText> inside <w:del>) are not.
+// Word revisions (1.3.5 row 46a, oracle of AC-TRK-L1): every <w:ins> and <w:del> of the
+// body with its w:id, w:author, w:date, body paragraph index and text (inserted <w:t> /
+// deleted <w:delText>); a self-closing one inside <w:rPr> is a paragraph-mark revision
+// (`mark: true`, empty text). Counts per kind and per author, the counts of <w:fldSimple>,
+// <w:instrText> and <w:hyperlink> in the body (T-SEC-43: an agent edit adds none), and the
+// document's tracking setting (<w:trackRevisions> in word/settings.xml). Moves
+// (<w:moveFrom>/<w:moveTo>) and table-row revisions are not listed.
 // Excel: per cell of the active sheet (or --sheet): type (t=), value, formula (<f>),
 // style index and number format (numFmtId / formatCode from styles.xml); plus the
 // sheet list, selection, dimension and protection.
@@ -77,15 +86,105 @@ const wordParagraphs = (xml: string) =>
       .join(""),
   )
 
+type Revision = {
+  type: "ins" | "del"
+  id: string
+  author: string
+  date: string
+  paragraph: number | null
+  mark: boolean
+  text: string
+}
+
+// Start and end offsets of each body paragraph, in the order wordParagraphs lists them.
+const paragraphSpans = (xml: string) =>
+  [...xml.matchAll(/<w:p\b[^>]*?(?:\/>|>([\s\S]*?)<\/w:p>)/g)].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+  }))
+
+// Each kind is scanned on its own, so a deletion nested in an insertion (another author
+// deleting inserted text) is listed as both.
+const wordRevisions = (xml: string): Revision[] => {
+  const spans = paragraphSpans(xml)
+  const paragraphAt = (offset: number) => {
+    const index = spans.findIndex((span) => offset >= span.start && offset < span.end)
+    return index === -1 ? null : index
+  }
+  const scan = (type: "ins" | "del") =>
+    [...xml.matchAll(new RegExp(`<w:${type}\\b([^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/w:${type}>)`, "g"))].map(
+      (match): Revision => {
+        const tag = `<w:${type}${match[1]}>`
+        const inner = match[2]
+        const runs = type === "ins" ? /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g : /<w:delText(?:\s[^>]*)?>([\s\S]*?)<\/w:delText>/g
+        return {
+          type,
+          id: attr(tag, "w:id") ?? "",
+          author: attr(tag, "w:author") ?? "",
+          date: attr(tag, "w:date") ?? "",
+          paragraph: paragraphAt(match.index),
+          mark: inner === undefined,
+          text: [...(inner ?? "").matchAll(runs)].map((run) => decode(run[1])).join(""),
+        }
+      },
+    )
+  return [...scan("ins"), ...scan("del")].sort(
+    (a, b) => (a.paragraph ?? Infinity) - (b.paragraph ?? Infinity) || Number(a.id) - Number(b.id),
+  )
+}
+
+const revisionCounts = (revisions: Revision[]) => ({
+  ins: revisions.filter((item) => item.type === "ins").length,
+  del: revisions.filter((item) => item.type === "del").length,
+  byAuthor: revisions.reduce<Record<string, { ins: number; del: number }>>((all, item) => {
+    const entry = (all[item.author] ??= { ins: 0, del: 0 })
+    entry[item.type] += 1
+    return all
+  }, {}),
+})
+
+const wordFields = (xml: string) => ({
+  fldSimple: xml.match(/<w:fldSimple\b/g)?.length ?? 0,
+  instrText: xml.match(/<w:instrText\b/g)?.length ?? 0,
+  hyperlink: xml.match(/<w:hyperlink\b/g)?.length ?? 0,
+})
+
+// <w:trackRevisions/> on, absent or w:val false/0/off is off.
+const trackRevisions = (settings: string) => {
+  const tag = /<w:trackRevisions\b[^>]*\/?>/.exec(settings)?.[0]
+  if (!tag) return false
+  return !["false", "0", "off"].includes(attr(tag, "w:val") ?? "true")
+}
+
 const inspectWord = () => {
-  const body = wordParagraphs(read("word/document.xml"))
+  const documentXml = read("word/document.xml")
+  const body = wordParagraphs(documentXml)
   const bodyText = body.join("\n")
   const others = partNames
     .filter((name) => /^word\/(header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(name))
     .map((name) => ({ part: name, text: wordParagraphs(read(name)).filter(Boolean).join(" | ") }))
+  const revisions = wordRevisions(documentXml)
+  const counts = revisionCounts(revisions)
+  const fields = wordFields(documentXml)
+  const tracking = trackRevisions(read("word/settings.xml"))
   if (asJson) {
     console.log(
-      JSON.stringify({ file, kind: "docx", paragraphs: body, bodySha256: sha256(bodyText), parts: others, swo1 }, null, 2),
+      JSON.stringify(
+        {
+          file,
+          kind: "docx",
+          paragraphs: body,
+          bodySha256: sha256(bodyText),
+          parts: others,
+          swo1,
+          revisions,
+          revisionCounts: counts,
+          fields,
+          trackRevisions: tracking,
+        },
+        null,
+        2,
+      ),
     )
     return
   }
@@ -98,6 +197,17 @@ const inspectWord = () => {
   if (body.length > limit) console.log(`... ${body.length - limit} more paragraphs (raise --limit)`)
   console.log(`body.sha256: ${sha256(bodyText)}`)
   others.forEach((item) => console.log(`${item.part}: ${JSON.stringify(item.text)}`))
+  console.log(`trackRevisions: ${tracking ? "on" : "off"}`)
+  console.log(`revisions: ${revisions.length} (ins ${counts.ins}, del ${counts.del})`)
+  revisions.forEach((item) =>
+    console.log(
+      `rev ${item.type} id=${item.id} author=${JSON.stringify(item.author)} date=${item.date || "-"} p=${item.paragraph ?? "-"}${item.mark ? " mark" : ""} ${JSON.stringify(item.text)}`,
+    ),
+  )
+  Object.entries(counts.byAuthor).forEach(([author, count]) =>
+    console.log(`revisions.author ${JSON.stringify(author)}: ins ${count.ins}, del ${count.del}`),
+  )
+  console.log(`fields: fldSimple=${fields.fldSimple} instrText=${fields.instrText} hyperlink=${fields.hyperlink}`)
   console.log(`swo1_count: ${swo1}`)
 }
 

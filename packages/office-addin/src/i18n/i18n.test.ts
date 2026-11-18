@@ -20,11 +20,16 @@ describe("U-I18N-01 key parity", () => {
     for (const key of Object.keys(en) as (keyof typeof en)[]) expect(params(id[key])).toEqual(params(en[key]))
   })
 
+  // 1.3.5 register §3.2: event type names share the office.* shape but are not translation
+  // keys (row 36 request, routed to row 37). Only these exact names are skipped.
+  const EVENT_NAMES = new Set(["office.action.requested", "office.action.cancelled"])
+
   test("every office.* key referenced in src exists in en.ts", async () => {
     const used = new Set<string>()
     for (const file of await sources()) {
       const text = await Bun.file(`${src}/${file}`).text()
-      for (const match of text.matchAll(/["'`](office\.[a-z]+(?:\.[A-Za-z]+)*)["'`]/g)) used.add(match[1]!)
+      for (const match of text.matchAll(/["'`](office\.[a-z]+(?:\.[A-Za-z]+)*)["'`]/g))
+        if (!EVENT_NAMES.has(match[1]!)) used.add(match[1]!)
     }
     expect(used.size).toBeGreaterThan(40)
     expect([...used].filter((key) => !(key in en))).toEqual([])
@@ -62,17 +67,21 @@ describe("U-I18N-02 detection", () => {
   })
 })
 
-describe("U-I18N-03 register rev 4 + rev 6 + rev 7 (89 keys)", () => {
-  test("en.ts and id.ts each hold exactly 89 office.* keys (81 rev 4 + 3 rev 6, C70 + 5 rev 7, C93)", () => {
-    expect(Object.keys(en).length).toBe(89)
+// Rev 4 values replaced by register section 9.2 (1.3.5); the rev 4 fixture keeps the old text.
+const RELEASE_135_CHANGED_KEYS = ["office.thread.empty", "office.doc.readOnly"]
+
+describe("U-I18N-03 register rev 4 + rev 6 + rev 7 + 1.3.5 (117 keys)", () => {
+  test("en.ts and id.ts each hold exactly 117 office.* keys (81 rev 4 + 3 rev 6, C70 + 5 rev 7, C93 + 28 release 1.3.5, AC-UI-6)", () => {
+    expect(Object.keys(en).length).toBe(117)
     expect(Object.keys(en).every((key) => key.startsWith("office."))).toBe(true)
-    expect(Object.keys(id).length).toBe(89)
+    expect(Object.keys(id).length).toBe(117)
     expect(params(en["office.reply.preview"])).toEqual(["action"])
   })
 
   test("the 47 revision 4 keys equal the register table character for character", () => {
     expect(REVISION_4_KEYS.length).toBe(47)
     for (const [key, english, indonesian] of REVISION_4_KEYS) {
+      if (RELEASE_135_CHANGED_KEYS.includes(key)) continue // value changed in 1.3.5, pinned below
       const actual: { key: string; en: string; id: string } = {
         key,
         en: en[key as keyof typeof en],
@@ -131,7 +140,7 @@ describe("register rev 7 (C93, M8-07c): singular forms", () => {
 
   test("id: no plural inflection; the .one keys equal the base keys", () => {
     const singular = Object.keys(id).filter((key) => key.endsWith(".one"))
-    expect(singular.length).toBe(5)
+    expect(singular.length).toBe(6)
     for (const key of singular) expect(id[key as keyof typeof id]).toBe(id[key.slice(0, -4) as keyof typeof id])
     expect(id1("office.preview.paragraphs", { count: 1 })).toBe("1 paragraf")
     expect(id1("office.preview.paragraphs", { count: 2 })).toBe("2 paragraf")
@@ -146,5 +155,49 @@ describe("register rev 7 (C93, M8-07c): singular forms", () => {
       expect(en[base]).toBeDefined()
       expect(params(en[key as keyof typeof en])).toEqual(params(en[base]))
     }
+  })
+})
+
+describe("release 1.3.5 (AC-UI-6): 28 new keys and 3 changed values", () => {
+  const NEW_KEYS = [
+    "office.context.tagFile", "office.context.tagFileSelection", "office.activity.label", "office.activity.read",
+    "office.activity.wordEdited", "office.activity.excelWritten", "office.activity.formulaSet", "office.activity.verified",
+    "office.activity.notVerified", "office.activity.overwritten", "office.activity.overwritten.one", "office.activity.refused",
+    "office.activity.appliedAfterStop", "office.activity.cancelled", "office.activity.revert", "office.activity.reverted",
+    "office.activity.revertStale", "office.reply.empty", "office.session.legacy", "office.reason.formulaRefused",
+    "office.reason.wouldOverwriteFormula", "office.reason.anchorNotFound", "office.reason.anchorAmbiguous",
+    "office.reason.trackingUnavailable", "office.reason.readOnly", "office.reason.other", "office.activity.spilled",
+    "office.activity.spillUnknown",
+  ]
+  test("the 28 register keys exist in en and id with matching params", () => {
+    expect(NEW_KEYS.length).toBe(28)
+    for (const key of NEW_KEYS) {
+      expect(key in en).toBe(true)
+      expect(key in id).toBe(true)
+      expect(params(id[key as keyof typeof id])).toEqual(params(en[key as keyof typeof en]))
+    }
+  })
+
+  test("changed values: thread.empty, doc.readOnly and the pinned disclosure phrases", () => {
+    expect(en["office.thread.empty"]).toBe(
+      "Ask about this document or ask Swarm to change it. Swarm reads the whole file. Word edits appear as tracked changes; Excel edits can be undone.",
+    )
+    expect(id["office.thread.empty"]).toBe(
+      "Tanyakan tentang dokumen ini atau minta Swarm mengubahnya. Swarm membaca seluruh file. Perubahan di Word tampil sebagai perubahan terlacak; perubahan di Excel dapat dibatalkan.",
+    )
+    expect(en["office.doc.readOnly"]).toBe(
+      "This document is read-only. You can chat, but Swarm cannot edit it, and Insert and Replace are off.",
+    )
+    expect(id["office.doc.readOnly"]).toBe(
+      "Dokumen ini hanya-baca. Anda tetap dapat mengobrol, tetapi Swarm tidak dapat mengubahnya, dan Sisipkan serta Ganti tidak aktif.",
+    )
+    expect(en["office.disclosure.body"]).toContain("reads the open document")
+    expect(id["office.disclosure.body"]).toContain("membaca dokumen yang terbuka")
+    expect(en["office.disclosure.body"]).toContain("Each reply names the provider that answered.")
+  })
+
+  test("overwritten: count 1 picks the singular form", () => {
+    expect(createTranslate("en")("office.activity.overwritten", { count: 1 })).toBe("1 formula overwritten")
+    expect(createTranslate("en")("office.activity.overwritten", { count: 3 })).toBe("3 formulas overwritten")
   })
 })

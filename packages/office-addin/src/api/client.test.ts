@@ -156,3 +156,36 @@ describe("office api: session routes (REG §7.3, §7.4, C30)", () => {
     expect(await offline.api.createSession({ title: "t", host: "Word" })).toEqual({ ok: false, status: 0 })
   })
 })
+
+describe("office api: P9 action result (1.3.5 register §3.3, row 36)", () => {
+  const RID = "ofa_" + "0".repeat(25) + "7"
+  const result = {
+    ok: true,
+    action: "office_word_read" as const,
+    location: "paragraph 1",
+    data: {},
+    requestID: RID,
+    callID: "call_7",
+  }
+
+  test("posts {result} only to /swarm/session/:id/office/action/:requestID with both Office headers", async () => {
+    const { bridge, api } = setup()
+    expect(await api.postActionResult("ses_a", RID, result)).toEqual({ status: 204 })
+    const [request] = bridge.actionPosts()
+    expect(request.method).toBe("POST")
+    expect(request.path).toBe(`/swarm/session/ses_a/office/action/${RID}`)
+    expect(request.body).toEqual({ result })
+    expect(request.headers["x-swarm-office"]).toBe("1")
+    expect(request.headers["x-swarm-office-token"]).toBe(TOKEN)
+    expect(request.headers["content-type"]).toBe("application/json")
+  })
+
+  test("410 / 404 / 400 pass status and code through; network failure is status 0", async () => {
+    const closed = setup({ handler: () => ({ status: 410, body: { error: "OFFICE_REQUEST_CLOSED" } }) })
+    expect(await closed.api.postActionResult("ses_a", RID, result)).toEqual({ status: 410, code: "OFFICE_REQUEST_CLOSED" })
+    const pending = setup({ handler: () => ({ status: 404, body: { code: "OFFICE_REQUEST_NOT_PENDING" } }) })
+    expect(await pending.api.postActionResult("ses_a", RID, result)).toEqual({ status: 404, code: "OFFICE_REQUEST_NOT_PENDING" })
+    const offline = setup({ handler: () => Promise.reject(new TypeError("offline")) })
+    expect(await offline.api.postActionResult("ses_a", RID, result)).toEqual({ status: 0 })
+  })
+})

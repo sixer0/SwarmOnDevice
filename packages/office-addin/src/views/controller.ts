@@ -5,6 +5,15 @@
 // Write-back (M8-07): Insert and Replace only open the preview slot (`preview`), which the App
 // renders through views/preview.tsx. That block reads and writes through `writePort` below; no
 // code path in this file calls a host write itself (FR-47).
+//
+// 1.3.5 row 45: the agent's Office actions. Stream effects `officeAction` / `officeActionCancelled`
+// go to the action runner (actions/runner.ts), bound to the pane's session; its executors are the
+// Office.js sources of actions/word.ts and actions/excel.ts for the pane host (`actions` dep).
+// The runner's activity is kept per live turn and rendered by views/activity.tsx under it. Agent
+// writes never open the preview slot (U1, AC-UI-3); in a read-only document they are refused
+// before any executor runs (AC-UI-8). A turn that ends at `session.idle` without assistant text
+// shows K18 and a Retry that resends the same instruction (F-132-5); a legacy session (1.3.4
+// ruleset) shows K19 (AC-LEG-1).
 import { batch, createSignal } from "solid-js"
 import {
   OFFICE_BODY_LIMIT_BYTES,
@@ -13,23 +22,36 @@ import {
   OFFICE_PAIR_POLL_MS,
   OFFICE_PERF_MARK_BUSY,
   OFFICE_PERF_MARK_SEND,
+  OFFICE_SESSION_RULESET_LEGACY,
+  OFFICE_WRITE_ACTION_IDS,
+  type OfficeActionId,
 } from "../constants"
+import { officeExcelActions } from "../actions/excel"
+import {
+  createActionRunner,
+  officeExecutors,
+  type ActionExecutor,
+  type ActionRunner,
+  type OfficeActionSources,
+  type RunnerActivity,
+} from "../actions/runner"
+import { wordActions, wordWriteActions } from "../actions/word"
 import type { HistoryEntry, OfficeApi } from "../api/client"
 import { createConversation } from "../api/conversation"
 import { performanceMarker, type Marker } from "../api/marks"
-import { valuesToTsv } from "../excel"
 import type { HostAdapter } from "../host/types"
 import type { MessageKey, Params } from "../i18n"
 import { initialState, reduce, type ConnectionEvent, type ConnectionState, type Effect } from "../state/machine"
 import {
   bodyBytes,
   composePrompt,
-  normaliseContext,
+  selectionTarget,
   sendBlocker,
   sessionTitle,
   writeText,
   type ContextScope,
   type OfficeHost,
+  type OutlineRead,
 } from "../state/prompt"
 import { dropSession, lookupSession, recentChats, saveSession, type SessionSummary } from "../state/session"
 import {
@@ -37,13 +59,12 @@ import {
   deleteAllSessions,
   deleteToken,
   isDisclosureAcknowledged,
-  readScope,
   readToken,
-  writeScope,
   writeToken,
   type PaneStore,
 } from "../state/storage"
 import { initialStream, replies, type Reply, type StreamState } from "../state/stream"
+import { officeSelect, type ActivityTarget, type RevertOutcome } from "./activity"
 
 export type Timers = {
   setInterval: (fn: () => void, ms: number) => unknown
@@ -75,12 +96,53 @@ type PaneDeps = {
   clipboard?: (text: string) => Promise<boolean>
   // Diagnostics hook. The pane has no allow-listed log route (REG §7.3), so the shell decides.
   onError?: (source: string, detail: unknown) => void
+  // 1.3.5 FI-1 (register §7, §10.9): `office_read_outline` of the open document, run at Send
+  // for the context part of every turn. Default: the Office.js executors of actions/.
+  outline?: (host: OfficeHost) => Promise<OutlineRead>
+  // 1.3.5 row 45: the executors of the agent's Office actions for the pane host. Default: the
+  // Office.js sources of actions/word.ts and actions/excel.ts.
+  actions?: (host: OfficeHost) => OfficeActionSources
+  // 1.3.5 row 45 (AC-UI-2): a click on an activity line. Default: Office.js `officeSelect`.
+  select?: (target: ActivityTarget) => unknown
+}
+
+function officeSources(host: OfficeHost): OfficeActionSources {
+  return host === OFFICE_HOST_EXCEL
+    ? { host: "Excel", excel: officeExcelActions() }
+    : { host: "Word", read: wordActions(), write: wordWriteActions() }
+}
+
+// AC-LEG-1: a session created before 1.3.5 carries the frozen seven-rule ruleset.
+function legacyRuleset(permission: unknown) {
+  const legacy = OFFICE_SESSION_RULESET_LEGACY
+  if (!Array.isArray(permission) || permission.length !== legacy.length) return false
+  return legacy.every((rule, index) => {
+    const other = permission[index] as Record<string, unknown> | null
+    return (
+      typeof other === "object" &&
+      other !== null &&
+      other.permission === rule.permission &&
+      other.pattern === rule.pattern &&
+      other.action === rule.action
+    )
+  })
+}
+
+const isWriteAction = (action: string) => (OFFICE_WRITE_ACTION_IDS as readonly string[]).includes(action)
+
+// The Office.js outline read; a synchronous throw (no Office.js) becomes a refusal.
+function officeOutline(host: OfficeHost): Promise<OutlineRead> {
+  return Promise.resolve()
+    .then(() => (host === OFFICE_HOST_EXCEL ? officeExcelActions() : wordActions()).readOutline({}))
+    .catch(() => ({ ok: false, code: "OFFICE_API_ERROR" }))
 }
 
 export type Toast = { key: MessageKey; params?: Params; tone: "error" | "success" }
 
-// Context tag of a sent user turn (FR-58).
+// Context tag of a sent user turn (FR-58). 1.3.5 (AC-FI1-2): `file` is K01, or K02 with the
+// selection `target`. The other kinds are restored from turns sent before 1.3.5 (AC-CTX-4).
 export type TurnTag =
+  | { kind: "file"; target?: string }
   | { kind: "none" }
   | { kind: "chars"; scope: ContextScope; count: number }
   | { kind: "cells"; scope: ContextScope; address: string; rows: number; cols: number }
@@ -88,37 +150,71 @@ export type TurnTag =
 
 export type TurnEnd = "stopped" | "interrupted"
 
-type LiveTurn = { id: number; text: string; tag?: TurnTag; replyStart: number; end?: TurnEnd }
+// `idle`: session.idle arrived for this turn (F-132-5). `activity`: the runner's entries of the
+// actions run during this turn (row 45).
+type LiveTurn = {
+  id: number
+  text: string
+  tag?: TurnTag
+  replyStart: number
+  end?: TurnEnd
+  idle?: boolean
+  activity: RunnerActivity[]
+}
 
 export type HistoryItem =
-  | { kind: "user"; id: string; text: string; tag: TurnTag }
+  | { kind: "user"; id: string; text: string; tag?: TurnTag }
   | { kind: "reply"; reply: Reply }
+  // A restored turn whose assistant messages hold no text (F-132-5): K18, no Retry.
+  | { kind: "empty"; id: string }
 
+// `empty`: K18; `turn` set = the Retry button resends that live turn's instruction.
 export type ThreadItem =
   | { kind: "user"; key: string; text: string; tag?: TurnTag }
   | { kind: "reply"; key: string; reply: Reply; streaming: boolean; end?: TurnEnd }
   | { kind: "waiting"; key: string }
   | { kind: "end"; key: string; end: TurnEnd }
+  | { kind: "activity"; key: string; entries: RunnerActivity[] }
+  | { kind: "empty"; key: string; turn?: number }
 
 export type PreviewRequest = { messageID: string; action: "insert" | "replace"; text: string }
 
-const CONTEXT_PREFIX = /^\[Office context: (\w+) (selection|whole)\]\n/
+// Register §8.4: the 1.3.5 tags `[Office context: Word document]` / `[Office context: Excel
+// workbook]` and the legacy `[Office context: <Host> selection|whole]` (AC-CTX-4).
+const CONTEXT_PREFIX = /^\[Office context: (\w+) (selection|whole|document|workbook)\]\n/
+// The selection envelope of a 1.3.5 context part; its `n` closes it (register §8.2).
+const SELECTION_ENVELOPE =
+  /<swarm-office-data source="(word|excel)" kind="selection" n="([0-9a-f]{16})">\n([\s\S]*?)\n<\/swarm-office-data n="\2">/
+
+// K02 target of a restored 1.3.5 turn, made as composePrompt made it.
+function restoredTarget(context: string) {
+  const match = SELECTION_ENVELOPE.exec(context)
+  return match ? selectionTarget(match[1] as "word" | "excel", match[3]!) : undefined
+}
 
 // History (P5) to plain thread items: user turns show the instruction (the last text part) and
-// a tag from the context part; assistant turns show their `text` parts only (FR-40, D5b).
+// a tag from the context part; assistant turns show their `text` parts only (FR-40, D5b). A
+// legacy turn without a context part restores without a tag (AC-CTX-4). Row 45 (F-132-5):
+// assistant messages without a text part (tool steps, reasoning only) are not shown; a user turn
+// answered only by such messages gets the K18 notice instead of an empty bubble.
 function historyItems(entries: HistoryEntry[]): HistoryItem[] {
-  return entries.flatMap((entry): HistoryItem[] => {
+  const items = entries.flatMap((entry): HistoryItem[] => {
     const texts = entry.parts.flatMap((part) => (part.type === "text" && !part.synthetic ? [part.text] : []))
     if (entry.info.role === "user") {
       const context = texts.length > 1 ? texts[0] : undefined
       const match = context ? CONTEXT_PREFIX.exec(context) : null
+      const text = texts.at(-1) ?? ""
+      if (!context) return [{ kind: "user", id: entry.info.id, text }]
+      if (match && (match[2] === "document" || match[2] === "workbook")) {
+        const target = restoredTarget(context)
+        return [{ kind: "user", id: entry.info.id, text, tag: target ? { kind: "file", target } : { kind: "file" } }]
+      }
       const scope = match?.[2] === "whole" ? "whole" : OFFICE_CONTEXT_SELECTION
-      const tag: TurnTag = !context
-        ? { kind: "none" }
-        : match && match[1] !== OFFICE_HOST_EXCEL
+      const tag: TurnTag =
+        match && match[1] !== OFFICE_HOST_EXCEL
           ? { kind: "chars", scope, count: context.length - match[0].length }
           : { kind: "scope", scope }
-      return [{ kind: "user", id: entry.info.id, text: texts.at(-1) ?? "", tag }]
+      return [{ kind: "user", id: entry.info.id, text, tag }]
     }
     const info = entry.info
     return [
@@ -130,9 +226,17 @@ function historyItems(entries: HistoryEntry[]): HistoryItem[] {
           providerID: info.providerID,
           modelID: info.modelID,
           completed: true,
+          ...(texts.length === 0 ? { noText: true } : {}),
         },
       },
     ]
+  })
+  return items.flatMap((item, index): HistoryItem[] => {
+    if (item.kind !== "user") return item.kind === "reply" && item.reply.noText ? [] : [item]
+    const next = items.findIndex((other, at) => at > index && other.kind === "user")
+    const answers = items.slice(index + 1, next < 0 ? items.length : next)
+    const silent = answers.length > 0 && answers.every((other) => other.kind === "reply" && other.reply.noText)
+    return silent ? [item, { kind: "empty", id: item.id }] : [item]
   })
 }
 
@@ -162,8 +266,6 @@ export function draftTooLarge(draft: string) {
 // Copy label time (design §4.2): "Copied" for 2 s.
 const COPIED_MS = 2000
 
-// Sheet-qualified Excel address ("Sheet1!B2:E9") to the cells part shown in the tag.
-const cells = (address: string) => address.slice(address.lastIndexOf("!") + 1)
 
 export function createPaneController(deps: PaneDeps) {
   const now = deps.now ?? (() => Date.now())
@@ -180,7 +282,6 @@ export function createPaneController(deps: PaneDeps) {
   const [turns, setTurns] = createSignal<LiveTurn[]>([])
   const [sending, setSending] = createSignal(false)
   const [draft, setDraft] = createSignal("")
-  const [scope, setScopeSignal] = createSignal<ContextScope>(readScope(deps.store))
   const [acknowledged, setAcknowledged] = createSignal(isDisclosureAcknowledged(deps.store))
   const [title, setTitle] = createSignal<string>()
   const [recent, setRecent] = createSignal<SessionSummary[]>([])
@@ -190,12 +291,17 @@ export function createPaneController(deps: PaneDeps) {
   // M8-07 (FR-48): true while the one confirmed write runs; Insert, Replace, Write and Send are
   // disabled meanwhile, Copy is not.
   const [writing, setWriting] = createSignal(false)
+  // AC-LEG-1: the open session was created with the 1.3.4 ruleset (no Office tools).
+  const [legacy, setLegacy] = createSignal(false)
 
   const live = {
     adapter: undefined as HostAdapter | undefined,
     poll: undefined as unknown,
     toast: undefined as unknown,
     copy: undefined as unknown,
+    runner: undefined as ActionRunner | undefined,
+    sources: undefined as OfficeActionSources | undefined,
+    bound: undefined as string | undefined,
   }
   const counter = { turn: 0 }
   const restored = { id: undefined as string | undefined }
@@ -203,10 +309,18 @@ export function createPaneController(deps: PaneDeps) {
   const conversation = createConversation({
     api: deps.api,
     mark,
-    onChange: setStream,
+    onChange: (state) => {
+      setStream(state)
+      bindRunner(state.sessionID)
+    },
     onEffect: (effect) => {
-      if (effect.type === "idle") announce("office.reply.done")
+      if (effect.type === "idle") {
+        markIdle()
+        announce("office.reply.done")
+      }
       if (effect.type === "error") showToast({ key: effect.key, tone: "error" })
+      if (effect.type === "officeAction") live.runner?.request(effect.request)
+      if (effect.type === "officeActionCancelled") live.runner?.cancel(effect.cancel)
     },
     onClose: (close) => {
       // T16: one immediate reconnect; a second failure is `streamLost`.
@@ -217,6 +331,63 @@ export function createPaneController(deps: PaneDeps) {
       })
     },
   })
+
+  // ---------- agent actions (row 45) ----------
+
+  // SEC-19: the runner answers only the session the pane shows, for the document open now.
+  function bindRunner(sessionID: string | undefined) {
+    if (!live.runner || live.bound === sessionID) return
+    live.bound = sessionID
+    live.runner.bind(sessionID)
+  }
+
+  // AC-UI-8: in a read-only document a write is refused before any executor runs.
+  function guarded(executors: Partial<Record<OfficeActionId, ActionExecutor>>) {
+    return Object.fromEntries(
+      Object.entries(executors).map(([action, executor]): [string, ActionExecutor] => [
+        action,
+        isWriteAction(action)
+          ? (args, context) =>
+              readOnly()
+                ? Promise.resolve({
+                    ok: false,
+                    code: "OFFICE_DOCUMENT_READ_ONLY",
+                    message: "The document is read-only.",
+                    verified: false,
+                  })
+                : executor!(args, context)
+          : executor!,
+      ]),
+    ) as Partial<Record<OfficeActionId, ActionExecutor>>
+  }
+
+  function startRunner(host: OfficeHost) {
+    const sources = (deps.actions ?? officeSources)(host)
+    live.sources = sources
+    live.bound = undefined
+    live.runner = createActionRunner({
+      executors: guarded(officeExecutors(sources)),
+      post: (sessionID, requestID, result) => deps.api.postActionResult(sessionID, requestID, result),
+      documentUrl: deps.documentUrl,
+      now,
+      onActivity: (entry) => {
+        if (entry.type === "result" && entry.status !== 204) report("action", entry.status)
+        addActivity(entry)
+      },
+    })
+    bindRunner(stream().sessionID)
+  }
+
+  // The activity of an action belongs to the live turn running now (the last one).
+  function addActivity(entry: RunnerActivity) {
+    setTurns((list) =>
+      list.map((turn, index) => (index === list.length - 1 ? { ...turn, activity: [...turn.activity, entry] } : turn)),
+    )
+  }
+
+  function markIdle() {
+    setTurns((list) => list.map((turn, index) => (index === list.length - 1 ? { ...turn, idle: true } : turn)))
+  }
 
   // ---------- small helpers ----------
 
@@ -256,6 +427,7 @@ export function createPaneController(deps: PaneDeps) {
       setTitle(undefined)
       setPreview(undefined)
       setSending(false)
+      setLegacy(false)
     })
     restored.id = undefined
   }
@@ -353,6 +525,7 @@ export function createPaneController(deps: PaneDeps) {
       conversation.select(sessionID)
       setHistory(historyItems(messages.data))
       setTitle(session.data.title)
+      setLegacy(legacyRuleset((session.data as { permission?: unknown }).permission))
     })
     restored.id = stored ? sessionID : undefined
     return true
@@ -363,6 +536,72 @@ export function createPaneController(deps: PaneDeps) {
     const sessionID = await lookupSession({ ...deps.store, documentUrl: deps.documentUrl })
     if (!sessionID) return
     await open(sessionID, true)
+  }
+
+  // Send and Retry: one user turn with `instruction`. `fromDraft`: the text came from the
+  // prompt field, which is cleared now and given back when the send fails.
+  async function submit(instruction: string, fromDraft: boolean) {
+    const host = conn().host
+    const adapter = live.adapter
+    if (!host || !adapter || conn().name !== "connected" || busy() || writing()) return
+    if (sendBlocker({ instruction, acknowledged: acknowledged(), body: { parts: [] } }) !== undefined) return
+    // FR-25 / design §5.3: above 2 MiB the toast shows and nothing is sent.
+    if (draftTooLarge(instruction)) return showToast({ key: "office.error.tooLarge", tone: "error" })
+    mark(OFFICE_PERF_MARK_SEND)
+    const id = ++counter.turn
+    batch(() => {
+      setTurns((list) => [...list, { id, text: instruction, replyStart: replies(stream()).length, activity: [] }])
+      setSending(true)
+      if (fromDraft) setDraft("")
+      setPreview(undefined)
+    })
+    mark(OFFICE_PERF_MARK_BUSY)
+
+    const fail = (toastKey?: MessageKey) => {
+      batch(() => {
+        setTurns((list) => list.filter((turn) => turn.id !== id))
+        setSending(false)
+        if (fromDraft) setDraft(instruction)
+      })
+      if (toastKey) showToast({ key: toastKey, tone: "error" })
+    }
+
+    // FI-1 (register §7, §10.9): the selection is a reference; the outline is always sent.
+    const read = await adapter.read(OFFICE_CONTEXT_SELECTION)
+    if (!read.ok) {
+      report("read", read.detail)
+      return fail(read.code)
+    }
+    const outline = await (deps.outline ?? officeOutline)(host)
+    if (!outline.ok) report("outline", outline.code)
+    const selection =
+      read.host === "Excel"
+        ? { host: read.host, address: read.address, values: read.values }
+        : { host: read.host, text: read.text }
+    const prompt = composePrompt({ host, outline, selection, instruction })
+    const blocker = sendBlocker({ instruction, acknowledged: acknowledged(), body: prompt.body })
+    if (blocker === "office.error.tooLarge") return fail(blocker)
+    if (blocker) return fail()
+    const tag: TurnTag = prompt.tag
+    setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, tag } : turn)))
+
+    const result = await conversation.send({ title: sessionTitle(instruction), host, parts: prompt.body.parts })
+    setSending(false)
+    if (!result.ok) {
+      fail()
+      dispatch({
+        type: "apiError",
+        status: result.status,
+        code: result.code,
+        storedSession: result.stage === "prompt" && restored.id !== undefined,
+      })
+      return
+    }
+    if (result.created) {
+      setTitle(sessionTitle(instruction))
+      await saveSession({ ...deps.store, documentUrl: deps.documentUrl }, result.sessionID)
+      loadRecent()
+    }
   }
 
   // ---------- public actions ----------
@@ -378,7 +617,6 @@ export function createPaneController(deps: PaneDeps) {
     busy,
     draft,
     setDraft,
-    scope,
     acknowledged,
     title,
     recent,
@@ -386,6 +624,7 @@ export function createPaneController(deps: PaneDeps) {
     sending,
     copied,
     writing,
+    legacy,
 
     // M8-07 write port, used only by views/preview.tsx: the adapter for the user-initiated
     // preview read and the confirmed write, a single-write guard (FR-48) and the pane feedback.
@@ -425,17 +664,13 @@ export function createPaneController(deps: PaneDeps) {
       const adapter = known ? deps.adapter(info.host as OfficeHost) : undefined
       live.adapter = adapter
       setReadOnly(info.readOnly)
+      if (adapter) startRunner(info.host as OfficeHost)
       dispatch({ type: "officeReady", host: info.host, supported: adapter?.supported() === true })
     },
 
     retry: () => dispatch({ type: "retry" }),
     connect: () => dispatch({ type: "connect" }),
     dismissToast: () => setToast(undefined),
-
-    setScope(next: ContextScope) {
-      writeScope(deps.store, next)
-      setScopeSignal(next)
-    },
 
     acknowledge() {
       acknowledgeDisclosure(deps.store)
@@ -468,68 +703,36 @@ export function createPaneController(deps: PaneDeps) {
 
     // Send (FR-23..FR-27, FR-38, AC-15): the user turn and the waiting text appear in the same
     // tick as the click; the context read runs after, at the user's action (FR-01).
-    async send() {
-      const host = conn().host
-      const adapter = live.adapter
-      const instruction = draft()
-      if (!host || !adapter || conn().name !== "connected" || busy() || writing()) return
-      if (sendBlocker({ instruction, acknowledged: acknowledged(), body: { parts: [] } }) !== undefined) return
-      // FR-25 / design §5.3: above 2 MiB the toast shows and nothing is sent.
-      if (draftTooLarge(instruction)) return showToast({ key: "office.error.tooLarge", tone: "error" })
-      mark(OFFICE_PERF_MARK_SEND)
-      const id = ++counter.turn
-      batch(() => {
-        setTurns((list) => [...list, { id, text: instruction, replyStart: replies(stream()).length }])
-        setSending(true)
-        setDraft("")
-        setPreview(undefined)
-      })
-      mark(OFFICE_PERF_MARK_BUSY)
+    send: () => submit(draft(), true),
 
-      const fail = (toastKey?: MessageKey) => {
-        batch(() => {
-          setTurns((list) => list.filter((turn) => turn.id !== id))
-          setSending(false)
-          setDraft(instruction)
-        })
-        if (toastKey) showToast({ key: toastKey, tone: "error" })
-      }
+    // F-132-5 (AC-F1325-1): Retry on the K18 notice resends that turn's instruction as a new
+    // turn; the context is read again at this click (FR-01). The draft is left alone.
+    retryTurn(turnID: number) {
+      const turn = turns().find((item) => item.id === turnID)
+      if (!turn) return Promise.resolve()
+      return submit(turn.text, false)
+    },
 
-      const chosen = scope()
-      const read = await adapter.read(chosen)
-      if (!read.ok) {
-        report("read", read.detail)
-        return fail(read.code)
-      }
-      const context = read.host === "Excel" ? valuesToTsv(read.values) : read.text
-      const prompt = composePrompt({ host, scope: chosen, context, instruction })
-      const blocker = sendBlocker({ instruction, acknowledged: acknowledged(), body: prompt.body })
-      if (blocker === "office.error.tooLarge") return fail(blocker)
-      if (blocker) return fail()
-      const tag: TurnTag =
-        prompt.tag === "none"
-          ? { kind: "none" }
-          : read.host === "Excel"
-            ? { kind: "cells", scope: chosen, address: cells(read.address), rows: read.rowCount, cols: read.columnCount }
-            : { kind: "chars", scope: chosen, count: normaliseContext(host, context).length }
-      setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, tag } : turn)))
+    // AC-UI-2: a click on an activity line selects that location in the document.
+    selectTarget: (target: ActivityTarget) => (deps.select ?? officeSelect)(target),
 
-      const result = await conversation.send({ title: sessionTitle(instruction), host, parts: prompt.body.parts })
-      setSending(false)
-      if (!result.ok) {
-        fail()
-        dispatch({
-          type: "apiError",
-          status: result.status,
-          code: result.code,
-          storedSession: result.stage === "prompt" && restored.id !== undefined,
-        })
-        return
-      }
-      if (result.created) {
-        setTitle(sessionTitle(instruction))
-        await saveSession({ ...deps.store, documentUrl: deps.documentUrl }, result.sessionID)
-        loadRecent()
+    // K15 Revert of an agent Excel write (register §2.5): one write at a time (FR-48), never in a
+    // read-only document, never while the agent's actions run.
+    async revert(snapshotID: string): Promise<RevertOutcome> {
+      const sources = live.sources
+      const runner = live.runner
+      if (!sources || sources.host !== "Excel" || !runner) return { ok: false, code: "OFFICE_WRONG_HOST" }
+      if (readOnly()) return { ok: false, code: "OFFICE_DOCUMENT_READ_ONLY" }
+      if (runner.busy() || writing() || busy()) return { ok: false, code: "OFFICE_ACTION_BUSY" }
+      setWriting(true)
+      try {
+        const outcome = await sources.excel.revert(snapshotID, runner.snapshots)
+        return { ok: outcome.ok, ...(outcome.code ? { code: outcome.code } : {}) }
+      } catch (error) {
+        report("revert", error)
+        return { ok: false, code: "OFFICE_API_ERROR" }
+      } finally {
+        setWriting(false)
       }
     },
 
@@ -571,20 +774,27 @@ export function createPaneController(deps: PaneDeps) {
     closePreview: () => setPreview(undefined),
 
     // Thread = restored history, then the live turns with their replies (FR-38, FR-40, FR-64).
+    // Row 45: each live turn shows its activity log under the instruction; assistant messages
+    // without a text part (tool steps, reasoning only) are never shown as bubbles; a turn that reached
+    // `session.idle` with no text shows K18, with Retry on the last turn (F-132-5).
     thread(): ThreadItem[] {
-      const past: ThreadItem[] = history().map((item) =>
-        item.kind === "user"
-          ? { kind: "user", key: `h-${item.id}`, text: item.text, tag: item.tag }
-          : { kind: "reply", key: `h-${item.reply.messageID}`, reply: item.reply, streaming: false },
-      )
+      const past: ThreadItem[] = history().map((item): ThreadItem => {
+        if (item.kind === "user") return { kind: "user", key: `h-${item.id}`, text: item.text, tag: item.tag }
+        if (item.kind === "empty") return { kind: "empty", key: `he-${item.id}` }
+        return { kind: "reply", key: `h-${item.reply.messageID}`, reply: item.reply, streaming: false }
+      })
       const seen = new Set(history().flatMap((item) => (item.kind === "reply" ? [item.reply.messageID] : [])))
       const all = replies(stream()).filter((reply) => !seen.has(reply.messageID))
       const list = turns()
       const working = busy()
       const present = list.flatMap((turn, index): ThreadItem[] => {
         const last = index === list.length - 1
-        const mine = all.slice(turn.replyStart, list[index + 1]?.replyStart ?? all.length)
+        const mine = all
+          .slice(turn.replyStart, list[index + 1]?.replyStart ?? all.length)
+          .filter((reply) => !reply.noText)
         const user: ThreadItem = { kind: "user", key: `t-${turn.id}`, text: turn.text, tag: turn.tag }
+        const head: ThreadItem[] =
+          turn.activity.length > 0 ? [user, { kind: "activity", key: `a-${turn.id}`, entries: turn.activity }] : [user]
         const items = mine.map(
           (reply, at): ThreadItem => ({
             kind: "reply",
@@ -594,11 +804,13 @@ export function createPaneController(deps: PaneDeps) {
             end: at === mine.length - 1 ? turn.end : undefined,
           }),
         )
-        const texted = mine.some((reply) => reply.text !== "")
         // FR-64: "Thinking" with the caret until the first assistant text of this turn.
-        if (last && working && !texted) return [user, { kind: "waiting", key: `w-${turn.id}` }]
-        if (turn.end && mine.length === 0) return [user, { kind: "end", key: `e-${turn.id}`, end: turn.end }]
-        return [user, ...items]
+        const texted = mine.some((reply) => reply.text !== "")
+        if (last && working && !texted) return [...head, { kind: "waiting", key: `w-${turn.id}` }]
+        if (turn.end && mine.length === 0) return [...head, { kind: "end", key: `e-${turn.id}`, end: turn.end }]
+        if (turn.idle && mine.length === 0)
+          return [...head, { kind: "empty", key: `x-${turn.id}`, ...(last && !working ? { turn: turn.id } : {}) }]
+        return [...head, ...items]
       })
       return [...past, ...present]
     },

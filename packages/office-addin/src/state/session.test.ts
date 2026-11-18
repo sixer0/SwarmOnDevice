@@ -5,10 +5,8 @@ import {
   deleteAllSessions,
   deleteToken,
   isDisclosureAcknowledged,
-  readScope,
   readToken,
   storageKey,
-  writeScope,
   writeToken,
 } from "./storage"
 import { docKey, dropSession, lookupSession, recentChats, saveSession, type DocumentSessions, type SessionSummary } from "./session"
@@ -62,17 +60,9 @@ describe("storage keys", () => {
     })
   })
 
-  test("U-ST-11 / SC-51 contextScope defaults to selection and is stored per partition", () => {
-    const storage = memoryStore()
-    const word = { storage, partitionKey: "word" }
-    const excel = { storage, partitionKey: "excel" }
-    expect(readScope(word)).toBe("selection")
-    writeScope(word, "whole")
-    expect(readScope(word)).toBe("whole")
-    expect(readScope(excel)).toBe("selection")
-    expect(storage.dump()).toEqual({ "word:swarm.office.contextScope": "whole" })
-    storage.setItem("excel:swarm.office.contextScope", "garbage")
-    expect(readScope(excel)).toBe("selection")
+  test("U-ST-11 1.3.5 (S-UI-1, AC-CTX-5): no context-scope storage; a stored value is left alone and unread", async () => {
+    const module = await import("./storage")
+    expect(Object.keys(module).filter((name) => /scope/i.test(name))).toEqual([])
   })
 
   test("ST-30 (unit half) disclosure acknowledgement flag per partition, value 1", () => {

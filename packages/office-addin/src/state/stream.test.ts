@@ -240,3 +240,65 @@ describe("stream reducer (U-ST-13, D5a-D5d, D9)", () => {
     expect(replies(second.state).map((reply) => reply.text)).toEqual(["PONG", "again"])
   })
 })
+
+describe("1.3.5 row 36: office.action.* frames (register §3.2, SEC-19, SEC-21)", () => {
+  const RID = "ofa_" + "0".repeat(25) + "1"
+  const requested = (sessionID: string, extra: Record<string, unknown> = {}) =>
+    frame("office.action.requested", {
+      sessionID,
+      requestID: RID,
+      callID: "call_1",
+      action: "office_word_read",
+      args: { from: 0 },
+      deadline: 1_000,
+      ...extra,
+    })
+  const known = () => reduceStream(initialStream(), { type: "sessionKnown", sessionID: SES }).state
+
+  test("a request of the bound session becomes one officeAction effect; state unchanged", () => {
+    const state = known()
+    const result = reduceStream(state, { type: "frame", frame: requested(SES) })
+    expect(result.state).toBe(state)
+    expect(result.effects).toEqual([
+      {
+        type: "officeAction",
+        request: { sessionID: SES, requestID: RID, callID: "call_1", action: "office_word_read", args: { from: 0 }, deadline: 1_000 },
+      },
+    ])
+  })
+
+  test("a cancel of the bound session becomes one officeActionCancelled effect", () => {
+    const result = reduceStream(known(), {
+      type: "frame",
+      frame: frame("office.action.cancelled", { sessionID: SES, requestID: RID, reason: "aborted" }),
+    })
+    expect(result.effects).toEqual([{ type: "officeActionCancelled", cancel: { sessionID: SES, requestID: RID, reason: "aborted" } }])
+  })
+
+  test("another session's frames are ignored silently", () => {
+    expect(reduceStream(known(), { type: "frame", frame: requested(OTHER) }).effects).toEqual([])
+  })
+
+  test("malformed frames are ignored", () => {
+    for (const extra of [
+      { action: "office_bash" },
+      { args: "x" },
+      { args: [1] },
+      { deadline: "soon" },
+      { deadline: Number.NaN },
+      { callID: 1 },
+      { requestID: undefined },
+    ]) {
+      expect(reduceStream(known(), { type: "frame", frame: requested(SES, extra) }).effects).toEqual([])
+    }
+    const badReason = frame("office.action.cancelled", { sessionID: SES, requestID: RID, reason: "later" })
+    expect(reduceStream(known(), { type: "frame", frame: badReason }).effects).toEqual([])
+  })
+
+  test("SEC-21: an action frame before sessionKnown is not buffered and never replayed", () => {
+    const early = reduceStream(initialStream(), { type: "frame", frame: requested(SES) })
+    expect(early.state.buffer).toHaveLength(0)
+    const after = reduceStream(early.state, { type: "sessionKnown", sessionID: SES })
+    expect(after.effects).toEqual([])
+  })
+})

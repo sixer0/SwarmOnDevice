@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  1.3.5 row S5a, spike S5 (spec §1 AC-S5-1..11). Throwaway manifest; NOT the production manifest.
+  Id 82ad9774-72db-430e-a46a-728689c44812 is new: distinct from the production Id (register 6.2)
+  and from the 2026-11-16 spike Id 304f5229-..., so no Office cache entry is shared with either.
+  Port 46335, never the production bridge port 46317. No <Requirements> element (as SP-S2).
+  Place in the wef folders as swarm-office-probe-s5.xml (never swarm-office-addin.xml).
+-->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:type="TaskPaneApp">
+  <Id>82ad9774-72db-430e-a46a-728689c44812</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>PT GSP</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="Swarm Probe S5"/>
+  <Description DefaultValue="Spike S5: Word and Excel API probes for Swarm 1.3.5. Synthetic files only."/>
+  <IconUrl DefaultValue="https://localhost:46335/s5/icons/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://localhost:46335/s5/icons/icon-64.png"/>
+  <SupportUrl DefaultValue="https://localhost:46335/s5/index.html"/>
+  <Hosts>
+    <Host Name="Document"/>
+    <Host Name="Workbook"/>
+  </Hosts>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://localhost:46335/s5/index.html"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+</OfficeApp>

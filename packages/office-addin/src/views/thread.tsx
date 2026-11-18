@@ -4,17 +4,23 @@
 //
 // Preview slot: Insert and Replace ask the controller to open a preview for that reply; the
 // block itself is rendered by the App's `preview` render prop, implemented by M8-06/M8-07.
+//
+// 1.3.5 row 45: under each live user turn the activity log of the agent's actions
+// (views/activity.tsx); a turn that ended without assistant text shows K18 with a Retry button
+// (F-132-5), never an empty bubble; a legacy session shows K19 above the thread (AC-LEG-1).
+// Agent writes never open the preview slot (U1, AC-UI-3).
 import { For, Match, Show, Switch, type JSX } from "solid-js"
 import { useI18n, type MessageKey } from "../i18n"
 import { writeText } from "../state/prompt"
 import type { Reply } from "../state/stream"
+import { ActivityLog, type ActivityTarget, type RevertOutcome } from "./activity"
 import type { PreviewRequest, ThreadItem, TurnEnd, TurnTag } from "./controller"
 import { ProviderLine } from "./disclosure"
 
 export type PreviewSlot = (input: { request: PreviewRequest; close: () => void }) => JSX.Element
 
 const scopeKey = (tag: TurnTag, excel: boolean): MessageKey => {
-  if (tag.kind === "none" || tag.scope === "selection") return "office.context.selection"
+  if (tag.kind === "none" || tag.kind === "file" || tag.scope === "selection") return "office.context.selection"
   return excel ? "office.context.usedRange" : "office.context.whole"
 }
 
@@ -22,6 +28,11 @@ function Tag(props: { tag: TurnTag; excel: boolean }) {
   const { t } = useI18n()
   const text = () => {
     const tag = props.tag
+    // 1.3.5 AC-FI1-2: K01 without a selection, K02 with its target.
+    if (tag.kind === "file")
+      return tag.target === undefined
+        ? t("office.context.tagFile")
+        : t("office.context.tagFileSelection", { target: tag.target })
     if (tag.kind === "none") return t("office.context.none")
     const scope = t(scopeKey(tag, props.excel))
     if (tag.kind === "chars") return t("office.context.tagChars", { scope, count: tag.count })
@@ -148,8 +159,20 @@ function ReplyView(props: {
   )
 }
 
+// Row 45: the agent part of the thread. Without it (the detached T16 list) activity lines are
+// plain text and no Retry is offered.
+type AgentActions = {
+  onSelect?: (target: ActivityTarget) => unknown
+  onRevert?: (snapshotID: string) => Promise<RevertOutcome>
+  onRetry?: (turn: number) => void
+  busy?: boolean
+}
+
 export function Thread(props: {
   items: ThreadItem[]
+  agent?: AgentActions
+  // AC-LEG-1: the session was created before Office editing (K19).
+  legacy?: boolean
   excel: boolean
   motion: boolean
   actions: ReplyActions
@@ -162,6 +185,11 @@ export function Thread(props: {
   const { t } = useI18n()
   return (
     <div class="th" role="log" aria-label={t("office.thread.label")} data-part="thread">
+      <Show when={props.legacy}>
+        <p class="note" data-part="legacy">
+          {t("office.session.legacy")}
+        </p>
+      </Show>
       <Show when={props.items.length > 0} fallback={<p class="empty">{t("office.thread.empty")}</p>}>
         <For each={props.items}>
           {(item) => (
@@ -194,6 +222,40 @@ export function Thread(props: {
                     <span class="caret" classList={{ blink: props.motion }} aria-hidden="true" />
                   </div>
                 </div>
+              </Match>
+              <Match when={item.kind === "activity" && item}>
+                {(activity) => (
+                  <ActivityLog
+                    entries={activity().entries}
+                    onSelect={props.detached ? undefined : props.agent?.onSelect}
+                    onRevert={props.detached ? undefined : props.agent?.onRevert}
+                  />
+                )}
+              </Match>
+              <Match when={item.kind === "empty" && item}>
+                {(empty) => (
+                  <div class="turn-a" data-part="empty-reply">
+                    <span class="rtag">{t("office.reply.empty")}</span>
+                    <Show when={!props.detached && empty().turn !== undefined && props.agent?.onRetry && empty().turn}>
+                      {(turn) => (
+                        <div class="acts">
+                          <button
+                            class="btn sm neutral"
+                            type="button"
+                            data-control="retry-turn"
+                            aria-disabled={props.agent?.busy ? "true" : undefined}
+                            onClick={() => {
+                              if (props.agent?.busy) return
+                              props.agent?.onRetry?.(turn())
+                            }}
+                          >
+                            {t("office.status.retry")}
+                          </button>
+                        </div>
+                      )}
+                    </Show>
+                  </div>
+                )}
               </Match>
               <Match when={item.kind === "end" && item}>
                 {(end) => (
