@@ -14,12 +14,56 @@
  *
  * Pure: no I/O, never throws.
  */
+import { STUDIO_TIERS } from "../contract/enums";
 import { getLintDef } from "./lint";
+import { getSectionType } from "./sections";
+import { isSlotSectionType } from "./slots";
+
+/**
+ * Swarm 1.3.5 row 27 (T-16, register §10.8): how an agent satisfies each non-slot section key a tier plan can require
+ * (D16). One table for the D16 detail (`; isi: <hint>`, engine/lint/structure/checks-d.ts d16) and the
+ * studio_template_get line `wajib tier <TIER> di luar slot: ...` (scripts/studio/mcp/doc-tools.ts). Keys without an
+ * entry (evidenceRail: its finding already carries its own reason) keep their message unchanged. Present-key rules:
+ * checks-d.ts presentSectionKeys.
+ */
+const NON_SLOT_FILL_HINTS: Readonly<Record<string, string>> = {
+  issueStampColophon:
+    'fill the cover slot: studio_slot_fill slot "cover", payload {type: "cover", colophon: {left: {text}, right: {text}}} (cover.data.colophon); chapter import cannot',
+  sealBand: "automatic with the cover (fill or keep the cover slot)",
+  datumRule: "automatic with the cover (fill or keep the cover slot)",
+  spineString: "automatic with the cover (fill or keep the cover slot)",
+  runningHead: "automatic in chapters; do not set chapter header/footer mode to another value",
+  registerBlock: "automatic in chapters; do not set chapter header/footer mode to another value",
+  derivation: 'add a block of type "derivation" in a chapter',
+  registerTable: 'add a block of type "registerTable" in a chapter',
+};
+
+/** The fill hint of a non-slot section key (own keys only), or undefined. */
+export function nonSlotFillHint(key: string): string | undefined {
+  return Object.hasOwn(NON_SLOT_FILL_HINTS, key) ? NON_SLOT_FILL_HINTS[key] : undefined;
+}
+
+/**
+ * Required section keys per tier that are not skeleton slots (what D16 demands beyond the slots), from a template
+ * version's `sectionPlan` read as untrusted JSON. Only the three tiers and registered section keys are kept (the result is
+ * printed as tool text), tiers with none are left out, and anything malformed reads as none.
+ */
+export function requiredNonSlotByTier(sectionPlan: unknown): Record<string, string[]> {
+  if (typeof sectionPlan !== "object" || sectionPlan === null || Array.isArray(sectionPlan)) return {};
+  return Object.fromEntries(
+    Object.entries(sectionPlan as Record<string, unknown>).flatMap(([tier, entry]) => {
+      if (!(STUDIO_TIERS as readonly string[]).includes(tier)) return [];
+      const required = typeof entry === "object" && entry !== null ? (entry as { required?: unknown }).required : undefined;
+      const keys = Array.isArray(required) ? required.filter((k): k is string => typeof k === "string" && getSectionType(k) !== undefined && !isSlotSectionType(k)) : [];
+      return keys.length > 0 ? [[tier, keys]] : [];
+    }),
+  );
+}
 
 /** What the check code inspects, in plain words (source: the check functions named in the header). */
 const INSPECTS: Readonly<Record<string, string>> = {
   D16:
-    "compares the template's section plan for the document tier with the document: every required section key that is not a slot must be present and no forbidden one may be present; each required table preset of the tier (for example the reconciliation table at SERAH) must sit on a block in an active repeatable slot. Slots themselves are judged by SLOT_CONTENT_MISSING. The finding names the missing or forbidden section key or preset. Fix: add that section or table preset (or choose the tier the content is written for).",
+    "compares the template's section plan for the document tier with the document: every required section key that is not a slot must be present and no forbidden one may be present; each required table preset of the tier (for example the reconciliation table at SERAH) must sit on a block in an active repeatable slot. Slots themselves are judged by SLOT_CONTENT_MISSING. The finding names the missing or forbidden section key or preset, and for a missing key that has a fill route it ends with \"; isi: <how to fill it>\" (studio_template_get lists the same per tier). Fix: follow that route (issueStampColophon: the cover slot payload colophon {left, right}, which chapter import cannot produce), add the table preset, or choose the tier the content is written for.",
   D17:
     "looks for the first-page identity statement: either the automatic cover carries an identityString, or a paragraph with role \"identity\" exists in the front matter or in the first chapter. It checks presence only, not wording. Fix: add one paragraph with role identity (what the document is, who wrote it, what it is needed for, one measured anchor) at the start; in Markdown put <!-- role: identity --> on its own line just before that paragraph. Not run when the template sets doc.identityStatement.required = false.",
   D18:

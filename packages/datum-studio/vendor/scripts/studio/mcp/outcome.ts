@@ -19,6 +19,8 @@ const GENUINE = new Set([
   "REMOTE_ERROR",
   "WRITE_INTERRUPTED",
   "USAGE_ERROR",
+  // Swarm 1.3.5 row 26 (T-14): D-258 integrity refusal (HTTP 500); a server defect, never the agent's content.
+  "STRUCTURE_INTEGRITY_REFUSED",
 ]);
 
 /** true = kegagalan nyata (`isError: true`); false = hasil normal yang dapat diperbaiki agen. */
@@ -57,6 +59,8 @@ const HINTS: Readonly<Record<string, string>> = {
   POSITION_MISMATCH: "baca ulang paragraf (studio_document_get view=paragraphs) lalu ulangi dengan at/expect terbaru",
   POSITION_INVALID: "geser at/length ke batas karakter utuh (jangan memotong emoji/pasangan surrogate)",
   PART_CHANGED_BY_OTHER: "bagian yang disebut terakhir ditulis pihak lain; ubah bagian itu dengan studio_edit (membaca revisi terkini), atau kirim tanpa bagian itu",
+  // Swarm 1.3.5 row 26 (T-14, register 1.3.5 §10.7).
+  STRUCTURE_INTEGRITY_REFUSED: "tidak ada yang disimpan; isi bukan penyebabnya: jangan ubah atau buang isi untuk menghindarinya; laporkan correlationId dan rincian.differingBlocks",
 };
 
 /** W3-I1: petunjuk sesudah penolakan identik berulang di satu sesi. */
@@ -66,6 +70,19 @@ export const REPEAT_HINT_SERVER = "server bermasalah; tunggu lalu coba lagi (isi
 /** W3-I1: ambang penolakan identik berturut-turut. */
 export const REPEAT_LIMIT = 3;
 
-export function hintFor(code: string): string {
+/**
+ * Swarm 1.3.5 F-5 (N6): STRUCTURE_INTEGRITY_REFUSED without `details.differingBlocks` comes from a stored revision that
+ * does not reconstruct from its rows (structure/snapshot.ts, revisions/v2/service.ts), not from the D-258 write guard
+ * the register 10.7 hint describes; this hint names what those details do carry.
+ */
+const STRUCTURE_INTEGRITY_STORED_HINT =
+  "revisi tersimpan tidak terekonstruksi dari barisnya; isi kiriman bukan penyebabnya: jangan ubah atau buang isi untuk menghindarinya; laporkan correlationId dan rincian.revisionId";
+
+/** `details` (server reply, optional) only picks between the two STRUCTURE_INTEGRITY_REFUSED hints. */
+export function hintFor(code: string, details?: unknown): string {
+  if (code === "STRUCTURE_INTEGRITY_REFUSED" && details !== undefined) {
+    const differing = details && typeof details === "object" ? (details as { differingBlocks?: unknown }).differingBlocks : undefined;
+    if (!Array.isArray(differing)) return STRUCTURE_INTEGRITY_STORED_HINT;
+  }
   return HINTS[code] ?? "baca rincian, perbaiki masukan, lalu ulangi sekali";
 }

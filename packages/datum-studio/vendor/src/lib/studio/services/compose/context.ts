@@ -6,7 +6,9 @@
  * diajukan ke SR-04 lewat file_requests (tipe lokal sampai diratifikasi).
  */
 import type { NormDocSnapshotV2, ParamMap, ParamValue, StudioTier } from "../../contract";
+import { isFullWrapperTier } from "../../engine/front/texts";
 import { PARAMS_BY_KEY } from "../../params";
+import { uncheckedFigureCount } from "./front";
 import type { ComposeAssetInfo, ComposeInput, SkeletonInput } from "./types";
 
 /** Satu-satunya kunci parameter yang dibaca compose (tingkat dokumen dan slot). */
@@ -31,7 +33,22 @@ export const COMPOSE_PARAM_KEYS = [
   "controlSheet.columns.form",
   // C27 (CV-15, research/38 K-6): unit penyusun pada blok kendali eksplisit sampul; dibuang bila absen/null/bawaan "".
   "cover.controlBlock.preparerUnit",
+  // Swarm 1.3.5 row 26 (T-14): read by compose for the control sheet method statement (front.ts controlSheetFront ->
+  // texts.ts templateMethodStatementText) only for a TERBIT/SERAH document with an unchecked figure; stored only then
+  // (CONTROL_SHEET_TEMPLATE_KEYS), never elided at the default.
+  "controlSheet.methodStatement.text",
+  "controlSheet.verificationChain",
 ] as const;
+
+/**
+ * Swarm 1.3.5 row 26 (T-14): keys compose reads only when `templateMethodStatementText` is used, i.e. the source meta
+ * tier is a full wrapper (TERBIT/SERAH, `isFullWrapperTier`) and at least one figure has unchecked labels
+ * (`uncheckedFigureCount`), unless every control sheet has its own plain method statement (`authorMethodEverywhere`).
+ * Kept in the stored context exactly then, even when equal to the registry default:
+ * `controlSheetTemplateData` has no default fallback (absent = no layers = no text), so eliding the default would
+ * recreate the D-258 refusal. Any other document keeps a byte-identical context (and snapshot sha).
+ */
+const CONTROL_SHEET_TEMPLATE_KEYS: ReadonlySet<string> = new Set(["controlSheet.methodStatement.text", "controlSheet.verificationChain"]);
 
 /**
  * C-5 (research/35 §5): kunci compose opt-in yang dibuang dari konteks tersimpan bila nilainya absen, null, atau sama
@@ -57,21 +74,42 @@ export interface ComposeContextRecord {
 /** Snapshot norm/v2 dengan konteks compose (+). */
 export type ComposedSnapshotV2 = NormDocSnapshotV2 & { compose?: ComposeContextRecord };
 
-function pick(params: ParamMap): Record<string, ParamValue> {
+function pick(params: ParamMap, controlSheetTemplate: boolean): Record<string, ParamValue> {
   const out: Record<string, ParamValue> = {};
   for (const k of COMPOSE_PARAM_KEYS) {
+    if (!controlSheetTemplate && CONTROL_SHEET_TEMPLATE_KEYS.has(k)) continue;
     const v = params[k];
     if (v !== undefined && !elided(k, v)) out[k] = v;
   }
   return out;
 }
 
+/**
+ * T-14: true when the source has at least one control sheet and every one carries a plain, non-empty author method
+ * statement (`{ text }`, which `mapInline` keeps as is): then `controlSheetFront` appends the draft remark to the
+ * author's text and never reads the template keys, so they are not stored (no sha churn for such documents). Any
+ * other shape (runs, no statement, no control sheet payload) counts as "may read the template" and the keys are kept.
+ */
+function authorMethodEverywhere(sections: Readonly<Record<string, unknown>> | undefined): boolean {
+  const sheets = Object.values(sections ?? {}).filter((p): p is { methodStatement?: unknown } => (p as { type?: unknown } | null)?.type === "controlSheet");
+  return (
+    sheets.length > 0 &&
+    sheets.every((p) => {
+      const m = p.methodStatement as { text?: unknown } | undefined;
+      return typeof m?.text === "string" && m.text.trim() !== "";
+    })
+  );
+}
+
 /** Proyeksi masukan compose ke konteks tersimpan (deterministik). */
 export function composeContextOf(input: ComposeInput, tier: StudioTier): ComposeContextRecord {
-  const ctx: ComposeContextRecord = { v: 1, skeleton: input.skeleton, tier, params: pick(input.params) };
+  // T-14: the same condition compose applies (snapshot.ts passes src.meta.tier and uncheckedFigureCount(src.sections)
+  // to controlSheetFront); recompose sees the same source, so the projection is symmetric.
+  const cst = isFullWrapperTier(input.source.meta) && uncheckedFigureCount(input.source.sections) > 0 && !authorMethodEverywhere(input.source.sections);
+  const ctx: ComposeContextRecord = { v: 1, skeleton: input.skeleton, tier, params: pick(input.params, cst) };
   if (input.slotParams) {
     ctx.slotParams = {};
-    for (const [k, p] of Object.entries(input.slotParams)) ctx.slotParams[k] = pick(p);
+    for (const [k, p] of Object.entries(input.slotParams)) ctx.slotParams[k] = pick(p, cst);
   }
   if (input.assets) ctx.assets = { ...input.assets };
   if (input.contractKind !== undefined) ctx.contractKind = input.contractKind;

@@ -55,6 +55,9 @@ const NEXT: Record<string, string> = {
   // 1.3.3 row 70: one call per cause (rincian.fix names it; rincian.expected lists each project path).
   DELIVERABLE_NOT_IN_PROJECT:
     "rincian.expected names each project file of the document's current revision: cause missing -> studio_render that document (whole document, current revision), which verifies it and makes the project copy, then retry; cause sha-mismatch (changed by hand, a render does not overwrite it) or PROJECT_UNWRITABLE (the project folder cannot be written) -> only the person can fix it: ask with studio_mission_request_decision and wait for the answer",
+  // 1.3.5 row 20 (T-15): the row's output names its own docKey row-<id>-<name>; write that document, then the MC-8 gate applies.
+  DELIVERABLE_NOT_BOUND:
+    "write the document the row names: studio_write or studio_document_create with mission and the docKey of rincian.expected (row-<id>-<name>), then studio_render it (whole document, current revision), which verifies it and makes the project copy, then retry",
   KNOWLEDGE_NOT_CONSULTED: "call the tool datum-studio_studio_library_read with the path, mission and row the message names (or another file of rincian.domains, same mission and row), or send knowledgeReason with the row patch saying why the library does not apply, then retry done",
   PROJECT_UNWRITABLE: "only the person can fix the project folder: ask with studio_mission_request_decision and wait for the answer, then retry",
   LABELS_VERIFIED_PERSON_ONLY: "labels_verified is set by the person in Mission Control in the Swarm app: send the call without labels_verified (or with false) and ask the person with studio_mission_request_decision when the labels need their check",

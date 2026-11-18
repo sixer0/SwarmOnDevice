@@ -11,6 +11,7 @@
 import { STUDIO_ERROR_HTTP, StudioNotImplemented, isStudioEngineError, studioError, studioErrorFrom } from "@/lib/studio/contract/errors";
 import type { StudioErrorCode } from "@/lib/studio/contract/enums";
 import type { ValidationIssue } from "@/lib/studio/contract/types/api";
+import { StructureIntegrityError } from "@/lib/studio/services/structure/types";
 import { withCorrelation, type ReqCtx } from "./context";
 import { apiLog } from "./log";
 
@@ -72,6 +73,22 @@ export interface FailureOptions {
  */
 export function failure(e: unknown, ctx: ReqCtx, opts: FailureOptions = {}): Response {
   const prefix = opts.op ? `${opts.op}: ` : "";
+  // Swarm 1.3.5 row 26 (T-14): a D-258 integrity refusal answers 500 with its code and details (shas, pids, addresses;
+  // no content), logged at error level with the same details, so the caller can tell a server defect from bad content.
+  // F-5 (N6): stored-revision throws (structure/snapshot.ts, revisions/v2/service.ts) share the code; only the write
+  // guard sets details.differingBlocks, and the MCP hint (outcome.ts hintFor) is chosen by that field.
+  if (e instanceof StructureIntegrityError) {
+    apiLog({
+      ...ctx,
+      level: "error",
+      message: clip(`${prefix}${e.code}: ${e.message}`),
+      code: e.code,
+      status: STUDIO_ERROR_HTTP[e.code],
+      ...(e.stack ? { stack_trace: e.stack } : {}),
+      context: { ...opts.context, details: e.details },
+    });
+    return withCorrelation(opts.stripDetails ? studioError(e.code, e.message) : studioError(e.code, e.message, e.details), ctx);
+  }
   if (isStudioEngineError(e)) {
     const status = e.httpStatus;
     const serverSide = status >= 500;

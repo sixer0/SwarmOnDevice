@@ -106,6 +106,18 @@ export const ROW_TRANSITIONS: Readonly<Record<RowStatus, readonly RowStatus[]>> 
 /** Row 79 (MC-01): the one wording of the running -> done rule, shared by the refusal, the next-call hint and the update_row description. */
 export const ROW_RUNNING_DONE_RULE = "running -> done needs a note (the check and its result); needs-review is optional"
 
+/**
+ * 1.3.5 row 20 (T-15), F-3 (review 30 B1/N14, C27): the docKeys `row-<rowId>-<name>` an output text names for its own
+ * row, in order, once each. Only a bare key counts: the text is cut into words at every character a path or key cannot
+ * hold (space, comma, colon, quote, bracket ...), a sentence-ending dot is dropped, and a word is a key only when
+ * ROW_DELIVERABLE_KEY (output-gate.ts, the one key rule) matches it whole with this row's id. A path
+ * (`implementation/row-6-report.md`), a file name (`row-6-report.md`), `xrow-2-doc` or another row's key never counts.
+ */
+function ownDocKeys(rowId: string, output: string): string[] {
+  const words = output.split(/[^A-Za-z0-9_.\/\\-]+/).map((w) => w.replace(/\.+$/, ""))
+  return [...new Set(words.filter((w) => ROW_DELIVERABLE_KEY.exec(w)?.[1] === rowId))]
+}
+
 /** §4.4: fields whose change after approval needs a decision. */
 const STRUCTURAL_FIELDS = ["phase", "kind", "deps", "agent", "title", "output", "verification", "ownership", "size", "model"] as const
 /**
@@ -1004,8 +1016,25 @@ export class MissionStore {
   private checkDeliverablesInProject(tx: StoreTx, m: MissionDbRow, rowId: string, to: "done" | "needs-review"): void {
     if (this.host.outputGate?.() !== true) return
     const docs = rowDocuments(tx, m.id, rowId, WORK_REPORT_CONTRACT_KIND)
-    if (docs.length === 0) return
+    if (docs.length === 0) return this.refuseNotBound(rowId, this.rowDb(tx, m.id, rowId).output)
     this.refuseNotInProject(tx, m, docs, contractOf(this.rowDb(tx, m.id, rowId)).deliverables, `row ${rowId} cannot go ${to}`, { row: rowId, to })
+  }
+
+  /**
+   * 1.3.5 row 20 (T-15, register 10.2): a row with no document bound whose `output` names its OWN docKey
+   * `row-<id>-<name>` (a draft row of a document mission gets one by default, row-defaults.ts) promised a Studio
+   * document nobody wrote: refused DELIVERABLE_NOT_BOUND. Any other output (OUTPUT_DEFAULT, a path or file name even
+   * when it contains `row-<id>-<name>`, another row's key) is not gated: a row without bound deliverables is not
+   * blocked (C129). Only the needs-review and done moves reach here; a decision request checks NOT_IN_PROJECT only.
+   */
+  private refuseNotBound(rowId: string, output: string | null): void {
+    const expected = ownDocKeys(rowId, output ?? "")
+    if (expected.length === 0) return
+    throw err("DELIVERABLE_NOT_BOUND", `row ${rowId} names document docKey ${expected.join(", ")} but no document of this mission carries it`, {
+      row: rowId,
+      expected,
+      fix: "studio_write or studio_document_create with mission and docKey, then studio_render",
+    })
   }
 
   private refuseNotInProject(tx: StoreTx, m: MissionDbRow, docs: readonly GateDocument[], items: readonly RowDeliverable[], subject: string, where: Record<string, unknown>): void {

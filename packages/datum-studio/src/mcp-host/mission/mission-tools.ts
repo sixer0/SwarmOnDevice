@@ -24,7 +24,7 @@ import { checkLabelsRequest, labelsCheckText, withLabelsCheck } from "./labels-c
 import { checkMissionSchema, describeAjvError, groupNameOk } from "../../store/mission/validate.ts"
 import { MISSION_GUIDE_URI } from "./mission-guide.ts"
 import { patchCorrection } from "./next-call.ts"
-import { fillMissionDefaults, withDefaultsNamed } from "./row-defaults.ts"
+import { fillMissionDefaults, phaseCollapse, withDefaultsNamed, withPhaseCollapseNamed, type MissionTypeLookup } from "./row-defaults.ts"
 import { readActivityAt, readDeliverables, readMessagesTail, type OutputVerificationSource } from "./deliverables.ts"
 import { EXPORT_PATHS, LEGACY_EXPORT_PATHS, type ExportFileKey } from "./export/render.ts"
 import { knowledgeLines, rowKnowledgeMatcher } from "./knowledge-on-row.ts"
@@ -370,9 +370,12 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
           else delete a.session
         }
         // 1.3.3 row 16 (MC-4): absent mission and row fields get their defaults before validation; the reply names them.
-        const defaulted = fillMissionDefaults(name, a, { type: (id, version) => M.getType(id, version), typeOfMission: (id) => ((m) => (m ? M.getType(m.type, m.typeVersion) : null))(M.get(id)?.mission) })
+        const types: MissionTypeLookup = { type: (id, version) => M.getType(id, version), typeOfMission: (id) => ((m) => (m ? M.getType(m.type, m.typeVersion) : null))(M.get(id)?.mission) }
+        const defaulted = fillMissionDefaults(name, a, types)
+        // 1.3.5 row 19 (T-02): judged on the filled args, before run; shown only when the create succeeds (dryRun too).
+        const collapsed = name === "studio_mission_create" ? phaseCollapse(a, defaulted, types) : undefined
         validateArgs(name, a)
-        const out = withDefaultsNamed(await run(a, session), defaulted)
+        const out = withPhaseCollapseNamed(withDefaultsNamed(await run(a, session), defaulted), collapsed, a)
         if (!readOnly) opts.log("info", `datum-studio-host.mission.${name}`, "mission write", { mission: typeof a.mission === "string" ? a.mission : (a.mission as { id?: unknown } | undefined)?.id, agent: session.agentId, dryRun: a.dryRun === true })
         const notes = sessionNotesOf(a)
         return notes.length > 0 ? okResult(name, `${out.text}\n${notes.join("\n")}`, { ...out.data, sessionNotes: notes }) : okResult(name, out.text, out.data)

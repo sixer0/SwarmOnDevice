@@ -94,6 +94,9 @@ export const STORE_ERROR_CODES = [
   "KNOWLEDGE_NOT_CONSULTED",
   "PROJECT_UNWRITABLE",
   "LABELS_VERIFIED_PERSON_ONLY",
+  // 1.3.5 row 20 (T-15, register 10.2): a row whose output names its own docKey row-<id>-<name> and no document of
+  // the mission carries it (needs-review and done, output gate on).
+  "DELIVERABLE_NOT_BOUND",
 ] as const
 
 export type StoreErrorCode = (typeof STORE_ERROR_CODES)[number]

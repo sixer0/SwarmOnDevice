@@ -392,6 +392,10 @@ export const STUDIO_ERROR_CODES = [
   "CHART_CUSTOM_FORM_UNSUPPORTED",
   // Swarm patch (row 69a, C78; templates spec §4): new document on an archived template. 403.
   "TEMPLATE_ARCHIVED",
+  // Swarm 1.3.5 row 26 (T-14): the D-258 guard refused a write because the revision does not reconstruct from its
+  // rows (a server defect, not the agent's content). 500, with details.differingBlocks. Placed before
+  // FIGURE_OVER_CAPACITY, which row 158's test pins as the last entry.
+  "STRUCTURE_INTEGRITY_REFUSED",
   // Swarm patch (row 158, U24 B): a diagram/chart over engine capacity is refused, not squeezed. 422.
   "FIGURE_OVER_CAPACITY",
 ] as const;

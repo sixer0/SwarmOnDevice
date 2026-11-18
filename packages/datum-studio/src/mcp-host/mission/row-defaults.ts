@@ -8,6 +8,7 @@
  * reply can say so. Input that does not have the expected shape is left alone for the schema check.
  */
 import type { RowModel, MissionTypeDoc } from "../../store/mission/types.ts"
+import { ROW_DELIVERABLE_KEY } from "../../store/mission/output-gate.ts"
 
 /**
  * Mission owner: the store's own name for the orchestrating role (decisions `by: controller`, messages
@@ -25,6 +26,23 @@ export const AGENT_DEFAULT = "general"
 /** Row output: says that nothing was named. Not a path, so nothing reads it as a document or a promised file. */
 /** @internal test seam */
 export const OUTPUT_DEFAULT = "no output named for this step"
+/** 1.3.5 row 20 (T-15, register 10.2): the name part of a draft row's default docKey `row-<id>-doc`. */
+const ROW_DOC_KEY_SUFFIX = "doc"
+/**
+ * 1.3.5 row 20 (T-15, register 10.2): the default output of a row of mission type `document` whose kind is `draft`. It
+ * names the row's own docKey, so the store's DELIVERABLE_NOT_BOUND gate holds the row until a document of the mission
+ * carries that key (then MC-5 and MC-8 hold the render and the project copy). No `/` in the text: it is not a path.
+ */
+/** @internal test seam */
+export function documentOutputDefault(id: string): string {
+  return `Studio document, docKey row-${id}-${ROW_DOC_KEY_SUFFIX}: write it with mission and this docKey, then studio_render (it copies the verified file into the mission deliverables folder)`
+}
+/** The output default of a filled row: the docKey text for a draft row of a `document` mission with a valid id, else OUTPUT_DEFAULT. */
+function outputDefaultFor(row: Rec, type: MissionTypeDoc | null): string {
+  const id = row.id
+  if (type?.id !== "document" || row.kind !== "draft" || typeof id !== "string" || !ROW_DELIVERABLE_KEY.test(`row-${id}-${ROW_DOC_KEY_SUFFIX}`)) return OUTPUT_DEFAULT
+  return documentOutputDefault(id)
+}
 /** Row verification: points at the rule that still holds (running -> done needs a note with the check and its result). */
 /** @internal test seam */
 export const VERIFICATION_DEFAULT = "the done note names the check that was run and its result"
@@ -103,9 +121,55 @@ function fillRow(row: Rec, id: string | undefined, type: MissionTypeDoc | null, 
   fill("deps", [])
   fill("size", "S")
   fill("status", "pending")
-  fill("output", OUTPUT_DEFAULT)
+  fill("output", outputDefaultFor(row, type))
   fill("verification", VERIFICATION_DEFAULT)
   if (fields.length > 0) filled.rows.push({ row: typeof row.id === "string" ? row.id : (id ?? "?"), fields })
+}
+
+/** 1.3.5 row 19 (T-02, register 10.1): every non-dropped row of a create landed in one phase that a default chose. */
+interface PhaseCollapseWarning {
+  code: "PHASES_COLLAPSED"
+  /** The one phase every row is in. */
+  phase: string
+  /** The ids of those rows, in row order. */
+  rows: string[]
+  /** The type's phase ids, in order. */
+  phases: string[]
+}
+
+/**
+ * 1.3.5 row 19 (T-02): a warning, never a refusal, for `studio_mission_create` (dryRun and real) when the type has two
+ * or more phases, two or more non-dropped rows all end in the same phase, and at least one of them got its phase from
+ * the default. A one-row mission, rows that spread, or rows whose sender chose the one phase explicitly get none (a
+ * value you send is never replaced, and never second-guessed). Call after `fillMissionDefaults` on the same args.
+ */
+export function phaseCollapse(args: Rec, filled: DefaultsFilled, lookup: MissionTypeLookup): PhaseCollapseWarning | undefined {
+  const m = args.mission
+  if (!isRec(m) || !Array.isArray(m.rows) || typeof m.type !== "string") return undefined
+  const type = lookup.type(m.type, typeof m.typeVersion === "number" ? m.typeVersion : undefined)
+  if (!type || type.phases.length < 2) return undefined
+  const rows = m.rows.filter((r): r is Rec => isRec(r) && r.status !== "dropped")
+  if (rows.length < 2 || !rows.every((r) => typeof r.phase === "string" && typeof r.id === "string")) return undefined
+  const phase = rows[0].phase as string
+  if (!rows.every((r) => r.phase === phase)) return undefined
+  const defaulted = new Set(filled.rows.filter((r) => r.fields.includes("phase")).map((r) => r.row))
+  if (!rows.some((r) => defaulted.has(r.id as string))) return undefined
+  const phases = [...type.phases].sort((a, b) => a.order - b.order).map((p) => p.id)
+  return { code: "PHASES_COLLAPSED", phase, rows: rows.map((r) => r.id as string), phases }
+}
+
+/** The one text line for a PHASES_COLLAPSED warning (register 10.1 wording). */
+function phaseCollapseLine(w: PhaseCollapseWarning, type: string): string {
+  // The register sentence says "the first phase"; a sent kind can default every row into a later phase instead.
+  const where = w.phase === w.phases[0] ? `the first phase of type "${type}"` : `the first phase of type "${type}" that allows the kind sent`
+  return `warning PHASES_COLLAPSED: all ${w.rows.length} rows fell into phase "${w.phase}" (${where}); send phase and kind per row (phases: ${w.phases.join(" > ")}). dryRun shows this before anything is stored.`
+}
+
+/** The tool reply with the warning: one more text line and `data.warnings`; unchanged when there is none. */
+export function withPhaseCollapseNamed<T extends { text: string; data: Record<string, unknown> }>(out: T, warning: PhaseCollapseWarning | undefined, args: Rec): T {
+  if (warning === undefined) return out
+  const type = isRec(args.mission) && typeof args.mission.type === "string" ? args.mission.type : "?"
+  return { ...out, text: `${out.text}\n${phaseCollapseLine(warning, type)}`, data: { ...out.data, warnings: [warning] } }
 }
 
 const MAX_GROUPS = 6

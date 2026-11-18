@@ -3231,12 +3231,17 @@ transaksi baca-saja tanpa menyimpan; keduanya memakai kuota `validate`, bukan `r
 
 ### 17.14 Misi: menutup baris dan membaca pustaka pengetahuan
 
-- `studio_mission_create`: misi terkecil adalah `{ id, title, type, rows: [{ title }] }`. Medan yang tidak dikirim
-  diberi nilai bawaan: id baris = urutan daftar, `phase` dan `kind` = yang pertama dari jenis misi, `agent` `general`,
-  model dari agent (tak terpetakan: `inherit`), `deps` `[]`, `size` `S`, `status` `pending`, teks output dan verifikasi
-  tetap, pemilik misi `controller`. Baris jawaban "defaults filled (...)" dan `data.defaulted { mission, rows[{ row,
-  fields }] }` menyebutnya; nilai yang kamu kirim tidak pernah diganti. `studio_mission_update_row` `rows[].add` memakai
-  bawaan yang sama (`add.id` bawaannya `id` tambalan).
+- `studio_mission_create`: misi terkecil adalah `{ id, title, type, rows: [{ title, phase, kind }] }` (skill
+  mission-control: "The smallest mission is id, title, type and per row title, phase and kind"); misi satu baris boleh
+  `rows: [{ title }]`. Medan yang tidak dikirim diberi nilai bawaan: id baris = urutan daftar, `phase` dan `kind` = yang
+  pertama dari jenis misi, `agent` `general`, model dari agent (tak terpetakan: `inherit`), `deps` `[]`, `size` `S`,
+  `status` `pending`, teks output dan verifikasi tetap (kecuali baris `kind` `draft` misi jenis `document`: output
+  bawaannya menyebut `docKey` `row-<id>-doc`, lihat `DELIVERABLE_NOT_BOUND` di bawah), pemilik misi `controller`. Baris
+  jawaban "defaults filled (...)" dan `data.defaulted { mission, rows[{ row, fields }] }` menyebutnya; nilai yang kamu kirim tidak pernah diganti. `studio_mission_update_row` `rows[].add` memakai
+  bawaan yang sama (`add.id` bawaannya `id` tambalan). Bila jenis misi punya dua fase atau lebih, misi punya dua baris
+  atau lebih, dan semua baris jatuh ke satu fase karena bawaan, `studio_mission_create` (juga `dryRun`) tetap menerima
+  misi tetapi menjawab peringatan `PHASES_COLLAPSED`: satu baris teks `warning PHASES_COLLAPSED: ...` dan
+  `data.warnings [{ code, phase, rows, phases }]`. Kirim `phase` dan `kind` per baris.
 - Penolakan `SCHEMA_INVALID` dan `STATUS_TRANSITION` membawa `error.corrected { arguments, changed }` bila perbaikannya
   pasti: kirim `arguments` itu lagi apa adanya. Bila tidak, `error.fields [{ field, allowed }]` menyebut tiap medan yang
   salah dengan nilai sahnya. Server tidak pernah menerapkan koreksi sendiri. Tambalan yang ditolak di dalam panggilan
@@ -3263,6 +3268,12 @@ transaksi baca-saja tanpa menyimpan; keduanya memakai kuota `validate`, bukan `r
   proyek membawa `hasProjectCopy: true` dan `projectFiles` (`path`, `absolutePath`, `format`, `docRev`, `revisionNo`,
   `sha256`, `latest`, `present`); `present` adalah pemeriksaan keberadaan saat dibaca, hash adalah yang dicatat saat
   disalin.
+- `DELIVERABLE_NOT_BOUND` (baris `needs-review` atau `done`, gerbang output menyala): `output` baris menyebut `docKey`
+  miliknya sendiri `row-<id>-<nama>` (seperti output bawaan baris `draft` misi jenis `document`, `row-<id>-doc`), tetapi
+  belum ada dokumen misi ini yang membawanya. `rincian` `{ row, expected, fix }` menyebut `docKey` yang diharapkan. Tulis
+  dokumennya dengan `studio_write` atau `studio_document_create` dengan `mission` dan `docKey` itu, lalu `studio_render`;
+  sesudah itu gerbang `DELIVERABLE_NOT_IN_PROJECT` dan `OUTPUT_UNVERIFIED` yang berlaku. Baris lain (output bawaan
+  "no output named for this step", path, atau `docKey` baris lain) tidak terkena.
 - Pustaka pengetahuan teknis GSP: `studio_library_read { path, mission?, row?, cursor? }` membaca satu berkas
   pustaka; `path` seperti di indeks pemicu (`read_order`). Dengan `mission` dan `row` dari baris yang `running`, bacaan
   dicatat di `knowledge` baris itu (syarat tutup baris); tanpa keduanya berkas tetap diberikan, tidak dicatat. Berkas

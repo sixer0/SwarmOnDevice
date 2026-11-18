@@ -102,6 +102,8 @@ export const STUDIO_ERROR_HTTP: Readonly<Record<StudioErrorCode, number>> = {
   // Swarm patch (row 158, U24 B; engine/figure-capacity.ts): figure over engine capacity, refused
   // with details {limit, measured, suggestion}. Same status as BY_CONSTRUCTION_FAILED (422).
   FIGURE_OVER_CAPACITY: 422,
+  // Swarm 1.3.5 row 26 (T-14): D-258 integrity refusal; 500 (server defect, never a content problem) with a code.
+  STRUCTURE_INTEGRITY_REFUSED: 500,
 };
 
 /** Galat mesin/layanan bertipe kode; route memetakan ke HTTP lewat studioError. */

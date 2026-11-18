@@ -117,15 +117,20 @@
   "row41b": "2026-11-13: 1.2.7 row 41b (M2-02, C50; T-18 N7-074). 1 vendor file re-patched (files[].patch_row41b, before = previous sha256; status unchanged): scripts/studio/mcp/write-tools.ts (studio_write description: the quota exception is set by an admin, agents ask the person; D22 and figure.quota.exceptionReason kept). Description 448 chars; default tools/list 29960 B unchanged. Diff in docs/2026-11-13_swarm_1_2_7_patch/implementation/41b_diffs/. counts by delta: bytes 9979969 -> 9979970 (+1); files/copied/patched/replaced/added unchanged. patch_rows += 41b",
   "row36b": "2026-11-13: 1.2.7 row 36b (T-12, AC-T12, N7-138 feeding N7-068). 1 vendor file re-patched (files[].patch_row36b, before = previous sha256; status unchanged): engine/diagram/build/svg.ts (DiagramBuildReport.furniture {keyLines, sourceLines, heightMm} set only for apparatus figure from keyTexts, srcLines and furnitureMm; report only, SVG bytes unchanged). Not lint closure (guard.ts isLintClosurePath; skillSha unchanged). Diff in docs/2026-11-13_swarm_1_2_7_patch/implementation/36b_row36b_diffs/. counts by delta: bytes 9977858 -> 9978454 (+596); files/copied/patched/replaced/added unchanged. patch_rows += 36b",
   "row37b": "2026-11-13: 1.2.7 row 37b (C32/C42 integration: guide sentences for N-10, N-11, T-11, T-12; file requests rows 38, 39). 1 vendor file re-patched (files[].patch_row37b, before = previous sha256; status unchanged): docs/STUDIO-AGENT-GUIDE.md (4: DT-10a ID-list break after , ; / above 16 characters, URLs never break (N-11, rows 40/40b); 4.1.2 step 2: inline v2 needs only family and nodes, direction through patch {spec:{direction:\"LR\"}}, top-level direction refused (T-11, row 39); 8.3: studio_write render failure names code and check, retry reuses the document, NOT_BOUND_TO_ROW / NO_CURRENT_DELIVERABLE are by design (N-10, row 38); 8.4: standalone preview prints the perabot line (T-12, row 36b)). Diff in docs/2026-11-13_swarm_1_2_7_patch/implementation/37b_row37b_diffs/. counts by delta: bytes 9978966 -> 9979969 (+1003); files/copied/patched/replaced/added unchanged. patch_rows += 37b",
-  "row37c": "2026-11-13: 1.2.7 row 37c (C54; guide follow-up of row 40d, AC-N11). 1 vendor file re-patched (files[].patch_row37c, before = previous sha256; status unchanged): docs/STUDIO-AGENT-GUIDE.md (4: the DT-10a Lebar tabel sentence follows the overflow-only rule: ID list without spaces breaks after , ; / above 16 characters and only when it does not fit its column; URL, document number and path never break and are counted whole). Diff in docs/2026-11-13_swarm_1_2_7_patch/implementation/37c_row37c_diffs/. counts by delta: bytes 9986929 -> 9986981 (+52); files/copied/patched/replaced/added unchanged. patch_rows += 37c"
+  "row37c": "2026-11-13: 1.2.7 row 37c (C54; guide follow-up of row 40d, AC-N11). 1 vendor file re-patched (files[].patch_row37c, before = previous sha256; status unchanged): docs/STUDIO-AGENT-GUIDE.md (4: the DT-10a Lebar tabel sentence follows the overflow-only rule: ID list without spaces breaks after , ; / above 16 characters and only when it does not fit its column; URL, document number and path never break and are counted whole). Diff in docs/2026-11-13_swarm_1_2_7_patch/implementation/37c_row37c_diffs/. counts by delta: bytes 9986929 -> 9986981 (+52); files/copied/patched/replaced/added unchanged. patch_rows += 37c",
+  "row26_135": "2026-11-18: 1.3.5 row 26 (T-14, AC-T14-1..4; register 1.3.5 section 10.7). 8 vendor files (files[].patch_row26, before = previous sha256): copied -> patched services/compose/context.ts (COMPOSE_PARAM_KEYS += controlSheet.methodStatement.text, controlSheet.verificationChain; stored only for a TERBIT/SERAH source with an unchecked figure and no plain author method statement, kept at the default), contract/types/v2/norm.ts (NORM_COMPOSE_PARAM_KEYS same two keys, same order), services/submit/integrity.ts (details.differingBlocks, first block named in the message, recomposer resolved per call), http/errors.ts (failure() maps StructureIntegrityError to 500 { code, error, details } and logs the details at error level), scripts/studio/mcp/outcome.ts (GENUINE + HINTS STRUCTURE_INTEGRITY_REFUSED); re-patched contract/enums.ts and contract/errors.ts (STRUCTURE_INTEGRITY_REFUSED, 500), services/structure/types.ts (StructureIntegrityError carries code and httpStatus). Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/26_row26_diffs/. counts by delta: copied 388 -> 383, patched 178 -> 183, bytes 10663240 -> 10669984 (+6744). patch_rows += row26-135-t14-compose-integrity",
+  "row25_135": "2026-11-18: 1.3.5 row 25 (T-13, AC-T13-1..3; register 1.3.5 section 10.6). 1 vendor file re-patched (files[].patch_row25_135, before = previous sha256; status stays replaced): engine/browser/runtime.ts (work folder datum-studio-render-p<pid>-XXXXXX; NEW export sweepRenderWorkdirs, called by openHostStore after failInterruptedRenderJobs: dead owner -> removed, alive/EPERM/own pid -> kept, unmarked older than 24 h -> removed). Diff in docs/2026-11-18_swarm_1_3_5_patch/implementation/25_row25_diffs/. counts by delta: bytes 10655619 -> 10659365 (+3746); files/copied/patched/replaced/added unchanged. Recorded by F-5 (N3). patch_rows += row25-135-t13-render-sweep",
+  "row27_135": "2026-11-18: 1.3.5 row 27 (T-16, AC-T16-1..3; register 1.3.5 section 10.8). 3 vendor files re-patched (files[].patch_row27_135, before = previous sha256; statuses unchanged): scripts/studio/mcp/doc-tools.ts (+550: studio_template_get data.requiredNonSlot and one 'wajib tier' line per tier), engine/lint/structure/checks-d.ts (+318: d16 detail ends with '; isi: <hint>' when the key has a fill route), registry/lint-explain.ts (+3007: NON_SLOT_FILL_HINTS, nonSlotFillHint, requiredNonSlotByTier, INSPECTS.D16 text). Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/27_row27_diffs/. counts by delta: bytes 10659365 -> 10663240 (+3875); files/copied/patched/replaced/added unchanged. Recorded by F-5 (N3). patch_rows += row27-135-t16-lint-hint",
+  "row21_135": "2026-11-18: 1.3.5 row 21 (T-02 / T-15 Mission Control wording; bytes re-recorded by integration pass I3, annotation completed by F-5, N2). 1 vendor file re-patched (files[].patch_row21_135, before = patch_row129.after_sha256; status unchanged): docs/STUDIO-AGENT-GUIDE.md (17.14: smallest mission { id, title, type, rows: [{ title, phase, kind }] } with the register sentence, draft-row docKey default, PHASES_COLLAPSED paragraph; DELIVERABLE_NOT_BOUND bullet after DELIVERABLE_NOT_IN_PROJECT). Diff in docs/2026-11-18_swarm_1_3_5_patch/implementation/21_row21_diffs/. counts by delta: bytes 10669984 -> 10671346 (+1362); files/copied/patched/replaced/added unchanged. patch_rows += row21-135-mc-wording",
+  "rowF5_135": "2026-11-18: 1.3.5 follow-up F-5 (C27; review backlog N6, N12, N16). 5 vendor files re-patched (files[].patch_rowF5_135, before = previous sha256; statuses unchanged): scripts/studio/mcp/outcome.ts (+965: hintFor(code, details?) gives STRUCTURE_INTEGRITY_REFUSED without details.differingBlocks a stored-revision hint; the register 10.7 hint is unchanged for the D-258 guard), scripts/studio/mcp/tools.ts (+15: passes error.details to hintFor), http/errors.ts (+222: comment only), services/submit/integrity.ts (+30: blank line removed, per-call resolve comment), engine/browser/runtime.ts (+555: RENDER_WORKDIR_OWNED_MAX_AGE_MS 7 days; an owned folder older than that is removed even when its pid answers alive or EPERM, never this process's own). Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/f5_rowf5_diffs/. counts by delta: bytes 10671346 -> 10673133 (+1787); files/copied/patched/replaced/added unchanged. patch_rows += rowF5-135-studio-cleanups"
  },
  "counts": {
   "files": 621,
-  "copied": 388,
-  "patched": 178,
+  "copied": 383,
+  "patched": 183,
   "replaced": 12,
   "added": 43,
-  "bytes": 10655619
+  "bytes": 10673133
  },
  "files": [
   {
@@ -154,9 +159,9 @@
   {
    "path": "docs/STUDIO-AGENT-GUIDE.md",
    "status": "patched",
-   "bytes": 221601,
+   "bytes": 222963,
    "source_sha256": "b5429f89523246431aacbfc37749d22c0cf062bbf3f634c4bc269db295e783bb",
-   "sha256": "1438451a9caace7f6a5e0a6b00828054d103fe52c773315e259321ce5d3acdf1",
+   "sha256": "4842aafea6fdab2a0fa56fcaccb8b294fbaeb9d0574f6da1d6525effc6958308",
    "patch_row35f": {"id": "128-35f-hn6-entry-collision-guide", "row": "35f", "decision": "1.2.8 C144 (AC-HN6, N8-341)", "summary": "4.1.2 Cakupan sentence: GEOM_ENTRY_COLLISION is reported by the engine when two connectors are glued to the same side slot (row 56b) and on hand-drawn or imported SVG; remedy: move one end to another slot or side, or unglue so the router chooses", "diff_base": "sha256 before this row", "before_sha256": "559add502bedf4eea2ea73ec978d2efcd184c798e38beea0384378a873247211", "after_sha256": "a392f5fde4b5fcb5af3d5333d6345c331b92259504d3521384b8417fea819b34", "diff": "docs/2026-11-13_swarm_1_2_8_patch/implementation/35f_row35f_diffs/STUDIO-AGENT-GUIDE.md.diff", "diff_sha256": "7e37cbeec2bcc72799236907d7bfaccb18253add30b80267d21b2dce74393c23"},
    "patch_row58": {"id": "128-58-vis10-guide", "row": "58", "decision": "1.2.8 row 58 (AC-VIS10, N8-382; user item 7)", "summary": "4.1.2 after step 5: paragraph Bentuk dan konektor setara Visio (three shape sets, studio://skema/diagram-visio, persistence channels, diagram-flow skill) and a 17-row table Visio -> Studio field/token for every 01f shape, container and connector row; notation, label-below, figure.lattice per width, width limits, group in swimlane, one-lattice gap, decision entry rules", "diff_base": "sha256 before this row", "before_sha256": "97c67cad6046fdd88136d36c71edf205267f4ad5a3b215a17f1fb0f89abd697e", "after_sha256": "559add502bedf4eea2ea73ec978d2efcd184c798e38beea0384378a873247211", "diff": "docs/2026-11-13_swarm_1_2_8_patch/implementation/58_row58_diffs/STUDIO-AGENT-GUIDE.md.diff", "diff_sha256": "ff59520d9255cab826a51dff289bf99bff41759b3956f6f7441b66feda2d7551"},
    "patch_row35":{"id": "128-35-hnb3", "row": "35", "decision": "1.2.8 row 35 (AC-HNB, AC-HNB2, AC-HNB3; N8-339; C25)", "summary": "4.1.2 connector-end table: GEOM_STUB_SEGMENT suggestion cell = the new engine text (row97b pin quotes the engine suggestion)", "diff_base": "sha256 before this row", "before_sha256": "c74e80c4fdd137edd765cf1920f37cd12f53ca4ffa3372fb04965c1852c97210", "after_sha256": "97c67cad6046fdd88136d36c71edf205267f4ad5a3b215a17f1fb0f89abd697e", "diff": "docs/2026-11-13_swarm_1_2_8_patch/implementation/35_row35_diffs/STUDIO-AGENT-GUIDE.md.diff", "diff_sha256": "be4679aa624605b17ce41f985892729531fa6920265e462c2700504509a9a5cb"},
@@ -171,7 +176,8 @@
    "patch_row213": {"id": "row213-cover-colophon", "row": "213", "decision": "1.2.4 patch P15", "summary": "§5.4 cover table: colophon shape { left: { text }, right: { text } } (both sides required, text objects); §5.7 after the D16/D17/D18 table: minimal valid cover payload with colophon (studio:validate studio.slot/v2)", "before_sha256": "0b1fddbd63d0120baad9fd5d4088620c561d5bfd19a5607343521319e4f57389", "after_sha256": "4aead3d2032d5add430cc73433f18a88ef17a97ea102dafd0acb8a0895ff35e6", "diff": "docs/2026-11-09_swarm_1_2_3_patch/implementation/213_row213_diffs/STUDIO-AGENT-GUIDE.md.diff"},
    "patch_row97b": {"id": "row97b-g04-diagram-section", "row": "97b", "decision": "1.2.6 G-04, G-01 (U5)", "summary": "NEW §4.1.2: studio_figure_preview { documentId, block } inline, studio_figure_revise partial patch (spec deep merge, arrays replaced, SCHEMA_INVALID on a missing required key), FIGURE_GRAPH_DELTA / structuredContent.graphDelta, studio_render with figures png and pages: PNGs, dual gate; direction TB/LR on flow (TB 4/5 per rank, LR 3/4 ranks, 6 per rank, DATUM-37-lebar, P1-direction, aliases); caption without the GAMBAR token, <= 100 chars, CAPTION_WRAP/CAPTION_TRUNCATED; GEOM_ENTRY_COLLISION, GEOM_STUB_SEGMENT, GEOM_ARROW_TANGENT with the autofit suggestions; STUDIO-MCP.md links (§1.1, §17.0) replaced", "before_sha256": "4aead3d2032d5add430cc73433f18a88ef17a97ea102dafd0acb8a0895ff35e6", "after_sha256": "316ed65264cc73429ef092926a30d0ab559942d92766dc57bd74e4c70e55bb76", "diff": "docs/2026-11-12_swarm_1_2_6_patch/implementation/97b_row97b_diffs/STUDIO-AGENT-GUIDE.md.diff"},
    "patch_row98": {"id": "row98-g04-render-verify-lint-assets-quota", "row": "98", "decision": "1.2.6 G-04, W-09, T-14, W-13, T-18 (U5)", "summary": "NEW §8.3 studio_render over MCP (call shape, 540 s STUDIO_RENDER_CALL_TIMEOUT_MS, -32001/REMOTE_UNREACHABLE follow-up studio_document_status then studio_file_verify, rev<N> file names, FIGURE_PREPARE_FAILED placeholder -> RENDER_UNVERIFIED(U24)); §8.4 two meanings of verified (FILE_VERIFIED(sha256) vs RENDER_VERIFIED(U24), OVERLAP_CLIP diukur m/n halaman, MEASURE_BATCH_PAGES, dual gate machine + eyes, standalone preview not the gate); §8.5 findings paging (LINT_FINDINGS_PAGE_MAX 500, findingsPage, nextOffset); §8.6 figure quota D22 (figure.quota.maxPerDocument, figure.quota.exceptionReason, ADMIN surface); §8.7 .bak/ backups (BACKUP_KEEP 5, backupResidue, backupRemoved); NEW §10.1 studio_asset_put (path | dataBase64, PNG/JPEG, limits, metadata warning and strip commands, sha256 reference); §1.1 pointer", "before_sha256": "316ed65264cc73429ef092926a30d0ab559942d92766dc57bd74e4c70e55bb76", "after_sha256": "f21af643d4d10f843f68d6f7bc5fb005b573cb4347a934f46aa3a1d1a90a2a06", "diff": "docs/2026-11-12_swarm_1_2_6_patch/implementation/98_row98_diffs/STUDIO-AGENT-GUIDE.md.diff", "diff_sha256": "3d59532ab034df1b98bbf5c89fc4bec42de394a089c245749cfa43051301aeef"},
-   "patch_row129": {"id": "row129-swarm-1-3-3-integration", "row": "129", "decision": "C8, C10, C16 (Swarm 1.3.3 wave integration re-pin, one note per file)", "summary": "Swarm 1.3.3 patch, rows 16, 17, 20, 25, 26, 27, 32, 34-39, 43-45, 50-53, 56-66, 68-71, 74-78, 84-87, 100-103, 114, 116, 133, 135, 138-141: net change since d463b707b9; per-row detail in docs/2026-11-17_swarm_1_3_3_patch/implementation/<row>_*.md. Plus row 129 (integration): the guide lines collected from the reports", "diff_base": "sha256 pinned at d463b707b9", "before_sha256": "a392f5fde4b5fcb5af3d5333d6345c331b92259504d3521384b8417fea819b34", "after_sha256": "1438451a9caace7f6a5e0a6b00828054d103fe52c773315e259321ce5d3acdf1"}
+   "patch_row129": {"id": "row129-swarm-1-3-3-integration", "row": "129", "decision": "C8, C10, C16 (Swarm 1.3.3 wave integration re-pin, one note per file)", "summary": "Swarm 1.3.3 patch, rows 16, 17, 20, 25, 26, 27, 32, 34-39, 43-45, 50-53, 56-66, 68-71, 74-78, 84-87, 100-103, 114, 116, 133, 135, 138-141: net change since d463b707b9; per-row detail in docs/2026-11-17_swarm_1_3_3_patch/implementation/<row>_*.md. Plus row 129 (integration): the guide lines collected from the reports", "diff_base": "sha256 pinned at d463b707b9", "before_sha256": "a392f5fde4b5fcb5af3d5333d6345c331b92259504d3521384b8417fea819b34", "after_sha256": "1438451a9caace7f6a5e0a6b00828054d103fe52c773315e259321ce5d3acdf1"},
+   "patch_row21_135": {"id": "row21-135-mc-wording", "row": "21", "decision": "1.3.5 T-02 / T-15 (row 21; bytes and sha re-recorded by integration pass I3, annotation by F-5 for review N2; C19)", "summary": "17.14: smallest mission { id, title, type, rows: [{ title, phase, kind }] } with the mission-control register sentence (one-row mission may send rows: [{ title }]); draft row of a document mission defaults its output to docKey row-<id>-doc; PHASES_COLLAPSED warning paragraph (text line + data.warnings); NEW bullet DELIVERABLE_NOT_BOUND after DELIVERABLE_NOT_IN_PROJECT (cause, rincian { row, expected, fix }, studio_write / studio_document_create + studio_render)", "diff_base": "sha256 before this row (= patch_row129.after_sha256)", "before_sha256": "1438451a9caace7f6a5e0a6b00828054d103fe52c773315e259321ce5d3acdf1", "after_sha256": "4842aafea6fdab2a0fa56fcaccb8b294fbaeb9d0574f6da1d6525effc6958308", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/21_row21_diffs/STUDIO-AGENT-GUIDE.md.diff", "diff_sha256": "a72cc30b6e2973a1b451e4b9fcd10e37977f4154d8ead856d7d235c410077291"}
   },
   {
    "path": "prisma/seed-derived-presets.ts",
@@ -302,9 +308,10 @@
   {
    "path": "scripts/studio/mcp/doc-tools.ts",
    "status": "patched",
-   "bytes": 79571,
+   "bytes": 80121,
    "source_sha256": "af47f4e9a923028b33ead625d6b22d9c7a308e5d430cf1bde5f09a9e32fc7df8",
-   "sha256": "326f8eaa01fcc5e6a48006ca9a224d6f9f20d9dda38af6b1106cd7f659c461d0",
+   "sha256": "3d11547073d7b8ea1214c209d494b1d4a851b49bf73716162c5571d38ac4f3e6",
+   "patch_row27_135": {"id": "row27-135-t16-lint-hint", "row": "27", "decision": "1.3.5 T-16 (U4; AC-T16-3; register 10.8)", "summary": "studio_template_get: data.requiredNonSlot {<TIER>: [key...]} from version.sectionPlan (requiredNonSlotByTier: STUDIO_TIERS and registered non-slot section keys only) and one text line per tier 'wajib tier <TIER> di luar slot: <key> (isi: <hint>), ...' after the slot lines; description and schema unchanged", "before_sha256": "326f8eaa01fcc5e6a48006ca9a224d6f9f20d9dda38af6b1106cd7f659c461d0", "after_sha256": "3d11547073d7b8ea1214c209d494b1d4a851b49bf73716162c5571d38ac4f3e6", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/27_row27_diffs/scripts_studio_mcp_doc-tools.ts.diff", "diff_sha256": "8f5c6ee5945a70b3849cb11131115f8ca19669d6654e461fc84419b5e654705f"},
    "patch_row33": {"id": "128-33-hna", "row": "33", "decision": "1.2.8 row 33 (AC-HNA, H-NA, D-H8; N8-205)", "summary": "studio_chapter_submit prepare: a JSON-string submission is parsed once (parseJsonArgOnce) before the schema; a parsed object replaces it with warning ARGS_PARSED, anything else keeps INVALID_ARGUMENT /submission must be object; description and schema unchanged", "before_sha256": "0cf32b93b0bc57e35d21756eb9ff1a4d0c0b8bd12c69ee3f34e8655014c879e5", "after_sha256": "5cde02720abd09712e259d0268db75a7925f9bb96cb8a8747e60d1ec58d992b4", "diff": "docs/2026-11-13_swarm_1_2_8_patch/implementation/33_row33_diffs/scripts_studio_mcp_doc-tools.ts.diff", "diff_sha256": "d233c8c69d9532b8e174830677b98b59205e12c99daad73d3af8fa82308dc2fb"},
    "patch_row32": {"id": "128-32-hn13", "row": "32", "decision": "1.2.8 row 32 (AC-HN13, H-N13; N8-208, N8-209)", "summary": "studio_chapter_import_markdown summary counts fences kept as code (warnings DIAGRAM_FENCE_INVALID + FENCE_KEPT_AS_CODE): importSummary.keptAsCode and text '<n> konstruk dipetakan, <m> kept as code, <w> peringatan, <d> dibuang'; description and schema unchanged", "before_sha256": "6ade167842fae5b4a145def40b6c35b7beb1ddc0414ce55e1af8123e92ccc06d", "after_sha256": "0cf32b93b0bc57e35d21756eb9ff1a4d0c0b8bd12c69ee3f34e8655014c879e5", "diff": "docs/2026-11-13_swarm_1_2_8_patch/implementation/32_row32_diffs/scripts_studio_mcp_doc-tools.ts.diff", "diff_sha256": "75c1c2b588a83c32d44f103c6a0ae2dacb4f208d293d515bfc3a75cf94ab24ab"},
    "patch_row35b": {"id": "127-35b-n3-status-counts", "row": "35b", "decision": "1.2.7 row 35b (AC-N3, N7-063)", "summary": "studio_document_status text: FAIL per kode counts findings, not rows (a code whose FAIL summary row carries findingsAll counts its real total; the summary row is never a finding); one line per such code after FAIL per kode: '<CODE>: total N (dirinci I, tidak dirinci R)' (N7-063); the '+N temuan lain' line subtracts what the listed rows stand for (a listed summary row stands for its rest). Under 100 findings per code the text is byte-identical; description and schema unchanged", "before_sha256": "019ebf9473a4576b6b538790c5be7a02e3a99ed00b03869a253535f05bd63cf4", "after_sha256": "6ade167842fae5b4a145def40b6c35b7beb1ddc0414ce55e1af8123e92ccc06d", "diff": "docs/2026-11-13_swarm_1_2_7_patch/implementation/35b_row35b_diffs/scripts_studio_mcp_doc-tools.ts.diff", "diff_sha256": "28d2d9adb76210d0e2037a66e434410e8d76aaf1ea8c36aaea784cea238cf886"},
@@ -370,10 +377,12 @@
   },
   {
    "path": "scripts/studio/mcp/outcome.ts",
-   "status": "copied",
-   "bytes": 4630,
+   "status": "patched",
+   "bytes": 5977,
    "source_sha256": "9c8d0c0b413d568b2c5d6f092137793426dd5d7aefc8a9662701009d174f3a34",
-   "sha256": "9c8d0c0b413d568b2c5d6f092137793426dd5d7aefc8a9662701009d174f3a34"
+   "sha256": "726660ee53f582a7396b45298baadb7bbc10a125c35eb45af8b1de1b70ec9a43",
+   "patch_rowF5_135": {"id": "rowF5-135-studio-cleanups", "row": "F-5", "decision": "1.3.5 C27 (review backlog N6)", "summary": "hintFor(code, details?): STRUCTURE_INTEGRITY_REFUSED with details lacking a differingBlocks array (stored revision does not reconstruct: structure/snapshot.ts, revisions/v2/service.ts) gets module-local STRUCTURE_INTEGRITY_STORED_HINT (same do-not-change-content rule, reports rincian.revisionId); no details or a differingBlocks array keeps the register 10.7 hint verbatim; other codes unchanged; no new export", "diff_base": "sha256 before this row (= patch_row26.after_sha256)", "before_sha256": "0cfbcfdefb4693607a421eb6d520076909447ce0b24e0d20eb5e09bf925367f7", "after_sha256": "726660ee53f582a7396b45298baadb7bbc10a125c35eb45af8b1de1b70ec9a43", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/f5_rowf5_diffs/scripts_studio_mcp_outcome.ts.diff", "diff_sha256": "6518b6f0517fd1f9a5bee6ad693c9f3c603e5e36c094ac64213b7a8ed5ddc1e7"},
+   "patch_row26": {"id": "row26-135-t14-compose-integrity", "row": "26", "decision": "1.3.5 T-14 (AC-T14-4; register section 10.7)", "summary": "GENUINE += STRUCTURE_INTEGRITY_REFUSED; HINTS STRUCTURE_INTEGRITY_REFUSED = register 10.7 text", "before_sha256": "9c8d0c0b413d568b2c5d6f092137793426dd5d7aefc8a9662701009d174f3a34", "after_sha256": "0cfbcfdefb4693607a421eb6d520076909447ce0b24e0d20eb5e09bf925367f7", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/26_row26_diffs/scripts__studio__mcp__outcome.ts.diff", "diff_sha256": "ae0ed9a225c3e5b0cca863b517dee29779a8866f24e976b94f84d3c7dec783b6"}
   },
   {
    "path": "scripts/studio/mcp/resources.ts",
@@ -453,9 +462,10 @@
   {
    "path": "scripts/studio/mcp/tools.ts",
    "status": "patched",
-   "bytes": 81519,
+   "bytes": 81534,
    "source_sha256": "afe82e84205ea4167feb0d0afafc81bf7a168e25213ed5fbbfbfd19e5d71e154",
-   "sha256": "dbdb069627063c6d17ac8a839d401acb3b28c6fd6fa44d3f63f9b163e23631e3",
+   "sha256": "82fd45e0674b1528f46b06a1881ff52498f12141bd2840087bf5f33a9c402c5d",
+   "patch_rowF5_135": {"id": "rowF5-135-studio-cleanups", "row": "F-5", "decision": "1.3.5 C27 (review backlog N6)", "summary": "tool error path passes error.details to hintFor so STRUCTURE_INTEGRITY_REFUSED gets the hint of its failing side (one call site)", "diff_base": "sha256 before this row", "before_sha256": "dbdb069627063c6d17ac8a839d401acb3b28c6fd6fa44d3f63f9b163e23631e3", "after_sha256": "82fd45e0674b1528f46b06a1881ff52498f12141bd2840087bf5f33a9c402c5d", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/f5_rowf5_diffs/scripts_studio_mcp_tools.ts.diff", "diff_sha256": "1a9d206439c45296857f4fec599de815609ccbafcb9a455d592d6448a0dc5b61"},
    "patch_row1210-79": {"id": "1210-79-b1014-downloaddir-verify", "row": "79", "decision": "1.2.10 AC-B1014 (spec 01g AT-B1014 F3; register N10-011, N10-204; C27)", "summary": "studio_file_verify inputSchema downloadDir description: 'Folder unduhan di akar.' -> 'Folder unduhan di folder sesi ini.' (+11 B; the host passes the session folder as the only root, C114). Description text only; code unchanged", "diff_base": "sha256 before this row", "before_sha256": "0696fae950afeeb5b98fa8c965d4db41bd77702248440200115a4688aeb27a40", "after_sha256": "83cb5bd4a254eecfb844415e22dfe26a9715423825c747984d6d4c8b35fde89b", "diff": "docs/2026-11-15_swarm_1_2_10_patch/implementation/79_row79_diffs/scripts_studio_mcp_tools.ts.diff", "diff_sha256": "15cc0c811a52b7e7ef1c435b46f58835447bfa4ed7157b56dbc8e129360c6ece"},
    "patch_row129-39": {"id": "129-39-a13-render-desc", "row": "39", "decision": "1.2.9 AC-A13 (B9-A13; C10(c), N9-052, N9-053, S9-17)", "summary": "studio_render description trimmed so the host description (vendored text + RENDER_VERIFY_DESCRIPTION_SUFFIX, unchanged) is <= 450 characters (570 -> 449): dropped 'chapter/slot = draf' and the formats/pdf clause 'Tanpa formats: laporan -> HTML; klien beri mis. [docx, html]; pdf dapat 503 PDF_ENGINE_UNAVAILABLE' (both stay in MCP_DOC_RECIPE, studio://resep/dokumen-klien: steps table row 7 and the Render paragraph; the report recipe MCP_RECIPE step 4 names the HTML render); kept 540 s, COMPLETE (409 DOCUMENT_INCOMPLETE), FILE_VERIFIED(sha256), the waktu habis ... studio_document_status lalu studio_file_verify clause and jangan render ulang buta; schema and behaviour unchanged (vendor default tools/list 29997 -> 29876 B)", "diff_base": "sha256 before this row", "before_sha256": "5622a0e8de3fc6695ef72fc032c03fbebe2a5d7152258de0b6692b686a0230c7", "after_sha256": "0696fae950afeeb5b98fa8c965d4db41bd77702248440200115a4688aeb27a40", "diff": "docs/2026-11-14_swarm_1_2_9_patch/implementation/39_row39_diffs/scripts_studio_mcp_tools.ts.diff", "diff_sha256": "24b006ed5e3a919eeae6b01cbee4ef1d12fc40911c7329c4595191e13ceabf7d"},
    "patch_row99": {"id": "row99-g06-tool-descriptions", "row": "99", "decision": "1.2.6 G-06 (U5; M-06, W-09, W-14, T-14, T-16)", "summary": "studio_render description: up to 540 s, on timeout studio_document_status then studio_file_verify, no blind re-render, FILE_VERIFIED(sha256) (W-09, M-07); trimmed texts of studio_registry, studio_report_submit, studio_report_refresh, studio_contracts_query, studio_document_get, studio_file_verify and 4 param descriptions (tools/list budget); studio_report_refresh/studio_file_verify print and return backupRemoved when > 0 (row 71 retention, controller add-on); no schema type or other behaviour change", "before_sha256": "36155d016a82945be547c06800ea0df2b62178ad720128eb9a38f52d82815461", "after_sha256": "0c8dd9c479b0e51b699513d79b4e2e088d82cf29459a34270a6ca12091785639", "diff": "docs/2026-11-12_swarm_1_2_6_patch/implementation/99_row99_diffs/scripts_studio_mcp_tools.ts.diff", "diff_sha256": "6a6790c93f194e8e22cc51f0a1de022876aa60756c804a227db10975ff688061"},
@@ -1021,9 +1031,10 @@
   {
    "path": "src/lib/studio/contract/enums.ts",
    "status": "patched",
-   "bytes": 23971,
+   "bytes": 24294,
    "source_sha256": "06afe5476f373900c81ce876711322b952f2b4b8985ae8f3b86ad861620454e2",
-   "sha256": "5b752cf4baaf0e4f83fb38eb6d8710ce4ac660f720b39397e331150a379353a8",
+   "sha256": "a86da04046ca34029f0873d8095f5aa4cf057a6b6117b99259fed77f2694827d",
+   "patch_row26": {"id": "row26-135-t14-compose-integrity", "row": "26", "decision": "1.3.5 T-14 (AC-T14-4; register section 10.7; ported pin dc05 75 -> 76, test/ported/README.md A12)", "summary": "STUDIO_ERROR_CODES += \"STRUCTURE_INTEGRITY_REFUSED\" (additive, before FIGURE_OVER_CAPACITY, which row 158's test pins as last)", "before_sha256": "5b752cf4baaf0e4f83fb38eb6d8710ce4ac660f720b39397e331150a379353a8", "after_sha256": "a86da04046ca34029f0873d8095f5aa4cf057a6b6117b99259fed77f2694827d", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/26_row26_diffs/contract__enums.ts.diff", "diff_sha256": "2b504fba58766e19da1e0401d48505843b2197d9cc295fa44c7f8e7e5e44db4c"},
    "patch_row52": {"id": "128-52-vis0a", "row": "52", "decision": "1.2.8 row 52 (AC-VIS0a, AC-VIS0b; C12 OP-18-1; 01f 4.1)", "summary": "DIAGRAM_SHAPES + 14 tokens appended (predefined, document, offpage, event_start, event_intermediate, event_end, task, subprocess, gateway_exclusive, gateway_parallel, gateway_inclusive, gateway_complex, data_object, annotation); new enums DIAGRAM_EVENT_TYPES, DIAGRAM_LANE_ORIENTATIONS, DIAGRAM_ZONE_STYLES, DIAGRAM_EDGE_ROUTES, DIAGRAM_EDGE_SIDES, DIAGRAM_ARROW_TYPES, DIAGRAM_ARROW_SIZES, DIAGRAM_EDGE_DASHES, DIAGRAM_EDGE_WEIGHTS, DIAGRAM_LABEL_AT, DIAGRAM_JUMPS and their types", "before_sha256": "ec86a5130ef14d06d28c607e9e01fb1934134dbf6a06ce7b132a1314f31605eb", "after_sha256": "5b752cf4baaf0e4f83fb38eb6d8710ce4ac660f720b39397e331150a379353a8", "diff": "docs/2026-11-13_swarm_1_2_8_patch/implementation/52_row52_diffs/contract_enums.ts.diff", "diff_sha256": "ea5028f04d01344041e9b2bee9cae2b97524e63533e7e1e7cb5be4d3574eb8c8"},
    "patch_row158": {
     "id": "row158-error-code-figure-over-capacity",
@@ -1080,9 +1091,10 @@
   {
    "path": "src/lib/studio/contract/errors.ts",
    "status": "patched",
-   "bytes": 5549,
+   "bytes": 5700,
    "source_sha256": "4ad184e5e01c0e55864baf55ccc30b0c2bf2213aff69829375a1d7405a3ef08e",
-   "sha256": "bb1d23264fccfb300e142aa1cd5f453b0da161c68ee6e1d4d4d6d75136e9dc8f",
+   "sha256": "16330b04d331973ada91cfc868e9ff728a892dab4ea9a9271fbecfdacc99ab7b",
+   "patch_row26": {"id": "row26-135-t14-compose-integrity", "row": "26", "decision": "1.3.5 T-14 (AC-T14-4; analysis 03a: 500 with a code, not 4xx)", "summary": "STUDIO_ERROR_HTTP += STRUCTURE_INTEGRITY_REFUSED: 500 (additive, last entry)", "before_sha256": "bb1d23264fccfb300e142aa1cd5f453b0da161c68ee6e1d4d4d6d75136e9dc8f", "after_sha256": "16330b04d331973ada91cfc868e9ff728a892dab4ea9a9271fbecfdacc99ab7b", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/26_row26_diffs/contract__errors.ts.diff", "diff_sha256": "783a63a09e1a9367e2685f846c0baf53b2ebe7e0a78195dcb9b15fefa67f7521"},
    "patch_row158": {
     "id": "row158-error-http-figure-over-capacity",
     "row": 158,
@@ -1433,10 +1445,11 @@
   },
   {
    "path": "src/lib/studio/contract/types/v2/norm.ts",
-   "status": "copied",
-   "bytes": 5044,
+   "status": "patched",
+   "bytes": 5464,
    "source_sha256": "ad26127324c10124557ffb47a15aeb72c4a293be1624736ed08f8226f12bed46",
-   "sha256": "ad26127324c10124557ffb47a15aeb72c4a293be1624736ed08f8226f12bed46"
+   "sha256": "d68a0d785d73357b76e9e7ce07e78caf6c4d592cf502773196d8f8dec481929b",
+   "patch_row26": {"id": "row26-135-t14-compose-integrity", "row": "26", "decision": "1.3.5 T-14 (AC-T14-3; register section 10.7)", "summary": "NORM_COMPOSE_PARAM_KEYS += controlSheet.methodStatement.text, controlSheet.verificationChain (last, same order as COMPOSE_PARAM_KEYS)", "before_sha256": "ad26127324c10124557ffb47a15aeb72c4a293be1624736ed08f8226f12bed46", "after_sha256": "d68a0d785d73357b76e9e7ce07e78caf6c4d592cf502773196d8f8dec481929b", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/26_row26_diffs/contract__types__v2__norm.ts.diff", "diff_sha256": "6c2d0e6553b568072ef3a47b524b0ef31caef9d3b889031f82606f29efbd6cc7"}
   },
   {
    "path": "src/lib/studio/contract/types/v2/slot.ts",
@@ -1590,9 +1603,11 @@
   {
    "path": "src/lib/studio/engine/browser/runtime.ts",
    "status": "replaced",
-   "bytes": 34898,
+   "bytes": 39199,
    "source_sha256": "d05569cbe8d96addc63b84fac773b1f107b48dc0949cb949c54a8111986c310a",
-   "sha256": "a71ee5efba5458c5273965c15c5914ddda6e835d09b7d299f423450d01151903",
+   "sha256": "418e04036dd1afeabf544401771a37b6e33f66960dcdf33034d085ce157851a6",
+   "patch_rowF5_135": {"id": "rowF5-135-studio-cleanups", "row": "F-5", "decision": "1.3.5 C27 (review backlog N16)", "summary": "module-local RENDER_WORKDIR_OWNED_MAX_AGE_MS = 7 days; sweepRenderWorkdirs removes a p<pid> folder older than that even when the pid answers alive or EPERM (pid reused by an unrelated process; an operation removes its folder in finally), never one with this process's pid; doc comment rules updated", "diff_base": "sha256 before this row (= patch_row25_135.after_sha256)", "before_sha256": "786186a3c027160b70774dbdd78677ddcc7e365f7cc3dfbe935d9d4fab414216", "after_sha256": "418e04036dd1afeabf544401771a37b6e33f66960dcdf33034d085ce157851a6", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/f5_rowf5_diffs/src_lib_studio_engine_browser_runtime.ts.diff", "diff_sha256": "4955c7be040bc202fb41f7de2a75fe9fbed219132ca0790afa82773ae0fcbfc9"},
+   "patch_row25_135": {"id": "row25-135-t13-render-sweep", "row": "25", "decision": "1.3.5 T-13 (U4; AC-T13-1..3; register 10.6)", "summary": "Work folder named datum-studio-render-p<pid>-XXXXXX (was datum-studio-render-XXXXXX; prefix kept, so row32/row132 assertions hold); module-local RENDER_WORKDIR_PREFIX, RENDER_WORKDIR_OWNED_PATTERN, RENDER_WORKDIR_LEGACY_PATTERN, RENDER_WORKDIR_LEGACY_MAX_AGE_MS = 86400000; NEW export sweepRenderWorkdirs(log?) with module-local type RenderWorkdirSweepLog (reader: datum-studio/src/store-bridge/log.ts openHostStore, after failInterruptedRenderJobs): owner dead (kill(pid,0) ESRCH) -> remove; alive, EPERM or own pid -> keep; unmarked older than 24 h -> remove, younger -> keep; non-directories and other names untouched; never throws, unremovable entry logged warn and skipped, one info line 'render workdir sweep: removed <n>'; fs import + lstatSync, readdirSync", "diff_base": "sha256 before this row", "before_sha256": "a71ee5efba5458c5273965c15c5914ddda6e835d09b7d299f423450d01151903", "after_sha256": "786186a3c027160b70774dbdd78677ddcc7e365f7cc3dfbe935d9d4fab414216", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/25_row25_diffs/src_lib_studio_engine_browser_runtime.ts.diff", "diff_sha256": "5cbaf3a2719fb317bed494b31c00e96ccc2ae4d89ee81022104bd99b79c3d8f8"},
    "patch_row55a": {"id": "row55a-m04-raster-limit", "row": "55a", "decision": "1.2.6 patch M-04 (U5; register N-047, N-048, 01d F4)", "summary": "BridgeTransport takes optional { timeoutMs } (NEW type BridgeTransportOptions); NEW BRIDGE_READ_MARGIN_MS = 45000; socketTransport read timeout = (timeoutMs ?? STUDIO_CHROMIUM_TIMEOUT_MS) + BRIDGE_READ_MARGIN_MS (was STUDIO_CHROMIUM_TIMEOUT_MS * 2); bridgeCall(op, req, timeoutMs?) passes it; BridgePage png/checkPage/pdf pass opts.timeoutMs; BROWSER_QUEUE_WAIT_MS_DEFAULT = 2 * RASTER_TIMEOUT_MAX_MS = 240000 (was 4 * 30000; env STUDIO_CHROMIUM_QUEUE_WAIT_MS kept)", "diff_base": "patch_row143b.after_sha256", "before_sha256": "6b7a7e7485b8eec68cfa7db0ceedf8338d5f097d25f39f40990e8f41ff8fb4b7", "after_sha256": "bce820ed77036a5470771d7c20d087cbf159cb8c16ced346b5dee5c871b35c7f", "diff": "docs/2026-11-12_swarm_1_2_6_patch/implementation/55a_row55a_diffs/src_lib_studio_engine_browser_runtime.ts.diff", "diff_sha256": "a26c5d0ee0522a52dfc754d64ea402948383c300ea82c88a0911a8ad986bbbfe"},
    "patch_row143b": {
     "id": "row143b-symlink-page-images",
@@ -4604,9 +4619,10 @@
   {
    "path": "src/lib/studio/engine/lint/structure/checks-d.ts",
    "status": "patched",
-   "bytes": 46025,
+   "bytes": 46343,
    "source_sha256": "7765ea3fbf7af3fd7d587302815c1b69de42f8f358cf5664295c5dcc10a5f11a",
-   "sha256": "9e380e19779fa73f0186ae1bb8d5fff034419aef07dc1799d48d43b4bfb51298",
+   "sha256": "ad6f470be06a638e5b67c79acaedbdd4a085cb37ff49699e60e96bdbbb04068a",
+   "patch_row27_135": {"id": "row27-135-t16-lint-hint", "row": "27", "decision": "1.3.5 T-16 (U4; AC-T16-1, AC-T16-2; register 10.8)", "summary": "d16: a missing required non-slot key that has a fill route ends its detail with '; isi: <hint>' (nonSlotFillHint, registry/lint-explain.ts); keys without a hint (evidenceRail) unchanged; presence rules unchanged", "before_sha256": "9e380e19779fa73f0186ae1bb8d5fff034419aef07dc1799d48d43b4bfb51298", "after_sha256": "ad6f470be06a638e5b67c79acaedbdd4a085cb37ff49699e60e96bdbbb04068a", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/27_row27_diffs/src_lib_studio_engine_lint_structure_checks-d.ts.diff", "diff_sha256": "660ef206b2e2fcc2567e167b6c5d0d79ab0fb466935031c867f3d74823a83482"},
    "patch_row72": {"id": "row72-t18-figure-quota", "row": "72", "decision": "1.2.6 patch T-18/W-10 (U5; register N-113, N-114, N-115)", "summary": "NEW check d22 (STRUCTURE_D_CHECKS.D22): counts chart, diagram and image blocks; quota null -> PASS; count > quota -> one FAIL at the first figure over quota naming count, quota and figure.quota.exceptionReason; with a recorded exceptionReason the finding is REPORT and prints the reason (<= 500 chars)", "diff_base": "sha256 before this row", "before_sha256": "7765ea3fbf7af3fd7d587302815c1b69de42f8f358cf5664295c5dcc10a5f11a", "after_sha256": "0e2a7f248c67d4d802c262b86419979017c4ef972503222c3c03ae02703f62e0", "diff": "docs/2026-11-12_swarm_1_2_6_patch/implementation/72_row72_diffs/src_lib_studio_engine_lint_structure_checks-d.ts.diff", "diff_sha256": "182061192960f01e493bf0be89770afedc45dac94ddf09365964c175d73ed178"},
    "patch_row129": {"id": "row129-swarm-1-3-3-integration", "row": "129", "decision": "C8, C10, C16 (Swarm 1.3.3 wave integration re-pin, one note per file)", "summary": "Swarm 1.3.3 patch, rows 60: net change since d463b707b9; per-row detail in docs/2026-11-17_swarm_1_3_3_patch/implementation/<row>_*.md.", "diff_base": "sha256 pinned at d463b707b9", "before_sha256": "0e2a7f248c67d4d802c262b86419979017c4ef972503222c3c03ae02703f62e0", "after_sha256": "9e380e19779fa73f0186ae1bb8d5fff034419aef07dc1799d48d43b4bfb51298"}
   },
@@ -4841,10 +4857,12 @@
   },
   {
    "path": "src/lib/studio/http/errors.ts",
-   "status": "copied",
-   "bytes": 4573,
+   "status": "patched",
+   "bytes": 5578,
    "source_sha256": "6953862879f59fbbed4f35a47ec1a4963f92693b59fa7d02bcfb16d18978df9f",
-   "sha256": "6953862879f59fbbed4f35a47ec1a4963f92693b59fa7d02bcfb16d18978df9f"
+   "sha256": "5b2ec779c9327245e944a3715274481a34bae97e633ef672f03c26da77902343",
+   "patch_rowF5_135": {"id": "rowF5-135-studio-cleanups", "row": "F-5", "decision": "1.3.5 C27 (review backlog N6)", "summary": "comment only in failure(): stored-revision StructureIntegrityError throws (structure/snapshot.ts, revisions/v2/service.ts) share STRUCTURE_INTEGRITY_REFUSED; only the D-258 write guard sets details.differingBlocks, and the MCP hint (outcome.ts hintFor) is chosen by that field. Mapping unchanged", "diff_base": "sha256 before this row (= patch_row26.after_sha256)", "before_sha256": "5166fed5c15840b1475a84cb55188e7360c17af147a6f66768c74e9b942ad316", "after_sha256": "5b2ec779c9327245e944a3715274481a34bae97e633ef672f03c26da77902343", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/f5_rowf5_diffs/src_lib_studio_http_errors.ts.diff", "diff_sha256": "ee23ca18fa36952d05d6d3120092057a0f800f044c45ea899bbc60c64f14bdf6"},
+   "patch_row26": {"id": "row26-135-t14-compose-integrity", "row": "26", "decision": "1.3.5 T-14 (AC-T14-4)", "summary": "failure(): StructureIntegrityError -> 500 { code: STRUCTURE_INTEGRITY_REFUSED, error, details } (stripDetails honoured), error-level apiLog with stack and context.details (shas, pids; no content)", "before_sha256": "6953862879f59fbbed4f35a47ec1a4963f92693b59fa7d02bcfb16d18978df9f", "after_sha256": "5166fed5c15840b1475a84cb55188e7360c17af147a6f66768c74e9b942ad316", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/26_row26_diffs/http__errors.ts.diff", "diff_sha256": "405a69d072fefbc86972e83e19137a45a9230928dacdf76d2c326af2be8163fd"}
   },
   {
    "path": "src/lib/studio/http/index.ts",
@@ -5063,9 +5081,10 @@
   {
    "path": "src/lib/studio/registry/lint-explain.ts",
    "status": "added",
-   "bytes": 13265,
+   "bytes": 16272,
    "source_sha256": null,
-   "sha256": "7455cf3c416eedca1fd90d6399485d8b56377589403265d69d7cbc2228eabaff",
+   "sha256": "a39c37347f2c64f5061e2abb53e65b483ade370694d9134ca9aafb015f7a8770",
+   "patch_row27_135": {"id": "row27-135-t16-lint-hint", "row": "27", "decision": "1.3.5 T-16 (U4; AC-T16-1..3; register 10.8)", "summary": "module-local NON_SLOT_FILL_HINTS (register 10.8 wording; no entry for evidenceRail); NEW exports nonSlotFillHint(key) and requiredNonSlotByTier(sectionPlan); INSPECTS.D16 explains the '; isi:' suffix and the cover-slot colophon route", "before_sha256": "7455cf3c416eedca1fd90d6399485d8b56377589403265d69d7cbc2228eabaff", "after_sha256": "a39c37347f2c64f5061e2abb53e65b483ade370694d9134ca9aafb015f7a8770", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/27_row27_diffs/src_lib_studio_registry_lint-explain.ts.diff", "diff_sha256": "0656714745bd26ae4070c6d84a0e9a850fd680f3f0e8826513b01b88e290f2d0"},
    "patch_row35b": {"id": "127-35b-n3-findings-total", "row": "35b", "decision": "1.2.7 row 35b (AC-N3, K7-09, RA-13)", "summary": "NEW export lintCarrierCounts (per code with a FAIL summary row: total, itemised, rest); summarizeLint findingsTotal = real finding count (carrier total once, its itemised rows not again); a listed summary row carries represents = rest (optional LintSummaryFinding field). Older findings[] shape unchanged", "before_sha256": "83972a90af215fe4de100ddb770762e5a09a7b68a45fc8a4f71cc53e8e293dd5", "after_sha256": "cb25401deecf67cdf339f2a0b3abd46ae7f2ea7a495fe2ae00d3d05bd6fc53ce", "diff": "docs/2026-11-13_swarm_1_2_7_patch/implementation/35b_row35b_diffs/src_lib_studio_registry_lint-explain.ts.diff", "diff_sha256": "4186d1c25f6502186cae6e9ce09dd12ece598d8da15de112f317ae1b7399e081"},
    "note": "NEW Swarm file of row 206 (no clone original): lintRuleExplanation (registry entry + what D16/D17/D18/D19, SLOT_CONTENT_MISSING, CONTENT_CHAPTER_GAP and the render checks DATUM-14/15/25/28/32/33/37 inspect) and summarizeLint (tri-state lint summary: ran, verdict, findings); used by tool-kit compactSummary, studio_document_status and the host verification client entries",
    "patch_row210": {"id": "row210-security-209", "row": "210", "decision": "1.2.3 patch P5 (row 210)", "summary": "lintRuleExplanation: INSPECTS looked up with Object.hasOwn (security review 209 L-3)", "before_sha256": "3de3bcbb48767170085d0c82bd1146c113ba4ab0077047a7c0704ba66b35e3b8", "after_sha256": "83972a90af215fe4de100ddb770762e5a09a7b68a45fc8a4f71cc53e8e293dd5", "diff": "docs/2026-11-09_swarm_1_2_3_patch/implementation/210_row210_diffs/src_lib_studio_registry_lint-explain.ts.diff", "diff_sha256": "7518c1eb3f32d07d024fb1a7be8677cc3319dcb8570294f50ad17207491bc73f"},
@@ -5181,10 +5200,11 @@
   },
   {
    "path": "src/lib/studio/services/compose/context.ts",
-   "status": "copied",
-   "bytes": 3727,
+   "status": "patched",
+   "bytes": 6433,
    "source_sha256": "962c8edfcf55b77776e5c9564b9c19da4c383b7d85116e282ac74619773d6597",
-   "sha256": "962c8edfcf55b77776e5c9564b9c19da4c383b7d85116e282ac74619773d6597"
+   "sha256": "a42758c917162c627780f95d7c28d19b4c0aeb0d8e9e2040a1b4470b28fd8e13",
+   "patch_row26": {"id": "row26-135-t14-compose-integrity", "row": "26", "decision": "1.3.5 T-14 (AC-T14-1, AC-T14-3; analysis 03a T-14: no default elision for these keys)", "summary": "COMPOSE_PARAM_KEYS += controlSheet.methodStatement.text, controlSheet.verificationChain; pick() keeps them (even at the default) only when the source tier is TERBIT/SERAH, a figure has unchecked labels and not every control sheet has a plain author method statement; other snapshots byte-identical", "before_sha256": "962c8edfcf55b77776e5c9564b9c19da4c383b7d85116e282ac74619773d6597", "after_sha256": "a42758c917162c627780f95d7c28d19b4c0aeb0d8e9e2040a1b4470b28fd8e13", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/26_row26_diffs/services__compose__context.ts.diff", "diff_sha256": "bdf1df43e822f476b83a40cb1f62d8f4d261154b6a2fae8fa6b4ebdc367ea406"}
   },
   {
    "path": "src/lib/studio/services/compose/contract-record.ts",
@@ -6452,9 +6472,10 @@
   {
    "path": "src/lib/studio/services/structure/types.ts",
    "status": "patched",
-   "bytes": 4430,
+   "bytes": 4854,
    "source_sha256": "664c216e7d2122e7edfd992532d1417bb4176145ca368870ae61bf82aef065e3",
-   "sha256": "b1ae2c77e1e51582fb95ac097cdb5b427d819a09cf3e9af4109f545765af4d6f",
+   "sha256": "cc744a60b602932c0221d964ec057edfd8beab6f5d2aa13b932fc59dcba02459",
+   "patch_row26": {"id": "row26-135-t14-compose-integrity", "row": "26", "decision": "1.3.5 T-14 (AC-T14-4)", "summary": "StructureIntegrityError gains readonly code = STRUCTURE_INTEGRITY_REFUSED and httpStatus = 500; stays a plain Error (submit/structure logs keep error level and stack)", "before_sha256": "b1ae2c77e1e51582fb95ac097cdb5b427d819a09cf3e9af4109f545765af4d6f", "after_sha256": "cc744a60b602932c0221d964ec057edfd8beab6f5d2aa13b932fc59dcba02459", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/26_row26_diffs/services__structure__types.ts.diff", "diff_sha256": "88e5722e49fb6851b2937f09a603082764ba8fb324010325d56a516643680937"},
    "patch": {
     "id": "row109-structure-types",
     "row": 109,
@@ -6499,10 +6520,12 @@
   },
   {
    "path": "src/lib/studio/services/submit/integrity.ts",
-   "status": "copied",
-   "bytes": 3575,
+   "status": "patched",
+   "bytes": 5160,
    "source_sha256": "b1a0aedd385457eaa2251e0d0cd758ff03f026f3259294679dbf879e7886fecf",
-   "sha256": "b1a0aedd385457eaa2251e0d0cd758ff03f026f3259294679dbf879e7886fecf"
+   "sha256": "b60737393a5ea55bd92562caf3cf3edcc10cebbfd0f93bb887fa12b3573d2f25",
+   "patch_rowF5_135": {"id": "rowF5-135-studio-cleanups", "row": "F-5", "decision": "1.3.5 C27 (review backlog N12)", "summary": "cosmetic: stray blank line left by row 26 removed; the per-call composeRecomposer() comment says why (cheap closure; a recomposer wrapped after first import reaches the guard). Behaviour unchanged", "diff_base": "sha256 before this row (= patch_row26.after_sha256)", "before_sha256": "780ff1586d5b032d6e41aab460c08369bfd9f6edcc00de3782ef4fe64efc0d7b", "after_sha256": "b60737393a5ea55bd92562caf3cf3edcc10cebbfd0f93bb887fa12b3573d2f25", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/f5_rowf5_diffs/src_lib_studio_services_submit_integrity.ts.diff", "diff_sha256": "a960d314f8fe691a367b05224cf554fe383734ea4ecfac6ed697fd7906370578"},
+   "patch_row26": {"id": "row26-135-t14-compose-integrity", "row": "26", "decision": "1.3.5 T-14 (AC-T14-4)", "summary": "details.differingBlocks [{pid, address, type, slotKey}] (front blocks included, contentSha256 per pid, at most 20); message names the first block (': block F:controlSheet (controlSheet) differs'); composeRecomposer() resolved per call instead of at module load", "before_sha256": "b1a0aedd385457eaa2251e0d0cd758ff03f026f3259294679dbf879e7886fecf", "after_sha256": "780ff1586d5b032d6e41aab460c08369bfd9f6edcc00de3782ef4fe64efc0d7b", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/26_row26_diffs/services__submit__integrity.ts.diff", "diff_sha256": "808dc5ef3edcee69f4f550e1f253c4cab090627ac51a0219a302cdf180de1a0e"}
   },
   {
    "path": "src/lib/studio/services/submit/lock.ts",
@@ -6946,6 +6969,11 @@
   "row156-s12-preview-not-run",
   "row150-draft-remark-after-method",
   "row167-export-guard-studio-vendor",
-  "row169-export-guard-test"
+  "row169-export-guard-test",
+  "row25-135-t13-render-sweep",
+  "row27-135-t16-lint-hint",
+  "row26-135-t14-compose-integrity",
+  "row21-135-mc-wording",
+  "rowF5-135-studio-cleanups"
  ]
 }

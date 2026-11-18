@@ -74,6 +74,11 @@ export const NORM_COMPOSE_PARAM_KEYS = [
   "symbolSheet.widthMm",
   "controlSheet.columns.form",
   "cover.controlBlock.preparerUnit",
+  // Swarm 1.3.5 row 26 (T-14): the template method statement of a TERBIT/SERAH control sheet with an unchecked figure
+  // (compose front.ts controlSheetFront -> texts.ts templateMethodStatementText). Stored only in that case, and kept
+  // even at the registry default (absent is not default for this reader); see services/compose/context.ts.
+  "controlSheet.methodStatement.text",
+  "controlSheet.verificationChain",
 ] as const;
 
 export type NormComposeParamKey = (typeof NORM_COMPOSE_PARAM_KEYS)[number];

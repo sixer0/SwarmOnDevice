@@ -122,7 +122,7 @@ describe("row 16: the bundled skill's create example", () => {
     const example = JSON.parse(readFileSync(SKILL, "utf8").match(/### datum-studio_studio_mission_create\n```json\n([\s\S]*?)```/)![1]) as S
     expect(example.dryRun).toBe(true)
     expect(Object.keys(example.mission).sort()).toEqual(["id", "rows", "title", "type"])
-    expect(example.mission.rows[0]).toEqual({ title: "Write the spec" })
+    expect(example.mission.rows[0]).toEqual({ title: "Write the spec", phase: "identification", kind: "spec" }) // 1.3.5 row 21 (T-02)
     const dry = await call("studio_mission_create", example)
     expect(dry.isError).toBe(false)
     const real = await call("studio_mission_create", { mission: example.mission })

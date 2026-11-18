@@ -23,7 +23,7 @@
  */
 import { studioRoutePath } from "../../../src/lib/studio/contract/env";
 import { normalizeControlSheetKeys } from "../../../src/lib/studio/contract/schema/v2/verification-entry";
-import { lintCarrierCounts, summarizeLint, type LintSummary } from "../../../src/lib/studio/registry/lint-explain";
+import { lintCarrierCounts, nonSlotFillHint, requiredNonSlotByTier, summarizeLint, type LintSummary } from "../../../src/lib/studio/registry/lint-explain";
 import type { SubmitPlanItem } from "../studio-report";
 import { MAX_INPUT_BYTES } from "./config";
 import { McpToolError } from "./safety";
@@ -479,15 +479,21 @@ const templateGetTool: ToolDef = {
       ...(bool(a, "detail") ? { skeleton, overrides: v.overrides ?? null } : {}),
     };
     const req = slots.filter((s) => s.required && s.contentMode !== "AUTO" && s.contentMode !== "MIXED").map((s) => String(s.slotKey));
+    // Swarm 1.3.5 row 27 (T-16, register §10.8): what D16 requires per tier beyond the slots, with the fill route.
+    const requiredNonSlot = requiredNonSlotByTier(v.sectionPlan);
+    const nonSlotLines = Object.entries(requiredNonSlot).map(
+      ([tier, keys]) => `  wajib tier ${tier} di luar slot: ${keys.map((k) => { const hint = nonSlotFillHint(k); return hint === undefined ? k : `${k} (isi: ${hint})`; }).join(", ")}`,
+    );
     const lines = [
       `templat ${String(info.slug)} v${String(info.versionNo)} (terbaru v${String(info.latestVersionNo)}), tier bawaan ${String(info.tier ?? "-")}${info.restricted ? ", TERBATAS (hanya ADMIN)" : ""}`,
       `  wajib diisi agen: ${req.join(", ") || "-"}`,
       ...slots.map((s) => `  ${String(s.slotKey)} (${String(s.sectionType)}${s.required ? ", wajib" : ", opsional"}${s.repeatable ? ", berulang" : ""}${s.minItems !== undefined ? `, min ${s.minItems}` : ""}): ${s.fill}`),
+      ...nonSlotLines,
       `  buat dokumen: studio_document_create { template: "${String(info.slug)}", mission, docKey, title }`,
     ];
     return {
       text: `${lines.join("\n")}\n${untrustedBlock(`${String(info.name ?? "")}: ${String(info.description ?? "")}`, { jenis: "deskripsi-templat" })}`,
-      data: { ...(neutralizeDeep(info) as Rec), requiredInput: req, ...(bool(a, "detail") ? {} : { detail: false }), ...untrustedFields(["name", "description", "slots[].label"]) },
+      data: { ...(neutralizeDeep(info) as Rec), requiredInput: req, requiredNonSlot: neutralizeDeep(requiredNonSlot), ...(bool(a, "detail") ? {} : { detail: false }), ...untrustedFields(["name", "description", "slots[].label"]) },
     };
   },
 };
