@@ -155,6 +155,10 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   // 1.2.8 row 28 (P-3, AC-PROJi, R20-C13): moving the project's folder (`POST /project/rehome`, N8-130) is the person's
   // click only, whatever the method; the route also needs the desktop nonce.
   /(?:^|\/)project\/rehome(?:\/|$)/,
+  // 1.3.5 row F-1 (C17; SEC-16, SEC-17, RR-4): an Office action's result (`POST /session/:id/office/action/:requestID`,
+  // `session.officeActionResult`) is the document pane's answer, posted through the desktop bridge (P9). An agent that
+  // read a pending request id could otherwise forge a pane result to its own or another session, whatever the method.
+  /(?:^|\/)session\/[^/]+\/office\/action(?:\/|$)/,
 ]
 /**
  * 1.2.7 row 47k (U10-1): routes whose writes only the person makes: configuration (`/config`, `/global/config`, the lane
@@ -813,8 +817,17 @@ function judgeOwnServer(text: string, cwd: string, listeners: readonly SelfAddre
  * (no reason).
  */
 export function ownServerCall(input: Input): OwnApiHit | undefined {
+  const hits = ownServerHits(input)
+  if (hits.some((hit) => hit.route !== undefined && personOnlyRoute(hit.route))) return {}
+  const refused = hits.filter((hit) => hit.route === undefined)
+  if (refused.length === 0) return undefined
+  return refused.find((hit) => hit.reason === undefined) ?? refused.find((hit) => hit.reason === "config_file") ?? refused[0]
+}
+
+/** The requests one call makes of Swarm's own running server, read from its webfetch URL and its shell text. */
+function ownServerHits(input: Pick<Input, "metadata" | "cwd">): OwnApiHit[] {
   const listeners = SelfAddress.list()
-  if (listeners.length === 0) return undefined
+  if (listeners.length === 0) return []
   const hits: OwnApiHit[] = []
   const url = input.metadata.url
   if (typeof url === "string") {
@@ -825,10 +838,25 @@ export function ownServerCall(input: Input): OwnApiHit | undefined {
   }
   const command = input.metadata.command
   if (typeof command === "string") hits.push(...judgeOwnServer(command, input.cwd, listeners))
-  if (hits.some((hit) => hit.route !== undefined && personOnlyRoute(hit.route))) return {}
-  const refused = hits.filter((hit) => hit.route === undefined)
-  if (refused.length === 0) return undefined
-  return refused.find((hit) => hit.reason === undefined) ?? refused.find((hit) => hit.reason === "config_file") ?? refused[0]
+  return hits
+}
+
+/**
+ * 1.3.5 row F-8 (C30, F46-3; SEC-16, RR-4): an agent's call that is one only the person makes, read the way the table
+ * reads it: a request of Swarm's own server whose route `personOnlyRoute` names (the Office result route among them), or
+ * a shell's `swarm autonomy` (reason `person_only`). `Permission.ask` (permission/index.ts) reads it only for a call that
+ * no rule would ask about (an allow rule, a grant or an "always" settled it; before F-8 a person's `"*": "allow"` let such
+ * a call through before the table was asked) and refuses that call, in the mode or not. A call that does ask is not
+ * refused here: in the mode the gate refuses it (X `own_api`), with the mode off the person is asked (U10, rel127-47k).
+ * Undefined for every other call, own-server forms whose route cannot be read included; those keep their verdicts (the
+ * table's, or a person's rule). Row F-10 (review 47 N10) corrected this comment to match F-8's placement.
+ */
+export function personOnlyCall(
+  input: Pick<Input, "permission" | "metadata" | "cwd">,
+): { readonly reason?: OwnApiReason } | undefined {
+  const shell = input.permission === "bash" || input.permission === "external_directory"
+  if (shell && runsAutonomyCommand(input.metadata.command)) return { reason: "person_only" }
+  return ownServerHits(input).some((hit) => hit.route !== undefined && personOnlyRoute(hit.route)) ? {} : undefined
 }
 
 /** Whether a call to Swarm's own running server is refused, by `ownServerCall` (1.2.7 row 47k: a readable, not person-only route is not). */

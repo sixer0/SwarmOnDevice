@@ -1,6 +1,7 @@
 // Unit tests for admit() (row 58, plan M5-01): U-BR-01..U-BR-08, U-BR-11 and the ST-14 table (security spec).
 import { describe, expect, test } from "bun:test"
-import { admit, headerPairs, type AdmitRequest } from "./admit"
+import { OFFICE_ACTION_POST_MAX_BYTES } from "@swarm/office-addin/constants"
+import { admit, admitBodyLimit, headerPairs, type AdmitRequest } from "./admit"
 
 const PORT = 46317
 const TOKEN = "swo1_" + "a".repeat(43)
@@ -424,5 +425,85 @@ describe("headerPairs", () => {
       ["Content-Length", "1"],
       ["content-length", "2"],
     ])
+  })
+})
+
+// 1.3.5 row 42: P9 `POST /swarm/session/:id/office/action/:requestID` (register §3, SEC-14 / T-SEC-14 admission half).
+describe("T-SEC-14 P9 admission", () => {
+  const RID = "ofa_0123456789abABCDEFGHIJKLMN"
+  const P9 = `/swarm/session/${SID}/office/action/${RID}`
+  const result = { ok: true, action: "office_word_read", requestID: RID, callID: "call_1" }
+
+  test("an accepted P9 carries session id, request id and the result object", async () => {
+    expect(await admit(req(P9, { body: { result } }), config)).toEqual({
+      kind: "proxy",
+      token: TOKEN,
+      tokenHost: "Word",
+      forward: {},
+      route: "P9",
+      sessionID: SID,
+      requestID: RID,
+      result,
+    })
+  })
+  test("missing CSRF header -> CSRF_HEADER_MISSING", async () => {
+    expect(await code(req(P9, { body: { result }, omit: ["x-swarm-office"] }))).toBe("403 CSRF_HEADER_MISSING")
+  })
+  test("bad or missing token -> TOKEN_INVALID", async () => {
+    expect(await code(req(P9, { body: { result }, headers: { "x-swarm-office-token": "swo1_wrong" } }))).toBe("401 TOKEN_INVALID")
+    expect(await code(req(P9, { body: { result }, omit: ["x-swarm-office-token"] }))).toBe("401 TOKEN_INVALID")
+  })
+  test("foreign Origin -> ORIGIN_REJECTED", async () => {
+    expect(await code(req(P9, { body: { result }, headers: { origin: "https://evil.example" } }))).toBe("403 ORIGIN_REJECTED")
+  })
+  test("extra key, missing result, non-object result -> FIELD_NOT_ALLOWED", async () => {
+    expect(await code(req(P9, { body: { result, extra: 1 } }))).toBe("400 FIELD_NOT_ALLOWED")
+    expect(await code(req(P9, { raw: `{"result":{},"__proto__":{}}` }))).toBe("400 FIELD_NOT_ALLOWED")
+    expect(await code(req(P9, { body: {} }))).toBe("400 FIELD_NOT_ALLOWED")
+    expect(await code(req(P9, { body: { result: [result] } }))).toBe("400 FIELD_NOT_ALLOWED")
+    expect(await code(req(P9, { body: { result: "ok" } }))).toBe("400 FIELD_NOT_ALLOWED")
+    expect(await code(req(P9, { method: "POST" }))).toBe("400 FIELD_NOT_ALLOWED")
+    expect(await code(req(P9, { body: { result }, headers: { "content-type": "text/plain" } }))).toBe("400 FIELD_NOT_ALLOWED")
+  })
+  test("body cap + 1 byte -> 413 BODY_TOO_LARGE, before the token is checked", async () => {
+    const envelope = JSON.stringify({ result: { pad: "" } }).length
+    const atCap = { result: { pad: "y".repeat(OFFICE_ACTION_POST_MAX_BYTES - envelope) } }
+    expect(JSON.stringify(atCap).length).toBe(OFFICE_ACTION_POST_MAX_BYTES)
+    expect(await code(req(P9, { body: atCap }))).toBe("proxy")
+    const overCap = { result: { pad: "y".repeat(OFFICE_ACTION_POST_MAX_BYTES - envelope + 1) } }
+    verified.length = 0
+    expect(await code(req(P9, { body: overCap, headers: { "x-swarm-office-token": "swo1_wrong" } }))).toBe("413 BODY_TOO_LARGE")
+    expect(verified).toEqual([])
+    const declared = req(P9, { headers: { "content-length": String(OFFICE_ACTION_POST_MAX_BYTES + 1), "content-type": "application/json" } })
+    expect(await code({ ...declared, method: "POST" })).toBe("413 BODY_TOO_LARGE")
+    expect(await code({ ...req(P9, { body: { result } }), bodyOverflow: true })).toBe("413 BODY_TOO_LARGE")
+  })
+  test("the P9 cap applies to the P9 path only; other routes keep 2 MiB", () => {
+    expect(admitBodyLimit("POST", P9, 2 * 1024 * 1024)).toBe(OFFICE_ACTION_POST_MAX_BYTES)
+    expect(admitBodyLimit("POST", `${P9}?x=1`, 2 * 1024 * 1024)).toBe(OFFICE_ACTION_POST_MAX_BYTES)
+    expect(admitBodyLimit("POST", `/swarm/session/${SID}/prompt_async`, 2 * 1024 * 1024)).toBe(2 * 1024 * 1024)
+    expect(admitBodyLimit("GET", P9, 2 * 1024 * 1024)).toBe(2 * 1024 * 1024)
+    expect(admitBodyLimit("POST", P9, 1_000)).toBe(1_000)
+  })
+  test.each([
+    ["short request id", `/swarm/session/${SID}/office/action/ofa_x`],
+    ["27-char request id", `/swarm/session/${SID}/office/action/ofa_${"a".repeat(27)}`],
+    ["wrong prefix", `/swarm/session/${SID}/office/action/ses_${"a".repeat(26)}`],
+    ["dot-dot request id", `/swarm/session/${SID}/office/action/..`],
+    ["traversal", `/swarm/session/${SID}/office/action/../${RID}`],
+    ["encoded traversal", `/swarm/session/${SID}/office/action/%2e%2e`],
+    ["trailing segment", `${P9}/x`],
+    ["missing request id", `/swarm/session/${SID}/office/action`],
+    ["bad session id", `/swarm/session/ses_x/office/action/${RID}`],
+  ])("malformed path (%s) -> ROUTE_NOT_ALLOWED", async (_name, path) => {
+    expect(await code(req(path, { body: { result } }))).toBe("404 ROUTE_NOT_ALLOWED")
+  })
+  test("wrong method -> ROUTE_NOT_ALLOWED", async () => {
+    expect(await code(req(P9))).toBe("404 ROUTE_NOT_ALLOWED")
+    expect(await code(req(P9, { method: "PUT", body: { result } }))).toBe("404 ROUTE_NOT_ALLOWED")
+  })
+  test("a query string is refused", async () => {
+    expect(await code(req(`${P9}?directory=/tmp`, { body: { result } }))).toBe("400 FIELD_NOT_ALLOWED")
+    expect(await code(req(`${P9}?limit=1`, { body: { result } }))).toBe("400 FIELD_NOT_ALLOWED")
   })
 })

@@ -45,9 +45,34 @@ export async function paginate<T, R extends { nextCursor?: string }>(
 /** @internal test seam */
 export const PERSON_ONLY_MCP_TOOLS: readonly string[] = ["studio_mission_place"]
 
-export function defs(client: Client, timeout?: number) {
+/**
+ * 1.3.5 register 4 (C6 PD-8, 01b SEC-8 b): whether the composed key `toolName(server, tool)` would take an Office
+ * action id: it equals one of `OFFICE_ACTION_IDS` or starts with `office_` (which covers all of them). Compared
+ * case-insensitively, as `reservedServerName` is. Such a tool is refused in every session, so an MCP server named
+ * `office` can never stand in for a registry Office tool that the Office ruleset allows by exact id.
+ * @internal test seam
+ */
+export function officeToolKey(clientName: string, name: string): boolean {
+  return toolName(clientName, name).toLowerCase().startsWith("office_")
+}
+
+/**
+ * The tools a server lists, minus person-only tools. With `clientName` (the server's config key), a tool whose composed
+ * key is an Office key (`officeToolKey`) is refused too, and the refusal is logged with the server name and a count
+ * only (SEC-8 b, SEC-36).
+ */
+export function defs(client: Client, timeout?: number, clientName?: string) {
   return listTools(client, timeout ?? DEFAULT_TIMEOUT).pipe(
     Effect.map((tools) => tools.filter((tool) => !PERSON_ONLY_MCP_TOOLS.includes(tool.name))),
+    Effect.flatMap((tools) => {
+      if (clientName === undefined) return Effect.succeed(tools)
+      const kept = tools.filter((tool) => !officeToolKey(clientName, tool.name))
+      if (kept.length === tools.length) return Effect.succeed(tools)
+      return Effect.logWarning("mcp tools refused: reserved office key", {
+        server: clientName,
+        count: tools.length - kept.length,
+      }).pipe(Effect.as(kept))
+    }),
     Effect.catch(() => Effect.void),
   )
 }

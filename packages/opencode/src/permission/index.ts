@@ -14,6 +14,8 @@ import type { SessionID } from "@/session/schema"
 import { Autonomy } from "./autonomy"
 import { AutonomyDecider } from "./autonomy-decider"
 import { AutonomyTable } from "./autonomy-table"
+// 1.3.5 row F-8: from its part, so the table barrel keeps the export list R-1 pins (rel128-r1-split-exports).
+import { personOnlyCall } from "./autonomy-parts/own-api"
 import { OutwardKnown } from "./outward-known"
 import { ScriptScreen } from "./script-screen"
 import { Unattended } from "./unattended"
@@ -1212,7 +1214,7 @@ const layer = Layer.effect(
       input: PermissionV1.AskInput,
       // E2 (C100): settled by an allow or deny rule, a person's or one Swarm ships. The rule's answer stands, and the line
       // says whose rule it was.
-      rule?: { action: "allow" | "deny"; shipped: boolean },
+      rule?: { action: "allow" | "deny"; shipped: boolean; category?: "own_api" },
     ) {
       const instance = yield* InstanceState.context
       const root = yield* rootOf(input.sessionID)
@@ -1231,6 +1233,7 @@ const layer = Layer.effect(
           permission: input.permission,
           patterns: input.patterns,
           class: rule?.action === "deny" ? "X" : "A",
+          ...(rule?.category && { category: rule.category }),
           risk: typeof input.metadata.risk === "string" ? input.metadata.risk : null,
           canUndo: input.canUndo ?? false,
           decidedBy: rule ? (rule.shipped ? "system:shipped_rule" : "person") : "gate",
@@ -1318,6 +1321,37 @@ const layer = Layer.effect(
         if (harmless && isShippedCatchAll(rule)) continue
         if (rule.permission === "*" && rule.pattern === "*" && !isShippedCatchAll(rule)) userCatchAll = true
         needsAsk = true
+      }
+
+      // 1.3.5 row F-8 (C30, F46-3; SEC-16, RR-4): a route of Swarm's own server only the person calls (the Office result
+      // route, a permission reply, the mode, consent, ...) or `swarm autonomy` never runs on a rule or an "always" alone, in
+      // the mode or not. Before, a person's `"*": "allow"` settled such a call before the table was asked, and an agent
+      // holding the server password posted a forged pane result (204). Only a call nobody would be asked about is refused
+      // here: one that asks still reaches the gate, which refuses it in the mode (X `own_api`), and with the mode off the
+      // person is asked about that very call (U10, rel127-47k). The pane's own post comes through the desktop bridge over
+      // HTTP and never reaches `ask`.
+      if (!needsAsk) {
+        const personOnly = yield* Effect.gen(function* () {
+          const instance = yield* InstanceState.context
+          const workdir = input.metadata.workdir
+          const cwd = typeof workdir === "string" && path.isAbsolute(workdir) ? workdir : instance.directory
+          // A reader that throws leaves the call as it was (fail-open, logged; review 47 N10, routed to row 55): what
+          // follows still judges it, so in the mode the gate does, and with the mode off the rule that allowed it stands.
+          return yield* Effect.try({
+            try: () => personOnlyCall({ permission: input.permission, metadata: input.metadata, cwd }),
+            catch: String,
+          }).pipe(
+            Effect.catch((error) =>
+              Effect.logError("could not read a call for person-only routes", { permission: input.permission, error }).pipe(
+                Effect.as(undefined),
+              ),
+            ),
+          )
+        })
+        if (personOnly) {
+          yield* recordQuiet(input, { action: "deny", shipped: true, category: "own_api" })
+          return yield* refusedByMode("own_api", personOnly.reason)
+        }
       }
 
       if (!needsAsk && !standing) {

@@ -1585,8 +1585,8 @@ const layer = Layer.effect(
               // The session's first message, fixed for the session (prompt cache, P-05): memory ranks on its text and
               // `<suggested_skills>` matches its text and file parts (SK-g, R20-C08).
               const firstParts = msgs.find((msg) => msg.info.role === "user")?.parts ?? []
-              // SD-1: an Office add-in session gets one date line and none of the producers below run (no files read,
-              // no remote instruction URLs fetched).
+              // SD-1: an Office add-in session gets a date line plus OFFICE_INSTRUCTIONS (1.3.5 row 44) and none of the
+              // producers below run (no files read, no remote instruction URLs fetched).
               // SB-2 (row 112): MCP instructions are in the turn facts block now; the Office prefix never had them.
               const [skills, env, instructions, remembered, , delegation] =
                 OfficeProfile.isOfficeSession(session)

@@ -316,7 +316,8 @@ describe("SW-08, SW-09: the built-in swarm-workflow skill", () => {
     // 1.2.8 row 28d (C38): +37 B to 11641, verifier wording in section 0 (pin moved here by row 47, C57).
     // 1.2.8 row 47 (MEM-f, N8-023, INTENT): +311 B to 11952, close order report -> index entry -> done in section 7.
     // 1.3.3 row 153 (S5): prefix rename (datum-studio_), context-line bullet and one deliverable folder, tightened back to -14 B: 11938.
-    expect(Buffer.byteLength(WORKFLOW)).toBe(11938)
+    // 1.3.5 row 22 (T-03): +84
+    expect(Buffer.byteLength(WORKFLOW)).toBe(12022)
   })
 })
 

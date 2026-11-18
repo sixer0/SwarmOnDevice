@@ -63,7 +63,7 @@ export const OFFICE_JS_URL = "https://officeapis.public.onecdn.static.microsoft/
 export const OFFICE_TOKEN_STORAGE_KEY = "swarm.office.token"
 export const OFFICE_SESSION_STORAGE_PREFIX = "swarm.office.session."
 export const OFFICE_DISCLOSURE_ACK_KEY = "swarm.office.disclosureAck"
-export const OFFICE_CONTEXT_SCOPE_KEY = "swarm.office.contextScope"
+// 1.3.5 register §9.2: the context-scope key is removed with the scope toggle (S-UI-1).
 
 // Section 5 (rev 3 D7): session key = `${OFFICE_SESSION_STORAGE_PREFIX}<docKey>`, docKey is
 // the lowercase hex SHA-256 of Office.context.document.url as returned (bare POSIX path).
@@ -87,8 +87,50 @@ export const OFFICE_HOST_WORD = "Word"
 export const OFFICE_HOST_EXCEL = "Excel"
 export const OFFICE_HOSTS = ["Word", "Excel"] as const
 
-// Section 7.2: restricted session ruleset (literal, C1 + C4)
-export const OFFICE_SESSION_RULESET = [
+// 1.3.5 register (docs/2026-11-18_swarm_1_3_5_patch/masterplan/00_register.md) section 2.1:
+// the eight Office action ids. Each id is also its tool id and its permission key; no
+// wildcard such as `office_*` is ever written into a ruleset. Literal mirror for the
+// sidecar: `packages/opencode/src/office/contract.ts` (register section 12.3 item 4: both
+// files change in the same commit, and the pin test
+// `packages/opencode/test/office/contract-mirror.test.ts` is rerun).
+export const OFFICE_ACTION_IDS = [
+  "office_read_outline",
+  "office_word_read",
+  "office_word_replace",
+  "office_word_insert_paragraph",
+  "office_word_delete",
+  "office_excel_read",
+  "office_excel_write_values",
+  "office_excel_set_formula",
+] as const
+export type OfficeActionId = (typeof OFFICE_ACTION_IDS)[number]
+export const OFFICE_READ_ACTION_IDS = ["office_read_outline", "office_word_read", "office_excel_read"] as const
+export const OFFICE_WRITE_ACTION_IDS = [
+  "office_word_replace",
+  "office_word_insert_paragraph",
+  "office_word_delete",
+  "office_excel_write_values",
+  "office_excel_set_formula",
+] as const
+// Register section 2.1 Host column, defined once (F-11, review 47 N11): `office_read_outline`
+// runs on both hosts; every other id belongs to exactly one host.
+export const OFFICE_WORD_ONLY_ACTION_IDS = [
+  "office_word_read",
+  "office_word_replace",
+  "office_word_insert_paragraph",
+  "office_word_delete",
+] as const
+export const OFFICE_EXCEL_ONLY_ACTION_IDS = ["office_excel_read", "office_excel_write_values", "office_excel_set_formula"] as const
+export const OFFICE_EXCEL_WRITE_ACTION_IDS = ["office_excel_write_values", "office_excel_set_formula"] as const
+// Register sections 2.2 / 3.1: the pending-action request id, `ofa_` + 26 base62 characters
+// (`opencode/src/id/id.ts` `officeAction`). The one definition, read by the pane runner and
+// stream and by the desktop bridge (`office-bridge/admit.ts`) (F-11, review 47 N1).
+export const OFFICE_REQUEST_ID_PATTERN = /^ofa_[0-9A-Za-z]{26}$/
+
+// Section 7.2 (1.3.1) / 1.3.5 register section 4: the 1.3.4 seven-rule ruleset, frozen.
+// Sessions created before 1.3.5 carry it; they stay listed, readable and chat-capable
+// but see no Office tool.
+export const OFFICE_SESSION_RULESET_LEGACY = [
   { permission: "*", pattern: "*", action: "deny" },
   { permission: "bash", pattern: "*", action: "deny" },
   { permission: "edit", pattern: "*", action: "deny" },
@@ -97,6 +139,263 @@ export const OFFICE_SESSION_RULESET = [
   { permission: "task", pattern: "*", action: "deny" },
   { permission: "external_directory", pattern: "*", action: "deny" },
 ] as const
+
+// 1.3.5 register section 4: the ruleset P2 creates. The seven legacy rules unchanged and
+// in order, then one exact allow per action id in OFFICE_ACTION_IDS order (15 rules).
+// Last match wins (`opencode/src/permission/index.ts`), so only these eight ids open.
+export const OFFICE_SESSION_RULESET = [
+  { permission: "*", pattern: "*", action: "deny" },
+  { permission: "bash", pattern: "*", action: "deny" },
+  { permission: "edit", pattern: "*", action: "deny" },
+  { permission: "webfetch", pattern: "*", action: "deny" },
+  { permission: "websearch", pattern: "*", action: "deny" },
+  { permission: "task", pattern: "*", action: "deny" },
+  { permission: "external_directory", pattern: "*", action: "deny" },
+  { permission: "office_read_outline", pattern: "*", action: "allow" },
+  { permission: "office_word_read", pattern: "*", action: "allow" },
+  { permission: "office_word_replace", pattern: "*", action: "allow" },
+  { permission: "office_word_insert_paragraph", pattern: "*", action: "allow" },
+  { permission: "office_word_delete", pattern: "*", action: "allow" },
+  { permission: "office_excel_read", pattern: "*", action: "allow" },
+  { permission: "office_excel_write_values", pattern: "*", action: "allow" },
+  { permission: "office_excel_set_formula", pattern: "*", action: "allow" },
+] as const
+
+// 1.3.5 register section 5.1: Office action result codes (`OfficeActionResult.code`).
+// Every value starts with `OFFICE_`; none equals a bridge wire code (section 7.6 below).
+// Mirrored in `opencode/src/office/contract.ts`.
+export const OFFICE_ACTION_ERROR_CODES = [
+  "OFFICE_PANE_UNAVAILABLE",
+  "OFFICE_ACTION_BUSY",
+  "OFFICE_ACTION_LIMIT",
+  "OFFICE_WRONG_HOST",
+  "OFFICE_NOT_OFFICE_SESSION",
+  "OFFICE_INVALID_ARGS",
+  "OFFICE_DEADLINE_TOO_SHORT",
+  "OFFICE_DOCUMENT_MISMATCH",
+  "OFFICE_DOCUMENT_READ_ONLY",
+  "OFFICE_PARAGRAPH_OUT_OF_RANGE",
+  "OFFICE_ANCHOR_NOT_FOUND",
+  "OFFICE_ANCHOR_AMBIGUOUS",
+  "OFFICE_STYLE_NOT_FOUND",
+  "OFFICE_TRACKING_UNAVAILABLE",
+  "OFFICE_SHEET_NOT_FOUND",
+  "OFFICE_ADDRESS_INVALID",
+  "OFFICE_SHAPE_MISMATCH",
+  "OFFICE_RANGE_TOO_LARGE",
+  "OFFICE_WOULD_OVERWRITE_FORMULA",
+  "OFFICE_FORMULA_REFUSED",
+  "OFFICE_REVERT_STALE",
+  "OFFICE_API_ERROR",
+] as const
+export type OfficeActionErrorCode = (typeof OFFICE_ACTION_ERROR_CODES)[number]
+
+// 1.3.5 register section 2.2: the result of every action, returned by the pane, never
+// thrown. Mirrored in `opencode/src/office/contract.ts`.
+export type OfficeActionResult = {
+  ok: boolean
+  action: OfficeActionId
+  /** present only when `ok` is false */
+  code?: OfficeActionErrorCode
+  /** at most 300 chars; no document content beyond the location */
+  message?: string
+  /** write actions only: read-back equals intent */
+  verified?: boolean
+  /** report-form location (register section 8.3) */
+  location?: string
+  data?: Record<string, unknown>
+  /** Excel writes only */
+  undoGroup?: boolean
+  /** Excel writes only: `snap-<n>`, pane-local */
+  snapshotID?: string
+  /** required echo of the request id (OFFICE_REQUEST_ID_PATTERN) */
+  requestID: string
+  /** required echo of the tool call id */
+  callID: string
+  /** `office_excel_set_formula` only; null when the spill API is unavailable */
+  spilled?: string[] | null
+}
+
+// 1.3.5 register section 8.2: untrusted-data envelope tag. Mirrored in contract.ts.
+export const OFFICE_DATA_TAG = "swarm-office-data"
+
+// 1.3.5 register section 7: context bounds, caps, timeouts. Starting values (hypothesis);
+// rows 46 and 65-66 tune them through register section 12.3. The ones the sidecar
+// enforces are mirrored in contract.ts.
+export const OFFICE_OUTLINE_MAX_BYTES = 16_384
+export const OFFICE_OUTLINE_HEADING_MAX_CHARS = 200
+export const OFFICE_OUTLINE_REFERS_TO_MAX_CHARS = 1_024
+export const OFFICE_OUTLINE_NAME_MAX_CHARS = 255
+export const EXCEL_NAME_RESOLVE_MAX_DEPTH = 8
+export const OFFICE_DATA_ID_HEX_CHARS = 16
+export const OFFICE_WORD_FULLTEXT_MAX_CHARS = 24_000
+export const OFFICE_EXCEL_FULLTEXT_MAX_CELLS = 2_000
+export const OFFICE_WORD_READ_MAX_PARAGRAPHS = 200
+export const OFFICE_WORD_READ_MAX_CHARS = 32_000
+export const OFFICE_EXCEL_READ_MAX_CELLS = 10_000
+export const OFFICE_EXCEL_READ_MAX_BYTES = 262_144
+export const OFFICE_ACTION_RESULT_MAX_BYTES = 262_144
+export const OFFICE_ACTION_POST_MAX_BYTES = 266_240
+export const OFFICE_SELECTION_TEXT_MAX_CHARS = 4_000
+export const OFFICE_SELECTION_MAX_CELLS = 200
+export const OFFICE_WORD_FIND_MAX_CHARS = 255
+export const OFFICE_WORD_EDIT_TEXT_MAX_CHARS = 32_000
+export const OFFICE_EXCEL_WRITE_CELLS_MAX = 2_000
+export const OFFICE_WRITES_PER_TURN_MAX = 40
+export const OFFICE_READS_PER_TURN_MAX = 80
+/**
+ * Register 7 / I-6: at most one retry per location after `verified: false`. A model rule only: the
+ * sidecar prompt (`opencode/src/session/office-profile.ts`) spells it "at most once", and
+ * `office-profile.test.ts` reads this line to pin the two equal. No pane code enforces it.
+ * @internal test seam
+ */
+export const OFFICE_VERIFY_RETRY_MAX = 1
+export const OFFICE_ACTION_READ_TIMEOUT_MS = 30_000
+export const OFFICE_ACTION_WRITE_TIMEOUT_MS = 45_000
+export const OFFICE_ACTION_MIN_START_MS = 5_000
+export const OFFICE_PANE_UNAVAILABLE_GRACE_MS = 2_000
+export const OFFICE_ACTION_QUEUE_MAX = 8
+export const OFFICE_REVERT_SNAPSHOTS_MAX = 50
+export const OFFICE_VERIFY_EXCERPT_MAX_CHARS = 500
+/** @internal test seam */
+export const OFFICE_INSTRUCTIONS_MAX_BYTES = 3_072
+
+// 1.3.5 register section 6: Excel formula guard constants (names fixed by row 31; the
+// block is row 40's to refine, which also fills EXCEL_DOTTED_BUILTINS from Microsoft's
+// function reference). Matching is case-insensitive on NFKC-folded identifiers.
+export const EXCEL_REFUSED_FUNCTIONS = [
+  "WEBSERVICE",
+  "FILTERXML",
+  "RTD",
+  "CALL",
+  "REGISTER",
+  "REGISTER.ID",
+  "EXEC",
+  "HYPERLINK",
+  "IMAGE",
+  "STOCKHISTORY",
+  "PY",
+  "COPILOT",
+  "TRANSLATE",
+  "DETECTLANGUAGE",
+  "CUBEVALUE",
+  "CUBEMEMBER",
+  "CUBESET",
+  "CUBESETCOUNT",
+  "CUBERANKEDMEMBER",
+  "CUBEMEMBERPROPERTY",
+  "CUBEKPIMEMBER",
+  "SQL.REQUEST",
+  "EVALUATE",
+  "FILES",
+  "DIRECTORY",
+  "GET.CELL",
+  "GET.WORKBOOK",
+  "GET.DOCUMENT",
+  "GET.WORKSPACE",
+  "FOPEN",
+  "FREAD",
+  "FREADLN",
+  "FWRITE",
+  "FWRITELN",
+  "FCLOSE",
+  "FPOS",
+  "FSIZE",
+  "RUN",
+  "SEND.KEYS",
+  "INITIATE",
+  "REQUEST",
+  "POKE",
+  "EXECUTE",
+  "TERMINATE",
+] as const
+// Register 6.2 also refuses any name starting `GET.` (XLM family); row 40's guard applies it.
+export const EXCEL_UDF_PREFIX = "_xludf."
+// Register 6.2 (C6 PD-5): Excel's built-in function names that contain a dot. Any other
+// dotted function name (an add-in custom function such as CONTOSO.GETDATA) is refused under
+// F-2. Source (row 40, 2026-11-18): Microsoft Support, "Excel functions (alphabetical)",
+// https://support.microsoft.com/en-us/office/excel-functions-alphabetical-b3944572-255d-4efb-bb96-c6d90033e188
+// Every dotted name on that page except REGISTER.ID, which EXCEL_REFUSED_FUNCTIONS refuses.
+// The page renders BETA.INV as "BETA.INVn" (a marker glyph); the function is BETA.INV.
+// Pinned by excel/formula-guard.test.ts.
+export const EXCEL_DOTTED_BUILTINS: readonly string[] = [
+  "BETA.DIST",
+  "BETA.INV",
+  "BINOM.DIST",
+  "BINOM.DIST.RANGE",
+  "BINOM.INV",
+  "CEILING.MATH",
+  "CEILING.PRECISE",
+  "CHISQ.DIST",
+  "CHISQ.DIST.RT",
+  "CHISQ.INV",
+  "CHISQ.INV.RT",
+  "CHISQ.TEST",
+  "CONFIDENCE.NORM",
+  "CONFIDENCE.T",
+  "COVARIANCE.P",
+  "COVARIANCE.S",
+  "ERF.PRECISE",
+  "ERFC.PRECISE",
+  "ERROR.TYPE",
+  "EXPON.DIST",
+  "F.DIST",
+  "F.DIST.RT",
+  "F.INV",
+  "F.INV.RT",
+  "F.TEST",
+  "FLOOR.MATH",
+  "FLOOR.PRECISE",
+  "FORECAST.ETS",
+  "FORECAST.ETS.CONFINT",
+  "FORECAST.ETS.SEASONALITY",
+  "FORECAST.ETS.STAT",
+  "FORECAST.LINEAR",
+  "GAMMA.DIST",
+  "GAMMA.INV",
+  "GAMMALN.PRECISE",
+  "HYPGEOM.DIST",
+  "ISO.CEILING",
+  "LOGNORM.DIST",
+  "LOGNORM.INV",
+  "MODE.MULT",
+  "MODE.SNGL",
+  "NEGBINOM.DIST",
+  "NETWORKDAYS.INTL",
+  "NORM.DIST",
+  "NORM.INV",
+  "NORM.S.DIST",
+  "NORM.S.INV",
+  "PERCENTILE.EXC",
+  "PERCENTILE.INC",
+  "PERCENTRANK.EXC",
+  "PERCENTRANK.INC",
+  "POISSON.DIST",
+  "QUARTILE.EXC",
+  "QUARTILE.INC",
+  "RANK.AVG",
+  "RANK.EQ",
+  "SKEW.P",
+  "STDEV.P",
+  "STDEV.S",
+  "T.DIST",
+  "T.DIST.2T",
+  "T.DIST.RT",
+  "T.INV",
+  "T.INV.2T",
+  "T.TEST",
+  "VAR.P",
+  "VAR.S",
+  "WEIBULL.DIST",
+  "WORKDAY.INTL",
+  "Z.TEST",
+]
+export const EXCEL_FORMULA_MAX_CHARS = 8_192
+// F-5 (and F-7 on literals): URL or path schemes, case-insensitive after NFKC.
+export const EXCEL_URL_PATTERN = /(?:https?|ftp|file|mailto):|\\\\/i
+// F-7 on literals: external reference forms `[1]Sheet1!A1`, `[Book.xlsx]Sheet1!A1`,
+// `Book.xlsx!Name`.
+export const EXCEL_EXTERNAL_REF_PATTERN = /\[[^\]]+\][^!]*!|\.xl[a-z]{1,2}'?!/i
 
 // Section 7.6: bridge error codes
 export const OFFICE_ERROR_ORIGIN_REJECTED = "ORIGIN_REJECTED"

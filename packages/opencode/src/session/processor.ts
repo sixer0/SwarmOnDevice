@@ -4,7 +4,7 @@ import { Image } from "@/image/image"
 import { Memory } from "@/memory/memory"
 import { ToolID as ShellToolID } from "@/tool/shell/id"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
-import { Cause, Deferred, Effect, Exit, Layer, Context, Scope, Schema } from "effect"
+import { Cause, Deferred, Effect, Exit, Layer, Context, Option, Scope, Schema } from "effect"
 import * as Stream from "effect/Stream"
 import { Agent } from "@/agent/agent"
 import { Config } from "@/config/config"
@@ -23,6 +23,7 @@ import { SessionStatus } from "./status"
 import { SessionSummary } from "./summary"
 import type { Provider } from "@/provider/provider"
 import { Question } from "@/question"
+import { OfficeTool } from "@/tool/office"
 import { errorMessage } from "@/util/error"
 import { isRecord } from "@/util/record"
 import { EventV2Bridge } from "@/event-v2-bridge"
@@ -57,10 +58,13 @@ export function identicalCalls(messages: SessionV1.WithParts[], skipCallID?: str
 
 function callKey(part: SessionV1.ToolPart) {
   const state = part.state
+  const result = state.status === "completed" ? state.output : state.status === "error" ? state.error : ""
   return JSON.stringify([
     part.tool,
     state.input,
-    state.status === "completed" ? state.output : state.status === "error" ? state.error : "",
+    // 1.3.5 row F-7 (finding F46-1, SEC-22): an Office result's envelope `n`, `requestID` and `callID` are fresh per
+    // call, so they are left out of the comparison (row F-10, review 47 N4: the parser lives beside `envelope()`).
+    OfficeTool.OFFICE_TOOL_IDS.has(part.tool) ? OfficeTool.withoutCallEchoes(result) : result,
   ])
 }
 
@@ -460,13 +464,20 @@ const layer = Layer.effect(
             }
 
             const agent = yield* agents.get(ctx.assistantMessage.agent)
+            // 1.3.5 row F-2 (H-8, SEC-22, AC-PERM-5): nobody can answer a prompt in an Office session, so there the ask
+            // runs under the session's own ruleset too. Its "*" deny settles doom_loop before any prompt exists: the ask
+            // fails, halt() ends the turn with session.error, and the pane shows its error line. Other sessions unchanged.
+            const owner = yield* session.get(ctx.sessionID).pipe(Effect.option)
+            const officeSession = Option.isSome(owner) && OfficeTool.officeGate(owner.value)
             yield* permission.ask({
               permission: "doom_loop",
               patterns: [value.name],
               sessionID: ctx.assistantMessage.sessionID,
               metadata: { tool: value.name, input },
               always: [value.name],
-              ruleset: agent.permission,
+              ruleset: officeSession
+                ? Permission.merge(agent.permission, owner.value.permission ?? [])
+                : agent.permission,
             })
             return
           }

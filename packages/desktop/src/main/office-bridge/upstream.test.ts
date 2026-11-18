@@ -1,7 +1,7 @@
 // Unit tests for the upstream builder and response filter (plan M5-02): U-BR-09 (forwarded headers and request build),
 // U-BR-10 (response headers), U-BR-12 (ownership decision), plus SC-35, P2/P3 rules and the 401 -> 503 mapping.
 import { describe, expect, test } from "bun:test"
-import { OFFICE_SESSION_RULESET } from "@swarm/office-addin/constants"
+import { OFFICE_SESSION_RULESET, OFFICE_SESSION_RULESET_LEGACY } from "@swarm/office-addin/constants"
 import { admit, type AdmitRequest } from "./admit"
 import {
   buildUpstreamRequest,
@@ -530,5 +530,135 @@ describe("M5-02a: every upstream 5xx becomes the bridge's own 503 (CP-M5 M5-F2)"
   test("4xx other than 401 still passes through (not a sidecar failure)", async () => {
     const result = await upstream(stub(() => json({ name: "BadRequest" }, { status: 400 })).fetch).forward(ADMISSIONS[0])
     expect(result.status).toBe(400)
+  })
+})
+
+// 1.3.5 row 42: ruleset change (register §4), P9 forwarding and ownership (SEC-15), legacy sessions (SEC-41).
+describe("1.3.5 ruleset, P9 and legacy sessions", () => {
+  const RID = "ofa_0123456789abABCDEFGHIJKLMN"
+  const result = { ok: true, action: "office_word_read", requestID: RID, callID: "call_1" }
+  const p9 = (tokenHost: "Word" | "Excel" = "Word"): ProxyAdmission => ({
+    ...base,
+    tokenHost,
+    route: "P9",
+    sessionID: SID,
+    requestID: RID,
+    result,
+  })
+  const legacy = () => owned({ permission: OFFICE_SESSION_RULESET_LEGACY.map((rule) => ({ ...rule })) })
+  const sessionRoutes = ADMISSIONS.filter((admission) => ["P4", "P5", "P6", "P7"].includes(admission.route))
+
+  test("AC-PERM-3: the P2 body always carries the new 15-rule ruleset, never the legacy one", () => {
+    for (const host of ["Word", "Excel"] as const) {
+      const built = buildUpstreamRequest({ ...base, route: "P2", host }, { serverUrl: SERVER, username: "opencode", password: PASSWORD, workspace: WORKSPACE })
+      const body = JSON.parse(new TextDecoder().decode(built!.init.body))
+      expect(body.permission).toEqual(OFFICE_SESSION_RULESET)
+      expect(body.permission).toHaveLength(15)
+      expect(body.permission).not.toEqual(OFFICE_SESSION_RULESET_LEGACY)
+      expect(body.metadata["swarm.office.host"]).toBe(host)
+    }
+  })
+
+  test("isOfficeSession accepts the new and the frozen legacy ruleset, nothing in between", () => {
+    expect(isOfficeSession(owned(), WORKSPACE)).toBe(true)
+    expect(isOfficeSession(legacy(), WORKSPACE)).toBe(true)
+    // The legacy seven plus some, but not all, of the eight allows.
+    expect(isOfficeSession(owned({ permission: OFFICE_SESSION_RULESET.slice(0, 8) }), WORKSPACE)).toBe(false)
+    expect(isOfficeSession(owned({ permission: OFFICE_SESSION_RULESET.slice(0, 14) }), WORKSPACE)).toBe(false)
+    expect(isOfficeSession(owned({ permission: OFFICE_SESSION_RULESET_LEGACY.slice(0, 6) }), WORKSPACE)).toBe(false)
+    expect(isOfficeSession(legacy(), "/elsewhere")).toBe(false)
+  })
+
+  test.each(sessionRoutes.map((admission) => [admission.route, admission] as const))(
+    "AC-LEG-1 / T-SEC-41: %s forwards for a legacy-ruleset session",
+    async (route, admission) => {
+      const sidecar = stub((call) => (new URL(call.url).pathname === `/session/${SID}` ? json(legacy()) : ok(call)))
+      const answer = await upstream(sidecar.fetch).forward(admission)
+      expect(answer.status).toBe(route === "P6" ? 204 : 200)
+      expect(sidecar.calls).toHaveLength(route === "P4" ? 1 : 2)
+    },
+  )
+
+  test("AC-LEG-1: P3 lists legacy and new Office sessions, drops a near-miss ruleset", async () => {
+    const old = { ...legacy(), id: "ses_lllllllllllllllllllllllll1" }
+    const nearMiss = owned({ id: "ses_mmmmmmmmmmmmmmmmmmmmmmmmm1", permission: OFFICE_SESSION_RULESET.slice(0, 10) })
+    const answer = await upstream(stub(() => json([owned(), old, nearMiss])).fetch).forward(ADMISSIONS[2])
+    expect(JSON.parse(text(answer)).map((item: { id: string }) => item.id)).toEqual([SID, old.id])
+  })
+
+  test("T-SEC-15: an owned session with the token's host is forwarded as POST /session/:id/office/action/:requestID", async () => {
+    const sidecar = stub((call) =>
+      new URL(call.url).pathname === `/session/${SID}` ? json(owned()) : new Response(null, { status: 204, headers: hostile }),
+    )
+    const answer = await upstream(sidecar.fetch).forward(p9("Word"))
+    expect(answer.status).toBe(204)
+    expect(sidecar.calls).toHaveLength(2)
+    expect(sidecar.calls[0].init.method).toBe("GET")
+    const forwarded = new URL(sidecar.calls[1].url)
+    expect(forwarded.origin).toBe(SERVER)
+    expect(forwarded.pathname).toBe(`/session/${SID}/office/action/${RID}`)
+    expect([...forwarded.searchParams.keys()]).toEqual(["directory"])
+    expect(forwarded.searchParams.get("directory")).toBe(WORKSPACE)
+    expect(sidecar.calls[1].init.method).toBe("POST")
+    expect(sidecar.calls[1].init.redirect).toBe("error")
+    expect(sidecar.calls[1].init.headers).toEqual({
+      authorization: AUTH,
+      accept: "application/json",
+      "accept-encoding": "identity",
+      "content-type": "application/json",
+    })
+    expect(JSON.parse(new TextDecoder().decode(sidecar.calls[1].init.body))).toEqual({ result })
+  })
+
+  test.each([
+    ["Word token on an Excel session", "Word", owned({ metadata: { "swarm.origin": "office-addin", "swarm.office.host": "Excel" } })],
+    ["Excel token on a Word session", "Excel", owned()],
+    ["session without a host", "Word", owned({ metadata: { "swarm.origin": "office-addin" } })],
+    ["legacy-ruleset session", "Word", legacy()],
+    ["session in another directory", "Word", owned({ directory: "/Users/someone/project" })],
+    ["non-Office origin", "Word", owned({ metadata: { "swarm.origin": "desktop", "swarm.office.host": "Word" } })],
+    ["ordinary ruleset", "Word", owned({ permission: [] })],
+  ] as const)("T-SEC-15: %s -> 404 ROUTE_NOT_ALLOWED, never forwarded", async (_name, host, session) => {
+    const sidecar = stub(() => json(session))
+    const answer = await upstream(sidecar.fetch).forward(p9(host))
+    expect(answer.status).toBe(404)
+    expect(text(answer)).toBe('{"error":"ROUTE_NOT_ALLOWED"}')
+    expect(sidecar.calls).toHaveLength(1)
+  })
+
+  test.each([
+    [404, '{"error":"OFFICE_REQUEST_NOT_PENDING"}'],
+    [410, '{"error":"OFFICE_REQUEST_CLOSED"}'],
+    [400, '{"error":"OFFICE_INVALID_RESULT"}'],
+    [413, '{"error":"BODY_TOO_LARGE"}'],
+  ])("P9 sidecar status %i passes through with its body", async (status, body) => {
+    const sidecar = stub((call) =>
+      new URL(call.url).pathname === `/session/${SID}`
+        ? json(owned())
+        : new Response(body, { status, headers: { ...hostile, "content-type": "application/json" } }),
+    )
+    const answer = await upstream(sidecar.fetch).forward(p9())
+    expect(answer.status).toBe(status)
+    expect(text(answer)).toBe(body)
+    expect(Object.keys(answer.headers).some((name) => name.startsWith("access-control-"))).toBe(false)
+  })
+
+  test("P9 upstream 5xx or 401 becomes 503 SWARM_UNAVAILABLE", async () => {
+    for (const status of [401, 500, 503]) {
+      const sidecar = stub((call) =>
+        new URL(call.url).pathname === `/session/${SID}` ? json(owned()) : new Response("secret", { status }),
+      )
+      const answer = await upstream(sidecar.fetch).forward(p9())
+      expect(answer.status).toBe(503)
+      expect(text(answer)).toBe('{"error":"SWARM_UNAVAILABLE"}')
+    }
+  })
+
+  test("end to end through admit: P9 re-serialises { result } only", async () => {
+    const admission = await admitted(`/swarm/session/${SID}/office/action/${RID}`, "POST", { accept: "application/json" }, { result })
+    expect(admission.route).toBe("P9")
+    const built = buildUpstreamRequest(admission, { serverUrl: SERVER, username: "opencode", password: PASSWORD, workspace: WORKSPACE })
+    expect(new URL(built!.url).pathname).toBe(`/session/${SID}/office/action/${RID}`)
+    expect(JSON.parse(new TextDecoder().decode(built!.init.body))).toEqual({ result })
   })
 })

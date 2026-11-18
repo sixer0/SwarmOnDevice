@@ -11,6 +11,8 @@ const prefixes = {
   pty: "pty",
   tool: "tool",
   workspace: "wrk",
+  // 1.3.5 row 32a (register 3.1): the id of one pending Office pane action, `ofa_<26 chars>`.
+  officeAction: "ofa",
 } as const
 
 const LENGTH = 26

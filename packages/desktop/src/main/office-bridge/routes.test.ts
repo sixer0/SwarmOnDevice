@@ -4,7 +4,12 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Readable } from "node:stream"
-import { OFFICE_PANE_CSP, OFFICE_SESSION_RULESET } from "@swarm/office-addin/constants"
+import {
+  OFFICE_ACTION_POST_MAX_BYTES,
+  OFFICE_PANE_CSP,
+  OFFICE_SESSION_RULESET,
+  OFFICE_SESSION_RULESET_LEGACY,
+} from "@swarm/office-addin/constants"
 import type { BridgeLogLevel, PairDecision, PairRequest } from "./protocol"
 import { composeBridgeRoutes, createBridgeRoutes, type RouteRequest } from "./routes"
 import { createPairingStore, hashToken } from "./pairing-store"
@@ -654,5 +659,134 @@ describe("W4-RC-b: header stages run before the body is read (CP-M5 M5-F3)", () 
       await built.routes.stop()
       await rm(h.state.dir, { recursive: true, force: true })
     }
+  })
+})
+
+// 1.3.5 row 42: P9 through the composed pipeline (T-SEC-14 log + body cap, T-SEC-15 ownership, AC-LEG-1 bridge part).
+describe("1.3.5 P9 and legacy sessions through the composed routes", () => {
+  const RID = "ofa_0123456789abABCDEFGHIJKLMN"
+  const P9 = `/swarm/session/${SESSION}/office/action/${RID}`
+  const result = { ok: true, action: "office_word_read", requestID: RID, callID: "call_1" }
+  const ctx = { h: harness(() => new Response("{}")), routes: undefined as ReturnType<typeof composeBridgeRoutes> | undefined }
+  const session = { value: {} as Record<string, unknown> }
+
+  beforeEach(async () => {
+    ctx.h = harness((call) => {
+      const path = new URL(call.url).pathname
+      if (path === `/session/${SESSION}`) return Response.json(session.value)
+      if (path === "/global/health") return Response.json({ healthy: true })
+      return new Response(null, { status: 204 })
+    })
+    const built = await ctx.h.build()
+    session.value = officeSession(built.paths.workspace)
+    ctx.routes = built.routes
+  })
+
+  afterEach(async () => {
+    await ctx.routes?.stop()
+    await rm(ctx.h.state.dir, { recursive: true, force: true })
+  })
+
+  const routes = () => {
+    if (!ctx.routes) throw new Error("routes not built")
+    return ctx.routes
+  }
+
+  /** A chunked request body (no Content-Length) that records how much was pulled. */
+  function chunked(url: string, headers: Record<string, string>, size: number) {
+    const state = { pulled: 0 }
+    const chunk = 16 * 1024
+    const all = { Host: HOST, ...headers, "Transfer-Encoding": "chunked" }
+    const req = Object.assign(
+      new Readable({
+        read() {
+          if (state.pulled >= size) return void this.push(null)
+          const next = Math.min(chunk, size - state.pulled)
+          state.pulled += next
+          this.push(Buffer.alloc(next, 0x61))
+        },
+      }),
+      { method: "POST", url, rawHeaders: Object.entries(all).flatMap((pair) => pair), headers: { host: all.Host } },
+    )
+    return { req, state }
+  }
+
+  test("an owned P9 is forwarded once, and its log line has the five fields, route P9, no ids", async () => {
+    const token = await pair(ctx.h, routes())
+    const calls = ctx.h.state.calls.length
+    const res = await send(routes(), request("POST", P9, api({ ...json, "X-Swarm-Office-Token": token }), JSON.stringify({ result })))
+    expect(res.status).toBe(204)
+    const sent = ctx.h.state.calls.slice(calls)
+    expect(sent.map((call) => [call.init.method, new URL(call.url).pathname])).toEqual([
+      ["GET", `/session/${SESSION}`],
+      ["POST", `/session/${SESSION}/office/action/${RID}`],
+    ])
+    expect(JSON.parse(new TextDecoder().decode(sent[1].init.body))).toEqual({ result })
+    const line = ctx.h.state.logs.find((entry) => entry.message.startsWith("method=POST route=P9"))
+    expect(line?.message).toMatch(/^method=POST route=P9 status=204 host=localhost:47317 durationMs=\d+$/)
+    expect(line?.context && Object.keys(line.context).sort()).toEqual(["durationMs", "host", "method", "route", "status"])
+    const logged = JSON.stringify(ctx.h.state.logs)
+    expect(logged).not.toContain(RID)
+    expect(logged).not.toContain(SESSION)
+    expect(logged).not.toContain("office/action")
+  })
+
+  test("a P9 body declared over OFFICE_ACTION_POST_MAX_BYTES is 413 unread; nothing goes upstream", async () => {
+    const token = await pair(ctx.h, routes())
+    const calls = ctx.h.state.calls.length
+    const state = { pulled: false }
+    const all = { Host: HOST, ...api({ ...json, "X-Swarm-Office-Token": token }), "Content-Length": String(OFFICE_ACTION_POST_MAX_BYTES + 1) }
+    const req = Object.assign(
+      new Readable({
+        read() {
+          state.pulled = true
+          this.push(Buffer.alloc(OFFICE_ACTION_POST_MAX_BYTES + 1, 0x61))
+          this.push(null)
+        },
+      }),
+      { method: "POST", url: P9, rawHeaders: Object.entries(all).flatMap((pair) => pair), headers: { host: all.Host } },
+    )
+    const res = new FakeResponse()
+    await routes().handle(req, res)
+    expect(res.status).toBe(413)
+    expect(res.json()).toEqual({ error: "BODY_TOO_LARGE" })
+    expect(state.pulled).toBe(false)
+    expect(ctx.h.state.calls).toHaveLength(calls)
+  })
+
+  test("a chunked P9 body past the cap stops being read at the cap and is 413; nothing goes upstream", async () => {
+    const token = await pair(ctx.h, routes())
+    const calls = ctx.h.state.calls.length
+    const big = chunked(P9, api({ ...json, "X-Swarm-Office-Token": token }), 2 * 1024 * 1024)
+    const res = new FakeResponse()
+    await routes().handle(big.req, res)
+    expect(res.status).toBe(413)
+    expect(big.state.pulled).toBeLessThan(2 * 1024 * 1024)
+    expect(ctx.h.state.calls).toHaveLength(calls)
+  })
+
+  test("a Word token posting to an Excel session is 404 ROUTE_NOT_ALLOWED after the ownership read only", async () => {
+    const token = await pair(ctx.h, routes())
+    session.value = { ...session.value, metadata: { "swarm.origin": "office-addin", "swarm.office.host": "Excel" } }
+    const calls = ctx.h.state.calls.length
+    const res = await send(routes(), request("POST", P9, api({ ...json, "X-Swarm-Office-Token": token }), JSON.stringify({ result })))
+    expect(res.status).toBe(404)
+    expect(res.json()).toEqual({ error: "ROUTE_NOT_ALLOWED" })
+    expect(ctx.h.state.calls.slice(calls).map((call) => call.init.method)).toEqual(["GET"])
+  })
+
+  test("a legacy-ruleset session: P4 and P6 still work, P9 is 404 ROUTE_NOT_ALLOWED", async () => {
+    const token = await pair(ctx.h, routes())
+    session.value = { ...session.value, permission: OFFICE_SESSION_RULESET_LEGACY }
+    const auth = api({ ...json, "X-Swarm-Office-Token": token })
+    const read = await send(routes(), request("GET", `/swarm/session/${SESSION}`, api({ "X-Swarm-Office-Token": token })))
+    expect(read.status).toBe(200)
+    const chat = await send(routes(), request("POST", `/swarm/session/${SESSION}/prompt_async`, auth, JSON.stringify({ parts: [{ type: "text", text: "hi" }] })))
+    expect(chat.status).toBe(204)
+    const calls = ctx.h.state.calls.length
+    const action = await send(routes(), request("POST", P9, auth, JSON.stringify({ result })))
+    expect(action.status).toBe(404)
+    expect(action.json()).toEqual({ error: "ROUTE_NOT_ALLOWED" })
+    expect(ctx.h.state.calls.slice(calls).map((call) => call.init.method)).toEqual(["GET"])
   })
 })

@@ -15,6 +15,7 @@ import { Autonomy } from "@/permission/autonomy"
 import { Tool } from "@/tool/tool"
 import { ToolJsonSchema } from "@/tool/json-schema"
 import { ToolRegistry } from "@/tool/registry"
+import { OfficeTool } from "@/tool/office"
 import { Truncate } from "@/tool/truncate"
 
 import { Plugin } from "@/plugin"
@@ -235,11 +236,15 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     },
   })
 
+  // 1.3.5 row F-2 (register 4, SEC-7, SEC-8 a, SEC-12): the registry gates the Office tools on this session's own
+  // metadata, ruleset and parent; a session that passes gets the eight Office tools and nothing else, MCP included.
+  const officeSession = OfficeTool.officeGate(input.session)
   for (const item of yield* registry.tools({
     modelID: ModelV2.ID.make(input.model.api.id),
     providerID: input.model.providerID,
     agent: input.agent,
     permission: input.session.permission,
+    session: input.session,
   })) {
     const schema = ProviderTransform.schema(input.model, ToolJsonSchema.fromTool(item))
     tools[item.id] = tool({
@@ -279,9 +284,9 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     })
   }
 
-  const hasMcpResourceServer = Object.values(yield* mcp.clients()).some(
-    (client) => !!client.getServerCapabilities()?.resources,
-  )
+  const hasMcpResourceServer =
+    !officeSession &&
+    Object.values(yield* mcp.clients()).some((client) => !!client.getServerCapabilities()?.resources)
   if (hasMcpResourceServer) {
     tools[MCP_RESOURCE_TOOLS.list] = tool({
       description:
@@ -601,7 +606,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
       ),
     )
 
-  for (const [key, entry] of Object.entries(yield* mcp.tools())) {
+  for (const [key, entry] of Object.entries(officeSession ? {} : yield* mcp.tools())) {
     // L51: the built-in datum-studio server (global origin only, never a project's look-alike entry) gets the calling
     // session in _meta, so a mission it writes links to this session without the agent inventing an id.
     // Row 197 (S194-01): and, read at each call, whether Swarm's autonomous mode setting is on for this session's root

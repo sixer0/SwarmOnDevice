@@ -29,6 +29,7 @@ import { Vcs } from "@/project/vcs"
 import { ProviderAuth } from "@/provider/auth"
 import { Provider } from "@/provider/provider"
 import { Question } from "@/question"
+import { OfficePending } from "@/office/pending"
 import { Memory } from "@/memory/memory"
 import { SavedCommands } from "@/command/saved"
 import { CommitDraft } from "@/project/commit-draft"
@@ -96,6 +97,7 @@ import { fileHandlers } from "./handlers/file"
 import { globalHandlers } from "./handlers/global"
 import { instanceHandlers } from "./handlers/instance"
 import { mcpHandlers } from "./handlers/mcp"
+import { officeHandlers } from "./handlers/office"
 import { permissionHandlers } from "./handlers/permission"
 import { projectHandlers, rehomeRecovery } from "./handlers/project"
 import { projectCopyHandlers } from "./handlers/project-copy"
@@ -169,6 +171,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
     instanceHandlers,
     mcpHandlers,
     memoryHandlers,
+    officeHandlers,
     savedCommandHandlers,
     projectHandlers,
     projectCopyHandlers,
@@ -242,6 +245,8 @@ const app = LayerNode.group([
   Skill.node,
   Discovery.node,
   Question.node,
+  // 1.3.5 row 32a: pending Office pane actions (tool `office.ts` and the result route share it).
+  OfficePending.node,
   Memory.node,
   SavedCommands.node,
   CommitDraft.node,

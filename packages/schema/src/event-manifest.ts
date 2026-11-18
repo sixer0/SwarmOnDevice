@@ -12,6 +12,7 @@ import { LegacyEvent } from "./legacy-event"
 import { LspEvent } from "./lsp-event"
 import { McpEvent } from "./mcp-event"
 import { ModelsDev } from "./models-dev"
+import { OfficeActionEvent } from "./office-action-event"
 import { Permission } from "./permission"
 import { PermissionV1 } from "./permission-v1"
 import { Plugin } from "./plugin"
@@ -74,6 +75,7 @@ export const Definitions = Event.inventory(
   ...LspEvent.Definitions,
   ...PermissionV1.Event.Definitions,
   ...AutonomyEvent.Definitions,
+  ...OfficeActionEvent.Definitions,
   ...TuiEvent.Definitions,
   ...McpEvent.Definitions,
   ...LegacyEvent.Definitions,

@@ -9,7 +9,7 @@
 //      routes, token via the read-only `store.lookup` (C35), allow-list, query, body). Nothing below runs unless admit
 //      accepted the request, so a request that fails Host/Origin never reaches the static files, and one without
 //      `X-Swarm-Office` never reaches pairing, health or the upstream;
-//   3. dispatch: static (redirect / file) -> static.ts; local -> health.ts or pairing.ts; proxy P1-P7 -> upstream.ts
+//   3. dispatch: static (redirect / file) -> static.ts; local -> health.ts or pairing.ts; proxy P1-P7, P9 -> upstream.ts
 //      (stages 14-16); P8 -> sse.ts relay over `upstream.openEvents(admission)`;
 //   4. one log line per request via log.ts (method, route id, status, host, duration only; SC-33).
 //
@@ -20,7 +20,7 @@ import {
   OFFICE_ERROR_ROUTE_NOT_ALLOWED,
   OFFICE_ERROR_SWARM_UNAVAILABLE,
 } from "@swarm/office-addin/constants"
-import { admit, headerPairs, type Admission, type AdmitConfig } from "./admit"
+import { admit, admitBodyLimit, headerPairs, type Admission, type AdmitConfig } from "./admit"
 import { healthResponse, type BridgeSwarmState } from "./health"
 import { bridgeLogContext, bridgeLogRecord, formatBridgeLog } from "./log"
 import { createPairing, type PairingResponse, type PairTimerCancel } from "./pairing"
@@ -304,8 +304,9 @@ export function composeBridgeRoutes(context: BridgeRoutesContext, options: Bridg
   }
 }
 
-/** POST routes that take a JSON body (P2, P6, P7, `/pair/request`). Matching here only decides whether to read. */
-const BODY_ROUTE = /^\/(pair\/request|swarm\/session|swarm\/session\/[^/?#]+\/(prompt_async|abort))(\?|$)/
+/** POST routes that take a JSON body (P2, P6, P7, P9, `/pair/request`). Matching here only decides whether to read. */
+const BODY_ROUTE =
+  /^\/(pair\/request|swarm\/session|swarm\/session\/[^/?#]+\/(prompt_async|abort|office\/action\/[^/?#]+))(\?|$)/
 
 /**
  * Header stages first (M5-F3): when a body is declared, admit() runs once over the headers alone, with the framing
@@ -339,7 +340,8 @@ async function admitBounded(input: {
   if (first.kind === "static") return admit(full, input.config)
   if (input.method.toUpperCase() !== "POST" || !BODY_ROUTE.test(input.url))
     return { kind: "reject", status: 400, code: OFFICE_ERROR_FIELD_NOT_ALLOWED }
-  const read = await readBody(input.request, input.limit, declared)
+  // P9 (1.3.5) reads at most OFFICE_ACTION_POST_MAX_BYTES; admit() applies the same cap (SEC-14).
+  const read = await readBody(input.request, admitBodyLimit(input.method, input.url, input.limit), declared)
   return admit({ ...full, body: read.body, bodyOverflow: read.overflow }, input.config)
 }
 

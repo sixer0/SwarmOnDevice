@@ -59,6 +59,8 @@ import { ModelV2 } from "@opencode-ai/core/model"
 import { MCP } from "@/mcp"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { McpCatalog } from "@/mcp/catalog"
+import { OfficePending } from "@/office/pending"
+import { OfficeTool, OfficeTools } from "./office"
 
 export function webSearchEnabled(providerID: ProviderV2.ID, flags = { exa: false, parallel: false }) {
   return (
@@ -88,6 +90,8 @@ export interface Interface {
     modelID: ModelV2.ID
     agent: Agent.Info
     permission?: PermissionV1.Ruleset
+    /** 1.3.5 register 4 (SEC-12): the calling session, for the Office gate. Without it no Office tool is offered. */
+    session?: OfficeTool.OfficeGateInput
   }) => Effect.Effect<Tool.Def[]>
 }
 
@@ -123,6 +127,7 @@ const layer = Layer.effect(
     const gittool = yield* GitTool
     const patchtool = yield* ApplyPatchTool
     const skilltool = yield* SkillTool
+    const officeTools = yield* OfficeTools
     const agent = yield* Agent.Service
     const codeMode = flags.experimentalCodeMode ? yield* Effect.promise(() => import("./code-mode")) : undefined
     const codeModeTool = codeMode ? yield* codeMode.CodeModeTool : undefined
@@ -235,6 +240,7 @@ const layer = Layer.effect(
           question: Tool.init(question),
           lsp: Tool.init(lsptool),
           plan: Tool.init(plan),
+          office: Effect.forEach(officeTools, Tool.init),
           ...(codeModeTool ? { execute: Tool.init(codeModeTool) } : {}),
         })
 
@@ -261,6 +267,7 @@ const layer = Layer.effect(
             ...(tool.execute ? [tool.execute] : []),
             ...(flags.experimentalLspTool ? [tool.lsp] : []),
             ...(flags.experimentalPlanMode && flags.client === "cli" ? [tool.plan] : []),
+            ...tool.office,
           ],
           task: tool.task,
           read: tool.read,
@@ -305,7 +312,12 @@ const layer = Layer.effect(
 
     const tools: Interface["tools"] = Effect.fn("ToolRegistry.tools")(function* (input) {
       const remembering = !process.env.SWARM_DISABLE_MEMORY && (yield* memory.get()).enabled
+      // 1.3.5 register 4 (C6 PD-6, SEC-7, SEC-12): Office tools only for a session that passes the gate on its own
+      // metadata, own ruleset and no parent, whatever the agent or config allows; and such a session gets nothing else.
+      const office = OfficeTool.officeGate(input.session)
       const filtered = (yield* all()).filter((tool) => {
+        if (OfficeTool.OFFICE_TOOL_IDS.has(tool.id)) return office
+        if (office) return false
         // Primary agents only: a subagent is where raw pages and files get read, and notes outlive the session.
         if (tool.id === RememberTool.id) return remembering && input.agent.mode !== "subagent"
         // 01b section 6.2: an agent that may not load skills does not draft them either.
@@ -466,6 +478,7 @@ export const node = LayerNode.make({
     Instruction.node,
     FSUtil.node,
     EventV2Bridge.node,
+    OfficePending.node,
     httpClient,
     CrossSpawnSpawner.node,
     Format.node,

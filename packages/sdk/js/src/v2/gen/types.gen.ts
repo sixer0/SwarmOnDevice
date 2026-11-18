@@ -75,6 +75,8 @@ export type Event =
   | EventPermissionReplied
   | EventAutonomyBlocked
   | EventAutonomyModeChanged
+  | EventOfficeActionRequested
+  | EventOfficeActionCancelled
   | EventTuiPromptAppend2
   | EventTuiCommandExecute2
   | EventTuiToastShow2
@@ -1719,6 +1721,29 @@ export type GlobalEvent = {
       }
     | {
         id: string
+        type: "office.action.requested"
+        properties: {
+          sessionID: string
+          requestID: string
+          callID: string
+          action: string
+          args: {
+            [key: string]: unknown
+          }
+          deadline: number
+        }
+      }
+    | {
+        id: string
+        type: "office.action.cancelled"
+        properties: {
+          sessionID: string
+          requestID: string
+          reason: "aborted" | "deadline"
+        }
+      }
+    | {
+        id: string
         type: "tui.prompt.append"
         properties: {
           text: string
@@ -3098,6 +3123,55 @@ export type MemoryPersonOnlyError = {
   }
 }
 
+export type OfficeActionResult = {
+  ok: boolean
+  action: string
+  code?: string
+  message?: string
+  verified?: boolean
+  location?: string
+  data?: {
+    [key: string]: unknown
+  }
+  undoGroup?: boolean
+  snapshotID?: string
+  requestID: string
+  callID: string
+  spilled?: Array<string>
+}
+
+export type OfficeInvalidResultError = {
+  name: "OfficeInvalidResultError"
+  data: {
+    code: "OFFICE_INVALID_RESULT"
+    message: string
+  }
+}
+
+export type OfficeRequestNotPendingError = {
+  name: "OfficeRequestNotPendingError"
+  data: {
+    code: "OFFICE_REQUEST_NOT_PENDING"
+    message: string
+  }
+}
+
+export type OfficeRequestClosedError = {
+  name: "OfficeRequestClosedError"
+  data: {
+    code: "OFFICE_REQUEST_CLOSED"
+    message: string
+  }
+}
+
+export type OfficeResultTooLargeError = {
+  name: "OfficeResultTooLargeError"
+  data: {
+    code: "BODY_TOO_LARGE"
+    message: string
+  }
+}
+
 export type SavedCommandItem = {
   name: string
   description?: string
@@ -3790,6 +3864,8 @@ export type V2Event =
   | PermissionReplied
   | AutonomyBlocked
   | AutonomyModeChanged
+  | OfficeActionRequested
+  | OfficeActionCancelled
   | TuiPromptAppend
   | TuiCommandExecute
   | TuiToastShow
@@ -6686,6 +6762,49 @@ export type AutonomyModeChanged = {
   }
 }
 
+export type OfficeActionRequested = {
+  id: string
+  metadata?: {
+    [key: string]: unknown
+  }
+  type: "office.action.requested"
+  durable?: {
+    aggregateID: string
+    seq: number
+    version: number
+  }
+  location?: LocationRef
+  data: {
+    sessionID: string
+    requestID: string
+    callID: string
+    action: string
+    args: {
+      [key: string]: unknown
+    }
+    deadline: number
+  }
+}
+
+export type OfficeActionCancelled = {
+  id: string
+  metadata?: {
+    [key: string]: unknown
+  }
+  type: "office.action.cancelled"
+  durable?: {
+    aggregateID: string
+    seq: number
+    version: number
+  }
+  location?: LocationRef
+  data: {
+    sessionID: string
+    requestID: string
+    reason: "aborted" | "deadline"
+  }
+}
+
 export type TuiPromptAppend = {
   id: string
   metadata?: {
@@ -7889,6 +8008,31 @@ export type EventAutonomyModeChanged = {
   properties: {
     scope: "session" | "directory"
     sessionID?: string
+  }
+}
+
+export type EventOfficeActionRequested = {
+  id: string
+  type: "office.action.requested"
+  properties: {
+    sessionID: string
+    requestID: string
+    callID: string
+    action: string
+    args: {
+      [key: string]: unknown
+    }
+    deadline: number
+  }
+}
+
+export type EventOfficeActionCancelled = {
+  id: string
+  type: "office.action.cancelled"
+  properties: {
+    sessionID: string
+    requestID: string
+    reason: "aborted" | "deadline"
   }
 }
 
@@ -10663,6 +10807,52 @@ export type MemoryAllowVaultResponses = {
 }
 
 export type MemoryAllowVaultResponse = MemoryAllowVaultResponses[keyof MemoryAllowVaultResponses]
+
+export type SessionOfficeActionResultData = {
+  body?: {
+    result: OfficeActionResult
+  }
+  path: {
+    sessionID: string
+    requestID: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/session/{sessionID}/office/action/{requestID}"
+}
+
+export type SessionOfficeActionResultErrors = {
+  /**
+   * OfficeInvalidResultError | InvalidRequestError
+   */
+  400: OfficeInvalidResultError | InvalidRequestError
+  /**
+   * OfficeRequestNotPendingError
+   */
+  404: OfficeRequestNotPendingError
+  /**
+   * OfficeRequestClosedError
+   */
+  410: OfficeRequestClosedError
+  /**
+   * OfficeResultTooLargeError
+   */
+  413: OfficeResultTooLargeError
+}
+
+export type SessionOfficeActionResultError = SessionOfficeActionResultErrors[keyof SessionOfficeActionResultErrors]
+
+export type SessionOfficeActionResultResponses = {
+  /**
+   * Result accepted
+   */
+  204: void
+}
+
+export type SessionOfficeActionResultResponse =
+  SessionOfficeActionResultResponses[keyof SessionOfficeActionResultResponses]
 
 export type SavedCommandListData = {
   body?: never

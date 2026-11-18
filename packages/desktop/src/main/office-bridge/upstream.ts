@@ -2,7 +2,7 @@
 // `start`), §9.1 stages 14-16, §9.2 (upstream request), §9.3 (response); register rev 5 §7.1-§7.3, §7.6; security spec
 // SC-05, SC-07, SC-28, SC-29, SC-35. Decisions C30, C35.
 //
-// Input is the `proxy` admission from `admit()` (M5-01): route P1-P8 with its already validated fields. This module
+// Input is the `proxy` admission from `admit()` (M5-01): route P1-P9 with its already validated fields. This module
 // never sees the client's raw request, so nothing from it can reach the sidecar except what admit extracted:
 // - URL: only the sidecar origin from `start` (SC-35, `http://127.0.0.1:<port>`), the register upstream path, and a
 //   query the bridge builds itself (forced `directory`, `roots=true` on P3, `limit` on P3/P5; SC-29).
@@ -12,7 +12,10 @@
 // - Body: re-serialised from the validated object. P2 is forced to `{ title?, permission: OFFICE_SESSION_RULESET,
 //   metadata: { swarm.origin, swarm.office.host } }`; P6 is `{ parts }`; every other route sends no body.
 // Before P4-P7 the bridge reads `GET /session/:id` upstream and forwards only for an Office session (stage 14, REG §7.2).
-// P3 is filtered by the same predicate. An upstream 401 or a connect error answers `503 SWARM_UNAVAILABLE`, so the pane
+// P3 is filtered by the same predicate. 1.3.5 (register §4, SEC-15, SEC-41): the predicate accepts the current
+// `OFFICE_SESSION_RULESET` or the frozen 1.3.4 `OFFICE_SESSION_RULESET_LEGACY`, so old sessions stay listed, readable
+// and chat-capable; P9 (`POST /session/:id/office/action/:requestID`, body `{ result }`) is forwarded only for a session
+// with the current ruleset whose `swarm.office.host` equals the presenting token's paired host. An upstream 401 or a connect error answers `503 SWARM_UNAVAILABLE`, so the pane
 // never sees `www-authenticate` (spec §6). Responses keep only `Content-Type` from upstream and carry the bridge's own
 // security headers (SC-05, SC-07). Electron-free; the fetch is injected (tests stub it, production passes `fetch`).
 import {
@@ -22,6 +25,7 @@ import {
   OFFICE_ORIGIN_METADATA_KEY,
   OFFICE_ORIGIN_VALUE,
   OFFICE_SESSION_RULESET,
+  OFFICE_SESSION_RULESET_LEGACY,
 } from "@swarm/office-addin/constants"
 import type { Admission } from "./admit"
 import type { BridgeLogSink } from "./protocol"
@@ -120,6 +124,7 @@ export function upstreamPath(admission: ProxyAdmission) {
   if (admission.route === "P5") return `/session/${admission.sessionID}/message`
   if (admission.route === "P6") return `/session/${admission.sessionID}/prompt_async`
   if (admission.route === "P7") return `/session/${admission.sessionID}/abort`
+  if (admission.route === "P9") return `/session/${admission.sessionID}/office/action/${admission.requestID}`
   return "/event"
 }
 
@@ -133,7 +138,7 @@ function upstreamQuery(admission: ProxyAdmission, workspace: string) {
   return query.toString()
 }
 
-/** The bridge-built body (§9.2): P2 forced to ruleset + metadata, P6 `{ parts }`, nothing on other routes. */
+/** The bridge-built body (§9.2): P2 forced to ruleset + metadata, P6 `{ parts }`, P9 `{ result }`, nothing else. */
 function upstreamBody(admission: ProxyAdmission) {
   if (admission.route === "P2")
     return {
@@ -143,6 +148,7 @@ function upstreamBody(admission: ProxyAdmission) {
     }
   if (admission.route === "P6")
     return { parts: admission.parts.map((part) => ({ type: "text" as const, text: part.text })) }
+  if (admission.route === "P9") return { result: admission.result }
   return
 }
 
@@ -176,7 +182,10 @@ export function buildUpstreamRequest(
   if (!origin) return
   const object = upstreamBody(admission)
   const body = object === undefined ? undefined : encoder.encode(JSON.stringify(object))
-  const method = admission.route === "P2" || admission.route === "P6" || admission.route === "P7" ? "POST" : "GET"
+  const method =
+    admission.route === "P2" || admission.route === "P6" || admission.route === "P7" || admission.route === "P9"
+      ? "POST"
+      : "GET"
   return {
     url: `${origin}${upstreamPath(admission)}?${upstreamQuery(admission, config.workspace)}`,
     init: {
@@ -195,25 +204,44 @@ export function buildUpstreamRequest(
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-/** Exact deep equality with `OFFICE_SESSION_RULESET`: same order, each rule exactly `{permission, pattern, action}`. */
-function isOfficeRuleset(value: unknown) {
-  if (!Array.isArray(value) || value.length !== OFFICE_SESSION_RULESET.length) return false
-  return OFFICE_SESSION_RULESET.every((rule, index) => {
+type OfficeRuleset = typeof OFFICE_SESSION_RULESET | typeof OFFICE_SESSION_RULESET_LEGACY
+
+/** Exact deep equality with one ruleset: same length and order, each rule exactly `{permission, pattern, action}`. */
+function isRuleset(value: unknown, ruleset: OfficeRuleset) {
+  if (!Array.isArray(value) || value.length !== ruleset.length) return false
+  return ruleset.every((rule, index) => {
     const other: unknown = value[index]
     if (!isRecord(other) || Object.keys(other).length !== 3) return false
     return other.permission === rule.permission && other.pattern === rule.pattern && other.action === rule.action
   })
 }
 
-/**
- * True only for a session the bridge created: `directory` equals the Office workspace, `metadata["swarm.origin"]` is
- * `office-addin`, and `permission` deep-equals the ruleset. Anything else, including a malformed value, is not owned.
- */
-export function isOfficeSession(value: unknown, workspace: string) {
+/** Directory and origin metadata of a bridge-created session (the ruleset is checked by the callers). */
+function isOfficeShaped(value: unknown, workspace: string): value is Record<string, unknown> & { metadata: Record<string, unknown> } {
   if (!isRecord(value)) return false
   if (value.directory !== workspace) return false
-  if (!isRecord(value.metadata) || value.metadata[OFFICE_ORIGIN_METADATA_KEY] !== OFFICE_ORIGIN_VALUE) return false
-  return isOfficeRuleset(value.permission)
+  return isRecord(value.metadata) && value.metadata[OFFICE_ORIGIN_METADATA_KEY] === OFFICE_ORIGIN_VALUE
+}
+
+/**
+ * True only for a session the bridge created: `directory` equals the Office workspace, `metadata["swarm.origin"]` is
+ * `office-addin`, and `permission` deep-equals `OFFICE_SESSION_RULESET` or the frozen 1.3.4
+ * `OFFICE_SESSION_RULESET_LEGACY` (register §4: old sessions stay usable for P3-P7). Anything else, including a
+ * malformed value, is not owned.
+ */
+export function isOfficeSession(value: unknown, workspace: string) {
+  if (!isOfficeShaped(value, workspace)) return false
+  return isRuleset(value.permission, OFFICE_SESSION_RULESET) || isRuleset(value.permission, OFFICE_SESSION_RULESET_LEGACY)
+}
+
+/**
+ * P9 ownership (SEC-15): an Office session with the current ruleset only (a legacy session is refused, SEC-41) whose
+ * `swarm.office.host` equals the host the presenting token was paired for.
+ */
+function isActionSession(value: unknown, workspace: string, tokenHost: string) {
+  if (!isOfficeShaped(value, workspace)) return false
+  if (value.metadata[OFFICE_HOST_METADATA_KEY] !== tokenHost) return false
+  return isRuleset(value.permission, OFFICE_SESSION_RULESET)
 }
 
 // ── Responses (§9.3) ──
@@ -331,7 +359,11 @@ export function createUpstream(config: UpstreamConfig): Upstream {
       return { ok: false as const, result: notAllowed() }
     }
     const parsed = await readJson(response).catch(() => undefined)
-    if (!parsed || !isOfficeSession(parsed.value, config.workspace)) {
+    const accepted =
+      admission.route === "P9"
+        ? isActionSession(parsed?.value, config.workspace, admission.tokenHost)
+        : isOfficeSession(parsed?.value, config.workspace)
+    if (!parsed || !accepted) {
       log("warn", "office-bridge.upstream", "ownership check failed", { route: admission.route })
       return { ok: false as const, result: notAllowed() }
     }
@@ -341,7 +373,13 @@ export function createUpstream(config: UpstreamConfig): Upstream {
   const forward = async (admission: ProxyAdmission, signal?: AbortSignal): Promise<UpstreamResult> => {
     if (!origin) return unavailable()
 
-    if (admission.route === "P4" || admission.route === "P5" || admission.route === "P6" || admission.route === "P7") {
+    if (
+      admission.route === "P4" ||
+      admission.route === "P5" ||
+      admission.route === "P6" ||
+      admission.route === "P7" ||
+      admission.route === "P9"
+    ) {
       const check = await owned(admission, signal)
       if (!check.ok) return check.result
       // P4 is the ownership read itself: answer from it instead of reading the session twice.

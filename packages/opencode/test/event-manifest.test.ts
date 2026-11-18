@@ -9,7 +9,8 @@ describe("public event manifest", () => {
     expect(EventManifest.Definitions).toBe(SchemaEventManifest.Definitions)
     expect(EventManifest.Latest).toBe(SchemaEventManifest.Latest)
     expect(EventManifest.Durable).toBe(SchemaEventManifest.Durable)
-    expect(EventManifest.Latest.size).toBe(93)
+    // 1.3.5 row 32s: +2 for office.action.requested and office.action.cancelled.
+    expect(EventManifest.Latest.size).toBe(95)
     // 1.2.8 row 44b: +1 for project.rehomed (N8-131).
     expect(EventManifest.Latest.has("project.rehomed")).toBe(true)
     expect(EventManifest.Latest.has("memory.updated")).toBe(true)
