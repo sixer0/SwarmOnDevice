@@ -498,7 +498,8 @@ describe("swarm-whats-new", () => {
   // 1.3.1 row R1 (INTENT): the Obsidian hotfix brief is this build; 1.3.0 keeps its section.
   // 1.3.3 (owner standard 2026-11-18): 1.3.3 and 1.3.2 joined; the size cap follows check-whats-new.ts (16 KiB).
   // 1.3.4: memory, restart resume and consent carry.
-  const VERSIONS = ["1.3.4", "1.3.3", "1.3.2", "1.3.1", "1.3.0", "1.2.9", "1.2.8", "1.2.7", "1.2.6", "1.2.5", "1.2.4", "1.2.3", "1.2.2", "1.2.1", "1.2.0"]
+  // 1.3.5 row 48: Office add-in, studio_text_check, mission rows, skill drafts.
+  const VERSIONS = ["1.3.5", "1.3.4", "1.3.3", "1.3.2", "1.3.1", "1.3.0", "1.2.9", "1.2.8", "1.2.7", "1.2.6", "1.2.5", "1.2.4", "1.2.3", "1.2.2", "1.2.1", "1.2.0"]
 
   it.live("listed as a built-in with its description and English and Indonesian triggers", () =>
     provideTmpdirInstance(() =>
@@ -644,7 +645,8 @@ describe("swarm-whats-new", () => {
       ),
       ...[...readOptional(PACKAGES, "datum-studio", "src", "mcp-host", "asset-tool.ts").matchAll(/"(studio_[a-z_]+)"/g)].map((m) => m[1]!),
       // 1.3.3 (KL-2, ST-9): host tools defined as constants outside the vendor tool files.
-      ...[["library-read.ts"], ["verify", "witness-list.ts"]].flatMap((parts) =>
+      // 1.3.5 row 48 (CS-7c): studio_text_check is defined in mcp-host/text-check.ts.
+      ...[["library-read.ts"], ["verify", "witness-list.ts"], ["text-check.ts"]].flatMap((parts) =>
         [...readOptional(PACKAGES, "datum-studio", "src", "mcp-host", ...parts).matchAll(/"(studio_[a-z_]+)"/g)].map((m) => m[1]!),
       ),
     ])

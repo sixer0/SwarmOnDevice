@@ -1,12 +1,13 @@
-# Changelog Swarm 1.1.0 sampai 1.3.4
+# Changelog Swarm 1.1.0 sampai 1.3.5
 
-Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3 dan 1.3.4 2026-11-18) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
+Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3, 1.3.4 dan 1.3.5 2026-11-18) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
 
 Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); nomor rilis Swarm dibaca dari `SwarmRelease`. Mulai 1.2.0 versi app ikut nomor rilis Swarm.
 
 | Versi | Tanggal | Cara rilis | Fokus |
 |---|---|---|---|
-| 1.3.4 | 2026-11-18 | Patch menu (dibangun; belum dipasang) | Kebocoran memori render, render yang terputus, Restart dan buka ulang memori melanjutkan kerja agen, brief whats-new untuk 1.3.2 sampai 1.3.4 |
+| 1.3.5 | 2026-11-18 | Patch menu dari 1.2.0 (satu berkas; belum dibangun) | Add-in Office membaca seluruh dokumen dan mengubahnya di tempat (Word tracked changes, Excel langsung dengan Undo dan Revert), backlog T-02 sampai T-16, skill komunikasi dan lint bahasa Studio |
+| 1.3.4 | 2026-11-18 | Patch menu | Kebocoran memori render, render yang terputus, Restart dan buka ulang memori melanjutkan kerja agen, brief whats-new untuk 1.3.2 sampai 1.3.4 |
 | 1.3.3 | 2026-11-18 | Patch menu | 29 perbaikan: Mission Control (panggilan teks, alasan akhir giliran, deliverable di folder proyek), mesin diagram dan dokumen Studio, pustaka pengetahuan teknis GSP, kestabilan memori dan cache, tiga skill |
 | 1.3.2 | 2026-11-16 | Patch menu dari 1.2.8 ke atas (satu berkas) | Kasatmata: alat yang di-offer tiap turn, sebab kegagalan dan matinya koneksi MCP, stderr anak lokal; tanpa perubahan perilaku pada jalur misi, MCP, dan tampilan; satu fitur baru opsional: add-in Office (mati sampai di-Enable) |
 | 1.3.1 | 2026-11-15 | Patch menu dari 1.2.0 sampai 1.3.0 (satu berkas) | Perbaikan cepat Obsidian: membuka graph saat Obsidian tertutup |
@@ -26,6 +27,51 @@ Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); 
 | 1.1.2 | 2026-11-05 | Patch menu (pertama) | Menu "Update from File…" |
 | 1.1.1 | 2026-11-04 | Installer | Mode otonom dengan persetujuan |
 | 1.1.0 | 2026-11-03 | Installer | Knowledge Library, pemasang tools, CLI `swarm` |
+
+---
+
+## 1.3.5 (2026-11-18)
+
+Rilis add-in Office dan penutupan backlog 1.3.4, dibangun di branch `release/1.3.5` dari `85648d380c` (main sesudah 1.3.4). Isinya tiga bagian: add-in Office kini membaca seluruh dokumen dan mengubahnya di tempat, delapan butir backlog dan dua temuan add-in ditutup, dan skill komunikasi Swarm diperkaya dari manual penulisan pemilik. Sampai catatan ini ditulis, kode sudah lulus uji per bagian dan tinjauan, tetapi aplikasi belum dibangun, belum dipasang, dan belum diuji di Word dan Excel terpasang; pemeriksaan singkat Word 16.115 dan Excel 16.115 di mesin pemilik sudah dijalankan sebelum jalur edit dibangun.
+
+**Add-in Office: memahami dan mengubah dokumen yang terbuka**
+1. Agen kini memahami seluruh dokumen. Setiap giliran membawa kerangka dokumen yang terbuka (judul bagian, paragraf dan tabel di Word; sheet, area terpakai, nilai dan rumus di Excel) beserta rujukan seleksi bila ada, dan agen dapat membaca bagian mana pun secara bertahap (paling banyak 200 paragraf atau 10.000 sel per bacaan, 80 bacaan per giliran). Teks tersembunyi dan teks yang sudah dihapus terlacak tidak ikut dibaca. Tombol cakupan seleksi atau seluruh dokumen dihapus karena konteks kini otomatis.
+2. Edit diterapkan langsung di dokumen yang terbuka, tanpa salin-tempel dan tanpa konfirmasi per edit; agen hanya menyentuh berkas yang terbuka di panel. Di Word, setiap ganti, sisip, dan hapus ditulis sebagai tracked changes atas nama pengguna, sehingga dapat diterima atau ditolak seperti revisi biasa; bila tracked changes tidak tersedia, edit ditolak dan tidak pernah ditulis tanpa pelacakan. Di Excel, nilai ditulis langsung (paling banyak 2.000 sel per aksi), satu Cmd+Z membatalkan satu tulisan agen, dan panel menyimpan salinan sel sebelumnya untuk tombol Revert. Teks yang diawali `=`, `+`, `-` atau `@` ditulis sebagai teks, bukan rumus, dan sel berumus tidak ditimpa kecuali agen memintanya secara tegas.
+3. Rumus Excel hanya masuk lewat satu aksi tegas, set formula; teks balasan tidak pernah menjadi rumus. Rumus diperiksa sebelum ditulis: fungsi yang menjangkau ke luar workbook (tautan ke berkas lain, WEBSERVICE, FILTERXML, fungsi makro lama, dan sejenisnya) ditolak dengan alasan yang menyebut fungsinya, dan rumus harus memakai pemisah koma.
+4. Agen memeriksa hasilnya sendiri. Setiap aksi tulis membaca ulang bagian yang diubah di dalam aksi yang sama dan melaporkan apakah hasilnya cocok dengan maksudnya; tulisan yang gagal atau tidak cocok dilaporkan, bukan disembunyikan.
+5. Balasan akhir berupa laporan singkat tentang apa yang diubah dan di mana (paragraf, bagian, sel, sheet) serta apa yang tidak dilakukan, bukan isi dokumen lengkap.
+6. Daftar aktivitas di bawah setiap giliran menampilkan bacaan dan edit agen, alasan bila sebuah aksi ditolak, dan tautan yang memilih lokasinya di dokumen; edit Excel punya tombol Revert di daftar itu.
+7. Keamanan. Sesi add-in hanya mendapat aksi Office yang terdaftar (baca, edit, set formula), bukan seluruh alat Swarm, dan alat MCP tidak tersedia di sesi itu. Hasil aksi hanya diterima dari panel: rute hasil kini hanya milik orang, juga bila mode otonom menyala dengan aturan izin "izinkan semua", sehingga agen tidak dapat memalsukan hasil lewat panggilan langsung ke server. Jumlah tulisan dibatasi 40 per giliran, permintaan ganda dengan id yang sama tidak dieksekusi dua kali, dan konten dokumen diperlakukan sebagai data, bukan perintah.
+8. Versi manifest add-in naik ke 1.0.0.4.
+
+**Backlog yang ditutup**
+9. T-02. Membuat misi dengan baris tanpa fase kini memberi peringatan bila semua baris jatuh ke fase pertama, lengkap dengan daftar fase tipe misi itu; dryRun menampilkannya sebelum apa pun disimpan.
+10. T-03. Skill Mission Control dan alur kerja Swarm kini meminta laporan akhir menyebut setiap objek Studio yang dibuat atau diubah (misi termasuk draf, dokumen, draf skill) beserta id-nya.
+11. T-04. Simpan ulang draf skill dengan nama yang sama memang menimpa draf itu (sesuai rancangan, bukan cacat penyimpanan); pesan keluarannya kini mengatakan draf lama diganti dan menyebut bila draf bernama sama menunggu di lingkup lain.
+12. T-05. Menyetujui draf yang menggantikan skill proyek yang sudah disetujui tidak lagi ditolak SKILL_CHANGED ketika skill bernama sama juga ada di folder global; perubahan berkas yang nyata tetap ditolak.
+13. T-13. Folder kerja render yang tertinggal di folder sementara dibersihkan saat Studio mulai: folder yang pemiliknya sudah mati dan folder lama berumur lebih dari 24 jam dihapus, dan jumlahnya dicatat di log.
+14. T-14. Menambah gambar swimlane lewat `studio_edit` ke dokumen TERBIT dengan lembar kendali tidak lagi gagal dengan HTTP 500; penolakan integritas yang masih terjadi kini bernama STRUCTURE_INTEGRITY_REFUSED dan menyebut blok yang berbeda.
+15. T-15. Baris draf pada misi dokumen kini mendapat keluaran bawaan yang menyebut kunci dokumennya, dan baris itu tidak bisa pindah ke tinjau atau selesai sebelum ada dokumen misi yang membawa kunci tersebut (DELIVERABLE_NOT_BOUND, dengan langkah perbaikannya).
+16. T-16. Kegagalan lint D16 untuk kolofon cap terbitan kini menyebut cara mengisinya (slot cover lewat `studio_slot_fill`), `studio_template_get` mendaftar bagian wajib di luar slot per tier, dan skill house-style memakai kalimat yang sama.
+17. F-132-5. Giliran Office yang berakhir tanpa teks tidak lagi tampil sebagai gelembung kosong; panel menampilkan pemberitahuan dengan tombol Retry, dan agen diminta selalu menutup dengan laporan singkat.
+18. FI-1. Seleksi kosong tidak lagi berarti "No context": giliran membawa konteks seluruh dokumen, dan label di panel menyebut berkas, atau berkas dan seleksi.
+
+**Komunikasi**
+19. Skill `gsp-document-prose` ditulis ulang menjadi skill komunikasi Swarm untuk dokumen dan chat dalam bahasa Indonesia dan Inggris, termasuk laporan kerja singkat dan bentuk laporan add-in Office. Isinya diambil dari manual penulisan Indonesia Rev B, manual penulisan Inggris Rev D, dan kartu chat pemilik, disesuaikan dengan Swarm; jumlah skill bawaan tetap 10.
+20. Skill `diagram-flow` mendapat resep alur baru (antara lain aliran pesan antar pool dan batas jumlah langkah per lebar gambar), dan contoh yang dulu menyuruh agen mengisi `labels_verified: true` diperbaiki: penanda itu hanya boleh diberikan orang.
+21. House style untuk dokumen eksternal mengikuti manual Rev B: tanda penilaian sumber dan glyph asal nilai hanya untuk dokumen kerja internal, tingkat klasifikasi ditanyakan dan tidak dipilih sendiri, dan kalimat PPN serta kolofon disesuaikan.
+22. Lint Studio mendapat lima aturan bahasa baru dari pemeriksa penulisan pemilik, semuanya hanya melapor dan tidak pernah menggagalkan dokumen: istilah teknis di prosa (C-30), konsistensi format angka (C-33), panjang kalimat (C-38), daftar kata tidak baku (C-A4), dan kata peremeh (C-16.6). Alat baru `studio_text_check` memeriksa teks lepas, termasuk balasan chat, dengan aturan yang sama ditambah enam aturan chat. Pemisah kalimat Studio kini linear pada teks panjang.
+
+**Batasan yang diketahui**
+- Dokumen eksternal TERBIT dan SERAH masih dirender dengan glyph asal nilai dan tanda penilaian sumber, dan lint masih meminta tanda itu pada daftar sumber pemasok; mengubahnya di tingkat data dan render menunggu keputusan pemilik di 1.3.6. Di 1.3.5 aturan Rev B sampai ke agen lewat skill dan lewat laporan lint.
+- Panggilan aksi Office yang sama persis untuk keenam kalinya tetap sampai ke panel satu kali sebelum penjaga pengulangan menghentikannya; tulisan ganda umumnya gagal karena teks atau sel sudah berubah.
+- Rumus yang ditulis ke sel yang sedang diisi spill rumus lain membuat rumus itu #SPILL! tanpa dilaporkan, dan nama terdefinisi tersembunyi di dalam rumus belum diperiksa penuh.
+- Daftar aktivitas tidak dipulihkan untuk sesi yang dimuat ulang di panel; balasan dengan satu bagian teks kosong masih tampil sebagai gelembung kosong.
+- Sebab giliran Office pertama yang kosong (F-132-5) belum ditemukan; yang diperbaiki adalah gejalanya.
+- Aturan C-38 dapat salah menghitung kalimat yang memuat singkatan berinisial seperti "Profile S."; ambang aturan baru masih konstanta, belum parameter templat.
+- PowerPoint dan Outlook belum didukung.
+
+Sumber: `docs/2026-11-18_swarm_1_3_5_patch/` (masterplan/01_specs.md, masterplan/03_comm_spec.md, decisions/decisions.md, implementation/, test/00_s5_live_check.md); temuan asal di `docs/2026-11-18_swarm_1_3_3_uji_diagram/test/03_temuan.md` dan `docs/2026-11-17_swarm_1_3_2_patch/test/01_live_test_installed.md`.
 
 ---
 
