@@ -265,7 +265,7 @@ const SWARM_WHATS_NEW_SKILL_TRIGGERS: Triggers = {
 export const GSP_DOCUMENT_PROSE_SKILL_NAME = "gsp-document-prose"
 /** @internal test seam */
 export const GSP_DOCUMENT_PROSE_SKILL_DESCRIPTION =
-  "Gaya bahasa dokumen serah GSP yang mudah dipahami manusia: kalimat utuh, simpulan dulu, tanpa kode internal, angka diberi arti. Pakai sebelum menulis atau menyunting prosa dokumen Studio (kajian, laporan, nota, proposal), saat menulis ringkasan eksekutif, saat lint tanda baca gagal (DATUM-03, C-26c), atau saat pembaca mengeluh tulisan sulit dipahami. Bukan untuk catatan kerja di folder docs."
+  "Bahasa yang mudah dipahami manusia, Indonesia dan Inggris (plain language for human readers, Indonesian and English): dokumen Studio (kajian, laporan, nota, proposal, surat) dan balasan chat. Jawaban dulu, kalimat utuh dan pendek, tanpa kode internal, path, atau frasa mesin, angka diberi satuan dan arti, kepastian dinyatakan dengan kata. Muat sebelum menulis atau menyunting prosa untuk pembaca, sebelum jawaban chat yang memuat keputusan, angka, atau lebih dari satu paragraf, saat lint bahasa Studio melapor (DATUM-03, C-26c, C-30, C-38, C-A4, C-16.6), saat studio_text_check memberi temuan, atau saat pembaca bilang tulisannya sulit dipahami. Bukan untuk catatan kerja di folder docs."
 /** @internal test seam */
 export const GSP_DOCUMENT_PROSE_SKILL_CONTENT: string =
   skillBody(GSP_DOCUMENT_PROSE_SKILL_TEXT) ?? GSP_DOCUMENT_PROSE_SKILL_TEXT

@@ -57,6 +57,8 @@ never with another interpreter, and never write inside the skill folder.
 ID edition rules Indonesian documents and that English text follows the separate English rules,
 ID p.6.]
 
+**Rev B precedence (owner decision, 18 November 2026).** For Indonesian documents, Manual Penulisan Bahasa Indonesia Rev B (17 November 2026) wins over Rev A on five points: provenance glyphs and Admiralty digraphs belong to internal working documents only; the colophon carries no sentence about the document; prose names no VAT rate; a classification level is never invented; no sentence talks about the document itself. Sections 5, 10 and 15 say how. Language rules for prose and chat are in the skill gsp-document-prose.
+
 ---
 
 ## 1 · Routing in Swarm (decision D-C)
@@ -203,9 +205,7 @@ can loosen them (ID p.13 / EN p.13). Full text: `references/01-kepatuhan-klasifi
 
 - **Classification by recipient (DT-28a, ID p.13 / EN p.13).** Kemhan and TNI have no TERBATAS;
   Polri, civil bodies, BIN, BNPT and internal GSP do (lint 18).
-- **Choose the level without asking (DT-28b, ID p.13 / EN p.13):** first the RAHASIA floor for
-  installation, case and personal data; then the client's level if not below the floor; then
-  the recipient scheme by content. When unsure between two, take the higher and mark △.
+- **Choosing the level (Rev B KP-04, KP-06, KP-13; replaces DT-28b).** Take the level from the brief or from the recipient's own ruling, named in the recipient's scheme. Never invent a level, and never pick the higher of two on your own. When neither gives a level and the content needs no mark, the owner sets it: Studio needs a level on every document, so ask the person which level to enter. When the content clearly needs a mark under KP-06 (plans, coordinates, IP addresses, weak points of a military installation), stop and ask; without a person, use the KP-06 floor and hold release.
 - **Marking (DT-28c to DT-28e, ID p.14 / EN p.14-15):** capitals on its own line under the number;
   in DATUM documents also at the right of the running head and in the right cell of the
   register block; classification text in **seal #6E1420, bold, never alert**; urgency (derajat)
@@ -214,7 +214,7 @@ can loosen them (ID p.13 / EN p.13). Full text: `references/01-kepatuhan-klasifi
 - **Regulations (DT-29a, Table 3.2, ID p.15 / EN p.15):** cite only the "Cite" column.
 - **VAT (DT-31a, ID p.17 / EN p.18):** PPN 12 % on DPP nilai lain 11/12 of the subtotal, computed
   only in the recapitulation; unit prices exclude VAT; DPP, PPN and total round down to whole
-  rupiah (Derivation 3.7a). Prose may say "termasuk PPN 11 % efektif".
+  rupiah (Derivation 3.7a). Letters, summaries and other prose say only "sudah termasuk PPN"; the rate and the DPP formula appear only in the RAB, the recapitulation and the price offer (Rev B AN-21).
 - **Stamp duty (DT-29b, ID p.17 / EN p.18):** "meterai Rp 10.000" (UU No. 10 Tahun 2020).
 - **Letters to government bodies (DT-32, ID p.16 / EN p.16):** the recipient's Tata Naskah Dinas,
   Arial 12, black ink including the classification. The report it carries stays DATUM.
@@ -392,8 +392,7 @@ Full grammar: `references/03-tabel-gambar-apparatus.md`.
 | △ | ASUMSI / ASSUMED | assumption with an ID and an impact statement | alert #9B1C1C |
 
 - **One mark per load-bearing number, at its home** (the table or derivation where it is stated).
-  In tables, derivations, SOURCE lines and the rail the glyph always carries its label; in prose
-  the glyph may stand alone after the key has appeared once (DT-21, check 11, ID p.38 / EN p.39).
+  In tables, derivations, SOURCE lines and the rail the glyph always carries its label (DT-21, check 11, ID p.38 / EN p.39); in prose the glyph may stand alone after the key has appeared once, **in internal working documents only** (see "Internal and external" below).
 - **One mark per clause**; move extra marks to the rail or table row, never delete them (DT-22,
   ID p.38 / EN p.40).
 - **Number binding (DT-23, ID p.40 / EN p.41).** Every load-bearing number is taken from the
@@ -403,9 +402,8 @@ Full grammar: `references/03-tabel-gambar-apparatus.md`.
   including reserves and factors; close with what happens if the assumption fails. ID form
   `Turunan <bab>.<urut><huruf>` (Turunan 7.5a); intermediate lines show one more decimal than
   the result.
-- **Admiralty digraph (DT-25, ID p.39 / EN p.40).** Every external claim carries a two-character
-  grade (NATO AJP-2.1, STANAG 2511), letter and digit judged separately. Example
-  `◇ PEMASOK [C3] · lembar data OEM rev 4`.
+- **Admiralty digraph (DT-25, ID p.39 / EN p.40).** Every external claim carries a two-character grade **in the source register and in internal working documents** (NATO AJP-2.1, STANAG 2511), letter and digit judged separately, for example `◇ PEMASOK [C3] · lembar data OEM rev 4` in an internal study.
+- **Internal and external (Rev B PB-19, R-45, R-46).** A document for an outside reader (a TERBIT or SERAH document sent to a client, a letter, a proposal, a summary) prints no glyph, mark label or digraph in prose, tables or SOURCE lines. It says the certainty in words ("menurut lembar data pemasok", "hasil uji", "perkiraan"). Keep the marks and grades as data in the quantity register: Studio still requires them there (DATUM-11, DATUM-22). For the source list of such a document use an ordinary table, not the source-register table. Where Studio still prints a mark in an outside reader's document, tell the person; never delete register data to hide it.
 - **Likelihood words (DT-26, ID p.39 / EN p.41)** from the seven ICD 203 terms; not for GSP
   schedule commitments; a computed probability is written as a number with its basis.
 - **Assumption register (DT-27a, ID p.41 / EN p.42)** at the end of the chapter or in an annex,
@@ -520,9 +518,7 @@ Full text: `references/06-lint.md`.
 - **38 checks, four stages** (Table 13.1, ID p.80 / EN p.81-82): call site, build, file, eye.
   **The file lint runs 27 of the 38, so its report reads 27/27, never 38/38** (ID p.79 / EN p.81).
 - **Colophon (DT-42c, ID p.82 / EN p.85).** No production traces in reader-facing text: no
-  builder, lint, skill, machine status, file path, markup or edition history. State the
-  document's status in one honest colophon sentence ("Dokumen ini lulus pemeriksaan bentuk dan
-  dinilai dua juri."). Instruments and inspection tools (forensic software, meters) are named
+  builder, lint, skill, machine status, file path, markup or edition history. Sentences about the document, its checking or its status do not appear in the reader's text, the colophon included; they go in the hand-over note to the person (Rev B SD-20, SD-23, LM-11). The colophon carries the entity, the NIB and the Issue Stamp (section 9 item 6) only. Instruments and inspection tools (forensic software, meters) are named
   with their versions.
 - **Output verification (Swarm, decision U24).** Every `studio_render` answer carries a
   verification report (`verification` in its structured content). Each output is
@@ -583,6 +579,8 @@ EN p.93-97).
 | Any schematic, architecture, topology, flow, swimlane, sequence, single-line or rack drawing | `references/08-skema-diagram.md` |
 | Electrical, instrumentation, security or military symbols; line types; IEC 81346 | `references/09-simbol-standar.md` |
 | Anything else, or a doubt about the wording | `references/rev-a/manual_id.txt`, `manual_en.txt` |
+
+Where a reference file repeats a rule that sections 5, 10 or 15 changed for Rev B, this file wins.
 
 ---
 

@@ -35,7 +35,7 @@ Jawab sepuluh pertanyaan dari atas. Jawaban "ya" pertama menentukan jenis utama 
 |---|---|---|---|---|
 | 1 | Urutan langkah dengan cabang? | Flowchart ISO 5807 | `flow` + `direction: "TB"`; `stadium`, `box`, `diamond`, `parallelogram`, `predefined`, `document` | bisa |
 | 2 | SIAPA yang bertindak di tiap langkah? | Cross-functional flowchart | `swimlane` + `class.lane`; `phases[]` untuk kolom tahap atau batas waktu | bisa |
-| 2b | Model proses BPMN untuk auditor? | BPMN 2.0.2 | `swimlane` + `pools[]` + `event_*`, `task`, `subprocess`, `gateway_*`, `data_object` | sebagian: tanpa message flow dan boundary event |
+| 2b | Model proses BPMN untuk auditor? | BPMN 2.0.2 | `swimlane` + `pools[]` + `event_*`, `task`, `subprocess`, `gateway_*`, `data_object` | sebagian: message flow antar pool bisa (resep di `diagram-flow` bagian 4); tanpa boundary event dan link event |
 | 3 | Pesan antar pihak sepanjang waktu? | UML sequence | `sequence`; urutan `nodes` = aktor, urutan `edges` = waktu | bisa: tanpa activation bar dan fragmen loop/alt |
 | 4 | Satu objek berubah keadaan? | State machine | `flow` atau `graph`; `stadium` untuk state, `circle` untuk awal dan akhir | sebagian: tulis "state diagram disederhanakan" |
 | 5 | Rantai daya dari satu busbar? | SLD IEC 60617 | `sld`; simpul `shape: "bus"`; `symbol: "iec:breaker"` dan sejenisnya | sebagian: simbol hanya lencana di dalam kotak |
@@ -60,7 +60,7 @@ Bila permintaan jatuh ke daftar ini, tulis kalimat "Mesin diagram Studio belum d
 - Plot teknik: profil lintasan radio, jejak OTDR, pola antena, rencana spektrum, diagram waktu.
 - P&ID, PFD, ladder, FBD, GRAFCET, skema rangkaian, sirkuit hidraulik, logika IEC 60617-12.
 - UML class, ER crow's foot, SysML, ArchiMate, IDEF0, state komposit, gerbang AND/OR attack tree, RBD.
-- BPMN kolaborasi sesungguhnya (message flow antar pool, boundary event, ekspor XML).
+- Bagian BPMN di luar kolaborasi dasar: boundary event, link event, dan ekspor XML. Message flow antar pool sudah bisa (`diagram-flow` bagian 4).
 - DFD dengan batas kepercayaan berupa GARIS yang memotong aliran; Studio hanya punya bingkai zona.
 - Matriks sebagai gambar (cause-and-effect, N², DSM, RACI, risiko 5 x 5, ATT&CK berarsir); Gantt dengan panah ketergantungan antar tugas (`W-07` punya batang, tonggak, jalur kritis, dan float, tanpa panah).
 - Diagram splice satu baris per fiber, matriks alokasi fiber, skema strip chainage.
@@ -92,7 +92,7 @@ Bila permintaan jatuh ke daftar ini, tulis kalimat "Mesin diagram Studio belum d
 
 **Caption sebagai simpulan (DOC-01).** Satu kalimat berakhir titik yang menyatakan simpulan, bukan topik. Salah: "Network diagram". Benar: "Every remote post reaches the hub over two independent paths, microwave and VSAT". Caption hanya mengklaim apa yang terlihat di gambar, di key row, di baris CATATAN, atau di tabel tepat di bawahnya. Bila masukan penentu masih anggapan, caption mengatakannya ("clearance depends on the canopy survey"). Jangan awali caption dengan "Gambar n.m"; nomor dibuat Studio.
 
-**Baris sumber (DOC-02).** Sebut dokumen dan klausul asal, lalu provenans angka penentu, misalnya `Kajian 004 §4.2 Tabel 4.6; kapasitas [PEMASOK, B2]`. Tidak perlu mengawali dengan kata SUMBER; mesin mencetak labelnya sendiri. Sebut edisi standar hanya dari Lampiran A manual atau dari bahan tugas, jangan dari ingatan (AIM-06).
+**Baris sumber (DOC-02).** Sebut dokumen dan klausul asal, lalu provenans angka penentu, misalnya `Kajian 004 §4.2 Tabel 4.6; kapasitas [PEMASOK, B2]` (tanda tingkat seperti B2 hanya untuk dokumen kerja internal, sedangkan untuk pembaca luar kepastiannya ditulis dengan kata). Jangan mengawali dengan kata SUMBER: mesin mencetak labelnya sendiri, sehingga awalan itu tercetak dua kali ("SUMBER SUMBER: ..."). Sebut edisi standar hanya dari Lampiran A manual atau dari bahan tugas, jangan dari ingatan (AIM-06).
 
 **Key row (GRM-09).** Legenda adalah satu baris di kaki gambar, hanya bila pola atau simbol perlu dijelaskan. Isi `legend[]`. Tanda provenans pada simpul mewajibkan baris key (`DATUM-34`).
 
