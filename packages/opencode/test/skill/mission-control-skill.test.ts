@@ -195,8 +195,8 @@ describe("mission-control built-in skill", () => {
       const phase = type.phases.find((p: S) => p.id === row.phase)
       expect(phase?.kinds ?? []).toContain(row.kind)
     }
-    // 1.3.3 row 14: the example is the short form: title only on row 1, which the server defaults.
-    expect(create.mission.rows[0]).toEqual({ title: "Write the spec" })
+    // 1.3.5 row 21 (T-02, AC-T02-5): row 1 carries title, phase and kind, the smallest row of a multi-row mission.
+    expect(create.mission.rows[0]).toEqual({ title: "Write the spec", phase: "identification", kind: "spec" })
   })
 
   // SW-13 (row 192, spec 191 §3.1), moved to the 1.3.3 form: the example names only Swarm agents, each in the shipped tier

@@ -50,6 +50,10 @@ const it = testEffect(
 
 const RESULT = (name: string, scope: string) =>
   `Draft "${name}" saved for the person's approval in Settings > Skills (${scope}). It is not loaded or offered until the person approves it. Tell the person it is waiting.`
+// 1.3.5 T-04 (register section 10.4): the text of a save that replaced an earlier draft of the same name and scope.
+const REPLACED = (name: string, scope: string) =>
+  `Draft "${name}" saved for the person's approval in Settings > Skills (${scope}); it replaced your earlier draft of the same name in this scope, so only this text waits. It is not loaded or offered until the person approves it. Tell the person it is waiting.`
+const OTHER_SCOPE = (other: string) => ` A draft of the same name also waits in ${other} scope.`
 const FULL =
   "SKILL_DRAFTS_FULL: 20 drafts are already waiting in this scope; ask the person to approve or discard some first."
 
@@ -266,6 +270,56 @@ describe("AC-SKd2 refusals write nothing", () => {
         expect(
           yield* Effect.promise(() => fs.readFile(path.join(dir, ".swarm", "skill-drafts", "draft-3", "SKILL.md"), "utf8")),
         ).toContain("Second version.")
+        // 1.3.5 T-04, AC-T04-2: the second save says it replaced the first (register section 10.4).
+        expect(again.output).toBe(REPLACED("draft-3", "project"))
+        expect(again.output).toContain("it replaced your earlier draft of the same name in this scope")
+      }),
+    ),
+  )
+
+  // 1.3.5 T-04, AC-T04-1: two saves of one name in one scope leave one draft, the second text, with replaced: true.
+  it.live("T-04 verdict: a second save of the same name and scope overwrites the one draft and says so", () =>
+    provideTmpdirInstance((dir) =>
+      Effect.gen(function* () {
+        const tool = yield* build
+        const first = yield* tool.execute({ name: "t04-steps", scope: "project", content: skillText("t04-steps", "First text.") }, ctx())
+        expect(first.metadata.replaced).toBe(false)
+        expect(first.output).toBe(RESULT("t04-steps", "project"))
+        const second = yield* tool.execute(
+          { name: "t04-steps", scope: "project", content: skillText("t04-steps", "Second text.") },
+          ctx(),
+        )
+        expect(second.metadata.replaced).toBe(true)
+        expect(second.output).toBe(REPLACED("t04-steps", "project"))
+        const root = path.join(dir, ".swarm", "skill-drafts")
+        const names = (yield* Effect.promise(() => fs.readdir(root))).filter((name) => name !== ".gitignore")
+        expect(names).toEqual(["t04-steps"])
+        expect(yield* Effect.promise(() => fs.readFile(path.join(root, "t04-steps", "SKILL.md"), "utf8"))).toBe(
+          skillText("t04-steps", "Second text."),
+        )
+      }),
+    ),
+  )
+
+  // 1.3.5 T-04, AC-T04-3: a same-name draft in the other scope is a real second draft, so the output names it.
+  it.live("T-04 a same-name draft in the other scope is named at the end of the output, on first save and on replace", () =>
+    provideTmpdirInstance((dir) =>
+      Effect.gen(function* () {
+        const tool = yield* build
+        const name = "r135-t04-cross"
+        yield* Effect.addFinalizer(() =>
+          Effect.promise(() => fs.rm(path.join(Global.Path.data, "skill-drafts", name), { recursive: true, force: true })),
+        )
+        const project = yield* tool.execute({ name, scope: "project", content: skillText(name) }, ctx())
+        expect(project.output).toBe(RESULT(name, "project"))
+        const global = yield* tool.execute({ name, scope: "global", content: skillText(name) }, ctx())
+        expect(global.metadata.replaced).toBe(false)
+        expect(global.output).toBe(RESULT(name, "global") + OTHER_SCOPE("project"))
+        const again = yield* tool.execute({ name, scope: "project", content: skillText(name, "Revised.") }, ctx())
+        expect(again.metadata.replaced).toBe(true)
+        expect(again.output).toBe(REPLACED(name, "project") + OTHER_SCOPE("global"))
+        expect(again.output).toEndWith(" A draft of the same name also waits in global scope.")
+        expect(yield* Effect.promise(() => exists(path.join(dir, ".swarm", "skill-drafts", name, "SKILL.md")))).toBe(true)
       }),
     ),
   )

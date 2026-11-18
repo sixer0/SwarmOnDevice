@@ -373,7 +373,8 @@ edition keeps the logo black ink, once (Table 8.1, EN p.51). Indonesian document
    `{type}, {subject}, {language}, rev. {rev}, {month} {year}` (ID p.90).
 6. **Issue Stamp**: in the colophon, bold seal: `// 20261102 ID T — TERBITAN 1`, i.e. date,
    language, classification letter (B, T, R, SR), issue number (Table 6.2, Annex A.5, ID p.37,
-   p.90). EN: `// 20261103 EN T — ISSUE 1` (EN p.56).
+   p.90). EN: `// 20261103 EN T — ISSUE 1` (EN p.56). Route:
+   fill the cover slot: studio_slot_fill slot "cover", payload {type: "cover", colophon: {left: {text}, right: {text}}} (cover.data.colophon); chapter import cannot.
 
 ---
 

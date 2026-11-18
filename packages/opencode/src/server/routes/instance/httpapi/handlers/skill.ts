@@ -70,6 +70,34 @@ const personOnly = (headers: DesktopNonceHeaders) =>
 
 const relative = (root: string, file: string) => path.relative(root, file).split(path.sep).join("/")
 
+/**
+ * F-4: the first link on the way from `root` down to `file` (the folder or the SKILL.md itself), when `file` lies under
+ * `root` and, followed, is a regular file. Only `lstat`/`stat` are used; nothing is read through the link.
+ */
+async function linkOn(root: string, file: string) {
+  const rel = path.relative(root, file)
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return undefined
+  if (
+    !(await fs.stat(file).then(
+      (stat) => stat.isFile(),
+      () => false,
+    ))
+  )
+    return undefined
+  let level = root
+  for (const part of rel.split(path.sep)) {
+    level = path.join(level, part)
+    if (
+      await fs.lstat(level).then(
+        (stat) => stat.isSymbolicLink(),
+        () => false,
+      )
+    )
+      return level
+  }
+  return undefined
+}
+
 export const skillHandlers = HttpApiBuilder.group(InstanceHttpApi, "skill", (handlers) =>
   Effect.gen(function* () {
     const skill = yield* Skill.Service
@@ -80,12 +108,60 @@ export const skillHandlers = HttpApiBuilder.group(InstanceHttpApi, "skill", (han
       return { directory: ctx.directory, worktree: ctx.worktree } satisfies Place
     })
 
-    /** The saved skill of this name in this scope: discovered and lying under `<scope root>/{skill,skills}/`. */
-    const saved = Effect.fnUntraced(function* (scope: WriteScope, name: string, where: Place) {
+    /**
+     * 1.3.5 T-05 (register 10.5): the SKILL.md this scope holds for the name, on disk. Discovery keeps one entry per
+     * name, and that entry can lie elsewhere (a user-level skill of the same name, a project `.agents`/`.claude`
+     * duplicate), so the scope's own file is looked up here: the discovered entry when it lies under
+     * `<scope root>/{skill,skills}/`, else `<scope root>/skills/<name>/SKILL.md`, else `<scope root>/skill/<name>/SKILL.md`.
+     * A candidate under a link (`SkillManage.pathSafe`) or not a regular file is passed over. `discovered` is the entry
+     * discovery keeps for the name, which may be another file.
+     * F-4 (review 30 N4): when no candidate is safe but one is a SKILL.md reached through a link (the folder or the file
+     * is a link), `linked` names it and the first link on its path, so the routes refuse SKILL_PATH_UNSAFE naming the
+     * link instead of "not found" for a listed skill. Nothing is read or written through the link.
+     */
+    const scopeSkillFile = Effect.fnUntraced(function* (scope: WriteScope, name: string, where: Place) {
       const root = SkillManage.scopeRoot(scope, where)
-      const found = (yield* skill.all()).find((info) => info.name === name)
-      return found && SkillManage.savedIn(found.location, root) ? found : undefined
+      const discovered = (yield* skill.all()).find((info) => info.name === name)
+      const candidates = [
+        ...(discovered && SkillManage.savedIn(discovered.location, root) ? [discovered.location] : []),
+        path.join(root, "skills", name, "SKILL.md"),
+        path.join(root, "skill", name, "SKILL.md"),
+      ]
+      let linked: { file: string; link: string } | undefined
+      for (const file of candidates) {
+        if (!(yield* Effect.promise(() => SkillManage.pathSafe(root, file)))) {
+          if (!linked) {
+            const link = yield* Effect.promise(() => linkOn(root, file))
+            if (link) linked = { file, link }
+          }
+          continue
+        }
+        const regular = yield* Effect.promise(() =>
+          fs.lstat(file).then(
+            (stat) => stat.isFile(),
+            () => false,
+          ),
+        )
+        if (regular) return { file: file as string | undefined, discovered, linked: undefined }
+      }
+      return { file: undefined as string | undefined, discovered, linked }
     })
+
+    // F-4: the refusal for a skill the scope holds only through a link, naming the link (project-relative or `~/...`).
+    const throughLink = (linked: { file: string; link: string }, where: Place) =>
+      new ApiSkillInvalidError({
+        name: "SkillInvalidError",
+        data: {
+          code: "SKILL_PATH_UNSAFE",
+          message: `The skill ${SkillManage.shownPath(linked.file, where)} is reached through the link ${SkillManage.shownPath(linked.link, where)}; Swarm does not read, change or archive a skill through a link. Edit it where the link points.`,
+        },
+      })
+
+    const sameFile = (a: string, b: string) =>
+      Effect.promise(async () => {
+        const real = (file: string) => fs.realpath(file).catch(() => path.resolve(file))
+        return (await real(a)) === (await real(b))
+      })
 
     // 01b section 9.3: one note per skill. The old one (if any) is replaced, so its text, body and source follow the
     // latest save. Memory off, `SWARM_DISABLE_MEMORY` or a refusal never undoes the skill: the answer says "skipped".
@@ -155,8 +231,9 @@ export const skillHandlers = HttpApiBuilder.group(InstanceHttpApi, "skill", (han
           "Approving a skill that runs shell commands needs the person's explicit confirmation.",
         )
       const root = SkillManage.scopeRoot(scope, where)
-      const existing = yield* saved(scope, name, where)
-      const target = existing ? existing.location : path.join(root, "skills", name, "SKILL.md")
+      const { file: existing, discovered, linked } = yield* scopeSkillFile(scope, name, where)
+      if (!existing && linked) return yield* throughLink(linked, where)
+      const target = existing ?? path.join(root, "skills", name, "SKILL.md")
       // A project without a `.swarm` folder yet gets one; a link already there is caught by the check below.
       const fresh = yield* Effect.promise(() =>
         fs.lstat(root).then(
@@ -169,7 +246,10 @@ export const skillHandlers = HttpApiBuilder.group(InstanceHttpApi, "skill", (han
         return yield* fail(SkillManage.SKILL_PATH_UNSAFE, "That location is a link or lies outside the skills folder.")
       const before = yield* Effect.promise(() => fs.readFile(target).catch(() => undefined))
       if (before !== undefined && SkillManage.hashOf(before) !== input.baseHash)
-        return yield* fail(SkillManage.SKILL_CHANGED, "The skill changed on disk after it was opened.")
+        return yield* fail(
+          SkillManage.SKILL_CHANGED,
+          `The skill ${SkillManage.shownPath(target, where)} changed on disk after it was opened.`,
+        )
       const unsafe = () =>
         fail(SkillManage.SKILL_PATH_UNSAFE, "That location is a link or lies outside the skills folder.")
       yield* Effect.tryPromise({ try: () => SkillManage.writeAtomic(target, content), catch: unsafe })
@@ -198,6 +278,15 @@ export const skillHandlers = HttpApiBuilder.group(InstanceHttpApi, "skill", (han
       // A new `.swarm` folder is not among the config folders this instance loaded; the next request reloads them, so
       // GET /skill lists the skill without a restart.
       if (fresh) yield* markInstanceForDisposal(yield* InstanceState.context)
+      // T-05: approved into the scope's file while discovery keeps another entry for the name; not refused, logged once.
+      if (input.action === "approve" && discovered && !(yield* sameFile(discovered.location, target)))
+        yield* Effect.logWarning(
+          `skill approved but loaded from ${SkillManage.shownPath(discovered.location, where)}`,
+          {
+            name,
+            scope,
+          },
+        )
       return { location: target, hash, checked }
     })
 
@@ -205,12 +294,11 @@ export const skillHandlers = HttpApiBuilder.group(InstanceHttpApi, "skill", (han
       const where = yield* place()
       const { scope, name } = ctx.query
       if (!Skill.SKILL_NAME_PATTERN.test(name)) return yield* badName()
-      const found = yield* saved(scope, name, where)
-      const content = found
-        ? yield* Effect.promise(() => fs.readFile(found.location, "utf8").catch(() => undefined))
-        : undefined
-      if (!found || content === undefined) return yield* missing("SKILL_NOT_FOUND", "That skill is no longer there.")
-      return { location: found.location, scope, content, hash: SkillManage.hashOf(content) }
+      const { file, linked } = yield* scopeSkillFile(scope, name, where)
+      if (!file && linked) return yield* throughLink(linked, where)
+      const content = file ? yield* Effect.promise(() => fs.readFile(file, "utf8").catch(() => undefined)) : undefined
+      if (!file || content === undefined) return yield* missing("SKILL_NOT_FOUND", "That skill is no longer there.")
+      return { location: file, scope, content, hash: SkillManage.hashOf(content) }
     })
 
     const save = Effect.fn("SkillHttpApi.save")(function* (ctx: {
@@ -243,20 +331,21 @@ export const skillHandlers = HttpApiBuilder.group(InstanceHttpApi, "skill", (han
       const where = yield* place()
       const { scope, name } = ctx.query
       if (!Skill.SKILL_NAME_PATTERN.test(name)) return yield* badName()
-      const found = yield* saved(scope, name, where)
-      if (!found) return yield* missing("SKILL_NOT_FOUND", "That skill is no longer there.")
+      const { file, linked } = yield* scopeSkillFile(scope, name, where)
+      if (!file && linked) return yield* throughLink(linked, where)
+      if (!file) return yield* missing("SKILL_NOT_FOUND", "That skill is no longer there.")
       const root = SkillManage.scopeRoot(scope, where)
       const base = SkillManage.archiveBase(scope, where)
-      const folder = path.dirname(found.location)
+      const folder = path.dirname(file)
       // Recorded before the move, so the record never says less than was moved.
       yield* Effect.tryPromise({
-        try: () => SkillManage.recordApproval({ action: "delete", scope, name, path: relative(root, found.location) }),
+        try: () => SkillManage.recordApproval({ action: "delete", scope, name, path: relative(root, file) }),
         catch: () => new HttpApiError.InternalServerError({}),
       })
       const moved = yield* Effect.promise(() => Archive.move({ directory: base, paths: [path.relative(base, folder)] }))
       if (!moved.ok || moved.moved.length === 0)
         return yield* archiveFailed("The skill could not be moved to the archive, so nothing was deleted.")
-      yield* dropNote(name, found.location, where)
+      yield* dropNote(name, file, where)
       const baseReal = yield* Effect.promise(() => fs.realpath(base).catch(() => base))
       const rootReal = yield* Effect.promise(() => fs.realpath(root).catch(() => root))
       return { archive: relative(rootReal, path.join(baseReal, Archive.ARCHIVE_DIR, moved.id)) }
@@ -265,14 +354,13 @@ export const skillHandlers = HttpApiBuilder.group(InstanceHttpApi, "skill", (han
     const drafts = Effect.fn("SkillHttpApi.drafts")(function* () {
       const where = yield* place()
       const list = yield* Effect.promise(() => SkillManage.readDrafts(where))
-      const all = yield* skill.all()
-      return list.map((draft) => {
-        const root = SkillManage.scopeRoot(draft.scope, where)
-        return {
-          ...draft,
-          replaces: all.some((info) => info.name === draft.name && SkillManage.savedIn(info.location, root)),
-        }
-      })
+      // T-05: "replaces" means the scope holds a file of that name on disk, whichever entry discovery keeps. F-4: one
+      // reached through a link counts too (the scope does hold it); approving it is refused SKILL_PATH_UNSAFE.
+      return yield* Effect.forEach(list, (draft) =>
+        scopeSkillFile(draft.scope, draft.name, where).pipe(
+          Effect.map(({ file, linked }) => ({ ...draft, replaces: file !== undefined || linked !== undefined })),
+        ),
+      )
     })
 
     const draftApprove = Effect.fn("SkillHttpApi.draftApprove")(function* (ctx: {
@@ -294,9 +382,10 @@ export const skillHandlers = HttpApiBuilder.group(InstanceHttpApi, "skill", (han
       if (draftTime === undefined || draftTime !== draft.time)
         return yield* fail(SkillManage.SKILL_CHANGED, "That draft changed after it was shown. Review it again.")
       // The person was shown "replaces" (RA-13): approving overwrites the saved skill of that name.
-      const current = yield* saved(scope, name, where)
+      // T-05: the hash comes from the same file `write` overwrites (`scopeSkillFile`), not from discovery's entry.
+      const { file: current } = yield* scopeSkillFile(scope, name, where)
       const baseHash = current
-        ? yield* Effect.promise(() => fs.readFile(current.location).then(SkillManage.hashOf, () => undefined))
+        ? yield* Effect.promise(() => fs.readFile(current).then(SkillManage.hashOf, () => undefined))
         : undefined
       const done = yield* write({
         scope,

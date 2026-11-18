@@ -24,13 +24,13 @@ running -> done needs a note (the check and its result); needs-review is optiona
 |---|---|---|---|
 | title | yes | none | one line, 1-4000 characters |
 | id | no on create; yes in every patch | "1", "2", ... in list order | 1-9999, one optional lower-case letter: "2", "2a" |
-| phase, kind | no | first phase of the mission type, first kind of that phase | kind must belong to the phase in the mission type (KIND_NOT_ALLOWED, PHASE_UNKNOWN) |
+| phase, kind | yes, per row, when the mission has more than one row (one-row mission: may be left out) | first phase of the mission type, first kind of that phase; the reply warns when every row lands there | kind must belong to the phase in the mission type (KIND_NOT_ALLOWED, PHASE_UNKNOWN) |
 | agent | no | one fixed agent; the reply names every field it defaulted | lower-case name, at most 64 characters |
 | model | no | tier taken from the agent | tier thinker, worker, worker-fast or inherit; worker and worker-fast need reason, one line |
 | deps | no | [] | at most 64, each "N:B" (build: starts after row N is done) or "N:C" (contract: needs only its spec) |
 | size | no | S | S or M; split a larger step into two rows |
 | status | no | pending | a row is created or added pending or dropped only |
-| output, verification | no | one fixed text each, named in the reply; the default output is never a document output at the done gate | one line, 1-4000 characters |
+| output, verification | no | one fixed text each, named in the reply; the default output is never a document output at the done gate, except a draft row of a document mission, whose default names its docKey row-<id>-doc (DELIVERABLE_NOT_BOUND until a document of the mission carries it) | one line, 1-4000 characters |
 | note | with blocked, dropped, retire and running -> done | none | one line, 1-4000 characters; only inside a row patch, never at the top level |
 | review, resources | no | gate, [] | gate or none; at most 16 resources |
 | knowledgeReason | only to waive KNOWLEDGE_NOT_CONSULTED | none | row patch field, one line, 1-300 characters |
@@ -53,12 +53,12 @@ Call datum-studio_studio_mission_create with dryRun: true, fix what it reports, 
 ### datum-studio_studio_mission_create
 ```json
 {"dryRun":true,"mission":{"id":"2026-11-08_example-mission","title":"Example mission","type":"feature-release","rows":[
-  {"title":"Write the spec"},
+  {"title":"Write the spec","phase":"identification","kind":"spec"},
   {"title":"Build it","phase":"implementation","kind":"implementation","agent":"coder","deps":["1:C"],"size":"M","output":"05_implementation/02_build.md","verification":"targeted tests pass"},
   {"title":"Run the tests","phase":"verification","kind":"test","agent":"verifier","deps":["2:B"],"output":"07_test/01_test_report.md","verification":"suite green"}
 ]}}
 ```
-Rows: one row per plan step, in plan order. The smallest mission is id, title, type and the step titles; add a field from the table only where the plan says something else than the default; a value you send is never overwritten by a default. When you send agent and model, use the Swarm agents and the shipped GSP tier map (a row below thinker gives a one-line reason):
+Rows: one row per plan step, in plan order. The smallest mission is id, title, type and per row title, phase and kind (one-row mission: title alone); when every row falls into one phase by default, create and dryRun answer with a warning line naming that phase and the type's phases: send phase and kind per row. Add a field from the table only where the plan says something else than the default; a value you send is never overwritten by a default. When you send agent and model, use the Swarm agents and the shipped GSP tier map (a row below thinker gives a one-line reason):
 
 | Agent | Tier |
 |---|---|
@@ -146,7 +146,7 @@ Numbers: every derived number (a sum, ratio, conversion or estimate) is recomput
 - Studio for subagents: planner and document-writer may read missions and documents and preview or revise figures without a prompt. Their other Studio calls, datum-studio_studio_mission_update_row included, ask the person first; datum-studio_studio_mission_answer_decision is denied to every agent. So the controller writes row status and messages from the agent's returned report, and writes the output file of an agent that cannot edit files (verifier).
 
 ## 8. Pause and close
-Stopping unfinished: set the mission paused with a note saying what is open and why; no row may go running until the mission is running again. Before closing, check that each row's status matches the work actually done (a skipped step is dropped with a note saying why; datum-studio_studio_mission_get with include rows, findings and deliverables shows them), write the final report, and write its mission index entry with the remember tool: kind "index", missionId, and text "YYYY-MM-DD <mission-id> | <outcome> | triggers: k1, k2 | docs/<mission-id>/10_report/report.md" (one line, at most 300 characters).
+Stopping unfinished: set the mission paused with a note saying what is open and why; no row may go running until the mission is running again. Before closing, check that each row's status matches the work actually done (a skipped step is dropped with a note saying why; datum-studio_studio_mission_get with include rows, findings and deliverables shows them), write the final report, and write its mission index entry with the remember tool: kind "index", missionId, and text "YYYY-MM-DD <mission-id> | <outcome> | triggers: k1, k2 | docs/<mission-id>/10_report/report.md" (one line, at most 300 characters). The final report and your last message list every object you created or changed in this task, each with its id: missions (draft ones too), rows, decisions, documents with revision, rendered files, skill drafts and memory entries; before writing "none", check datum-studio_studio_mission_list and your own tool calls.
 ### datum-studio_studio_mission_set_status
 Pause, then (another day) close:
 ```json
@@ -165,7 +165,7 @@ A refusal reads "ditolak CODE: message", then rincian (details) and next (the ne
 - DECISION_REQUIRED: the change needs a decision after approval. Record it with datum-studio_studio_mission_record_decision, then pass its id as decision on the call or on the patch.
 - DEP_NOT_DONE: a build (:B) dependency is not done yet. datum-studio_studio_mission_get shows the rows that can start in derived.ready; use "N:C" when the row needs only the spec. A note in that patch was kept (noteSaved).
 - OUTPUT_UNVERIFIED: the row's Studio deliverables are not verified. rincian.deliverables gives the reason per output: NOT_RENDERED, NOT_CHECKED or STALE (render, then verify, step 6), CHECK_FAILED or CHECK_UNKNOWN (fix the named checks; lintNotRun lists lint rules that did not run, pagesWithoutWitness the pages without a page image), NO_LAYOUT_WITNESS (no verified PDF or HTML of that revision: render one). Then mark the row done.
-- DELIVERABLE_NOT_IN_PROJECT: the file of the revision is missing from deliverables/<mission-id>/ or its sha256 differs; it stops needs-review, done and a review request. Render the document again with datum-studio_studio_render, which makes the copy, then retry.
+- DELIVERABLE_NOT_IN_PROJECT: the file of the revision is missing from deliverables/<mission-id>/ or its sha256 differs; it stops needs-review, done and a review request. Render the document again with datum-studio_studio_render, which makes the copy, then retry. DELIVERABLE_NOT_BOUND stops needs-review and done only: the row's output names its own docKey row-<id>-<name> as a bare word, not inside a path (as the default of a draft row of a document mission does), and no document of the mission carries it; write it with datum-studio_studio_write or datum-studio_studio_document_create with mission and that docKey, render it, then retry.
 - PROJECT_UNWRITABLE: Swarm cannot write the project folder. Only the person can fix it: ask with datum-studio_studio_mission_request_decision and wait.
 - KNOWLEDGE_NOT_CONSULTED: the row matched a domain of the pustaka pengetahuan teknis GSP and none of its files was read while the row ran. Read one file of rincian.domains with datum-studio_studio_library_read (with mission and row), or send knowledgeReason in the row patch saying why it does not apply, then retry done.
 - DELIVERABLE_NOT_RETIRABLE: that document is not a draft of this row, or it is the last live deliverable. Retire only superseded drafts linked to the row and keep one live deliverable.
