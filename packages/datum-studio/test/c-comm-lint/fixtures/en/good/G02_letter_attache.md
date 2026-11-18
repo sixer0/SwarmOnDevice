@@ -2,20 +2,20 @@
 Our ref: 
 18 November 2026
 
-Lieutenant Colonel Erik Halvorsen
+Lieutenant Colonel Example
 Defence Attaché
-Royal Norwegian Embassy, Jakarta
+Embassy of Example, Jakarta
 
-Dear Lieutenant Colonel Halvorsen,
+Dear Lieutenant Colonel Example,
 
 **Request for a meeting on export licensing for coastal radars, week of 7 December 2026**
 
 We request a 45-minute meeting with your defence section in the week of 7 December 2026.
 
-We plan to offer coastal surveillance radars made by a Norwegian manufacturer to the Maritime Security Agency (Badan Pengawas Pantai). We propose four points for the meeting:
+We plan to offer coastal surveillance radars made by an Example-based manufacturer to the coastal agency (Badan Contoh Pesisir). We propose four points for the meeting:
 
-1. the Norwegian authority that licenses these radars for export to Indonesia,
-2. whether an end-user certificate from Badan Pengawas Pantai is enough,
+1. the Example authority that licenses these radars for export to Indonesia,
+2. whether an end-user certificate from Badan Contoh Pesisir is enough,
 3. the usual licensing time, in weeks,
 4. whether the authority usually visits the end-user site.
 

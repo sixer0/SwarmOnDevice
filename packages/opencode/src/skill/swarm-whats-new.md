@@ -40,8 +40,9 @@ Must:
   mission and docKey, then `studio_render`. A path in a row output is never read as a docKey.
 - The final report names every Studio object you created or changed (missions including drafts, documents, skill
   drafts), each by id.
-- STRUCTURE_INTEGRITY_REFUSED names the differing block and stores nothing. Never change content to dodge it;
-  report the correlationId and details.
+- STRUCTURE_INTEGRITY_REFUSED stores nothing. With details.differingBlocks it names the differing block; without
+  it, the stored revision failed to rebuild, not your input. Never change content to dodge it; report the
+  correlationId and details.
 Limits: a formula written into a spill range is not reported; no PowerPoint or Outlook; external TERBIT and SERAH
 documents still render source grades.
 

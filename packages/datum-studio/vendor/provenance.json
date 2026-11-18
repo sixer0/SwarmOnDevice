@@ -126,7 +126,8 @@
   "rowCS7a_135": "2026-11-18: 1.3.5 row CS-7a (U10, C33; spec 03_comm_spec 4.2-4.6, register 13.2-13.3). 3 NEW vendor files (status added, files[].patch_rowCS7a_135): engine/lint/language/comm-kitchen.ts (C-30), comm-numbers.ts (C-33), sentence-length.ts (C-38). 4 re-patched (before = previous sha256; statuses unchanged): engine/lint/language/checks.ts (3 LANGUAGE_SCANNERS entries), registry/lint.ts (C-30, C-33 lapor and implemented; GROUP_C_135 with C-38; registry 110, C 22), registry/lint-registry-133.test.ts (C-38, C-30, C-33 pattern test), engine/lint/language/internal-abbreviations.json ('aturan 12' -> 'aturan 5', controller routing after CS-6a). Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/cs7a_diffs/. counts recomputed from files[] and disk: files 621 -> 624, added 43 -> 46, bytes 10673133 -> 10703042 (+29909). Lint closure sha changes (audit field only, spec 4.6). patch_rows += rowCS7a-135-lint-structural",
   "rowCS7b_135": "2026-11-18: 1.3.5 row CS-7b (U10, C33; spec 03_comm_spec 4.2-4.6, register 13.2-13.3). 2 NEW vendor files (status added, files[].patch_rowCS7b_135): engine/lint/language/comm-lexicon.json (lexicons) and comm-lexicon.ts (C-A4, C-16.6). 2 re-patched (before = CS-7a sha256; statuses unchanged): engine/lint/language/checks.ts (2 LANGUAGE_SCANNERS entries), registry/lint.ts (C-A4, C-16.6 lapor and implemented; language NOT_RUN 8 -> 6). Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/cs7b_diffs/. counts recomputed from files[] and disk: files 624 -> 626, added 46 -> 48, bytes 10703042 -> 10740593 (+37551). Lint closure sha changes (audit field only, spec 4.6). patch_rows += rowCS7b-135-lint-lexicon",
   "rowCS7c_135": "2026-11-18: 1.3.5 row CS-7c step 0 (C43; finding of CS-7b, AC-LNT-7). engine/lint/language/tokenize.ts copied -> patched (files[].patch_rowCS7c_135, before = source sha256): lastTokenBefore and wordBefore scan back from the full stop and stop at the first code point outside their class (no `$`-anchored regex over the whole prefix), and the end-of-sentence candidates come from a linear scan equal to the old END_RE. Sentence boundaries unchanged: base vs patched splitSentences outputs equal on 175 444 texts from test/ and vendor/ (fixtures, JSON strings, string literals) plus 400 000 fuzz texts, 0 differences. Diff in docs/2026-11-18_swarm_1_3_5_patch/implementation/cs7c_diffs/. counts recomputed from files[] and disk: copied 383 -> 382, patched 183 -> 184, bytes 10740593 -> 10743440 (+2847). patch_rows += rowCS7c-135-tokenize-linear",
-  "rowCS9a_135": "2026-11-18: 1.3.5 row CS-9a (C44; CS-7c finding, file_requests CS-7c line). engine/lint/language/lowercase-after-stop.ts (C-35) and sentence-without-predicate.ts (C-36) re-patched (files[].patch_rowCS9a_135, before = previous sha256; status added unchanged): C-35 reads the token run, the digit tail, the marker position and the label from short windows in front of the full stop (the old regexes on a window that starts after no high surrogate, so code points are read as before) instead of `$`-anchored regexes and trim() over the whole prefix; C-36 replaces the quantity regex, the bracket strip and the chunk punctuation strip with linear equivalents and reads `before` with a running index. Findings unchanged: base vs patched outputs of findLowercaseAfterStop, findSentencesWithoutPredicate (ID, EN) and hasPredicate equal on 286 443 texts from test/ and vendor/ plus 1 300 037 generated texts, 0 differences; 64 KiB adversarial inputs at most 15 ms per rule instead of up to 2.4 s. Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/cs9a_diffs/. counts recomputed from files[] and disk: bytes 10743440 -> 10750649 (+7209); files and statuses unchanged. patch_rows += rowCS9a-135-c35-c36-linear"
+  "rowCS9a_135": "2026-11-18: 1.3.5 row CS-9a (C44; CS-7c finding, file_requests CS-7c line). engine/lint/language/lowercase-after-stop.ts (C-35) and sentence-without-predicate.ts (C-36) re-patched (files[].patch_rowCS9a_135, before = previous sha256; status added unchanged): C-35 reads the token run, the digit tail, the marker position and the label from short windows in front of the full stop (the old regexes on a window that starts after no high surrogate, so code points are read as before) instead of `$`-anchored regexes and trim() over the whole prefix; C-36 replaces the quantity regex, the bracket strip and the chunk punctuation strip with linear equivalents and reads `before` with a running index. Findings unchanged: base vs patched outputs of findLowercaseAfterStop, findSentencesWithoutPredicate (ID, EN) and hasPredicate equal on 286 443 texts from test/ and vendor/ plus 1 300 037 generated texts, 0 differences; 64 KiB adversarial inputs at most 15 ms per rule instead of up to 2.4 s. Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/cs9a_diffs/. counts recomputed from files[] and disk: bytes 10743440 -> 10750649 (+7209); files and statuses unchanged. patch_rows += rowCS9a-135-c35-c36-linear",
+  "rowF13_135": "2026-11-18: 1.3.5 follow-up F-13 (C50; review 03 N-4, N-6, N-7). 5 vendor files re-patched (files[].patch_rowF13_135, before = previous sha256; statuses unchanged): engine/lint/language/index.ts (+913: scanLanguage shared by lintLanguage and studio_text_check, N-6), comm-numbers.ts (+178: numberVariants carries offsets and is generic over its place label, N-4; two wrong test-seam markers removed), sentence-length.ts (-81), comm-kitchen.ts (-27), comm-lexicon.ts (-27): `@internal test seam` removed where src/mcp-host/text-check.ts reads the export (N-7). Outputs unchanged: lintLanguage equal on 98 snapshots, checkText equal to base on 12 560 runs. Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/f13_diffs/. counts by delta: bytes 10750649 -> 10751605 (+956); files and statuses unchanged. patch_rows += rowF13-135-text-check-dedup"
  },
  "counts": {
   "files": 626,
@@ -134,7 +135,7 @@
   "patched": 184,
   "replaced": 12,
   "added": 48,
-  "bytes": 10750649
+  "bytes": 10751605
  },
  "files": [
   {
@@ -4423,10 +4424,11 @@
   {
    "path": "src/lib/studio/engine/lint/language/comm-kitchen.ts",
    "status": "added",
-   "bytes": 8372,
+   "bytes": 8345,
    "source_sha256": null,
-   "sha256": "0177657ed19afad1eaa4ba89a58921507729496044b89296cfee39f223a78a7b",
-   "patch_rowCS7a_135": {"id": "rowCS7a-135-lint-structural", "row": "CS-7a", "decision": "1.3.5 U10, C33 (spec 03_comm_spec 4.2, 4.4)", "summary": "NEW Swarm file (no clone original): C-30 identifier skema dalam prosa, port of gspidlint I-44 and gspenglint R-06, C-02, C-07, CR-19 (paths, code and data file names, file:line, snake_case, hex runs of 12+, section sign, provenance glyphs, mark labels, bracketed Admiralty digraphs); REPORT only; P11-31 threshold", "diff_base": "none (new file)", "before_sha256": null, "after_sha256": "0177657ed19afad1eaa4ba89a58921507729496044b89296cfee39f223a78a7b"}
+   "sha256": "ea484bb1e3441452a4516ec3542428be91af57a7f2e84a0e815721aef2417632",
+   "patch_rowCS7a_135": {"id": "rowCS7a-135-lint-structural", "row": "CS-7a", "decision": "1.3.5 U10, C33 (spec 03_comm_spec 4.2, 4.4)", "summary": "NEW Swarm file (no clone original): C-30 identifier skema dalam prosa, port of gspidlint I-44 and gspenglint R-06, C-02, C-07, CR-19 (paths, code and data file names, file:line, snake_case, hex runs of 12+, section sign, provenance glyphs, mark labels, bracketed Admiralty digraphs); REPORT only; P11-31 threshold", "diff_base": "none (new file)", "before_sha256": null, "after_sha256": "0177657ed19afad1eaa4ba89a58921507729496044b89296cfee39f223a78a7b"},
+   "patch_rowF13_135": {"id": "rowF13-135-text-check-dedup", "row": "F-13", "decision": "1.3.5 C50 (review 03 N-7)", "summary": "`@internal test seam` removed from findSchemaIdentifiers (production reader: src/mcp-host/text-check.ts); no code change", "diff_base": "sha256 before this row (= patch_rowCS7a_135.after_sha256)", "before_sha256": "0177657ed19afad1eaa4ba89a58921507729496044b89296cfee39f223a78a7b", "after_sha256": "ea484bb1e3441452a4516ec3542428be91af57a7f2e84a0e815721aef2417632", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/f13_diffs/src_lib_studio_engine_lint_language_comm-kitchen.ts.diff", "diff_sha256": "ca382c4470f70bc93a345fe22c6416c9b1a7483a64e8af741e3ed22a9cf9b317"}
   },
   {
    "path": "src/lib/studio/engine/lint/language/comm-lexicon.json",
@@ -4439,27 +4441,30 @@
   {
    "path": "src/lib/studio/engine/lint/language/comm-lexicon.ts",
    "status": "added",
-   "bytes": 17636,
+   "bytes": 17609,
    "source_sha256": null,
-   "sha256": "f919e028d808aa445b79491d57f7eae1cd1d1ef03eacd013c84100002fc06bd1",
-   "patch_rowCS7b_135": {"id": "rowCS7b-135-lint-lexicon", "row": "CS-7b", "decision": "1.3.5 U10, C33 (spec 03_comm_spec 4.2, 4.4)", "summary": "NEW Swarm file (no clone original): C-A4 daftar hitam batas kata (P11-23; false gives NOT_RUN naming the key) and C-16.6 classes 3 and 7 (P11-22), pure core findLexiconHits with UTF-16 offsets plus two scanners; word-boundary literal alternations, noDigit and sentence-start conditions; REPORT only", "diff_base": "none (new file)", "before_sha256": null, "after_sha256": "f919e028d808aa445b79491d57f7eae1cd1d1ef03eacd013c84100002fc06bd1"}
+   "sha256": "e8549628d0b73842cb32429988e72df7a5c6e614b84939ae6529ac7cfe6e3e58",
+   "patch_rowCS7b_135": {"id": "rowCS7b-135-lint-lexicon", "row": "CS-7b", "decision": "1.3.5 U10, C33 (spec 03_comm_spec 4.2, 4.4)", "summary": "NEW Swarm file (no clone original): C-A4 daftar hitam batas kata (P11-23; false gives NOT_RUN naming the key) and C-16.6 classes 3 and 7 (P11-22), pure core findLexiconHits with UTF-16 offsets plus two scanners; word-boundary literal alternations, noDigit and sentence-start conditions; REPORT only", "diff_base": "none (new file)", "before_sha256": null, "after_sha256": "f919e028d808aa445b79491d57f7eae1cd1d1ef03eacd013c84100002fc06bd1"},
+   "patch_rowF13_135": {"id": "rowF13-135-text-check-dedup", "row": "F-13", "decision": "1.3.5 C50 (review 03 N-7)", "summary": "`@internal test seam` removed from findLexiconHits (production reader: src/mcp-host/text-check.ts); no code change", "diff_base": "sha256 before this row (= patch_rowCS7b_135.after_sha256)", "before_sha256": "f919e028d808aa445b79491d57f7eae1cd1d1ef03eacd013c84100002fc06bd1", "after_sha256": "e8549628d0b73842cb32429988e72df7a5c6e614b84939ae6529ac7cfe6e3e58", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/f13_diffs/src_lib_studio_engine_lint_language_comm-lexicon.ts.diff", "diff_sha256": "9b6952b8ad31253ddf675fdb1692be49a5601b7f1994a4820184754a74974e9d"}
   },
   {
    "path": "src/lib/studio/engine/lint/language/comm-numbers.ts",
    "status": "added",
-   "bytes": 11372,
+   "bytes": 11550,
    "source_sha256": null,
-   "sha256": "b02aef84828e7d5244eabc581ff6ad0353620cdf099e1fe1425b62141c4fef71",
-   "patch_rowCS7a_135": {"id": "rowCS7a-135-lint-structural", "row": "CS-7a", "decision": "1.3.5 U10, C33 (spec 03_comm_spec 4.2, 4.4)", "summary": "NEW Swarm file (no clone original): C-33 konvensi numerik, port of gspidlint I-31, I-32, I-33 and gspenglint U-04 (variants per value class: thousands, decimal before a unit, Rupiah, percent; language wrong forms); REPORT only; P11-33 threshold", "diff_base": "none (new file)", "before_sha256": null, "after_sha256": "b02aef84828e7d5244eabc581ff6ad0353620cdf099e1fe1425b62141c4fef71"}
+   "sha256": "8c95fcde5980de59ce8737c504e03d94d5854f99692b07cca1db849f146309a5",
+   "patch_rowCS7a_135": {"id": "rowCS7a-135-lint-structural", "row": "CS-7a", "decision": "1.3.5 U10, C33 (spec 03_comm_spec 4.2, 4.4)", "summary": "NEW Swarm file (no clone original): C-33 konvensi numerik, port of gspidlint I-31, I-32, I-33 and gspenglint U-04 (variants per value class: thousands, decimal before a unit, Rupiah, percent; language wrong forms); REPORT only; P11-33 threshold", "diff_base": "none (new file)", "before_sha256": null, "after_sha256": "b02aef84828e7d5244eabc581ff6ad0353620cdf099e1fe1425b62141c4fef71"},
+   "patch_rowF13_135": {"id": "rowF13-135-text-check-dedup", "row": "F-13", "decision": "1.3.5 C50 (review 03 N-4, N-7)", "summary": "numberVariants<W> generic over its place label and each variant also carries the UTF-16 start/end of its first sample, so studio_text_check groups variants through it instead of a copy (N-4); numberConventions output unchanged; `@internal test seam` removed from findNumberFormats and numberVariants (production reader: src/mcp-host/text-check.ts)", "diff_base": "sha256 before this row (= patch_rowCS7a_135.after_sha256)", "before_sha256": "b02aef84828e7d5244eabc581ff6ad0353620cdf099e1fe1425b62141c4fef71", "after_sha256": "8c95fcde5980de59ce8737c504e03d94d5854f99692b07cca1db849f146309a5", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/f13_diffs/src_lib_studio_engine_lint_language_comm-numbers.ts.diff", "diff_sha256": "01182beaf68608b8e0714b6e4c61a2669674498f0165e017a0be427b1a3c646f"}
   },
   {
    "path": "src/lib/studio/engine/lint/language/index.ts",
    "status": "patched",
-   "bytes": 2944,
+   "bytes": 3857,
    "source_sha256": "a17648597795bcf32a0356c1d809147e38c02c4ebafb1c0ed53bb49c19f624f4",
-   "sha256": "f7d749529983e9954c4328ff8780fbb38a7fb3f3f65dffc7b7484f202838a5f8",
+   "sha256": "24f83591158ec023597e754c714c20a8ffe8b4a3539eb338431c957cfe14b1e3",
    "patch_row215": {"id": "row215-remove-c27", "row": "215", "decision": "1.2.5 user: Hapus C-27 seluruhnya", "summary": "C-27 (Kata per kalimat, P11-27 threshold.wordsPerSentenceAvg) removed: scanner, registry entry, param, counts and comments", "before_sha256": "a17648597795bcf32a0356c1d809147e38c02c4ebafb1c0ed53bb49c19f624f4", "after_sha256": "ecf28ee085e7c310a73bdad04346abc0c1cd8ccf4e9c5a8f570b91a489ca9fc7", "diff": "docs/2026-11-09_swarm_1_2_3_patch/implementation/215_row215_diffs/src_lib_studio_engine_lint_language_index.ts.diff"},
-   "patch_row129": {"id": "row129-swarm-1-3-3-integration", "row": "129", "decision": "C8, C10, C16 (Swarm 1.3.3 wave integration re-pin, one note per file)", "summary": "Swarm 1.3.3 patch, rows 103: net change since d463b707b9; per-row detail in docs/2026-11-17_swarm_1_3_3_patch/implementation/<row>_*.md.", "diff_base": "sha256 pinned at d463b707b9", "before_sha256": "ecf28ee085e7c310a73bdad04346abc0c1cd8ccf4e9c5a8f570b91a489ca9fc7", "after_sha256": "f7d749529983e9954c4328ff8780fbb38a7fb3f3f65dffc7b7484f202838a5f8"}
+   "patch_row129": {"id": "row129-swarm-1-3-3-integration", "row": "129", "decision": "C8, C10, C16 (Swarm 1.3.3 wave integration re-pin, one note per file)", "summary": "Swarm 1.3.3 patch, rows 103: net change since d463b707b9; per-row detail in docs/2026-11-17_swarm_1_3_3_patch/implementation/<row>_*.md.", "diff_base": "sha256 pinned at d463b707b9", "before_sha256": "ecf28ee085e7c310a73bdad04346abc0c1cd8ccf4e9c5a8f570b91a489ca9fc7", "after_sha256": "f7d749529983e9954c4328ff8780fbb38a7fb3f3f65dffc7b7484f202838a5f8"},
+   "patch_rowF13_135": {"id": "rowF13-135-text-check-dedup", "row": "F-13", "decision": "1.3.5 C50 (review 03 N-6)", "summary": "scanLanguage(s, params, ids, notRunText): one context and the NOT_RUN rules (no scanner, ID-only check on EN, context or scanner error) for the given ids, one issue array per id; lintLanguage now runs through it (same output, registry order kept) and studio_text_check uses it with its own English wording instead of a copy (N-6); never throws", "diff_base": "sha256 before this row (= patch_row129.after_sha256)", "before_sha256": "f7d749529983e9954c4328ff8780fbb38a7fb3f3f65dffc7b7484f202838a5f8", "after_sha256": "24f83591158ec023597e754c714c20a8ffe8b4a3539eb338431c957cfe14b1e3", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/f13_diffs/src_lib_studio_engine_lint_language_index.ts.diff", "diff_sha256": "fb0d30575f30d054a9377433c19942c4448b8a3519cb06a22a06994c90397ec1"}
   },
   {
    "path": "src/lib/studio/engine/lint/language/internal-abbreviation.ts",
@@ -4524,10 +4529,11 @@
   {
    "path": "src/lib/studio/engine/lint/language/sentence-length.ts",
    "status": "added",
-   "bytes": 8070,
+   "bytes": 7989,
    "source_sha256": null,
-   "sha256": "718044f181063aed1f47f53b6ce414bc6631d4b6ec5e2b6f4dc2703fc964dc0c",
-   "patch_rowCS7a_135": {"id": "rowCS7a-135-lint-structural", "row": "CS-7a", "decision": "1.3.5 U10, C33 (spec 03_comm_spec 4.2, 4.4)", "summary": "NEW Swarm file (no clone original): C-38 panjang kalimat, port of gspidlint I-01, I-03 and gspenglint S-01 (upper caps only: mean over 20 from 5 measured sentences; a sentence over 32 words ID / 35 EN); REPORT only; sourced constants, no paramRef (S-5)", "diff_base": "none (new file)", "before_sha256": null, "after_sha256": "718044f181063aed1f47f53b6ce414bc6631d4b6ec5e2b6f4dc2703fc964dc0c"}
+   "sha256": "8f2c4ebf6170ef2814ffb1cefe1ce041aa1f3658aa10ca9fdc527370b217e927",
+   "patch_rowCS7a_135": {"id": "rowCS7a-135-lint-structural", "row": "CS-7a", "decision": "1.3.5 U10, C33 (spec 03_comm_spec 4.2, 4.4)", "summary": "NEW Swarm file (no clone original): C-38 panjang kalimat, port of gspidlint I-01, I-03 and gspenglint S-01 (upper caps only: mean over 20 from 5 measured sentences; a sentence over 32 words ID / 35 EN); REPORT only; sourced constants, no paramRef (S-5)", "diff_base": "none (new file)", "before_sha256": null, "after_sha256": "718044f181063aed1f47f53b6ce414bc6631d4b6ec5e2b6f4dc2703fc964dc0c"},
+   "patch_rowF13_135": {"id": "rowF13-135-text-check-dedup", "row": "F-13", "decision": "1.3.5 C50 (review 03 N-7)", "summary": "`@internal test seam` removed from sentenceSpans, findLongSentences and meanSentenceLength (production reader: src/mcp-host/text-check.ts); the marker of measuredSentences (file-local) moved into its doc block; no code change", "diff_base": "sha256 before this row (= patch_rowCS7a_135.after_sha256)", "before_sha256": "718044f181063aed1f47f53b6ce414bc6631d4b6ec5e2b6f4dc2703fc964dc0c", "after_sha256": "8f2c4ebf6170ef2814ffb1cefe1ce041aa1f3658aa10ca9fdc527370b217e927", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/f13_diffs/src_lib_studio_engine_lint_language_sentence-length.ts.diff", "diff_sha256": "bbc9349330e5fada7ab75c2526e9645138741a1fc6cf20f240b9d6bc2f1a1371"}
   },
   {
    "path": "src/lib/studio/engine/lint/language/sentence-without-predicate.ts",
@@ -7031,6 +7037,7 @@
   "rowCS7a-135-lint-structural",
   "rowCS7b-135-lint-lexicon",
   "rowCS7c-135-tokenize-linear",
-  "rowCS9a-135-c35-c36-linear"
+  "rowCS9a-135-c35-c36-linear",
+  "rowF13-135-text-check-dedup"
  ]
 }

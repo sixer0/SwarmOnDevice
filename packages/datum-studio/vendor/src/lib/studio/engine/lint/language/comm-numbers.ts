@@ -125,7 +125,6 @@ const PCT_RES: ReadonlyArray<{ re: RegExp; variant: string }> = [
 ];
 
 /** Inti murni C-33: angka bergolongan dan bentuk salah di satu teks, dengan offset UTF-16. */
-/** @internal test seam */
 export function findNumberFormats(text: string, language: "ID" | "EN"): NumberHit[] {
   if (typeof text !== "string" || text === "") return [];
   const out: NumberHit[] = [];
@@ -142,27 +141,34 @@ export function findNumberFormats(text: string, language: "ID" | "EN"): NumberHi
   return out.sort((a, b) => a.start - b.start);
 }
 
-interface VariantFinding {
+interface VariantSample<W> {
+  where: W;
+  sample: string;
+  /** Offset UTF-16 contoh di teks masukannya. */
+  start: number;
+  end: number;
+}
+
+interface VariantFinding<W> {
   cls: NumberClass;
-  variants: Array<{ variant: string; where: string; sample: string }>;
+  variants: Array<{ variant: string } & VariantSample<W>>;
 }
 
 /**
- * Kelas yang memakai lebih dari `max` varian, dengan satu contoh per varian (urutan kemunculan).
- * Masukan: teks berlabel tempat (alamat blok, atau "baris n" di alat teks bebas).
+ * Kelas yang memakai lebih dari `max` varian, dengan contoh pertama per varian (urutan kemunculan) beserta offsetnya.
+ * Masukan: teks berlabel tempat (alamat blok di pemindai C-33, rentang teks di alat teks bebas `studio_text_check`).
  */
-/** @internal test seam */
-export function numberVariants(texts: ReadonlyArray<{ where: string; text: string }>, language: "ID" | "EN", max: number): VariantFinding[] {
-  const seen = new Map<NumberClass, Map<string, { where: string; sample: string }>>();
+export function numberVariants<W>(texts: ReadonlyArray<{ where: W; text: string }>, language: "ID" | "EN", max: number): VariantFinding<W>[] {
+  const seen = new Map<NumberClass, Map<string, VariantSample<W>>>();
   for (const { where, text } of texts) {
     for (const h of findNumberFormats(text, language)) {
       if (!h.cls || !h.variant) continue;
-      const byVariant = seen.get(h.cls) ?? new Map();
-      if (!byVariant.has(h.variant)) byVariant.set(h.variant, { where, sample: text.slice(h.start, h.end) });
+      const byVariant = seen.get(h.cls) ?? new Map<string, VariantSample<W>>();
+      if (!byVariant.has(h.variant)) byVariant.set(h.variant, { where, sample: text.slice(h.start, h.end), start: h.start, end: h.end });
       seen.set(h.cls, byVariant);
     }
   }
-  const out: VariantFinding[] = [];
+  const out: VariantFinding<W>[] = [];
   for (const [cls, byVariant] of seen) {
     if (byVariant.size > max) out.push({ cls, variants: [...byVariant].map(([variant, v]) => ({ variant, ...v })) });
   }

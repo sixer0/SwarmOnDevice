@@ -234,7 +234,6 @@ function sentenceRanges(text: string): Array<[number, number]> {
  * Inti murni C-A4 dan C-16.6: temuan leksikon di satu teks, dengan offset UTF-16 (alat teks bebas memakai
  * offset ini). `classes` membatasi kelas C-16.6 yang dijalankan (bawaan: kedua kelas yang diport).
  */
-/** @internal test seam */
 export function findLexiconHits(text: string, language: Lang, rule: LexiconRule, classes?: ReadonlySet<string>): LexiconHit[] {
   if (typeof text !== "string" || text === "") return [];
   const lang: Lang = language === "EN" ? "EN" : "ID";

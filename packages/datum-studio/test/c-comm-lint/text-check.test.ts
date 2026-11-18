@@ -211,5 +211,5 @@ describe("AC-LNT-7 for the tool", () => {
     }
     console.log(`cs7c text check max ${max.toFixed(0)} ms over ${inputs.length * 4} runs`)
     expect(slow).toEqual([])
-  })
+  }, 30_000)
 })

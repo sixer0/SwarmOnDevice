@@ -28,12 +28,10 @@ import { randomUUID } from "node:crypto"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { tok, untrustedBlock } from "../../vendor/scripts/studio/mcp/tool-kit"
 import { appendJsonlDaily } from "../../vendor/src/lib/studio/http/jsonl"
-import { buildContext, ID_ONLY_CHECKS, LANGUAGE_SCANNERS } from "../../vendor/src/lib/studio/engine/lint/language/checks"
-import { extractLayers } from "../../vendor/src/lib/studio/engine/lint/language/prose"
-import type { LintIssue } from "../../vendor/src/lib/studio/contract"
+import { scanLanguage } from "../../vendor/src/lib/studio/engine/lint/language"
 import { findSchemaIdentifiers } from "../../vendor/src/lib/studio/engine/lint/language/comm-kitchen"
 import { findLexiconHits } from "../../vendor/src/lib/studio/engine/lint/language/comm-lexicon"
-import { findNumberFormats } from "../../vendor/src/lib/studio/engine/lint/language/comm-numbers"
+import { findNumberFormats, numberVariants } from "../../vendor/src/lib/studio/engine/lint/language/comm-numbers"
 import { numberParam } from "../../vendor/src/lib/studio/engine/lint/language/params"
 import { findLongSentences, meanSentenceLength, sentenceSpans } from "../../vendor/src/lib/studio/engine/lint/language/sentence-length"
 import { countWords } from "../../vendor/src/lib/studio/engine/lint/language/tokenize"
@@ -42,11 +40,15 @@ import type { HostToolExtension } from "./tool-table.ts"
 
 /** @internal test seam */
 export const TEXT_CHECK_TOOL = "studio_text_check"
-/** Register §13.1: UTF-8 bytes of `text`. */
-/** @internal test seam */
+/**
+ * Register §13.1: UTF-8 bytes of `text`.
+ * @internal test seam
+ */
 export const TEXT_CHECK_MAX_BYTES = 65_536
-/** Register §13.1: findings per reply; then `truncated: true`. */
-/** @internal test seam */
+/**
+ * Register §13.1: findings per reply; then `truncated: true`.
+ * @internal test seam
+ */
 export const TEXT_CHECK_FINDINGS_MAX = 200
 
 const SOURCE = "datum-studio-host.text-check"
@@ -190,7 +192,11 @@ function splitLines(text: string): Line[] {
   return out
 }
 
-function parse(text: string): Block[] {
+/**
+ * The text model of spec §4.5 (the fixture harness of CS-7a builds its snapshot on it).
+ * @internal test seam
+ */
+export function parse(text: string): Block[] {
   const blocks: Block[] = []
   let cur: Block | null = null
   let fenced = false
@@ -250,8 +256,10 @@ function parse(text: string): Block[] {
 
 // ── Checking ───────────────────────────────────────────────────────────────
 
-/** The check itself (no I/O); `text` is valid (1..TEXT_CHECK_MAX_BYTES bytes), language and mode known. */
-/** @internal test seam */
+/**
+ * The check itself (no I/O); `text` is valid (1..TEXT_CHECK_MAX_BYTES bytes), language and mode known.
+ * @internal test seam
+ */
 export function checkText(text: string, language: Lang, mode: Mode): TextCheckResult {
   const blocks = parse(text)
   const paragraphs = blocks.filter((b) => b.kind === "paragraph")
@@ -293,7 +301,7 @@ export function checkText(text: string, language: Lang, mode: Mode): TextCheckRe
   const scanned = mode === "doc" ? DOC_SCANNED : CHAT_SCANNED
   const rulesNotRun: Array<{ rule: string; reason: string }> = []
   const byLine = new Map(blocks.map((b) => [`baris ${b.line}`, b]))
-  for (const issue of scanIssues(snapshotOf(text, blocks, language), scanned, language)) {
+  for (const issue of scanLanguage(snapshotOf(text, blocks, language) as never, {}, scanned, SCAN_NOT_RUN).flat()) {
     if (issue.status === "NOT_RUN") {
       rulesNotRun.push({ rule: issue.checkId, reason: issue.detail ?? "not run" })
       continue
@@ -328,24 +336,13 @@ export function checkText(text: string, language: Lang, mode: Mode): TextCheckRe
 
 type Add = (rule: string, start: number, end: number, message: string) => void
 
-/** C-33: a class with more than the allowed variants (each variant at its first place) and every wrong form. */
+/** C-33: every wrong form, and a class with more than the allowed variants (each variant at its first place, `numberVariants`). */
 function numberRule(text: string, spans: Span[], language: Lang, add: Add): void {
-  const max = numberParam({}, "threshold.spellingVariantsPerValueClass.max")
-  const firsts = new Map<string, Map<string, Span>>()
-  for (const s of spans) {
-    for (const h of findNumberFormats(text.slice(s.start, s.end), language)) {
-      const at = { start: h.start + s.start, end: h.end + s.start }
-      if (h.wrong) add("C-33", at.start, at.end, h.wrong)
-      if (!h.cls || !h.variant) continue
-      const byVariant = firsts.get(h.cls) ?? new Map<string, Span>()
-      if (!byVariant.has(h.variant)) byVariant.set(h.variant, at)
-      firsts.set(h.cls, byVariant)
-    }
-  }
-  for (const [cls, byVariant] of firsts) {
-    if (byVariant.size <= max) continue
-    const names = [...byVariant.keys()].join("; ")
-    for (const [variant, at] of byVariant) add("C-33", at.start, at.end, `kelas ${cls}: ${byVariant.size} varian dalam satu teks (${names}); ini ${variant}. Pilih satu bentuk`)
+  const units = spans.map((s) => ({ where: s, text: text.slice(s.start, s.end) }))
+  for (const u of units) for (const h of findNumberFormats(u.text, language)) if (h.wrong) add("C-33", h.start + u.where.start, h.end + u.where.start, h.wrong)
+  for (const f of numberVariants(units, language, numberParam({}, "threshold.spellingVariantsPerValueClass.max"))) {
+    const names = f.variants.map((v) => v.variant).join("; ")
+    for (const v of f.variants) add("C-33", v.start + v.where.start, v.end + v.where.start, `kelas ${f.cls}: ${f.variants.length} varian dalam satu teks (${names}); ini ${v.variant}. Pilih satu bentuk`)
   }
 }
 
@@ -445,25 +442,21 @@ function chatRules(text: string, blocks: Block[], paragraphs: Block[], items: Sp
 }
 
 /**
- * The scanners of `ids` on the snapshot, as `lintLanguage` runs them (same context, same NOT_RUN rules for EN and for
- * a scanner error) but only these ids: the ported rules run through their cores above, not twice.
+ * NOT_RUN reasons for `scanLanguage`, which runs the scanners as `lintLanguage` does (same context, same NOT_RUN rules)
+ * but only the ids given: the ported rules run through their cores above, not twice. A context or scanner error says
+ * "scanner error" only (its message could quote the text, AC-TXT-4); a parameter error names the parameter.
  */
-function scanIssues(snapshot: unknown, ids: readonly string[], language: Lang): LintIssue[] {
-  const ctx = buildContext(extractLayers(snapshot as never), {}, language, snapshot as never)
-  return ids.flatMap((id) => {
-    if (language === "EN" && ID_ONLY_CHECKS.has(id)) return [{ checkId: id, status: "NOT_RUN" as const, detail: "language EN; the salutation lexicon (SG-L5-08) is Indonesian only" }]
-    const scan = LANGUAGE_SCANNERS[id]
-    if (!scan) return [{ checkId: id, status: "NOT_RUN" as const, detail: "no scanner registered" }]
-    try {
-      return scan(ctx)
-    } catch (e) {
-      return [{ checkId: id, status: "NOT_RUN" as const, detail: e instanceof Error && e.name === "ParamError" ? e.message : "scanner error" }]
-    }
-  })
+const SCAN_NOT_RUN = {
+  noScanner: "no scanner registered",
+  idOnly: "language EN; the salutation lexicon (SG-L5-08) is Indonesian only",
+  error: (e: unknown) => (e instanceof Error && e.name === "ParamError" ? e.message : "scanner error"),
 }
 
-/** Snapshot of the text model for the language scanners; block address `baris <line>` maps a scanner finding back to its block. */
-function snapshotOf(text: string, blocks: Block[], language: Lang): unknown {
+/**
+ * Snapshot of the text model for the language scanners; block address `baris <line>` maps a scanner finding back to its block.
+ * @internal test seam
+ */
+export function snapshotOf(text: string, blocks: Block[], language: Lang): unknown {
   return {
     doc: { meta: { language } },
     blocks: blocks.map((b, i) => {

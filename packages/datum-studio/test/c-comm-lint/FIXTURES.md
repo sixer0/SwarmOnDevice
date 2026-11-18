@@ -1,6 +1,6 @@
 # Derived fixtures for the ported prose rules (C-30, C-33, C-38; CS-7a)
 
-Source: the owner's GSP checker fixtures under `Reference Skill/` (gspidlint `Fixture/`, gspenglint `Checker RevD/fixtures/`), supplied for this use (decisions U7, U10; spec 03_comm_spec 4.7). Each file here is derived, not copied: client, institution and person names are replaced by invented ones, outgoing document numbers are removed (spec F2-DOCNUM), and the first line is replaced by `<!-- expect: <Studio ids> | mode=doc|chat lang=ID|EN -->`. The expect line lists only Studio ids whose port covers the variant of the source rule that the text exercises (CS-7a: C-30, C-33, C-38; CS-7b: C-A4, C-16.6). CS-7c adds its ids and fixtures.
+Source: the owner's checker fixtures under `Reference Skill/` (gspidlint `Fixture/`, gspenglint `Checker RevD/fixtures/`), supplied for this use (decisions U7, U10; spec 03_comm_spec 4.7). Each file here is derived, not copied: client, institution and person names are replaced by invented ones, outgoing document numbers are removed (spec F2-DOCNUM), and the first line is replaced by `<!-- expect: <Studio ids> | mode=doc|chat lang=ID|EN -->`. The expect line lists only Studio ids whose port covers the variant of the source rule that the text exercises (CS-7a: C-30, C-33, C-38; CS-7b: C-A4, C-16.6). CS-7c adds its ids and fixtures.
 
 Paths of sources are relative to `Reference Skill/`. sha256 is of the source file as read on 2026-11-18.
 

@@ -88,7 +88,6 @@ function accept(kind: KitchenKind, token: string): boolean {
 }
 
 /** Inti murni C-30: identifier skema di satu teks, dengan offset UTF-16 (alat teks bebas memakai offset ini). */
-/** @internal test seam */
 export function findSchemaIdentifiers(text: string): KitchenHit[] {
   if (typeof text !== "string" || text === "") return [];
   const masked: Array<[number, number]> = [];

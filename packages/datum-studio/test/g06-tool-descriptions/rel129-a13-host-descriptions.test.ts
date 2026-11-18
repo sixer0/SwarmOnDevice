@@ -1,7 +1,7 @@
 // 1.2.9 row 39, AC-A13 (B9-A13, N9-115; consts N9-052, N9-053; security rule S9-17): every tool description in the
 // host tools/list an agent reads (REAL host server on loopback, setup from row99-g06-host-list.test.ts) is at most
 // 450 characters, `studio_render` included (its vendor text is trimmed, C10(c)), and the whole list stays at or under
-// the BASE size. The clauses S9-17 names stay verbatim. The existing `< 74_000` pins stay where they are.
+// the BASE size. The clauses S9-17 names stay verbatim. The existing hard caps were raised from `74_000` to `75_000` by C44 (1.3.5); this base size is 74_259.
 // Red at BASE (d4282fcfd8): 8 descriptions over 450 (studio_mission_update_row 971 the longest).
 // Needs the command sandbox off (binds a port).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"

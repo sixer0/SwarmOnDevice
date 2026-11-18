@@ -26,7 +26,8 @@ const CS7C_FIXTURES = new Set([
 ])
 /** sha256 of the base splitter output (tokenize.ts sha256 e65acf70…, before CS-7c) over the paragraphs below. */
 // 1.3.5 CS-9b (C44): digest re-pinned after the e-mail addresses in G02/G10/G29 became staff@example.com (counts unchanged: 306 / 591)
-const BASE_DIGEST = "092f308a9adb18d384b8a1c011a539b7c9127360b116291a1cbf4283d786b1f6"
+// 1.3.5 F-12 (C49): digest re-pinned after fixture organisation, person and system names (incl. embassy and agency in G02) were replaced by neutral ones (counts unchanged: 306 / 591)
+const BASE_DIGEST = "716c5dded2c8c01e448c090b09ef01bf8ea6c41e4fc7ad0fe4985df35caa506d"
 
 describe("C43: sentence boundaries unchanged", () => {
   test("fixture paragraphs: 306 paragraphs, 591 sentences, digest equal to the base splitter", () => {

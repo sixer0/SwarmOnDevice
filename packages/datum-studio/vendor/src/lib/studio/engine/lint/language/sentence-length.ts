@@ -64,7 +64,6 @@ interface SentenceLengthHit {
  * Kalimat `splitSentences` beserta offset UTF-16 di teks asal. Teks dinormalkan seperti
  * `splitSentences` (deret spasi menjadi satu, dipangkas), lalu setiap posisi dipetakan balik.
  */
-/** @internal test seam */
 export function sentenceSpans(text: string): SentenceSpan[] {
   const map: number[] = [];
   let norm = "";
@@ -102,14 +101,15 @@ function counted(sentence: string, words: number): boolean {
   return true;
 }
 
-/** Kalimat terukur sebuah paragraf (offset ke teks paragraf). */
-/** @internal test seam */
+/**
+ * Kalimat terukur sebuah paragraf (offset ke teks paragraf).
+ * @internal test seam
+ */
 export function measuredSentences(text: string): SentenceSpan[] {
   return sentenceSpans(text).filter((s) => counted(text.slice(s.start, s.end), s.words));
 }
 
 /** Kalimat yang melebihi plafon bahasa (offset ke teks paragraf). */
-/** @internal test seam */
 export function findLongSentences(text: string, language: "ID" | "EN"): SentenceLengthHit[] {
   const cap = LONGEST_SENTENCE_WORDS[language];
   return measuredSentences(text)
@@ -127,7 +127,6 @@ interface MeanSentenceLength {
 }
 
 /** Rata-rata kata per kalimat terukur atas beberapa paragraf. */
-/** @internal test seam */
 export function meanSentenceLength(paragraphs: readonly string[]): MeanSentenceLength {
   let sentences = 0;
   let words = 0;

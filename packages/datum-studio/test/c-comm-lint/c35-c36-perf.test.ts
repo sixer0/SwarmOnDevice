@@ -51,7 +51,10 @@ describe("C44: C-35 and C-36 findings unchanged", () => {
         h.update(JSON.stringify(out) + "\n")
       }
     }
-    expect([docs, reports, h.digest("hex")]).toEqual([160, 232, "095afb1604aceffe6795b94f0ff268f3f2ce189877d163e3db09ab91f0d967a6"])
+    // F-13 (review N-5): the harness now builds its snapshot with the tool's parser, so block addresses read
+    // `baris <line>` (base harness digest 095afb16…). With each address and block id replaced by its index, both
+    // harnesses give ffa7ed24…: the findings are the base rules' (implementation/f13_markers_dedup_docs.md).
+    expect([docs, reports, h.digest("hex")]).toEqual([160, 232, "316026c1ee8ef988127a43c845a8cae826c622936e2ceb4bf4f06e995b0b521c"])
   })
 
   test("readable cases (each value checked against the base rules)", () => {

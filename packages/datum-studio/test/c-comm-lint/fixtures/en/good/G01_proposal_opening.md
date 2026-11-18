@@ -1,7 +1,7 @@
 <!-- expect: | mode=doc lang=EN -->
 # Summary of the proposal
 
-PT Cahaya Mandala Perkasa (Rekadaya) proposes that Global Source Data Solutions, Inc. (Arunika) supply its data feed to an intelligence platform. Rekadaya builds and operates the platform in Indonesia for government agencies. You would earn USD 50,000 per agency account per year. The cooperation starts with a prototype at Rekadaya's cost, to be shown to an Indonesian end user by February 2027. Before any payment, both parties agree acceptance tests on Indonesian data. Rekadaya asks you to confirm a working session in the week of 30 November 2026.
+PT Cahaya Mandala Perkasa (Rekadaya) proposes that Example Data, Inc. (Arunika) supply its data feed to an intelligence platform. Rekadaya builds and operates the platform in Indonesia for government agencies. You would earn USD 50,000 per agency account per year. The cooperation starts with a prototype at Rekadaya's cost, to be shown to an Indonesian end user by February 2027. Before any payment, both parties agree acceptance tests on Indonesian data. Rekadaya asks you to confirm a working session in the week of 30 November 2026.
 
 ## How the data is accepted
 
