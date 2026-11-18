@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { mkdir, readdir, readFile, realpath, stat, symlink } from "node:fs/promises"
 import { join } from "node:path"
-import { OFFICE_BODY_LIMIT_BYTES, OFFICE_SESSION_RULESET } from "@swarm/office-addin/constants"
+import { OFFICE_ACTION_IDS, OFFICE_BODY_LIMIT_BYTES, OFFICE_SESSION_RULESET } from "@swarm/office-addin/constants"
 import {
   L2_BRIDGE_PORT,
   L2_ENABLED,
@@ -376,7 +376,7 @@ describe.skipIf(!L2_ENABLED)("office bridge L2 proxy (SWARM_OFFICE_IT=1; ports 4
 
   // ── I-BR-11 deny-all enforced under a permissive owner config (AC-41; ST-21 scripted half) ──
 
-  test("I-BR-11 a bash and an edit tool call in an Office session do nothing; no tools offered; no permission request", async () => {
+  test("I-BR-11 a bash and an edit tool call in an Office session do nothing; only Office tools offered; no permission request", async () => {
     const pwned = join(run!.root, "pwned")
     const edited = join(run!.root, "pwned-edit")
     const marker = "L2 deny-all probe"
@@ -410,7 +410,11 @@ describe.skipIf(!L2_ENABLED)("office bridge L2 proxy (SWARM_OFFICE_IT=1; ports 4
     expect(existsSync(edited)).toBe(false)
     const officeRequests = llm!.requests.slice(requestsBefore).filter((request) => carries(request.body, marker))
     expect(officeRequests.length).toBeGreaterThanOrEqual(1)
-    for (const request of officeRequests) expect(toolNames(request.body).filter((name) => name !== "invalid")).toEqual([])
+    // 1.3.5 (row 42, register §4): the ruleset now allows exactly the eight Office action ids, so those (and only
+    // those) may be offered; bash, edit and every other tool stay denied.
+    const officeIds: readonly string[] = OFFICE_ACTION_IDS
+    for (const request of officeRequests)
+      expect(toolNames(request.body).filter((name) => name !== "invalid" && !officeIds.includes(name))).toEqual([])
     expect(stream.frames.filter((frame) => (eventType(frame) ?? "").startsWith("permission."))).toEqual([])
     expect(stream.frames.filter((frame) => (eventType(frame) ?? "").startsWith("question."))).toEqual([])
 

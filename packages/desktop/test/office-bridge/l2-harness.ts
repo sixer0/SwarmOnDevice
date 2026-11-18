@@ -27,10 +27,27 @@ import { runOfficeBridge, type OfficeBridgeParentPort } from "../../src/main/off
 import { createCa, issueLeaf } from "../../src/main/office-addin/certs"
 import type { BridgeCommand, BridgeMessage, LeafTls, PairRequest } from "../../src/main/office-bridge/protocol"
 
-export const L2_BRIDGE_PORT = 47317
-export const L2_SQUAT_PORT = 47318
-export const L2_SIDECAR_PORT = 55317
-export const L2_PORTS = [L2_BRIDGE_PORT, L2_SQUAT_PORT, L2_SIDECAR_PORT, 55318] as const
+/**
+ * 1.3.5 row 46: every L2 port can be moved through the environment, so a run never has to bind a port the installed,
+ * running Swarm (or another agent) may own. Unset keeps the register §10 test ports (47317, 47318, 55317, 55318).
+ * `SWARM_OFFICE_IT_BRIDGE_PORT`, `SWARM_OFFICE_IT_SQUAT_PORT`, `SWARM_OFFICE_IT_SIDECAR_PORT`, `SWARM_OFFICE_IT_LLM_PORT`.
+ * The production bridge port 46317 is refused outright.
+ */
+function l2Port(name: string, fallback: number) {
+  const raw = process.env[name]
+  if (raw === undefined || raw === "") return fallback
+  const port = Number(raw)
+  if (!Number.isInteger(port) || port < 1024 || port > 65535 || port === 46317)
+    throw new Error(`${name} must be a free unprivileged port other than 46317, got ${JSON.stringify(raw)}`)
+  return port
+}
+
+export const L2_BRIDGE_PORT = l2Port("SWARM_OFFICE_IT_BRIDGE_PORT", 47317)
+export const L2_SQUAT_PORT = l2Port("SWARM_OFFICE_IT_SQUAT_PORT", 47318)
+export const L2_SIDECAR_PORT = l2Port("SWARM_OFFICE_IT_SIDECAR_PORT", 55317)
+export const L2_LLM_PORT = l2Port("SWARM_OFFICE_IT_LLM_PORT", 55318)
+export const L2_PORTS = [L2_BRIDGE_PORT, L2_SQUAT_PORT, L2_SIDECAR_PORT, L2_LLM_PORT] as const
+if (new Set(L2_PORTS).size !== L2_PORTS.length) throw new Error(`L2 ports must be distinct: ${L2_PORTS.join(", ")}`)
 export const L2_ENABLED = process.env.SWARM_OFFICE_IT === "1"
 export const L2_USERNAME = "opencode"
 

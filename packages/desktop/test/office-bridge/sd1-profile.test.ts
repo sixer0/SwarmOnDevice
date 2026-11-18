@@ -274,18 +274,26 @@ describe.skipIf(!L2_ENABLED)("SD-1 I-BR-20 through the bridge and a real sidecar
     const expected = [
       GLOBAL_MARK,
       PROJECT_MARK,
-      MCP_MARK,
       AGENT_MARK,
       SKILL_NAME,
       "<agent_routing>",
       "<auto_workflow>",
       "<gsp_workflow>",
-      "<mcp_instructions>",
       "<available_skills>",
       "<env>",
       workspace,
     ]
     expect(expected.filter((marker) => !controlSystem.includes(marker))).toEqual([])
+    // SB-2 (row 112, opencode/src/session/prompt.ts): MCP instructions travel in the `<turn_facts>` block of the user
+    // message, not in the system text (finding F46-2, 1.3.5 row F-7).
+    const controlMessages = Array.isArray(controlRequest.body.messages) ? controlRequest.body.messages : []
+    const facts = controlMessages
+      .filter((message: { role?: unknown }) => message.role !== "system")
+      .map((message: unknown) => JSON.stringify(message))
+      .filter((text: string) => text.includes("<turn_facts>"))
+    expect(facts.length).toBeGreaterThanOrEqual(1)
+    expect([MCP_MARK, "<mcp_instructions>"].filter((marker) => !facts.some((text: string) => text.includes(marker)))).toEqual([])
+    expect([MCP_MARK, "<mcp_instructions>"].filter((marker) => controlSystem.includes(marker))).toEqual([])
     await sidecar!.call(`/session/${controlID}/abort?${q(workspace)}`, { method: "POST" })
   }, 120_000)
 
