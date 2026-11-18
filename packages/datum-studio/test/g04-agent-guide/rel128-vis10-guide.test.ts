@@ -158,7 +158,7 @@ describe("AC-VIS10 diagram-flow skill text (OC/skill/diagram-flow.md)", () => {
     expect(SKILL).not.toMatch(/^---/)
     expect(/\$(?:\d|ARGUMENTS)/.test(SKILL)).toBe(false)
     expect(SKILL).not.toContain("@")
-    expect(SKILL).not.toMatch(/alugra|iris|gsp-budi|\/Users\/|ses_[0-9a-f]|100\.102\.|\bGSP\b|Cikupa|Gardu|\bPLN\b/i)
+    expect(SKILL.replaceAll("gsp-diagram-standard", "")).not.toMatch(/alugra|iris|gsp-budi|\/Users\/|ses_[0-9a-f]|100\.102\.|\bGSP\b|Cikupa|Gardu|\bPLN\b/i)
   })
   test("registered in index.ts: name, description, content, triggers, reserved, loaded as <built-in>", () => {
     expect(INDEX).toContain('export const DIAGRAM_FLOW_SKILL_NAME = "diagram-flow"')

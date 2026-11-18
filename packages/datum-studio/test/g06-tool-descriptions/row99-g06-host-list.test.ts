@@ -65,11 +65,12 @@ afterAll(async () => {
 })
 
 describe("row 99 G-06: full host tools/list", () => {
-  test("43 tools (1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list, studio_library_read); serialised list < 74 000 B (measured 73 012 B before row 99)", async () => {
+  test("44 tools (1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list, studio_library_read; 1.3.5: + studio_text_check); serialised list < 74 000 B (measured 73 012 B before row 99)", async () => {
     const tools = (await c.listTools()).tools
-    expect(tools.length).toBe(43)
+    expect(tools.length).toBe(44)
     const bytes = Buffer.byteLength(JSON.stringify({ tools }))
     console.log(`row99 host tools/list: ${tools.length} tools, ${bytes} B`)
-    expect(bytes).toBeLessThan(74_000)
+    // 1.3.5 CS-7c: +studio_text_check (C44)
+    expect(bytes).toBeLessThan(75_000)
   })
 })

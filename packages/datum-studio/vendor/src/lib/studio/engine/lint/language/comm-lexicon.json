@@ -1,0 +1,427 @@
+{
+  "version": 1,
+  "about": "Leksikon C-A4 dan C-16.6 (Swarm 1.3.5 CS-7b; spec 03_comm_spec 4.2). Bahasa umum Indonesia dan Inggris, tanpa nama atau istilah internal. Setiap pola dicocokkan pada batas kata, tanpa membedakan huruf besar kecuali exact true. Spasi = satu spasi atau lebih; '…' = sampai tiga kata di antaranya. when: noDigit = hanya bila kalimatnya tanpa angka; start = hanya di awal kalimat.",
+  "C-A4": {
+    "ID": [
+      {
+        "cls": "kata tidak baku",
+        "source": "gspidlint I-25 (subset)",
+        "entries": [
+          { "pattern": "analisa", "fix": "analisis" },
+          { "pattern": "menganalisa", "fix": "menganalisis" },
+          { "pattern": "dianalisa", "fix": "dianalisis" },
+          { "pattern": "resiko", "fix": "risiko" },
+          { "pattern": "beresiko", "fix": "berisiko" },
+          { "pattern": "sistim", "fix": "sistem" },
+          { "pattern": "kwalitas", "fix": "kualitas" },
+          { "pattern": "frekwensi", "fix": "frekuensi" },
+          { "pattern": "konsekwensi", "fix": "konsekuensi" },
+          { "pattern": "efektifitas", "fix": "efektivitas" },
+          { "pattern": "aktifitas", "fix": "aktivitas" },
+          { "pattern": "produktifitas", "fix": "produktivitas" },
+          { "pattern": "praktek", "fix": "praktik" },
+          { "pattern": "standarisasi", "fix": "standardisasi" },
+          { "pattern": "katagori", "fix": "kategori" },
+          { "pattern": "tehnik", "fix": "teknik" },
+          { "pattern": "tehnologi", "fix": "teknologi" },
+          { "pattern": "ijin", "fix": "izin" },
+          { "pattern": "perijinan", "fix": "perizinan" },
+          { "pattern": "obyek", "fix": "objek" },
+          { "pattern": "subyek", "fix": "subjek" },
+          { "pattern": "prosentase", "fix": "persentase" },
+          { "pattern": "jadual", "fix": "jadwal" },
+          { "pattern": "hirarki", "fix": "hierarki" },
+          { "pattern": "silahkan", "fix": "silakan" },
+          { "pattern": "sekedar", "fix": "sekadar" },
+          { "pattern": "propinsi", "fix": "provinsi" },
+          { "pattern": "metoda", "fix": "metode" },
+          { "pattern": "merubah", "fix": "mengubah" },
+          { "pattern": "dirubah", "fix": "diubah" },
+          { "pattern": "mempengaruhi", "fix": "memengaruhi" },
+          { "pattern": "diagnosa", "fix": "diagnosis" },
+          { "pattern": "kadaluarsa", "fix": "kedaluwarsa" },
+          { "pattern": "konkrit", "fix": "konkret" },
+          { "pattern": "mengkoordinir", "fix": "mengoordinasi" },
+          { "pattern": "nampak", "fix": "tampak" },
+          { "pattern": "handal", "fix": "andal" },
+          { "pattern": "personil", "fix": "personel" },
+          { "pattern": "ekstrim", "fix": "ekstrem" },
+          { "pattern": "menghimbau", "fix": "mengimbau" }
+        ]
+      },
+      {
+        "cls": "bilangan",
+        "source": "gspidlint I-36",
+        "entries": [
+          { "pattern": "milyar", "fix": "miliar" },
+          { "pattern": "milyard", "fix": "miliar" }
+        ]
+      },
+      {
+        "cls": "pleonasme",
+        "source": "gspidlint I-12 (daftar tetap)",
+        "entries": [
+          { "pattern": "dalam rangka untuk", "fix": "untuk" },
+          { "pattern": "adalah merupakan", "fix": "adalah, atau merupakan" },
+          { "pattern": "agar supaya", "fix": "agar" },
+          { "pattern": "demi untuk", "fix": "demi, atau untuk" },
+          { "pattern": "bahwasanya", "fix": "bahwa" },
+          { "pattern": "naik ke atas", "fix": "naik" },
+          { "pattern": "turun ke bawah", "fix": "turun" },
+          { "pattern": "sejak dari", "fix": "sejak, atau dari" },
+          { "pattern": "seperti misalnya", "fix": "seperti, atau misalnya" },
+          { "pattern": "mengenai tentang", "fix": "mengenai, atau tentang" },
+          { "pattern": "sehingga menyebabkan", "fix": "sehingga, atau menyebabkan" },
+          { "pattern": "kemudian setelah itu", "fix": "kemudian, atau setelah itu" }
+        ]
+      },
+      {
+        "cls": "rujukan kabur",
+        "source": "gspidlint I-10",
+        "entries": [{ "pattern": "hal ini", "fix": "sebut rujukannya, misalnya \"keterlambatan itu\"" }]
+      },
+      {
+        "cls": "singkatan",
+        "source": "gspidlint I-29 (daftar tetap)",
+        "entries": [
+          { "pattern": "yg", "fix": "yang" },
+          { "pattern": "dgn", "fix": "dengan" },
+          { "pattern": "utk", "fix": "untuk" },
+          { "pattern": "tdk", "fix": "tidak" },
+          { "pattern": "tsb", "fix": "tersebut" }
+        ]
+      },
+      {
+        "cls": "kata depan dan partikel",
+        "source": "gspidlint I-26, I-27 (daftar tetap)",
+        "entries": [
+          { "pattern": "diatas", "fix": "di atas" },
+          { "pattern": "dibawah", "fix": "di bawah" },
+          { "pattern": "didalam", "fix": "di dalam" },
+          { "pattern": "diluar", "fix": "di luar" },
+          { "pattern": "disini", "fix": "di sini" },
+          { "pattern": "disana", "fix": "di sana" },
+          { "pattern": "dimana", "fix": "di mana" },
+          { "pattern": "kemana", "fix": "ke mana" },
+          { "pattern": "apapun", "fix": "apa pun" },
+          { "pattern": "siapapun", "fix": "siapa pun" },
+          { "pattern": "manapun", "fix": "mana pun" },
+          { "pattern": "kapanpun", "fix": "kapan pun" },
+          { "pattern": "meski pun", "fix": "meskipun" },
+          { "pattern": "walau pun", "fix": "walaupun" }
+        ]
+      },
+      {
+        "cls": "unsur terikat",
+        "source": "gspidlint I-28 (daftar tetap)",
+        "entries": [
+          { "pattern": "antar lembaga", "fix": "antarlembaga" },
+          { "pattern": "antar instansi", "fix": "antarinstansi" },
+          { "pattern": "antar daerah", "fix": "antardaerah" },
+          { "pattern": "antar wilayah", "fix": "antarwilayah" },
+          { "pattern": "antar negara", "fix": "antarnegara" },
+          { "pattern": "non teknis", "fix": "nonteknis" },
+          { "pattern": "non fisik", "fix": "nonfisik" },
+          { "pattern": "non tunai", "fix": "nontunai" },
+          { "pattern": "pasca operasi", "fix": "pascaoperasi" },
+          { "pattern": "pasca bencana", "fix": "pascabencana" },
+          { "pattern": "sub bagian", "fix": "subbagian" },
+          { "pattern": "multi fungsi", "fix": "multifungsi" },
+          { "pattern": "pra kualifikasi", "fix": "prakualifikasi" }
+        ]
+      }
+    ],
+    "EN": [
+      {
+        "cls": "mass-noun plural",
+        "source": "gspenglint G-12",
+        "entries": [
+          { "pattern": "informations", "fix": "information" },
+          { "pattern": "equipments", "fix": "equipment" },
+          { "pattern": "softwares", "fix": "software" },
+          { "pattern": "hardwares", "fix": "hardware" },
+          { "pattern": "feedbacks", "fix": "feedback" },
+          { "pattern": "advices", "fix": "advice" },
+          { "pattern": "evidences", "fix": "evidence" },
+          { "pattern": "personnels", "fix": "personnel" },
+          { "pattern": "knowledges", "fix": "knowledge" }
+        ]
+      },
+      {
+        "cls": "calque",
+        "source": "gspenglint G-22 (subset)",
+        "entries": [
+          { "pattern": "herewith", "fix": "drop it, or \"enclosed\"" },
+          { "pattern": "attached herewith", "fix": "attached" },
+          { "pattern": "as per", "fix": "under, or according to" },
+          { "pattern": "discuss about", "fix": "discuss" },
+          { "pattern": "contact to", "fix": "contact" },
+          { "pattern": "emphasise on", "fix": "emphasise" },
+          { "pattern": "related with", "fix": "related to" },
+          { "pattern": "responsible of", "fix": "responsible for" },
+          { "pattern": "until now", "fix": "so far, or to date" },
+          { "pattern": "socialisation", "fix": "briefing, or information session" },
+          { "pattern": "socialization", "fix": "briefing, or information session" },
+          { "pattern": "make a meeting", "fix": "hold a meeting" },
+          { "pattern": "the mentioned", "fix": "the above, or name it" },
+          { "pattern": "in the frame of", "fix": "under, or as part of" },
+          { "pattern": "please kindly", "fix": "please" },
+          { "pattern": "kindly revert", "fix": "please reply" },
+          { "pattern": "revert back", "fix": "reply" },
+          { "pattern": "on progress", "fix": "in progress" },
+          { "pattern": "very appreciate", "fix": "greatly appreciate" },
+          { "pattern": "years experiences", "fix": "years of experience" },
+          { "pattern": "your good self", "fix": "you" },
+          { "pattern": "for your perusal", "fix": "for your review" },
+          { "pattern": "kind attention", "fix": "attention" },
+          { "pattern": "we would like to inform", "fix": "state the fact directly" },
+          { "pattern": "dear your excellency", "fix": "Your Excellency" }
+        ]
+      },
+      {
+        "cls": "inflated phrase",
+        "source": "gspenglint W-01 (phrases)",
+        "entries": [
+          { "pattern": "in order to", "fix": "to" },
+          { "pattern": "prior to", "fix": "before" },
+          { "pattern": "subsequent to", "fix": "after" },
+          { "pattern": "due to the fact that", "fix": "because" },
+          { "pattern": "despite the fact that", "fix": "although" },
+          { "pattern": "in the event that", "fix": "if" },
+          { "pattern": "with regard to", "fix": "about, or on" },
+          { "pattern": "at this point in time", "fix": "now" },
+          { "pattern": "in excess of", "fix": "more than" },
+          { "pattern": "pertaining to", "fix": "about" },
+          { "pattern": "in a timely manner", "fix": "on time, or by a date" },
+          { "pattern": "utilise", "fix": "use" },
+          { "pattern": "utilize", "fix": "use" }
+        ]
+      }
+    ]
+  },
+  "C-16.6": {
+    "ID": [
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "kata promosi",
+        "source": "gspidlint I-19",
+        "fix": "ganti dengan lingkup, angka, atau pembanding, atau buang",
+        "entries": ["komprehensif", "holistik", "sinergi", "sinergis", "bersinergi", "inovatif", "mutakhir", "terdepan", "sangat penting"]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "kata promosi tanpa angka",
+        "source": "gspidlint I-19 (bersyarat angka)",
+        "when": "noDigit",
+        "fix": "tempelkan angka atau pembanding di kalimat yang sama, atau buang",
+        "entries": ["optimal", "andal", "secara signifikan", "signifikan", "terbaik"]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "kiasan",
+        "source": "gspidlint I-15",
+        "fix": "tulis dengan kata kerja atau nomina yang harfiah",
+        "entries": [
+          "tekanan … jatuh",
+          "berdiri di atas asumsi",
+          "berdiri di atas dasar",
+          "berdiri di atas landasan",
+          "berdiri di atas prinsip",
+          "tulang punggung",
+          "jantung dari",
+          "garda terdepan",
+          "garda depan",
+          "menjawab tantangan",
+          "merajut",
+          "menenun",
+          "menyongsong",
+          "lanskap",
+          "di era digital",
+          "di era modern",
+          "di era globalisasi",
+          "di era disrupsi",
+          "seiring perkembangan zaman",
+          "seiring dengan perkembangan zaman",
+          "seiring perkembangan teknologi",
+          "tidak dapat dipungkiri",
+          "tak dapat dipungkiri",
+          "tidak bisa dipungkiri",
+          "perlu digarisbawahi",
+          "patut dicatat",
+          "memainkan peran"
+        ]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "ciri mesin",
+        "source": "gspidlint I-16, I-42",
+        "fix": "buang; mulai atau akhiri dengan isinya",
+        "entries": [
+          "semoga membantu",
+          "semoga bermanfaat",
+          "semoga penjelasan ini membantu",
+          "jangan ragu",
+          "pertanyaan bagus",
+          "pertanyaan yang bagus",
+          "pertanyaan menarik",
+          "mari kita",
+          "bila ada pertanyaan",
+          "demikian penjelasan"
+        ]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "pembuka ciri mesin",
+        "source": "gspidlint I-16 (awal kalimat)",
+        "when": "start",
+        "fix": "buang pembuka; mulai dari isinya",
+        "entries": ["berikut adalah", "berikut ini adalah", "tentu saja,", "secara keseluruhan,", "kesimpulannya,", "pada intinya,", "singkatnya,", "nah,"]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "ekor klausa",
+        "source": "gspidlint I-18",
+        "fix": "tulis kalimat baru dengan pelaku",
+        "entries": [
+          ", sehingga memastikan",
+          ", memastikan",
+          ", mencerminkan",
+          ", menegaskan",
+          ", menggarisbawahi",
+          ", menandakan",
+          ", menyoroti",
+          ", menjadikannya"
+        ]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "ragam cakapan",
+        "source": "gspidlint I-21",
+        "fix": "pakai bentuk baku",
+        "entries": [
+          "nggak", "ngga", "gak", "enggak", "banget", "aja", "udah", "gimana", "kayak", "bikin", "deh", "sih", "dong",
+          "lho", "yuk", "oke", "kalo", "pake", "emang", "nih", "tuh", "gue", "cuman"
+        ]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "kata ganti",
+        "source": "gspidlint I-22",
+        "fix": "pakai Bapak atau Ibu, atau lesapkan kata ganti",
+        "entries": [
+          "kamu", "kau", "engkau", "dikau",
+          "milikmu", "untukmu", "kepadamu", "denganmu", "bagimu", "padamu", "darimu", "olehmu", "timmu", "datamu",
+          "namamu", "tugasmu", "kerjamu", "pekerjaanmu", "laporanmu", "kantormu", "dirimu", "pendapatmu",
+          "pertanyaanmu", "jawabanmu", "berkasmu", "dokumenmu", "proyekmu", "rencanamu", "usulanmu", "saranmu"
+        ]
+      },
+      {
+        "cls": "status mesin kapital",
+        "kind": "status mesin",
+        "source": "manual 16.6 kelas 3",
+        "exact": true,
+        "fix": "tulis hasilnya dengan kata biasa, misalnya \"lolos uji\" atau \"belum diterima\"",
+        "entries": ["PASS", "FAIL", "LULUS", "DITERIMA", "BLOCKER", "MAJOR"]
+      }
+    ],
+    "EN": [
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "announcement phrase",
+        "source": "gspenglint P-02",
+        "fix": "drop it and state the fact",
+        "entries": [
+          "it is worth noting", "it's worth noting", "it is important to note", "one thing to note", "to be clear",
+          "let us be clear", "let's be clear", "the key point is", "put simply", "simply put", "before we go further",
+          "before anything else", "here is the thing", "here's the thing", "needless to say", "it goes without saying"
+        ]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "summary flourish",
+        "source": "gspenglint P-05",
+        "when": "start",
+        "fix": "drop it; the sentence after it is the point",
+        "entries": ["in summary", "in short", "ultimately", "in essence", "at its core", "overall,", "at the end of the day", "all in all", "to sum up", "in conclusion"]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "trailing clause",
+        "source": "gspenglint P-06",
+        "fix": "end the sentence and write a new one with an actor",
+        "entries": [
+          ", thereby", ", enabling", ", allowing", ", ensuring", ", highlighting", ", underscoring", ", resulting in",
+          ", contributing to", ", strengthening", ", fostering", ", reinforcing", ", showcasing", ", demonstrating",
+          ", reflecting", ", paving", ", empowering", ", unlocking", ", positioning", ", cementing", ", making it",
+          ", creating", ", providing", ", which ensures", ", which enables"
+        ]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "quality adjective with no number",
+        "source": "gspenglint V-02 (subset)",
+        "when": "noDigit",
+        "fix": "give the measure, scope or comparison, or drop it",
+        "entries": [
+          "pivotal", "crucial", "intricate", "multifaceted", "nuanced", "seamless", "seamlessly", "robust", "holistic",
+          "comprehensive", "cutting-edge", "state-of-the-art", "game-changing", "transformative", "groundbreaking",
+          "paramount", "meticulous", "vibrant", "commendable", "noteworthy", "invaluable", "world-class",
+          "best-of-breed", "next-generation", "innovative", "powerful", "truly", "proven track record", "synergistic",
+          "first-class", "top-notch", "unrivalled", "very strategic"
+        ]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "figurative verb",
+        "source": "gspenglint W-05",
+        "fix": "use the plain verb (use, build, support, show, start)",
+        "entries": [
+          "delve", "delves", "delving", "embark", "embarks", "embarking", "foster", "fosters", "fostering", "bolster",
+          "bolsters", "elevate", "elevates", "unlock", "unlocks", "unlocking", "empower", "empowers", "empowering",
+          "harness the", "harnessing", "leverage", "leverages", "leveraging", "showcase", "showcases", "showcasing",
+          "underscores", "underscored", "pave the way", "paves the way", "navigate the", "navigating the", "spearhead",
+          "spearheads", "catalyse", "supercharge"
+        ]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "figurative noun",
+        "source": "gspenglint W-06 (without spine, seam, fabric, heartbeat, posture, layer)",
+        "fix": "name the thing itself",
+        "entries": [
+          "tapestry", "realm", "landscape", "testament", "journey", "ecosystem", "north star", "cornerstone", "bedrock",
+          "linchpin", "heart of", "building bridges", "road ahead", "synergy", "synergies", "game changer",
+          "silver bullet", "double-edged", "the clock is ticking", "against the clock"
+        ]
+      },
+      {
+        "cls": "kata peremeh dan kasar-metaforis",
+        "kind": "machine phrase",
+        "source": "gspenglint CR-22",
+        "fix": "drop it and state the fact",
+        "entries": [
+          "in today's", "when it comes to", "plays a key role", "plays a crucial role", "plays a vital role",
+          "plays a pivotal role", "play a key role", "play a crucial role", "play a vital role", "unique strengths",
+          "unique solution", "excellent solution", "excellent solutions"
+        ]
+      },
+      {
+        "cls": "status mesin kapital",
+        "kind": "machine status",
+        "source": "manual 16.6 class 3",
+        "exact": true,
+        "fix": "say the result in plain words, for example \"passed the test\"",
+        "entries": ["PASS", "FAIL", "BLOCKER", "MAJOR"]
+      }
+    ]
+  },
+  "termsOfArt": {
+    "source": "gspenglint TERMS_OF_ART (subset): neutralised before C-16.6 runs",
+    "EN": [
+      "landscape format", "landscape orientation", "landscape page", "landscape pages", "landscape layout", "in landscape",
+      "unlock the door", "unlock the cabinet", "unlock the rack", "unlock the gate", "unlock the lock",
+      "wiring harness", "cable harness"
+    ],
+    "ID": ["format lanskap", "orientasi lanskap", "halaman lanskap"]
+  }
+}

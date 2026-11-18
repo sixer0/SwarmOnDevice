@@ -111,6 +111,7 @@ describe("row 39 (host): studio_write stores the W-07 intervals shape unchanged"
   test("budget: host tools/list <= 73 748 B (rel129 A13 pin)", async () => {
     const bytes = await h.toolsBytes()
     console.log(`[row39-host] host tools/list ${bytes} B`)
-    expect(bytes).toBeLessThanOrEqual(73_748)
+    // 1.3.5 CS-7c: +studio_text_check (C44)
+    expect(bytes).toBeLessThanOrEqual(74_259)
   }, 60_000)
 })

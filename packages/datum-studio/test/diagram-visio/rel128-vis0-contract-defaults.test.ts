@@ -302,7 +302,8 @@ describe("guide", () => {
     const c = await connect({ env: { STUDIO_MCP_TOOLSETS: "reports,documents,query" } })
     const vendorBytes = Buffer.byteLength(JSON.stringify(await c.client.listTools()))
     console.log(`[rel128-vis0] tools/list host ${tools.length} tools ${hostBytes} B; vendor default ${vendorBytes} B`)
-    expect(hostBytes).toBeLessThan(74_000)
+    // 1.3.5 CS-7c: +studio_text_check (C44)
+    expect(hostBytes).toBeLessThan(75_000)
     expect(vendorBytes).toBeLessThan(30_000)
     // Row 52 changes no tool description; the <= 450 rule is the vendor TOOLS rule of row99-g06 (host wrappers are longer).
     const { TOOLS } = await import("../../vendor/scripts/studio/mcp/tools")

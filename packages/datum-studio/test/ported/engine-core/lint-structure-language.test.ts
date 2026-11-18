@@ -114,11 +114,11 @@ describe('penegakan struktur per profil templat', () => {
 describe('lintLanguage: NOT_RUN jujur (KT-13)', () => {
   const snapWith = (text: string, language: 'ID' | 'EN' = 'ID') => snapshotOf(makeDoc({ language, blocks: [{ type: 'paragraph', text }] }));
 
-  it('21 butir (19 sebelum C-27 dihapus, 1.2.5; 1.3.3 row 27: + C-35..C-37); 10 tanpa implementasi -> NOT_RUN dengan notRunReason registri persis, tidak pernah PASS', () => {
-    expect(LANGUAGE_LINT_DEFS).toHaveLength(21); // 18 + C-35, C-36, C-37 (Swarm 1.3.3 row 27); rows 84, 85, 103 run them, so the unimplemented count stays 10
+  it('22 butir (19 sebelum C-27 dihapus, 1.2.5; 1.3.3 row 27: + C-35..C-37; 1.3.5: + C-38); 6 tanpa implementasi -> NOT_RUN dengan notRunReason registri persis, tidak pernah PASS', () => {
+    expect(LANGUAGE_LINT_DEFS).toHaveLength(22); // 18 + C-35, C-36, C-37 (Swarm 1.3.3 row 27); rows 84, 85, 103 run them; + C-38 (1.3.5 CS-7a, implemented)
     const out = lintLanguage(snapWith('Kalimat netral pertama. Kalimat netral kedua.'), KAN.params);
     const unimpl = LANGUAGE_LINT_DEFS.filter((d) => !isLintImplemented(d));
-    expect(unimpl).toHaveLength(10);
+    expect(unimpl).toHaveLength(6); // 1.3.5 CS-7a implements C-30, C-33 (10 -> 8); CS-7b implements C-A4, C-16.6 (8 -> 6)
     for (const d of unimpl) {
       expect(out.filter((i) => i.checkId === d.id), d.id).toEqual([{ checkId: d.id, status: 'NOT_RUN', detail: d.notRunReason }]);
       expect((d.notRunReason ?? '').trim().length, d.id).toBeGreaterThan(0);
@@ -158,9 +158,9 @@ describe('lintLanguage: NOT_RUN jujur (KT-13)', () => {
     }
   });
 
-  it('runner registri: jumlah butir bahasa NOT_RUN di registri = 10 dan semuanya modul language/structure ber-notRunReason', () => {
+  it('runner registri: jumlah butir bahasa NOT_RUN di registri = 6 dan semuanya modul language/structure ber-notRunReason', () => {
     const nr = LINT_REGISTRY.filter((d) => d.notRunReason);
-    expect(nr.filter((d) => d.module === 'language')).toHaveLength(10);
+    expect(nr.filter((d) => d.module === 'language')).toHaveLength(6); // 1.3.5 CS-7a: C-30, C-33 run (10 -> 8); CS-7b: C-A4, C-16.6 run (8 -> 6)
     for (const d of nr) expect(['language', 'structure', 'scan', 'render'], d.id).toContain(d.module);
   });
 });

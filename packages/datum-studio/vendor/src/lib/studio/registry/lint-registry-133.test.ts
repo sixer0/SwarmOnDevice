@@ -29,6 +29,19 @@ describe("lint registry rows of Swarm 1.3.3 (row 27)", () => {
     expect(out.filter((i) => i.checkId === "C-35").map((i) => i.status)).toEqual(["PASS"]);
     expect(getLintDef("C-35")!.notRunReason).toBeUndefined();
   });
+  // Swarm 1.3.5 CS-7a (spec 03_comm_spec §4.2): C-38 follows the same pattern, implemented from the start, no paramRef (S-5);
+  // C-30 and C-33 (existing ROWS_C slots) now run as warnings.
+  for (const id of ["C-38", "C-30", "C-33"]) {
+    it(`${id} is registered once, as a warning ("lapor") in group C, module language, implemented (1.3.5 CS-7a)`, () => {
+      expect(LINT_REGISTRY.filter((d) => d.id === id)).toHaveLength(1);
+      const d = getLintDef(id)!;
+      expect([d.group, d.module, d.limit, d.blocksIngest, isLintImplemented(d)]).toEqual(["C", "language", "lapor", false, true]);
+      expect(LANGUAGE_LINT_DEFS.map((x) => x.id)).toContain(id);
+    });
+  }
+  it("C-38 carries no paramRef (thresholds are sourced constants in sentence-length.ts)", () => {
+    expect(getLintDef("C-38")!.paramRef).toBeUndefined();
+  });
   it("ids stay unique", () => {
     expect(new Set(LINT_REGISTRY.map((d) => d.id)).size).toBe(LINT_REGISTRY.length);
   });

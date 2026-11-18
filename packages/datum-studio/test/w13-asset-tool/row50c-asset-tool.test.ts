@@ -115,10 +115,10 @@ afterAll(async () => {
 })
 
 describe("row 50c: studio_asset_put is listed", () => {
-  test("tools/list has studio_asset_put last, 43 tools, write hints, a description that teaches the sha256 reference; own entry < 2 KB", async () => {
+  test("tools/list has studio_asset_put last, 44 tools, write hints, a description that teaches the sha256 reference; own entry < 2 KB", async () => {
     const tools = (await c.listTools()).tools
     const names = tools.map((t) => t.name)
-    expect(names.length).toBe(43) // 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list (row 59), studio_library_read (row 100)
+    expect(names.length).toBe(44) // 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list (row 59), studio_library_read (row 100); 1.3.5 CS-7c: + studio_text_check
     expect(names[names.length - 1]).toBe(TOOL)
     const t = tools.find((x) => x.name === TOOL)!
     expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true })

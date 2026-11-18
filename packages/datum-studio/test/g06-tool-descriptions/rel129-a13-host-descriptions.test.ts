@@ -14,7 +14,8 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 /** N9-052: characters per host tool description. */
 const HOST_DESCRIPTION_MAX = 450
 /** N9-053: host tools/list bytes at BASE (d4282fcfd8); the list never grows past it. */
-const HOST_TOOLS_LIST_BASE_BYTES = 73_748
+// 1.3.5 CS-7c: +studio_text_check (C44)
+const HOST_TOOLS_LIST_BASE_BYTES = 74_259
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -77,8 +78,8 @@ afterAll(async () => {
 const desc = (name: string): string => String(tools.find((t) => t.name === name)?.description ?? "")
 
 describe("1.2.9 AC-A13: host tool descriptions", () => {
-  test(`43 tools, every description <= ${HOST_DESCRIPTION_MAX} characters (N9-052)`, () => {
-    expect(tools.length).toBe(43) // 41 + studio_witness_list (1.3.3 row 59) + studio_library_read (row 100)
+  test(`44 tools, every description <= ${HOST_DESCRIPTION_MAX} characters (N9-052)`, () => {
+    expect(tools.length).toBe(44) // 41 + studio_witness_list (1.3.3 row 59) + studio_library_read (row 100) + studio_text_check (1.3.5 CS-7c)
     const lengths = tools.map((t) => [t.name, String(t.description ?? "").length] as const).sort((a, b) => b[1] - a[1])
     console.log(`rel129 A13 longest descriptions: ${lengths.slice(0, 10).map(([n, l]) => `${n} ${l}`).join(", ")}`)
     expect(lengths.filter(([, l]) => l > HOST_DESCRIPTION_MAX)).toEqual([])

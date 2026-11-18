@@ -1,0 +1,2 @@
+<!-- expect: C-38 C-CHAT-04 C-CHAT-05 | mode=chat lang=ID -->
+Server perekam yang ada di ruang kendali masih cukup untuk menampung rekaman dari empat puluh delapan kamera selama tiga puluh hari tanpa tambahan diska baru dari pemasok; kapasitasnya masih tersisa sekitar dua belas persen. Diska cadangan — dua unit — sudah tersedia di gudang kantor sejak bulan lalu dan siap dipasang bila ada diska yang gagal — tetapi lisensi perangkat lunak perlu diperpanjang sebelum akhir Desember agar perekaman tidak berhenti pada pergantian tahun anggaran.

@@ -20,6 +20,7 @@ import { renderVerifyWrapper, type RenderVerifyStore } from "../verify/render-wr
 import { figureQuotaWrappers } from "../figure-quota.ts"
 import { witnessListExtension, type WitnessListStore } from "../verify/witness-list.ts"
 import { libraryReadExtension, type LibraryReadStore } from "../library-read.ts"
+import { textCheckExtension } from "../text-check.ts"
 
 export { MISSION_TOOL_NAMES } from "./schemas.ts"
 export { missionDocsExporter } from "./export/index.ts"
@@ -55,5 +56,5 @@ export function missionHostExtension(store: object, opts: MissionExtensionOption
   // 1.3.3 row 100 for row 101: the matcher at create/start reads the same library root as studio_library_read (one source).
   const tools = [...missionTools(installed, { log, ...(exporter ? { exporter } : {}), ...(opts.libraryRoot !== undefined ? { libraryRoot: opts.libraryRoot } : {}) }), ...reportWrappers(installed, { log }), ...guardWriteWrappers(installed, { log }), renderVerifyWrapper(installed as unknown as RenderVerifyStore, { log }), ...figureQuotaWrappers({ log }), witnessListExtension(installed as unknown as WitnessListStore, { log })] // 1.3.3 row 59: + studio_witness_list (a new tool, last of this group)
   // 1.3.3 row 100 (KL-2): + studio_library_read, after studio_witness_list (records library reads on a running row).
-  return [...tools, libraryReadExtension(installed as unknown as LibraryReadStore, { log, root: opts.libraryRoot ?? null, skillRoots: opts.skillRoots ?? null })]
+  return [...tools, libraryReadExtension(installed as unknown as LibraryReadStore, { log, root: opts.libraryRoot ?? null, skillRoots: opts.skillRoots ?? null }), textCheckExtension()] // 1.3.5 CS-7c: + studio_text_check (read only, own log file)
 }

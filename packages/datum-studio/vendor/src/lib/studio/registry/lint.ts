@@ -6,6 +6,8 @@
  * (riwayat 1.2.5: C-27 dihapus -> 102; Swarm 1.2.6 row 72 menambah D22 kuota gambar -> 103, D 26)
  * Swarm 1.3.3 row 27: C-35..C-37 (peringatan bahasa) -> 106, C 21; PLACEHOLDER_UNFILLED (row 52), D23 (row 86)
  * dan OFFPAGE_UNPAIRED (row 137) -> 109, D 29 (dihitung dari registri; A 39, B 4, C 21, D 29, H 16).
+ * Swarm 1.3.5 CS-7a: C-38 panjang kalimat (GROUP_C_135) -> 110, C 22; C-30 dan C-33 berpemindai ("lapor").
+ * Swarm 1.3.5 CS-7b: C-A4 dan C-16.6 berpemindai ("lapor"); butir bahasa NOT_RUN 8 -> 6.
  * pemeriksaan manusia (H01-H16).
  * Sumber isi: research/01_manual_parameter_catalog.md §5 (tier), §6.1-§6.3
  * (butir, batas, tahap, mode HQ). Acuan perilaku (read-only): datum_lint.py
@@ -291,10 +293,10 @@ const ROWS_C: readonly RowC[] = [
   [
     "C-30",
     "Identifier skema dalam prosa",
-    "0 (doc, etalase)",
+    "lapor", // Swarm 1.3.5 CS-7a: pemindai engine/lint/language/comm-kitchen.ts, peringatan saja (spec 03_comm_spec S-2)
     "SG-L6-12, SG-L4-03",
     "threshold.schemaIdentifiersInProse.max",
-    "pola identifier skema tidak tercantum di manual.",
+    undefined,
   ],
   [
     "C-31",
@@ -307,10 +309,10 @@ const ROWS_C: readonly RowC[] = [
   [
     "C-33",
     "Konvensi numerik",
-    "maks. 1 varian per kelas nilai per berkas (tanggal, ribuan, Rp, persen)",
+    "lapor", // Swarm 1.3.5 CS-7a: pemindai engine/lint/language/comm-numbers.ts, peringatan saja (spec 03_comm_spec S-2)
     "SG-L6-14, SG-L4-06",
     "threshold.spellingVariantsPerValueClass.max",
-    "definisi varian ejaan per kelas nilai tidak tercantum di manual.",
+    undefined,
   ],
   [
     "C-34",
@@ -331,18 +333,18 @@ const ROWS_C: readonly RowC[] = [
   [
     "C-A4",
     "Daftar hitam batas kata A4",
-    "0 pada batas kata; tiap pola baru membawa dua fixture regresi",
+    "lapor", // Swarm 1.3.5 CS-7b: pemindai engine/lint/language/comm-lexicon.ts (leksikon comm-lexicon.json), peringatan saja (spec 03_comm_spec S-2)
     "SG-L6-05, SG-L4-09",
     "lexicon.blacklistA4.wordBoundary",
-    "isi daftar hitam A4 tidak tercantum di manual.",
+    undefined,
   ],
   [
     "C-16.6",
     "Tujuh kelas kata terlarang",
-    "0",
+    "lapor", // Swarm 1.3.5 CS-7b: pemindai engine/lint/language/comm-lexicon.ts, kelas 3 dan 7; peringatan saja (spec 03_comm_spec S-2)
     "16.6 L4144-4158",
     "lexicon.forbiddenClasses",
-    "daftar kata per kelas terlarang tidak tercantum di manual.",
+    undefined,
   ],
   [
     "C-SG-L2-09",
@@ -412,6 +414,25 @@ const GROUP_C_133: readonly LintDef[] = [
   { ...stagedC133("C-36", "Kalimat tanpa predikat", "ST-12", 85), notRunReason: undefined },
   // C-37: pemindai ada sejak row 103 (engine/lint/language/internal-abbreviation.ts), tanda bertahap dilepas.
   { ...stagedC133("C-37", "Singkatan internal pada judul, keterangan gambar, atau paragraf", "KL-3", 103), notRunReason: undefined },
+];
+
+// ── C (lanjutan). Port pemeriksa GSP, Swarm 1.3.5 (spec 03_comm_spec §4.2; register §13.2) ──
+// Peringatan saja (limit "lapor"); ambang adalah konstanta bersumber di berkas pemindai, tanpa paramRef (S-5).
+const GROUP_C_135: readonly LintDef[] = [
+  // C-38: pemindai engine/lint/language/sentence-length.ts (CS-7a); ruleRef = kode gspidlint/gspenglint asal.
+  {
+    id: "C-38",
+    group: "C",
+    title: "Panjang kalimat",
+    limit: "lapor",
+    stage: "file",
+    hqMode: ["X"],
+    partial: false,
+    ruleRef: "I-01, I-03, S-01",
+    tiers: TERBIT_SERAH,
+    blocksIngest: false,
+    module: "language",
+  },
 ];
 
 // ── D. Struktur dan aparatus (research/01 §6.2 grup D) ────────────────────
@@ -641,6 +662,7 @@ export const LINT_REGISTRY: readonly LintDef[] = [
   ...GROUP_B,
   ...ROWS_C.map(defC),
   ...GROUP_C_133,
+  ...GROUP_C_135,
   ...ROWS_D.map(defD),
   ...GROUP_D_STRUCTURE_V2,
   ...ROWS_H.map(defH),

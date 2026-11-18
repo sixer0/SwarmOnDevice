@@ -97,7 +97,7 @@ export function diagramGuideFacts(): DiagramGuideFacts {
 export const DIAGRAM_GUIDE_EXAMPLE = {
   type: "diagram",
   caption: { text: "Alur data arsip." },
-  source: { text: "SUMBER: data proyek." },
+  source: { text: "data proyek." },
   spec: {
     family: "flow",
     nodes: [

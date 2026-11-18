@@ -13,10 +13,14 @@ import type { LintIssue, NormDocSnapshot } from "../../../contract";
 import { PROVENANCE_GLYPHS, PROVENANCE_MARKS } from "../../../contract/enums";
 import type { ParamMap } from "../../../contract";
 import { fmtFixed, numberConvention } from "../../bind/format";
+import { schemaIdentifiers } from "./comm-kitchen";
+import { blacklistA4, forbiddenClasses } from "./comm-lexicon";
+import { numberConventions } from "./comm-numbers";
 import { internalAbbreviation } from "./internal-abbreviation";
 import { lowercaseAfterStop } from "./lowercase-after-stop";
 import { numberParam, stringParam } from "./params";
 import type { Layers, TextUnit } from "./prose";
+import { sentenceLength } from "./sentence-length";
 import { sentenceWithoutPredicate } from "./sentence-without-predicate";
 import { countSemicolons, countSentenceCommas, countWords, opener, splitSentences, wholeWordRe } from "./tokenize";
 
@@ -259,6 +263,11 @@ export const LANGUAGE_SCANNERS: Readonly<Record<string, Scanner>> = {
   "C-35": lowercaseAfterStop, // Swarm 1.3.3 row 84 (ST-12); row 85 menambah "C-36" di bawah baris ini
   "C-36": sentenceWithoutPredicate, // Swarm 1.3.3 row 85 (ST-12)
   "C-37": internalAbbreviation, // Swarm 1.3.3 row 103 (KL-3)
+  "C-30": schemaIdentifiers, // Swarm 1.3.5 CS-7a (port I-44, R-06, C-02, C-07, CR-19; REPORT)
+  "C-33": numberConventions, // Swarm 1.3.5 CS-7a (port I-31..I-33, U-04; REPORT)
+  "C-38": sentenceLength, // Swarm 1.3.5 CS-7a (port I-01, I-03, S-01; REPORT)
+  "C-A4": blacklistA4, // Swarm 1.3.5 CS-7b (port I-10, I-12, I-25..I-29, I-36; G-12, G-22, W-01; REPORT)
+  "C-16.6": forbiddenClasses, // Swarm 1.3.5 CS-7b (kelas 3 dan 7: I-15..I-22, I-42; P-02, P-05, P-06, V-02, W-05, W-06, CR-22; REPORT)
 };
 
 /** Butir yang leksikonnya khusus bahasa Indonesia (tidak dijalankan pada meta.language EN). */

@@ -170,8 +170,8 @@ describe("row 67: sample and registry facts", () => {
       expect(c.S4).toBe(16);
       expect(c.S2).toBe(3); // DATUM-36, C-INFO-OPENER and D09 (1.3.3 row 60, C16: D09 is report-only)
     }
-    expect(count).toBe(109); // 103 before 1.2.5 (C-27 removed) -> 102; 1.2.6 row 72 adds D22 (T-18 figure quota) -> 103; 1.3.3: C-35..C-37 (row 27), PLACEHOLDER_UNFILLED (52), D23 (86), OFFPAGE_UNPAIRED (137) -> 109
-    expect(registry.LINT_GROUP_COUNTS.C).toBe(21); // 19 before 1.2.5; 18 after; + C-35..C-37 (1.3.3 row 27)
+    expect(count).toBe(110); // 103 before 1.2.5 (C-27 removed) -> 102; 1.2.6 row 72 adds D22 (T-18 figure quota) -> 103; 1.3.3: C-35..C-37 (row 27), PLACEHOLDER_UNFILLED (52), D23 (86), OFFPAGE_UNPAIRED (137) -> 109; 1.3.5 CS-7a: C-38 -> 110
+    expect(registry.LINT_GROUP_COUNTS.C).toBe(22); // 19 before 1.2.5; 18 after; + C-35..C-37 (1.3.3 row 27); + C-38 (1.3.5 CS-7a)
   });
 
   test("U.5: skillSha = sha of the shipped lint closure; every closure entry of vendor/provenance.json matches the file on disk", () => {

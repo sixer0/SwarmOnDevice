@@ -68,8 +68,17 @@ const LOWERCASE_UNITS: ReadonlySet<string> = new Set([
 ]);
 
 /** Label keterangan atau judul bernomor di awal paragraf: titiknya bagian label. */
-const LABEL_AT_START =
-  /^(?:gambar|tabel|bagan|grafik|diagram|lampiran|rumus|persamaan|bab|bagian|pasal|ayat|langkah|tahap|butir|figure|fig|table|chart|appendix|equation|chapter|section|step|part)\s+[\p{L}\p{N}][\p{L}\p{N}.\-]{0,7}$/iu;
+const LABEL_WORDS =
+  "gambar|tabel|bagan|grafik|diagram|lampiran|rumus|persamaan|bab|bagian|pasal|ayat|langkah|tahap|butir|figure|fig|table|chart|appendix|equation|chapter|section|step|part";
+const LABEL_AT_START = new RegExp(`^(?:${LABEL_WORDS})\\s+[\\p{L}\\p{N}][\\p{L}\\p{N}.\\-]{0,7}$`, "iu");
+/** Awal `LABEL_AT_START` (kata label dan spasinya), dicocokkan sekali per paragraf di awal teks. */
+const LABEL_HEAD = new RegExp(`(?:${LABEL_WORDS})\\s+`, "iuy");
+/** Sisa label sesudah spasinya paling banyak 8 titik kode, jadi paling banyak 16 unit UTF-16. */
+const LABEL_TAIL_MAX_UNITS = 16;
+/** Deret karakter kata yang berakhir di titik (regex lama), dijalankan pada jendela pendek di depan titik. */
+const TOKEN_RUN = /([\p{L}\p{N}.]+)$/u;
+const TOKEN_RUN_WINDOW = 16;
+const WHITESPACE = /\s/u;
 
 const ROMAN_MARKER = /^(?:i{1,3}|iv|v|vi{1,3}|ix|x|xi{1,3}|xiv|xv)$/iu;
 const DOTTED_INITIALISM = /^(?:\p{L}{1,2}\.)+\p{L}{1,4}$/u;
@@ -123,25 +132,99 @@ function lowercaseByRule(token: string, rest: string): boolean {
   return false;
 }
 
-/** Titik sebelum kandidat bukan akhir kalimat (singkatan, inisial, penanda butir, label). */
-function stopIsNotSentenceEnd(text: string, dot: number): boolean {
-  const before = text.slice(0, dot);
-  const prevChar = before.slice(-1);
+/** Fakta paragraf yang sama untuk setiap titik: dihitung sekali per teks. */
+interface ParagraphFacts {
+  /** Akhir spasi pembuka teks (awal `before.trim()`). */
+  start: number;
+  /** `ENUMERATION_START` cocok pada teks. */
+  enumeration: boolean;
+  /** Akhir `LABEL_HEAD` di `start`, atau -1. */
+  labelEnd: number;
+}
+
+function paragraphFacts(text: string): ParagraphFacts {
+  let start = 0;
+  while (start < text.length && WHITESPACE.test(text.charAt(start))) start++;
+  LABEL_HEAD.lastIndex = start;
+  return {
+    start,
+    enumeration: ENUMERATION_START.test(text),
+    labelEnd: LABEL_HEAD.test(text) ? LABEL_HEAD.lastIndex : -1,
+  };
+}
+
+/**
+ * Titik sebelum kandidat bukan akhir kalimat (singkatan, inisial, penanda butir, label).
+ *
+ * 1.3.5 CS-9a (C44): dibaca mundur dari titik. Bentuk lama menjalankan regex berjangkar `$` dan `trim()` atas
+ * seluruh awalan teks untuk setiap titik, sehingga satu paragraf panjang memakan waktu kuadratik. Setiap
+ * pemeriksaan di bawah memberi hasil yang sama dengan bentuk lama (komentar per baris); bukti perbandingan
+ * lama-baru ada di implementation/cs9a_c35_c36_perf.md.
+ *
+ * Regex lama tetap dipakai, tetapi pada jendela pendek. Awal jendela selalu dipilih sehingga karakter sebelumnya
+ * bukan surrogate tinggi (`syncStart`): pembacaan titik kode dari awal jendela lalu sama dengan pembacaan dari awal
+ * teks, juga pada mesin yang menggabungkan surrogate tinggi tunggal dengan unit U+DC00..U+FFFF berikutnya
+ * (JavaScriptCore/Bun menggabungkan "\ud835\ufeff" menjadi satu titik kode).
+ */
+function stopIsNotSentenceEnd(text: string, dot: number, para: ParagraphFacts): boolean {
+  const prevChar = text.charAt(dot - 1);
   if (prevChar === "" || prevChar === "." || prevChar === "…" || /\s/u.test(prevChar)) return true; // elipsis, titik lepas
   if (prevChar === CODE_PLACEHOLDER) return false;
-  const m = /([\p{L}\p{N}.]+)$/u.exec(before);
-  if (!m) return false;
-  const raw = m[1].replace(/^\.+/u, "");
+  // = /([\p{L}\p{N}.]+)$/u.exec(text.slice(0, dot)).
+  const runStart = tokenRunStart(text, dot);
+  if (runStart < 0) return false;
+  const raw = text.slice(runStart, dot).replace(/^\.+/u, "");
   const token = raw.toLowerCase();
-  const lead = before.slice(0, before.length - m[1].length);
+  // `lead` lama = text.slice(0, runStart); hanya ekornya yang dibaca.
+  const leadSpaceStart = skipSpaceBack(text, runStart);
   if (ABBREVIATIONS.has(token) || CONTINUING_ABBREVIATIONS.has(token)) return true;
   if (DOTTED_INITIALISM.test(raw)) return true;
-  if (/^\p{L}$/u.test(raw)) return !/\p{N}\s?$/u.test(lead); // inisial atau penanda butir; satuan sesudah angka = akhir kalimat
-  if ((/^\d{1,3}$/u.test(raw) || ROMAN_MARKER.test(raw)) && MARKER_POSITION.test(lead)) return true; // 1.  ii.
-  if (/^\d{1,2}$/u.test(raw) && ENUMERATION_START.test(text)) return true; // enumerasi sebaris: 1. ... 2. ... 3. ...
-  if (SECTION_NUMBER.test(raw) && lead.trim() === "") return true; // 1.2. di awal paragraf
-  if (LABEL_AT_START.test(before.trim())) return true; // Gambar 3.  Table 2.
+  // /\p{N}\s?$/ cocok paling banyak 4 unit UTF-16; 8 unit ekor cukup.
+  if (/^\p{L}$/u.test(raw)) return !/\p{N}\s?$/u.test(text.slice(syncStart(text, runStart - 8), runStart)); // inisial atau penanda butir; satuan sesudah angka = akhir kalimat
+  // MARKER_POSITION hanya bergantung pada karakter sebelum spasi penutup `lead` (atau awal teks).
+  if ((/^\d{1,3}$/u.test(raw) || ROMAN_MARKER.test(raw)) && MARKER_POSITION.test(text.slice(syncStart(text, leadSpaceStart - 1), runStart))) return true; // 1.  ii.
+  if (/^\d{1,2}$/u.test(raw) && para.enumeration) return true; // enumerasi sebaris: 1. ... 2. ... 3. ...
+  if (SECTION_NUMBER.test(raw) && leadSpaceStart === 0) return true; // 1.2. di awal paragraf (lead.trim() === "")
+  if (labelAtStart(text, dot, para)) return true; // Gambar 3.  Table 2.
   return false;
+}
+
+/**
+ * Awal kecocokan `TOKEN_RUN` pada text.slice(0, end), atau -1. Jendela diperlebar dua kali lipat selama kecocokan
+ * menyentuh awal jendela; deret milik titik yang berbeda tidak bertumpuk, jadi total pemindaian linear.
+ */
+function tokenRunStart(text: string, end: number): number {
+  for (let span = TOKEN_RUN_WINDOW; ; span *= 2) {
+    const from = syncStart(text, end - span);
+    const m = TOKEN_RUN.exec(text.slice(from, end));
+    if (!m) return -1;
+    if (m.index > 0 || from === 0) return from + m.index;
+  }
+}
+
+/** Awal jendela paling lambat di `at` (paling kecil 0) yang tidak didahului surrogate tinggi. */
+function syncStart(text: string, at: number): number {
+  let i = Math.max(0, at);
+  while (i > 0 && text.charCodeAt(i - 1) >= 0xd800 && text.charCodeAt(i - 1) <= 0xdbff) i--;
+  return i;
+}
+
+/** Indeks sesudah teks tanpa spasi penutup sebelum `end` (`trimEnd`, himpunan spasinya sama dengan `\s`). */
+function skipSpaceBack(text: string, end: number): number {
+  let i = end;
+  while (i > 0 && WHITESPACE.test(text.charAt(i - 1))) i--;
+  return i;
+}
+
+/**
+ * = LABEL_AT_START.test(text.slice(0, dot).trim()). Regex lama hanya dijalankan bila awal label sudah cocok di awal
+ * teks dan sisa sesudah spasinya cukup pendek; kedua syarat itu perlu bagi kecocokan, jadi hasilnya sama.
+ */
+function labelAtStart(text: string, dot: number, para: ParagraphFacts): boolean {
+  if (para.labelEnd < 0) return false;
+  const end = skipSpaceBack(text, dot);
+  if (end <= para.labelEnd || end - para.labelEnd > LABEL_TAIL_MAX_UNITS) return false;
+  return LABEL_AT_START.test(text.slice(para.start, end));
 }
 
 function excerptAt(text: string, dot: number, afterWs: number): string {
@@ -165,11 +248,12 @@ export function findLowercaseAfterStop(text: string): LowercaseAfterStopHit[] {
   const t = normalize(text);
   if (t === "" || looksLikeTableRow(t)) return [];
   const hits: LowercaseAfterStopHit[] = [];
+  const para = paragraphFacts(t);
   const re = /\.( +)(?=\p{Ll})/gu;
   for (let m = re.exec(t); m !== null; m = re.exec(t)) {
     const dot = m.index;
     const afterWs = dot + m[0].length;
-    if (stopIsNotSentenceEnd(t, dot)) continue;
+    if (stopIsNotSentenceEnd(t, dot, para)) continue;
     const rest = t.slice(afterWs);
     const token = /^\S+/u.exec(rest)?.[0] ?? "";
     if (lowercaseByRule(token, rest)) continue;

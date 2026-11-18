@@ -12,7 +12,8 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { SqliteStudioStore } from "../../src/store/index.ts"
 import type { MissionRowInput } from "../../src/store/mission/index.ts"
 
-const HOST_TOOLS_LIST_BASE_BYTES = 73_748
+// 1.3.5 CS-7c: +studio_text_check (C44)
+const HOST_TOOLS_LIST_BASE_BYTES = 74_259
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")

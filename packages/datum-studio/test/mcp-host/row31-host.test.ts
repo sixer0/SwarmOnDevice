@@ -87,6 +87,7 @@ const MISSION_TOOLS = [
   "studio_mission_place", // 1.2.8 row 45 (PROJ-b, INTENT 40 -> 41)
   "studio_witness_list", // 1.3.3 row 59 (ST-9: witness paths, INTENT 41 -> 42)
   "studio_library_read", // 1.3.3 row 100 (KL-2: library read, INTENT 42 -> 43)
+  "studio_text_check", // 1.3.5 CS-7c (free-text prose check, INTENT 43 -> 44)
 ]
 // Row 50c (1.2.6, W-13 N-106, INTENT 39 -> 40): mcp-server.ts adds the host built-in studio_asset_put after the extensions.
 const ASSET_TOOLS = ["studio_asset_put"]
@@ -264,12 +265,12 @@ describe("row 31: per-session file root (spec §9.4)", () => {
 })
 
 describe("row 31: tool list = studio spec §5 as amended by U19", () => {
-  test("exactly the 43 names (23 kept + 5 template + 14 mission-side + studio_asset_put), in order; studio_draft_check absent and not callable", async () => {
+  test("exactly the 44 names (23 kept + 5 template + 15 mission-side + studio_asset_put), in order; studio_draft_check absent and not callable", async () => {
     const c = await client(PROJECT)
     try {
       const names = (await c.listTools()).tools.map((t) => t.name)
       expect(names).toEqual(HOST_TOOLS)
-      expect(names.length).toBe(43) // 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list, studio_library_read
+      expect(names.length).toBe(44) // 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list, studio_library_read; 1.3.5 CS-7c: + studio_text_check
       expect([...mod.HOST_KEPT_TOOLS] as string[]).toEqual(EXPECTED_TOOLS)
       expect(names).not.toContain("studio_draft_check")
       await expect(c.callTool({ name: "studio_draft_check", arguments: { markdown: "x" } })).rejects.toThrow()
