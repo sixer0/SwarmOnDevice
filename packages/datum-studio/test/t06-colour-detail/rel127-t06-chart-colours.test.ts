@@ -139,8 +139,10 @@ describe("T-06 chart: line-count refusal names the counted series colours", () =
     const out = build.buildDiagramSvg(spec, { release: false });
     const svg: string = typeof out === "string" ? out : out.svg;
     const b = colour.svgColourBudget(svg);
-    expect(colour.svgColourValues(svg).length).toBe(6);
+    // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-13): the ASUMSI glyph is internal and no longer drawn, so its
+    // alert value leaves the print (5 values, no mark-only value); the counted colours are unchanged.
+    expect(colour.svgColourValues(svg).length).toBe(5);
     expect(b.count).toBe(3);
-    expect(b.marksOnly).toEqual([String(tokens.colourOf("alert")).toUpperCase()]);
+    expect(b.marksOnly).toEqual([]);
   });
 });

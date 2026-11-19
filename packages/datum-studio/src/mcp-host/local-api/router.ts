@@ -16,6 +16,7 @@ import { localStudioCaller, secretEquals } from "../../../vendor/src/lib/studio/
 import { apiLog } from "../../../vendor/src/lib/studio/http/log"
 import type { LocalMethod, RouteDef, RouteHandler } from "./types.ts"
 import { runAsAgentWrite, LABELS_VERIFIED_PERSON_ONLY, type LabelsVerifiedRefusal } from "../../store-bridge/labels-verified.ts"
+import { DOC_REV_PERSON_ONLY, DOC_REV_PERSON_ONLY_MESSAGE, type DocRevRefusal } from "../../store-bridge/doc-rev.ts"
 import { nextCall } from "../mission/next-call.ts"
 
 export const LOCAL_API_SOURCE = "datum-studio.local-api"
@@ -78,6 +79,16 @@ function labelsVerifiedRefused(r: LabelsVerifiedRefusal, cid: string): Response 
       : "labels_verified: true is not accepted from an agent; nothing was stored"
   const { documentId: _doc, ...details } = r
   return jsonResponse(422, { error: `${lead}. ${nextCall(LABELS_VERIFIED_PERSON_ONLY)}`, code: LABELS_VERIFIED_PERSON_ONLY, details }, cid)
+}
+
+/**
+ * 1.3.5 row RV-4 (spec 04 §1.6.1, U17): the answer to an agent request whose write changed the issue letter
+ * (`meta.rev`). Nothing is stored; details `{field: "meta.rev", from, to}` (register 14.2); the hint never names a way
+ * to write as the person.
+ */
+function docRevRefused(r: DocRevRefusal, cid: string): Response {
+  const { documentId: _doc, ...details } = r
+  return jsonResponse(422, { error: `${DOC_REV_PERSON_ONLY_MESSAGE} ${nextCall(DOC_REV_PERSON_ONLY)}`, code: DOC_REV_PERSON_ONLY, details }, cid)
 }
 
 function toLike(res: Response): HttpResponseLike {
@@ -152,6 +163,21 @@ export function createLocalStudioApi(opts: LocalStudioApiOptions): LocalStudioAp
     const run = runAsAgentWrite(opts.agentId, async (scope) => {
       const refused = (): Response | null => {
         if (!scope.refusal) return null
+        if (scope.refusal.field === "meta.rev") {
+          const r = scope.refusal
+          apiLog({
+            correlationId: cid,
+            route: hit.route.def.pattern,
+            method,
+            source: LOCAL_API_SOURCE,
+            level: "warn",
+            message: "issue letter change from an agent refused",
+            code: DOC_REV_PERSON_ONLY,
+            status: 422,
+            context: { routeId: hit.route.def.id, requester: caller.requester, documentId: r.documentId, from: r.from, to: r.to },
+          })
+          return docRevRefused(r, cid)
+        }
         apiLog({
           correlationId: cid,
           route: hit.route.def.pattern,

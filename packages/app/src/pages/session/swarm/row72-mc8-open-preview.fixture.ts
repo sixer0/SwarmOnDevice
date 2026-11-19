@@ -1,13 +1,14 @@
 // Swarm 1.3.3 row 72 test fixture (not a test file): a document mission whose deliverables carry row 71's
 // `projectFiles` (copies in <project>/deliverables/<mission>/). Synthetic only.
+// 1.3.5 row RV-3 (U14, C53): names and chip in the one-label form `Rev D.256` (older forms stay accepted).
 import type { MissionGetWire } from "./mission-model"
 
 export const DIR72 = "/work/proj-72"
 export const M72 = "2026-11-17_m72"
-export const PDF_D = "012-GSP-KT-XI-2026 RevD rev256.pdf"
-export const DOCX_D = "012-GSP-KT-XI-2026 RevD rev256.docx"
-export const HTML_D = "012-GSP-KT-XI-2026 RevD rev256.html"
-export const PDF_C = "012-GSP-KT-XI-2026 RevC rev201.pdf"
+export const PDF_D = "012-GSP-KT-XI-2026 Rev D.256.pdf"
+export const DOCX_D = "012-GSP-KT-XI-2026 Rev D.256.docx"
+export const HTML_D = "012-GSP-KT-XI-2026 Rev D.256.html"
+export const PDF_C = "012-GSP-KT-XI-2026 Rev C.201.pdf"
 export const sha = (c: string) => c.repeat(64)
 
 export function fixture72(dir = DIR72): MissionGetWire {
@@ -65,7 +66,7 @@ export function fixture72(dir = DIR72): MissionGetWire {
         verified: true,
         outputs: [{ fileId: "g1", format: "PDF", role: "PRIMARY", finalFileName: "099-GSP-KT-XI-2026_rev7_20261117T101010Z_abcdef12.pdf", verified: true }],
         hasProjectCopy: true,
-        projectFiles: [file("099-GSP-KT-XI-2026 RevA rev7.pdf", "PDF", "A", 7, true, false)],
+        projectFiles: [file("099-GSP-KT-XI-2026 Rev A.007.pdf", "PDF", "A", 7, true, false)],
       },
       {
         documentId: "doc-none",

@@ -246,6 +246,20 @@ const MARK_KEY: Readonly<Record<ProvenanceMark, string>> = {
   DITURUNKAN: "diturunkan",
   PEMASOK: "pemasok",
   ASUMSI: "asumsi",
+  PUSTAKA: "pustaka",
+};
+
+/**
+ * Swarm 1.3.5 (spec 04 S4-7, S4-8; twin of html/tables/style.ts MARK_FALLBACK): colour token used when the template
+ * has no `marks.<m>.colour` param. The four original marks always carry the registry param, so only PUSTAKA (no
+ * ParamDef, no paramsSha256 change) reaches it: ink400, the external grey of PEMASOK.
+ */
+const MARK_COLOUR_FALLBACK: Readonly<Record<ProvenanceMark, string>> = {
+  TERUKUR: "ink900",
+  DITURUNKAN: "signal",
+  PEMASOK: "ink400",
+  ASUMSI: "alert",
+  PUSTAKA: "ink400",
 };
 
 export function markGlyph(tpl: ResolvedTemplate, mark: ProvenanceMark): string {
@@ -257,7 +271,7 @@ export function markGlyph(tpl: ResolvedTemplate, mark: ProvenanceMark): string {
 export function markGlyphRun(tpl: ResolvedTemplate, mark: ProvenanceMark, glyphRun: RoleFormat["glyphRun"]): RunProps {
   const explicit = glyphRun?.[mark];
   if (explicit) return explicit;
-  const c = resolveTokenColor(tpl, pStr(tpl.params, `marks.${MARK_KEY[mark]}.colour`) ?? "");
+  const c = resolveTokenColor(tpl, pStr(tpl.params, `marks.${MARK_KEY[mark]}.colour`) ?? MARK_COLOUR_FALLBACK[mark]);
   return { faceRole: "symbolGlyph", ...(c ? { color: c } : {}) };
 }
 

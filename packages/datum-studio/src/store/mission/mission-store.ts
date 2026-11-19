@@ -1016,19 +1016,23 @@ export class MissionStore {
   private checkDeliverablesInProject(tx: StoreTx, m: MissionDbRow, rowId: string, to: "done" | "needs-review"): void {
     if (this.host.outputGate?.() !== true) return
     const docs = rowDocuments(tx, m.id, rowId, WORK_REPORT_CONTRACT_KIND)
-    if (docs.length === 0) return this.refuseNotBound(rowId, this.rowDb(tx, m.id, rowId).output)
+    this.refuseNotBound(rowId, this.rowDb(tx, m.id, rowId).output, docs)
+    if (docs.length === 0) return
     this.refuseNotInProject(tx, m, docs, contractOf(this.rowDb(tx, m.id, rowId)).deliverables, `row ${rowId} cannot go ${to}`, { row: rowId, to })
   }
 
   /**
-   * 1.3.5 row 20 (T-15, register 10.2): a row with no document bound whose `output` names its OWN docKey
-   * `row-<id>-<name>` (a draft row of a document mission gets one by default, row-defaults.ts) promised a Studio
-   * document nobody wrote: refused DELIVERABLE_NOT_BOUND. Any other output (OUTPUT_DEFAULT, a path or file name even
+   * 1.3.5 row 20 (T-15, register 10.2): a row whose `output` names its OWN docKey `row-<id>-<name>` (a draft row of a
+   * document mission gets one by default, row-defaults.ts) that no bound document carries promised a Studio document
+   * nobody wrote: refused DELIVERABLE_NOT_BOUND, listing only the missing keys. BK-G3 (review 30 N15, U13): this holds
+   * whatever else is bound; before, it ran only when the row had no bound document at all, so a bound `row-2-other`
+   * let a missing `row-2-doc` through. Any other output (OUTPUT_DEFAULT, a path or file name even
    * when it contains `row-<id>-<name>`, another row's key) is not gated: a row without bound deliverables is not
    * blocked (C129). Only the needs-review and done moves reach here; a decision request checks NOT_IN_PROJECT only.
    */
-  private refuseNotBound(rowId: string, output: string | null): void {
-    const expected = ownDocKeys(rowId, output ?? "")
+  private refuseNotBound(rowId: string, output: string | null, docs: readonly GateDocument[]): void {
+    const bound = new Set(docs.map((d) => d.docKey))
+    const expected = ownDocKeys(rowId, output ?? "").filter((k) => !bound.has(k))
     if (expected.length === 0) return
     throw err("DELIVERABLE_NOT_BOUND", `row ${rowId} names document docKey ${expected.join(", ")} but no document of this mission carries it`, {
       row: rowId,

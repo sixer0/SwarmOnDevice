@@ -87,14 +87,14 @@
     "chart/w07.json@gallery": "65fc4c5b2651b847a86fc71db6112f5b44d3bd95d27aa6f1a95b4ca6cf07db87",
     "chart/w08.json@datum": "b51615960e54ea637e2fb79380ffd527dd187d70283a75c50c88704015f16ae1",
     "chart/w08.json@gallery": "7081844bd8bb230fdd266912241d268a60e1eb6ab13f6b0368a0a5d7deb948f5",
-    "diagram/dg_layered_good.json@rel": "b845b91a073f5ea466530468211efa9c64481f71f36d20b772f1c6123192321b",
-    "diagram/dg_layered_good.json@draft": "b845b91a073f5ea466530468211efa9c64481f71f36d20b772f1c6123192321b",
+    "diagram/dg_layered_good.json@rel": "3d09185001b3021013ad6cda774da791b83849e8b0843484271d297c04efb682",
+    "diagram/dg_layered_good.json@draft": "3d09185001b3021013ad6cda774da791b83849e8b0843484271d297c04efb682",
     "diagram/dg_sequence.json@rel": "581e6feced81cefdbe783d4ce0aded058b58258460768640afffdf4cbc1d3468",
     "diagram/dg_sequence.json@draft": "581e6feced81cefdbe783d4ce0aded058b58258460768640afffdf4cbc1d3468",
     "diagram/dg_stack.json@rel": "992629d3e9a0880154ca1ad3d3f12f2253be1a2faf60e88ea4257642fde0e2de",
     "diagram/dg_stack.json@draft": "992629d3e9a0880154ca1ad3d3f12f2253be1a2faf60e88ea4257642fde0e2de",
-    "diagram/garis_a/good_layered.json@rel": "b845b91a073f5ea466530468211efa9c64481f71f36d20b772f1c6123192321b",
-    "diagram/garis_a/good_layered.json@draft": "b845b91a073f5ea466530468211efa9c64481f71f36d20b772f1c6123192321b"
+    "diagram/garis_a/good_layered.json@rel": "3d09185001b3021013ad6cda774da791b83849e8b0843484271d297c04efb682",
+    "diagram/garis_a/good_layered.json@draft": "3d09185001b3021013ad6cda774da791b83849e8b0843484271d297c04efb682"
   },
   "fitted": {
     "chart/h01.json@datum": "8824bc8ce40c1014562a8c3e111b8a58dd1d86d0a76287481f9706c14d9537a8",
@@ -107,8 +107,8 @@
     "diagram/dg_flow.json@draft": "8c84a166322a3c17faf3276cb2c346386e5f00f74632154a365cac5763b02e73",
     "diagram/dg_flow_wrapped.json@rel": "604ba56606c780dffc28ce483787713f4edc72b0d59ed12a773d5caa1416c37f",
     "diagram/dg_flow_wrapped.json@draft": "604ba56606c780dffc28ce483787713f4edc72b0d59ed12a773d5caa1416c37f",
-    "diagram/dg_graph.json@rel": "2ffb95d2e80b2f6335b5de2dd8117f501dda07f0e29a2eacf09a802bedaa7e9f",
-    "diagram/dg_graph.json@draft": "2ffb95d2e80b2f6335b5de2dd8117f501dda07f0e29a2eacf09a802bedaa7e9f",
+    "diagram/dg_graph.json@rel": "0998eba9de21c963c881cfbaccff9f724aa9ce2b03065fbe3c15d9c65949620d",
+    "diagram/dg_graph.json@draft": "0998eba9de21c963c881cfbaccff9f724aa9ce2b03065fbe3c15d9c65949620d",
     "diagram/dg_graph_hops.json@rel": "8a54d90b8a799a3deb52a6e4c9cf8e58a6595aebf14672f36b704c5f787a52ef",
     "diagram/dg_graph_hops.json@draft": "8a54d90b8a799a3deb52a6e4c9cf8e58a6595aebf14672f36b704c5f787a52ef",
     "diagram/dg_rack.json@rel": "ef2f4ebf3bd1a72e86b1a6bf19761a11ed03221974d01b60503f31e3a1c9a7c6",
@@ -117,8 +117,8 @@
     "diagram/dg_sld_good.json@draft": "e821572f7628e76f680a675fedf997f6984fe5a45b84045d51902a800555f480",
     "diagram/dg_swimlane.json@rel": "d40d6840ed3e9cf10892a01d3255d7ceeb8690bdf1787028c5e7308e695b24f3",
     "diagram/dg_swimlane.json@draft": "d40d6840ed3e9cf10892a01d3255d7ceeb8690bdf1787028c5e7308e695b24f3",
-    "diagram/dg_topology.json@rel": "38d22a3d32c13ea25114ad3c1f4cd84183b215c466058a19842e5eeb29bd7dcf",
-    "diagram/dg_topology.json@draft": "38d22a3d32c13ea25114ad3c1f4cd84183b215c466058a19842e5eeb29bd7dcf",
+    "diagram/dg_topology.json@rel": "e4a72bb76983fae54319aded09ce46e0a7ce8e020e71786a8c98c6c7d6d03695",
+    "diagram/dg_topology.json@draft": "e4a72bb76983fae54319aded09ce46e0a7ce8e020e71786a8c98c6c7d6d03695",
     "diagram/garis_a/good_sld.json@rel": "e821572f7628e76f680a675fedf997f6984fe5a45b84045d51902a800555f480",
     "diagram/garis_a/good_sld.json@draft": "e821572f7628e76f680a675fedf997f6984fe5a45b84045d51902a800555f480"
   }

@@ -28,6 +28,8 @@ export function htmlShell(i: {
   bodyHtml: string;
   fontsCss: string;
   previewLabel?: boolean;
+  /** 1.3.5 RV-1b: stored revision number for the register face (`REV C.012`). */
+  revisionNo?: number;
 }): string {
   return buildHtmlShell(i);
 }

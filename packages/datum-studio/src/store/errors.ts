@@ -97,6 +97,8 @@ export const STORE_ERROR_CODES = [
   // 1.3.5 row 20 (T-15, register 10.2): a row whose output names its own docKey row-<id>-<name> and no document of
   // the mission carries it (needs-review and done, output gate on).
   "DELIVERABLE_NOT_BOUND",
+  // 1.3.5 row RV-4 (spec 04 §1.6.1, U17): an agent write changed the issue letter (meta.rev); store-bridge/doc-rev.ts.
+  "DOC_REV_PERSON_ONLY",
 ] as const
 
 export type StoreErrorCode = (typeof STORE_ERROR_CODES)[number]

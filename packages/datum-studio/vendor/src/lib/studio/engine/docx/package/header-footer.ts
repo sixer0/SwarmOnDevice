@@ -25,6 +25,7 @@ import type {
 import { StudioEngineError } from "../../../contract/errors";
 import { chapterLabelText, classificationLineText, classificationMarkText, kickerSuppressed, registerWordsText, wrapperLangOf } from "../../front/texts";
 import { fitRunningHeadText } from "../../front/running-head-fit";
+import { faceRevisionCode } from "../../front/revision-face";
 import { measureFont, type FitFont } from "../../chart/core/textfit";
 import { normalizeHex } from "../../tokens/color";
 import { PARAMS_BY_KEY } from "../../../params";
@@ -353,7 +354,9 @@ function registerDefaultCells(ctx: RenderContext): Run[][] {
         // (front/texts.ts controlRowsWithDocNumber); the cover display number only when meta has none (was: cover first).
         return meta.docNumber?.trim() || displayDocNumber(ctx) || "";
       case "rev":
-        return displayRev(ctx) ?? meta.rev;
+        // 1.3.5 RV-1b (spec 04 §1.3): with a stored revision number the formatter's code (`REV C.012`, as the HTML
+        // foot); without one, the control-sheet revision cell or the letter, as before.
+        return faceRevisionCode(ctx) ?? displayRev(ctx) ?? meta.rev;
       case "tanggal":
         return datumDate(meta.issueDate);
       case "kelas":

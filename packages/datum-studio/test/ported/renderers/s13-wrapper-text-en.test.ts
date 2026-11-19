@@ -173,14 +173,15 @@ function enDoc(): Record<string, any> {
               caption: t('Transformer oil temperature'),
               columns: [{ role: 'text' }, { role: 'numeral', unit: '°C' }],
               rows: [{ kind: 'header', cells: [t('Unit'), t('Temperature')] }, { cells: [t('TD-1'), t('68')] }],
-              source: { text: 'Field measurement 2026-10-20', provenance: ['TERUKUR'] },
+              // Swarm 1.3.5 row PU-2: PEMASOK (printed) so the Provenance key still prints; TERUKUR is data only.
+              source: { text: 'Field measurement 2026-10-20', provenance: ['PEMASOK'] },
             },
             {
               type: 'chart',
               code: 'P-01',
               data: { shape: 'categorical', points: [{ label: 'A', value: 1 }, { label: 'B', value: 2 }] },
               caption: t('Outage hours per unit'),
-              source: { text: 'Field log', provenance: ['TERUKUR'] },
+              source: { text: 'Field log', provenance: ['PEMASOK'] },
               keyRow: t('Bar = outage hours'),
             },
             {

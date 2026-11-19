@@ -3,7 +3,7 @@
 
 Issue date: [issue date to be confirmed]
 
-A tester from PT Cahaya Mandala Perkasa (Rekadaya) uses this procedure to confirm that an opt-out request removes a planted record within 24 hours. A second tester checks each record row and signs it.
+A tester from PT Contoh Mandiri (Contoh) uses this procedure to confirm that an opt-out request removes a planted record within 24 hours. A second tester checks each record row and signs it.
 
 Table 1 · Open points before the first run
 

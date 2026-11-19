@@ -6,7 +6,8 @@ import { STORE_ERROR_CODES } from "../../src/store/errors.ts"
 import { nextCall, MISSION_SKILL } from "../../src/mcp-host/mission/next-call.ts"
 import { MISSION_LIFECYCLE } from "../../src/mcp-host/mission/mission-guide.ts"
 
-const REGISTER = ["DELIVERABLE_NOT_BOUND"] as const
+// RV-4 (spec 04 §1.6.1, U17, C59): DOC_REV_PERSON_ONLY joins the store list.
+const REGISTER = ["DELIVERABLE_NOT_BOUND", "DOC_REV_PERSON_ONLY"] as const
 const FALLBACK_TAIL = "read the mission with studio_mission_get and fix what rincian names"
 
 describe("1.3.5 error codes", () => {

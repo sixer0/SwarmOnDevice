@@ -14,9 +14,10 @@
  * memenuhi syarat. Semua aturan opt-in: profil tanpa parameter/peran eksplisit
  * dirender sama seperti sebelumnya.
  */
-import type { HtmlBlockRenderer, NormBlock, ParamMap, RenderContext, RoleKey, Run, RunProps } from "../../../contract";
+import type { HtmlBlockRenderer, NormBlock, ParamMap, RailLine, RenderContext, RoleKey, Run, RunProps } from "../../../contract";
 import { FIGURE_BLOCK_TYPES, TABLE_BLOCK_TYPES } from "../../../contract/enums";
 import { applySemanticRuns, hasPlainText, symbolGlyphProps } from "../../docx/blocks/semantic";
+import { printedRailLines } from "../../docx/blocks/rail";
 import { HTML_BLOCK_CLASSES as C } from "./classes";
 import { el } from "./common";
 import type { HtmlRun, RunTransform } from "./inline";
@@ -106,9 +107,13 @@ function railRendersAsTable(params: ParamMap): boolean {
   return !Array.isArray(cols) || cols.length === 0 || cols.length >= 3;
 }
 
+/**
+ * Swarm 1.3.5 F-17 (C65): rel yang tidak mencetak baris apa pun (hanya tanda internal tanpa teks sendiri) dirender
+ * sebagai inang polos (PU-2 `printedRailLines`), jadi tanpa spacer, sama dengan DOCX (spacer hanya sesudah tabel 1x3).
+ */
 function hasRail(content: unknown): boolean {
   const r = content && typeof content === "object" ? (content as { rail?: unknown }).rail : undefined;
-  return Array.isArray(r) && r.length > 0;
+  return Array.isArray(r) && printedRailLines(r.filter((x): x is RailLine => !!x && typeof x === "object")).length > 0;
 }
 
 /**

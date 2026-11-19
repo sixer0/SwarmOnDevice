@@ -272,8 +272,19 @@ describe("CP-37 no overlaps (ID p.52 Tabel 8.3, p.80 cek 37)", () => {
     const lh = Number(/line-height:([0-9.]+)pt/.exec(styleOf(line))?.[1]);
     expect(lh).toBe(28);
   });
+  // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3): only PEMASOK and PUSTAKA print in PROVENANS, so the fixture's SUMBER
+  // marks are set to those two here (the stored ones, TERUKUR and DITURUNKAN, now print no PROVENANS part).
   test("PROVENANS glyphs take the SUMBER size and the SUMBER paragraph has its own size (before: inherited 9.5 pt)", async () => {
-    const r = await renderHtml();
+    const doc = loadFixture();
+    const external = (o: unknown): void => {
+      if (Array.isArray(o)) return o.forEach(external);
+      if (!o || typeof o !== "object") return;
+      const r = o as Record<string, unknown>;
+      if (Array.isArray(r.provenance)) r.provenance = ["PEMASOK", "PUSTAKA"];
+      Object.values(r).forEach(external);
+    };
+    external(doc);
+    const r = await renderHtml(doc);
     const src = /<p class="st-source" style="([^"]*)">([\s\S]*?)<\/p>/.exec(r.html)!;
     const size = /font-size:([0-9.]+pt)/.exec(src[1])?.[1];
     expect(size).toBeDefined();

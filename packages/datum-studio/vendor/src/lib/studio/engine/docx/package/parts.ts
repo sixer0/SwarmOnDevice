@@ -10,6 +10,7 @@ import type { DocMeta, FaceRole, ResolvedTemplate, RunProps } from "../../../con
 import { StudioEngineError } from "../../../contract/errors";
 import { PARAMS_BY_KEY } from "../../../params";
 import { normalizeHex } from "../../tokens/color";
+import { faceRevisionCodeOf } from "../../front/revision-face";
 import { escapeXml, paramBool, paramNumber, paramObject, paramString, R_NS, rPrXml, W_NS, XML_DECL } from "./xml";
 
 /** R-30: gaya paragraf Header/Footer; tab diskalakan ke bentang efektif oleh engine/tokens (SR-60). */
@@ -336,10 +337,11 @@ function el(tag: string, v: string | undefined): string {
  * docProps/core.xml. Tanpa jam dinding: created = modified = issueDate
  * (determinisme, D-xx `fixedDate`). Pencipta = meta.author.
  */
-export function corePropsXml(meta: DocMeta): string {
+export function corePropsXml(meta: DocMeta, revisionNo?: number): string {
   const ts = w3cdtf(meta.issueDate);
   const lang = meta.language === "EN" ? "en-US" : "id-ID";
-  const desc = [meta.docNumber, `REV ${meta.rev}`, meta.classification].filter(Boolean).join(" · ");
+  // 1.3.5 RV-1b (spec 04 §1.3): `REV C.012` with a stored revision number; `REV C` without one, as before.
+  const desc = [meta.docNumber, `REV ${faceRevisionCodeOf(meta.rev, revisionNo) ?? meta.rev}`, meta.classification].filter(Boolean).join(" · ");
   return (
     XML_DECL +
     `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ` +

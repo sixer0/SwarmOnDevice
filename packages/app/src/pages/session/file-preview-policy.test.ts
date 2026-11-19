@@ -286,6 +286,16 @@ describe("row 165D: delivered DATUM title names are Studio outputs", () => {
     "docs/misi-a/Lembar Bukti Pemantauan Iklim 013-GSP-KT-XI-2026 RevD rev256.pdf",
     "Lembar Bukti Pemantauan Iklim 013-GSP-KT-XI-2026 RevD rev0.html",
     "Lembar Bukti Pemantauan Iklim 013-GSP-KT-XI-2026 RevD rev999999 1a2b3c4d.docx",
+    // 1.3.5 row RV-3 (U14, C53; spec 04 §1.4): the one label `Rev <X>.<NNN>`, and `Rev <X>` without a number.
+    "docs/misi-a/Laporan Uji Lapangan 012-GSP-KT-XI-2026 Rev D.256.pdf",
+    "012-GSP-KT-XI-2026 Rev C.012.pdf",
+    "012-GSP-KT-XI-2026 Rev C.1000.docx",
+    "012-GSP-KT-XI-2026 Rev C.999999.html",
+    "012-GSP-KT-XI-2026 Rev AA.007.pdf",
+    "012-GSP-KT-XI-2026 Rev C.pdf",
+    "012-GSP-KT-XI-2026 Rev C.012 1a2b3c4d.pdf",
+    "099-GSP-KT-XI-2026 RevA rev7.pdf",
+    "Judul 000-GSP-STD-X-2026 RevA.docx",
   ]
   test("DATUM names (number + Rev, ISO date, figure, collision suffix) match when the path is registered", () => {
     const registered = new Set(DATUM_PATHS)
@@ -297,6 +307,11 @@ describe("row 165D: delivered DATUM title names are Studio outputs", () => {
   test("row 75a: rev<N> is accepted only as 0 or a 1-6 digit number without leading zero (same as Studio)", () => {
     for (const bad of ["RevD rev01", "RevD rev1000000", "RevD rev", "RevD revX","RevD rev1 rev2"])
       expect({ bad, ok: isStudioOutputName(`Lembar 013-GSP-KT-XI-2026 ${bad}.pdf`) }).toEqual({ bad, ok: false })
+  })
+
+  test("1.3.5 RV-3: only canonical Rev <X>.<NNN> labels match (spec 04 §1.4 refused probe lines)", () => {
+    for (const bad of ["Rev C.12", "Rev C.0012", "Rev c.012", "Rev ABC.012", "Rev C.1234567", "Rev C.", "Rev  C.012", "Rev C.012 rev12"])
+      expect({ bad, ok: isStudioOutputName(`012-GSP-KT-XI-2026 ${bad}.pdf`) }).toEqual({ bad, ok: false })
   })
 
   test("unsafe or non-DATUM names do not match", () => {

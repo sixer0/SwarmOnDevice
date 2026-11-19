@@ -44,10 +44,12 @@ describe("T-06 DATUM-25 detail: counted values, sources, remainder", () => {
   test("SIX builds now: 6 printed values, budget 3 (tinta, verd, signal); limit unchanged (1.3.3 row 57)", () => {
     const r = build.buildDiagramSvg(spec(SIX), { release: false });
     expect(r.report.checksRun).toContain("DATUM-25");
-    expect(r.report.colourValues.length).toBe(6);
+    // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-13): the ASUMSI glyph is internal and no longer drawn, so its
+    // alert value leaves the print (5 values, no mark-only value); the counted colours are unchanged.
+    expect(r.report.colourValues.length).toBe(5);
     const b = colour.svgColourBudget(r.svg);
     expect(b.counted).toEqual(["tinta", hex("verd"), hex("signal")]);
-    expect(b.marksOnly).toEqual([hex("alert")]);
+    expect(b.marksOnly).toEqual([]);
     expect(tokens.LIMITS.max_colour_values).toBe(5);
   });
 

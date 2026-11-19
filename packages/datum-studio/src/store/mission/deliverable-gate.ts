@@ -39,7 +39,10 @@ const COPY_FORMATS = ["PDF", "DOCX", "HTML"] as const
 type DeliverableGateCause = "missing" | "sha-mismatch" | "PROJECT_UNWRITABLE"
 
 interface ExpectedProjectFile {
-  /** Project-relative, `/` separators: `deliverables/<mission id>/<doc number> Rev<letter> rev<N>.<ext>`. */
+  /**
+   * Project-relative, `/` separators: `deliverables/<mission id>/<doc number> Rev <letter>.<NNN>.<ext>` (1.3.5 RV-2; a
+   * recorded path of the old form `Rev<letter> rev<N>` stays valid: recorded items are checked by their stored path).
+   */
   path: string
   /** The recorded sha256, or the store output's sha256 when nothing is recorded yet; null when neither exists. */
   sha256: string | null
@@ -68,6 +71,8 @@ export interface GateDocument {
   docRev: string
   revisionNo: number
   revisionId: string
+  /** 1.3.5 BK-G3 (N15): the document's `mission_doc_key` (null when it has none); the NOT_BOUND gate compares it with the row's own keys. */
+  docKey: string | null
 }
 
 /** The documents a row's outputs reference: the ones the done gate binds to it by docKey. */
@@ -95,8 +100,8 @@ export function requestDocumentIds(context: unknown): string[] {
 export function namedDocuments(q: MissionReader, mission: string, ids: readonly string[], workReportKind: string): GateDocument[] {
   if (ids.length === 0) return []
   return q
-    .all<{ id: string; doc_number: string; revision_id: string; revision_no: number; doc_rev: string }>(
-      `SELECT d.id, d.doc_number, r.id AS revision_id, r.revision_no, r.doc_rev
+    .all<{ id: string; doc_number: string; mission_doc_key: string | null; revision_id: string; revision_no: number; doc_rev: string }>(
+      `SELECT d.id, d.doc_number, d.mission_doc_key, r.id AS revision_id, r.revision_no, r.doc_rev
          FROM document d JOIN revision r ON r.document_id = d.id AND r.revision_no = d.current_revision_no
         WHERE d.id IN (${ids.map(() => "?").join(", ")}) AND d.mission_folder = ? AND d.archived = 0 AND (d.contract_kind IS NULL OR d.contract_kind <> ?)
         ORDER BY d.id`,
@@ -145,8 +150,8 @@ export function missionDeliverables(q: MissionReader, mission: string): RowDeliv
   return q.all<{ deliverables: string | null }>("SELECT deliverables FROM mission_row WHERE mission_id = ? ORDER BY ord", [mission]).flatMap((r) => parseRowDeliverables(r.deliverables))
 }
 
-function gateDocument(d: { id: string; doc_number: string; revision_id: string; revision_no: number; doc_rev: string }): GateDocument {
-  return { id: d.id, docNumber: d.doc_number, docRev: d.doc_rev, revisionNo: Number(d.revision_no), revisionId: d.revision_id }
+function gateDocument(d: { id: string; doc_number: string; mission_doc_key: string | null; revision_id: string; revision_no: number; doc_rev: string }): GateDocument {
+  return { id: d.id, docNumber: d.doc_number, docRev: d.doc_rev, revisionNo: Number(d.revision_no), revisionId: d.revision_id, docKey: d.mission_doc_key ?? null }
 }
 
 function expectedOf(q: MissionReader, mission: string, projectDir: string, d: GateDocument, items: readonly RowDeliverable[]): ExpectedProjectFile[] {

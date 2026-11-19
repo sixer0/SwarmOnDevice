@@ -54,7 +54,7 @@ import { compareChapterKeys, expectedChapterKeys as expectedChapterKeysOf, slotS
 import { plainText } from "../ingest/util";
 import { derivationTitleId, inlineText } from "../../engine/bind";
 import { mapBlock, type BlockCtx } from "./blocks";
-import { composeContextOf, type ComposedSnapshotV2 } from "./context";
+import { composeContextOf, slotRendersUnit, type ComposedSnapshotV2 } from "./context";
 import { projectContractRecord, resolveContractKind } from "./contract-record";
 import { composeFail } from "./errors";
 import { coverFront, controlSheetFront, signatureBlock, tocSpec, uncheckedFigureCount } from "./front";
@@ -273,10 +273,8 @@ export function composeV2(input: ComposeInput): ComposeResult {
   const sigSlot = layout.ordered.find((s) => s.sectionType === "signatureBlock");
   const sigPayload = sigSlot ? (src.sections?.[sigSlot.slotKey] as SignaturePayloadV2 | undefined) : undefined;
   const sigPlacement = sigSlot ? paramsOf(sigSlot.slotKey)["slot.placement"] ?? "inControlSheet" : undefined;
-  const willHaveUnit = (s: TemplateSlotDef): boolean => {
-    const p = src.sections?.[s.slotKey];
-    return p !== undefined || s.contentMode !== "INPUT";
-  };
+  // BK-G1 (N-3): one predicate with the stored compose context (context.ts), which counts rendered control sheets.
+  const willHaveUnit = (s: TemplateSlotDef): boolean => slotRendersUnit(s, src.sections);
   let sigHost: string | undefined;
   if (sigSlot && sigPayload && sigPlacement === "inControlSheet") {
     const cs = layout.ordered.find((s) => s.sectionType === "controlSheet" && willHaveUnit(s));

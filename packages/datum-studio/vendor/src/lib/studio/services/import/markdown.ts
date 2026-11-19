@@ -107,11 +107,13 @@ const ASSET_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /**
  * Alias label bukti naskah Hermes -> tanda provenans kontrak. Hanya dua yang berbukti di
- * pemetaan Hermes sendiri (convert.py: baris [PUBLIC-SOURCE]/[VENDOR] -> TERUKUR/PEMASOK);
- * label lain ([ASSESSED], [EXECUTED-DOC], [GSP-STATEMENT]) TIDAK ditebak (peringatan).
+ * pemetaan Hermes sendiri (convert.py: baris [PUBLIC-SOURCE]/[VENDOR]); label lain ([ASSESSED],
+ * [EXECUTED-DOC], [GSP-STATEMENT]) TIDAK ditebak (peringatan).
+ * Swarm 1.3.5 (U16, spec 04 §2.2): [PUBLIC-SOURCE] kini dipetakan ke PUSTAKA (sebelumnya TERUKUR):
+ * sumber terbit untuk publik punya tanda sendiri. [VENDOR] tetap PEMASOK; [PUSTAKA] dibaca langsung.
  */
 const MARK_ALIASES: Readonly<Record<string, ProvenanceMark>> = {
-  "PUBLIC-SOURCE": "TERUKUR",
+  "PUBLIC-SOURCE": "PUSTAKA",
   VENDOR: "PEMASOK",
 };
 const PROVENANCE_SET: ReadonlySet<string> = new Set<string>(PROVENANCE_MARKS);
@@ -129,7 +131,7 @@ const LABEL_EMPH_RE = /^(\*{1,2}|_{1,2})((?:Tabel|Table|Gambar|Figure|Fig\.|Sumb
 const TABLE_CAP_RE = /^(?:Tabel|Table)(\s+[A-Z]?[0-9]+(?:[.-][0-9]+)*)?\s*[.:]\s+([\s\S]+)$/;
 const FIG_CAP_RE = /^(?:Gambar|Figure|Fig\.)(\s+[A-Z]?[0-9]+(?:[.-][0-9]+)*)?\s*[.:]\s+([\s\S]+)$/;
 const SOURCE_RE = /^(?:Sumber|Source)\s*:\s*([\s\S]+)$/i;
-const SOURCE_MARK_RE = /\[(TERUKUR|DITURUNKAN|PEMASOK|ASUMSI|PUBLIC-SOURCE|VENDOR)\]/g;
+const SOURCE_MARK_RE = /\[(TERUKUR|DITURUNKAN|PEMASOK|ASUMSI|PUSTAKA|PUBLIC-SOURCE|VENDOR)\]/g;
 const SECTION_NUM_RE = /^((?:[A-Z]|[0-9]+)(?:\.[0-9]+)+\.?)\s+([\s\S]+)$/;
 const ALERT_RE = /^\[!([A-Za-z]+)\][ \t]*(.*)$/;
 const ASIDE_VARIANTS: Readonly<Record<string, AsideV2["variant"]>> = {

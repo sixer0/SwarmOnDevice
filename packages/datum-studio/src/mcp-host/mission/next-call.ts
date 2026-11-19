@@ -61,6 +61,12 @@ const NEXT: Record<string, string> = {
   KNOWLEDGE_NOT_CONSULTED: "call the tool datum-studio_studio_library_read with the path, mission and row the message names (or another file of rincian.domains, same mission and row), or send knowledgeReason with the row patch saying why the library does not apply, then retry done",
   PROJECT_UNWRITABLE: "only the person can fix the project folder: ask with studio_mission_request_decision and wait for the answer, then retry",
   LABELS_VERIFIED_PERSON_ONLY: "labels_verified is set by the person in Mission Control in the Swarm app: send the call without labels_verified (or with false) and ask the person with studio_mission_request_decision when the labels need their check",
+  // 1.3.5 row RV-4 (spec 04 §1.6, U17): the issue letter is the person's; the agent may only propose the next letter.
+  DOC_REV_PERSON_ONLY:
+    "send the call again without meta.rev (or with the letter the document has); to propose the next letter once the current one is issued, ask the person with studio_mission_request_decision, context doc_rev_issue document=<id> from=<letter> to=<next letter>, options approve and decline, and wait for the answer",
+  DOC_REV_NOT_ISSUED:
+    "render the whole document (studio_render) so its outputs are verified and its release status is PASS, then ask again with studio_mission_request_decision and the same doc_rev_issue line",
+  DOC_REV_LETTER_EXHAUSTED: "the letter has no next letter (after Z): keep the letter; a new issue needs a new document number, which the person decides",
   // 1.3.3 row 70 (row 66 request, row 67 wording): a note never lifts the output gate.
   OUTPUT_UNVERIFIED: "call the tools in rincian.fix for each output's missing[] (what each lacks is in the periksa block), then retry done; when rincian.fix is absent only the person can act: ask with studio_mission_request_decision",
   // 1.2.8 row 31 (H-N12, N8-202).

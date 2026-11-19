@@ -1,7 +1,7 @@
 <!-- expect: | mode=doc lang=ID -->
 # Hasil uji penyimpanan rekaman
 
-Uji berlangsung selama 14 hari di laboratorium Rekadaya dengan 128 kamera beresolusi 4 MP. Setiap kamera mengirim aliran video 6 Mbps, sehingga total beban tulis mencapai 768 Mbps.
+Uji berlangsung selama 14 hari di laboratorium Contoh dengan 128 kamera beresolusi 4 MP. Setiap kamera mengirim aliran video 6 Mbps, sehingga total beban tulis mencapai 768 Mbps.
 
 Server perekam menulis seluruh aliran tanpa kehilangan bingkai. Pemakaian prosesor rata-rata 41 %, dan puncaknya 63 % saat empat operator memutar ulang rekaman bersamaan. Kapasitas diska 288 TB cukup untuk retensi 30 hari dengan sisa ruang sekitar 12 %.
 

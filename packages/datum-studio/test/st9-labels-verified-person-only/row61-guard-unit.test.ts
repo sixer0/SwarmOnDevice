@@ -85,7 +85,7 @@ function fakeTx(parent: unknown | null): { tx: StudioTx; inserts: number } {
       if (/^\s*INSERT INTO revision/.test(sql)) state.inserts++
       return { changes: 1 }
     },
-    get: (sql: string) => (/SELECT snapshot FROM revision/.test(sql) ? (parent === null ? undefined : { snapshot: JSON.stringify(parent) }) : undefined),
+    get: (sql: string) => (/SELECT snapshot FROM revision/.test(sql) ? (parent === null ? undefined : { snapshot: JSON.stringify(parent) }) : /SELECT doc_rev FROM revision/.test(sql) ? (parent === null ? undefined : { doc_rev: "A" }) : undefined),
     all: () => [],
   } as unknown as StudioTx
   return {

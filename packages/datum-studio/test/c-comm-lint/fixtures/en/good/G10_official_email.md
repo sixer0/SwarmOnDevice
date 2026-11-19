@@ -18,4 +18,4 @@ Kind regards,
 
 Raka Saputra
 Procurement Lead
-PT Cahaya Mandala Perkasa
+PT Contoh Mandiri

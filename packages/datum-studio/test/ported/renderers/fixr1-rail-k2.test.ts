@@ -24,8 +24,10 @@ import { datumSlots, defaultParams, e1, merge, skeletonInput } from '../structur
 import { benchmarkTemplate, makeCtx, parseXml, partText, REPO, unzip } from './_kit';
 
 const mmToTw = (mm: number) => Math.round((mm * 1440) / 25.4);
+// Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-10): only PEMASOK and PUSTAKA print in the rail, so the rail mark of
+// this mechanics test is PEMASOK (it was TERUKUR, which is now data only and prints no line).
 const RAIL = [
-  { kind: 'mark', mark: 'TERUKUR' },
+  { kind: 'mark', mark: 'PEMASOK' },
   { kind: 'source', text: 'Register P-40' },
 ];
 const HOST_TEXT = 'Survei mendata kondisi peralatan 150 kV.';

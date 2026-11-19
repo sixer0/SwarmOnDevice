@@ -8,13 +8,17 @@
  *  - path berkas (`/home/x/y`, `~/x/`, `./x/`, `C:\x`) dan nama berkas berekstensi kode atau data
  *    (`.md .py .ts .json .csv .yaml ...`), termasuk penunjuk baris `nama.ts:123`
  *    (gspidlint I-44; gspenglint R-06, C-02 "file:line", CR-19);
- *  - identifier snake_case dua segmen atau lebih (`nilai_basis`, `MAX_BYTES`) (I-44, CR-19);
+ *  - identifier snake_case dua segmen atau lebih (`nilai_basis`, `MAX_BYTES`, juga huruf campuran `U_seg`,
+ *    Swarm 1.3.5 BK-G2 CS-8a) (I-44, CR-19);
  *  - deret heksadesimal 12 karakter atau lebih yang memuat angka dan huruf: hash (C-02; checker 8+,
  *    di sini 12+ demi ketepatan);
  *  - tanda bagian `§` disusul angka (CR-19);
- *  - glif provenans (■ ◈ ◇ △), label tanda provenans dalam huruf kapital (TERUKUR, DITURUNKAN,
- *    PEMASOK, ASUMSI), dan digraf Admiralty berkurung `[B2]`, `[PEMASOK, B2]` (C-07; Manual
- *    Penulisan Rev B, U11: tanda adalah data register, bukan teks pembaca).
+ *  - glif provenans internal (■ ◈ △), label tanda internal dalam huruf kapital (TERUKUR, DITURUNKAN,
+ *    ASUMSI), dan digraf Admiralty yang menempel padanya `[TERUKUR, B2]`, `[■ B2]` (C-07; Manual
+ *    Penulisan Rev B: tanda internal adalah data register, bukan teks pembaca).
+ *    Swarm 1.3.5 BK-G2 (U12, spec 04 §2.4): tanda sumber luar yang dicetak untuk pembaca (`isPrintedMark`:
+ *    ◇ PEMASOK, ◫ PUSTAKA), digraf yang menempel padanya (`[PEMASOK, B2]`, `[◫ A2]`) dan digraf sendiri
+ *    (`[B2]`, nilai Admiralty sumber luar) tidak lagi dilaporkan: pembaca memang melihatnya.
  * Ambang: `threshold.schemaIdentifiersInProse.max` (P11-31, bawaan 0); cacah > ambang = REPORT.
  *
  * Tidak dilaporkan: URL (`https://...`, `www....`) dan alamat surel, dokumen berekstensi `.docx`,
@@ -25,7 +29,7 @@
  * tetap dihitung. Semua pola berjangkar batas token dan linear (tanpa kuantor bersarang ambigu).
  */
 import type { LintIssue } from "../../../contract";
-import { PROVENANCE_GLYPHS, PROVENANCE_MARKS } from "../../../contract/enums";
+import { isPrintedMark, PROVENANCE_GLYPHS, PROVENANCE_MARKS } from "../../../contract/enums";
 import type { Scanner } from "./checks";
 import { numberParam } from "./params";
 import type { TextUnit } from "./prose";
@@ -54,6 +58,11 @@ const JS_PRODUCTS: ReadonlySet<string> = new Set(["node", "vue", "next", "nuxt",
 const URL_RE = /(?<![\p{L}\p{N}])(?:https?:\/\/|www\.)[^\s<>"'`)\]]+/giu;
 const EMAIL_RE = /(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_.+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
 
+/** Tanda internal (tidak dicetak untuk pembaca), BK-G2 spec 04 §2.4: ■ ◈ △, TERUKUR, DITURUNKAN, ASUMSI. */
+const INTERNAL_MARKS = PROVENANCE_MARKS.filter((m) => !isPrintedMark(m));
+const INTERNAL_LABELS = INTERNAL_MARKS.join("|");
+const INTERNAL_GLYPHS = INTERNAL_MARKS.map((m) => PROVENANCE_GLYPHS[m]).join("");
+
 const PATTERNS: ReadonlyArray<{ kind: KitchenKind; re: RegExp }> = [
   { kind: "path", re: /(?<![^\s(\[`"'“‘])(?:~|\.{1,2})?\/(?:[\p{L}\p{N}_.-]+\/)+[\p{L}\p{N}_.-]*/gu },
   { kind: "path", re: /(?<![\p{L}\p{N}])[A-Za-z]:\\[\p{L}\p{N}_.\\-]+/gu },
@@ -63,14 +72,19 @@ const PATTERNS: ReadonlyArray<{ kind: KitchenKind; re: RegExp }> = [
   },
   { kind: "snake_case", re: /(?<![\p{L}\p{N}_])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\p{L}\p{N}_])/gu },
   { kind: "snake_case", re: /(?<![\p{L}\p{N}_])[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+(?![\p{L}\p{N}_])/gu },
+  // BK-G2 CS-8a: huruf campuran ASCII (`U_seg`, `Nilai_Basis`); tumpang tindih dengan dua pola di atas diselesaikan
+  // aturan "lebih awal dan lebih panjang" di bawah. Tidak bila disusul `.x`: judul dokumen `Laporan_Akhir.docx`
+  // boleh disebut (CR-19), dan nama berkas kode sudah ditangkap pola "berkas".
+  { kind: "snake_case", re: /(?<![\p{L}\p{N}_])[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+(?![\p{L}\p{N}_]|\.[\p{L}\p{N}])/gu },
   { kind: "hash", re: /(?<![\p{L}\p{N}_])[0-9a-fA-F]{12,}(?![\p{L}\p{N}_])/gu },
   { kind: "tanda bagian", re: /§\s?\d+/gu },
-  { kind: "glif provenans", re: new RegExp(`[${Object.values(PROVENANCE_GLYPHS).join("")}]`, "gu") },
-  { kind: "label tanda", re: new RegExp(`(?<![\\p{L}\\p{N}])(?:${PROVENANCE_MARKS.join("|")})(?![\\p{L}\\p{N}])`, "gu") },
-  // Digraf sendiri `[B2]`, atau sesudah label atau glif tanda `[PEMASOK, B2]`, `[◇ B2]`; bukan `[Datasheet C3]`.
+  { kind: "glif provenans", re: new RegExp(`[${INTERNAL_GLYPHS}]`, "gu") },
+  { kind: "label tanda", re: new RegExp(`(?<![\\p{L}\\p{N}])(?:${INTERNAL_LABELS})(?![\\p{L}\\p{N}])`, "gu") },
+  // Digraf sesudah label atau glif tanda internal `[TERUKUR, B2]`, `[■ B2]`; bukan `[B2]` sendiri, `[PEMASOK, B2]`,
+  // `[◫ A2]` (tanda sumber luar yang dicetak, BK-G2) atau `[Datasheet C3]`.
   {
     kind: "digraf",
-    re: new RegExp(`\\[(?:(?:${PROVENANCE_MARKS.join("|")}|[${Object.values(PROVENANCE_GLYPHS).join("")}])[,;]?\\s?)?[A-F][1-6]\\]`, "gu"),
+    re: new RegExp(`\\[(?:${INTERNAL_LABELS}|[${INTERNAL_GLYPHS}])[,;]?\\s?[A-F][1-6]\\]`, "gu"),
   },
 ];
 

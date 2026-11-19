@@ -16,6 +16,7 @@
  */
 import type { AnyNormSnapshot, BlockV2, NormBlock, ResolvedTemplate, StudioChartV1, StudioDiagramV1, SvgResult } from "@/lib/studio/contract";
 import { StudioEngineError } from "@/lib/studio/contract/errors";
+import { isPrintedMark } from "@/lib/studio/contract/enums"
 import { applyChartIntent, orientationTarget } from "@/lib/studio/engine/chart/core";
 import { figureGrid } from "@/lib/studio/engine/chart/core/guards";
 import type { ChartLang } from "@/lib/studio/engine/chart/core/lang";
@@ -424,7 +425,8 @@ export function standaloneDiagramSpec(spec: StudioDiagramV1, block: NormBlock & 
   return out;
 }
 
-const PROVENANCE_MARK_ORDER = ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI"] as const
+// Swarm 1.3.5 (U16, spec 04 §2.2): PUSTAKA appended last, as in PROVENANCE_MARKS.
+const PROVENANCE_MARK_ORDER = ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI", "PUSTAKA"] as const
 
 /**
  * Swarm row 165P (C205, CP-28/48; research/14 CP-48 "SOURCE with provenance, node marks rendered with glyph and label"):
@@ -437,7 +439,9 @@ export function standaloneProvenance(spec: StudioDiagramV1, block: NormBlock, la
   const src = isRec(c.source) && Array.isArray(c.source.provenance) ? c.source.provenance : []
   const nodeMarks = (Array.isArray(spec.nodes) ? spec.nodes : []).map((n) => (isRec(n) ? n.mark : undefined))
   const given = (src.length > 0 ? src : nodeMarks).filter((m): m is (typeof PROVENANCE_MARK_ORDER)[number] => PROVENANCE_MARK_ORDER.includes(m as never))
-  const marks = PROVENANCE_MARK_ORDER.filter((m) => given.includes(m))
+  // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-13): only PEMASOK and PUSTAKA are printed in the PROVENANS part;
+  // none left = SUMBER as before (no key), as the page apparatus does (html/tables/apparatus.ts `sourceInner`).
+  const marks = PROVENANCE_MARK_ORDER.filter((m) => given.includes(m) && isPrintedMark(m))
   if (marks.length === 0) return undefined
   const wl = lang === "EN" ? "EN" : "ID"
   return { label: APPARATUS_TEXT.provenance[wl].toUpperCase(), marks: marks.map((mark) => ({ mark, text: provenanceMarkLabelText(mark, wl) })) }

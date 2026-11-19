@@ -10,7 +10,7 @@
  * diterapkan ke seluruh lapisan prosa dokumen; detail menyebut hal ini.
  */
 import type { LintIssue, NormDocSnapshot } from "../../../contract";
-import { PROVENANCE_GLYPHS, PROVENANCE_MARKS } from "../../../contract/enums";
+import { PROVENANCE_GLYPHS } from "../../../contract/enums";
 import type { ParamMap } from "../../../contract";
 import { fmtFixed, numberConvention } from "../../bind/format";
 import { schemaIdentifiers } from "./comm-kitchen";
@@ -180,8 +180,12 @@ const c26c: Scanner = (ctx) => {
 
 // ── C-31 Densitas tanda provenans sebaris ─────────────────────────────────
 
+// Swarm 1.3.5 (spec 04 S4-11): the glyphs of all five marks count (◫ PUSTAKA included), but the capital label words
+// of the original four only. "PUSTAKA" is the ordinary Indonesian bibliography heading ("DAFTAR PUSTAKA"); counting
+// it would move release verdicts of stored documents. A frozen list, not PROVENANCE_MARKS.
 const GLYPHS = Object.values(PROVENANCE_GLYPHS);
-const MARK_WORD_RES = PROVENANCE_MARKS.map((m) => wholeWordRe(m, "gu"));
+const C31_LABEL_WORDS = ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI"] as const;
+const MARK_WORD_RES = C31_LABEL_WORDS.map((m) => wholeWordRe(m, "gu"));
 
 function countMarks(text: string): number {
   let n = 0;

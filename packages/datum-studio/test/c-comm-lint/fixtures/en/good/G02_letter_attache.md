@@ -24,6 +24,6 @@ Please reply to Ms Sari Anggraini, International Relations, at staff@example.com
 Yours sincerely,
 
 Prasetyo
-Director, PT Cahaya Mandala Perkasa
+Director, PT Contoh Mandiri
 
 Enclosure: capability statement, 4 pages

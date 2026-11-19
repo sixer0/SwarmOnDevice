@@ -4,7 +4,9 @@
  * on the mission row, with no `downloadDir` from the agent.
  *
  * Path rule (register section 5). The server computes the destination from stored data only:
- *   <mission.project_dir>/deliverables/<mission id>/<doc number> Rev<letter> rev<N>.<ext>
+ *   <mission.project_dir>/deliverables/<mission id>/<doc number> Rev <letter>.<NNN>.<ext>
+ * (1.3.5 RV-2, register section 14.1: e.g. `012-GSP-KT-XI-2026 Rev D.256.pdf`; a stored letter outside `^[A-Z]{1,2}$`
+ * keeps the 1.3.4 form `Rev<letter> rev<N>`, and copies made under the old form keep their stored paths and stay valid.)
  * Nothing of the tool input takes part. The mission id must match the mission id pattern; the file name is built by
  * the vendored `datumFileName("", number, letter, ext, revisionNo)` from the stored document number, revision letter
  * and Studio revision number and must pass DATUM_FILENAME_PATTERN (no title, no timestamp, no hash part).
@@ -123,7 +125,8 @@ class CopyRefusal extends Error {
 const errno = (e: unknown) => (typeof (e as NodeJS.ErrnoException | null)?.code === "string" ? (e as NodeJS.ErrnoException).code! : "ERROR")
 
 /**
- * Register section 5: `<doc number> Rev<letter> rev<N>.<ext>`, from stored document metadata only. Throws when the
+ * Register sections 5 and 14.1: `<doc number> Rev <letter>.<NNN>.<ext>` (old form `Rev<letter> rev<N>` for a stored
+ * letter outside `^[A-Z]{1,2}$`; earlier copies stay valid), from stored document metadata only. Throws when the
  * metadata does not give exactly that one safe name (a separator, `..`, a letter outside the register's range).
  */
 /** @internal test seam */

@@ -5,8 +5,8 @@
  *   dipetakan ke RoleKey (§5.6) menurut jenis unit; `rail[]` -> rel bukti.
  * - list: penanda (`marker` atau templat) + `w:tab` dalam run yang sama +
  *   isi (pola BM.docx K-30/K-35); indentasi gantung dari peran.
- * - assumptionInline: paragraf badan + rel [tanda ASUMSI, ID asumsi, dampak]
- *   (pola BM.docx T017: "△ ASUMSI" / "ASM-MAN-01" / "Dampak bila salah: ...").
+ * - assumptionInline: paragraf badan + rel [ID asumsi, dampak] (pola BM.docx T017 "ASM-MAN-01" / "Dampak bila
+ *   salah: ..."; baris "△ ASUMSI" tidak dicetak sejak Swarm 1.3.5 row PU-2, U12/U16).
  */
 import type {
   AssumptionInlineBlock,
@@ -184,8 +184,9 @@ export function renderAssumptionInline(env: BlockEnv): string {
   const lang = env.ctx.snapshot.doc.meta.language === "EN" ? "EN" : "ID";
   // Awalan label dampak hanya ditambahkan bila teks dampak belum memuatnya.
   const impact = /^(dampak|impact)\b/i.test(c.impact) ? c.impact : IMPACT_PREFIX[lang] + c.impact;
+  // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3): the automatic `{kind:"mark", mark:"ASUMSI"}` line is no longer
+  // emitted (ASUMSI is internal and not printed); the ID line and the impact line stay. The HTML twin never had it.
   const rail: RailLine[] = [
-    { kind: "mark", mark: "ASUMSI" },
     { kind: "source", text: c.asmId },
     { kind: "note", text: impact },
   ];

@@ -181,6 +181,27 @@ export function revisionOutputState(q: MissionReader, documentId: string, revisi
 }
 
 /**
+ * 1.3.5 row RV-4 (spec 04 §1.6.2, S4-5, U17): letter `letter` of document `documentId` is ISSUED when some revision R
+ * of the document has `doc_rev = letter`, is Final under the one rule above (`revisionOutputState(...).final`) and has
+ * `release_status = 'PASS'` (a document of tier NOTA: `release_status <> 'FAIL'`). Returns the newest such revision,
+ * or null. Reads only.
+ */
+export function issuedRevisionOf(q: MissionReader, documentId: string, letter: string): { revisionNo: number } | null {
+  const doc = q.get<{ tier: string }>("SELECT tier FROM document WHERE id = ?", [documentId])
+  if (!doc) return null
+  const nota = doc.tier === "NOTA"
+  const revs = q.all<{ id: string; revision_no: number; release_status: string }>(
+    "SELECT id, revision_no, release_status FROM revision WHERE document_id = ? AND doc_rev = ? ORDER BY revision_no DESC",
+    [documentId, letter],
+  )
+  for (const r of revs) {
+    const released = nota ? r.release_status !== "FAIL" : r.release_status === "PASS"
+    if (released && revisionOutputState(q, documentId, String(r.id)).final) return { revisionNo: Number(r.revision_no) }
+  }
+  return null
+}
+
+/**
  * Strict listing (rule of 1.2.1, kept for readers of "Final"; since 1.3.3 row 66 the done gate calls `rowCloseGate`).
  * The deliverables bound to `rowId` of `mission` that are NOT Final, each with its unverified outputs (and a
  * document-level entry, `outputId: null`, for NOT_RENDERED / NO_LAYOUT_WITNESS). Empty = the gate passes.

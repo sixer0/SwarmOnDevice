@@ -23,6 +23,7 @@ import {
   DIAGRAM_JUMPS,
   DIAGRAM_LABEL_AT,
   DIAGRAM_LANE_ORIENTATIONS,
+  isPrintedMark,
 } from "../../../contract/enums";
 import { DiagramDefect } from "./defect";
 import { type DiagramGrid, resolveDiagramGrid, widthLabel } from "./grid";
@@ -760,11 +761,13 @@ export function validateSpec(s: StudioDiagramV1, opts: ValidateSpecOptions = {})
     pass("P3-via-family", mark);
   }
 
-  // DATUM-34: glif rumah wajib baris kunci terbit
+  // DATUM-34: glif rumah wajib baris kunci terbit. Swarm 1.3.5 F-17 (C65, spec 04 §2.3): hanya tanda yang DICETAK
+  // (PEMASOK, PUSTAKA) menggambar glif, jadi hanya tanda itu yang wajib baris kunci; tanda internal tetap data.
   mark = out.length;
-  if (marksUsed.size > 0) {
+  const printedUsed = [...marksUsed].filter((m) => isPrintedMark(m));
+  if (printedUsed.length > 0) {
     const legendText = listOf(spec.legend).map((x) => pyStr(x)).join(" ");
-    const missing = [...marksUsed].sort().filter((m) => !legendText.includes(m) && !legendText.includes(MARKS[m]));
+    const missing = printedUsed.sort().filter((m) => !legendText.includes(m) && !legendText.includes(MARKS[m]));
     if (missing.length > 0) {
       fail("DATUM-34", `DATUM-34: glif rumah ${missing.join(", ")} dipakai tanpa baris kunci terbit (P5/P8)`, "/legend");
     }

@@ -1,7 +1,7 @@
 <!-- expect: | mode=doc lang=ID -->
 # Notulen rapat teknis proyek NVR
 
-Rapat berlangsung pada Senin, 16 November 2026 pukul 09.00 sampai 10.30 WIB di ruang rapat Rekadaya. Peserta terdiri atas tim engineering, tim pengadaan, dan Direktur.
+Rapat berlangsung pada Senin, 16 November 2026 pukul 09.00 sampai 10.30 WIB di ruang rapat Contoh. Peserta terdiri atas tim engineering, tim pengadaan, dan Direktur.
 
 ## Keputusan
 

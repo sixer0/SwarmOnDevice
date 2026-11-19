@@ -13,6 +13,7 @@ import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { getStudioEnv } from "../../contract/env";
 import { StudioEngineError } from "../../contract/errors";
+import { formatRevisionLabel, isRevisionLetter } from "../../contract/revision-label";
 
 // ── Konstanta ────────────────────────────────────────────────────────────
 
@@ -201,6 +202,12 @@ export function fileNumber(docNumber: string): string {
  * one letter revision never share a delivered name (no OUT_EXISTS). `revisionNo` stays optional only for callers that
  * have no stored revision (a pure render of a bare snapshot); they keep the pre-1.2.6 form, which
  * DATUM_FILENAME_PATTERN still accepts (N-054).
+ *
+ * Swarm 1.3.5 row RV-1a (U14, C53; contract/revision-label.ts): the letter and the number are printed as ONE label,
+ * `<Judul> <nomor> Rev <X>.<NNN>.<ext>` (NNN padded to 3 digits, full width above 999), e.g.
+ * `Laporan Uji Lapangan 012-GSP-KT-XI-2026 Rev D.256.pdf`; without a stored number `<Judul> <nomor> Rev <X>.<ext>`.
+ * A stored letter outside `^[A-Z]{1,2}$` keeps the 1.3.4 form `Rev<X> rev<N>`. Names delivered earlier
+ * (`RevD rev256`, `RevA`) stay valid under DATUM_FILENAME_PATTERN.
  */
 export function datumFileName(title: string, docNumber: string, rev: string, ext: string, revisionNo?: number): string {
   const e = normalizeExt(ext);
@@ -211,7 +218,11 @@ export function datumFileName(title: string, docNumber: string, rev: string, ext
     // Same range as C51 `rev(0|[1-9][0-9]{0,5})`, so the name always passes DATUM_FILENAME_PATTERN.
     throw invalid("Invalid revision number", { field: "revisionNo" });
   }
-  const suffix = revisionNo === undefined ? `${num} Rev${r}` : `${num} Rev${r} rev${revisionNo}`;
+  // Swarm 1.3.5 row RV-1a (U14, C53): one label `Rev <letter>.<NNN>` for a stored letter of the schema `^[A-Z]{1,2}$`;
+  // any other stored letter keeps the 1.3.4 form `Rev<X> rev<N>` so no stored value ever breaks a name.
+  const suffix = isRevisionLetter(r)
+    ? `${num} ${formatRevisionLabel(r, revisionNo)}`
+    : revisionNo === undefined ? `${num} Rev${r}` : `${num} Rev${r} rev${revisionNo}`;
   const t = datumClean(title);
   const room = DATUM_NAME_MAX - suffix.length - 1;
   const stem = t && room > 0 ? `${clip(t, room)} ${suffix}` : clip(suffix, DATUM_NAME_MAX);
@@ -243,7 +254,8 @@ export function datumFileNameByForm(
   i: { title: string; docNumber: string; rev: string; issueDate: string; revisionNo?: number },
   ext: string,
 ): string {
-  // Row 75 (M-05): the default form carries ` rev<N>`; the date form (R-78 judulTanggalIso) is unchanged.
+  // Row 75 (M-05): the default form carries the revision number (1.3.5 RV-1a: as `Rev <X>.<NNN>`); the date form
+  // (R-78 judulTanggalIso) is unchanged.
   return form === "judulTanggalIso" ? datumDateFileName(i.title, i.issueDate, ext) : datumFileName(i.title, i.docNumber, i.rev, ext, i.revisionNo);
 }
 

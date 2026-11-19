@@ -25,6 +25,7 @@ export * from "./address";
 export * from "./env";
 export * from "./errors";
 export * from "./render-env";
+export * from "./revision-label";
 export * from "./ui";
 export * from "./schema/common.schema";
 export * from "./schema/doc.schema";

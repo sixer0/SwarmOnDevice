@@ -102,7 +102,8 @@ export type DeliverableLink = {
   path: string
   /** upper case: PDF, DOCX, HTML */
   format: string
-  /** "Rev D · rev 256": revision letter and Studio revision number; "" when the host sent neither */
+  /** "Rev D.256": revision letter and Studio revision number as one label (1.3.5, `formatRevisionLabel`); "Rev D"
+   * letter only; legacy "Rev X · rev N" for a letter outside ^[A-Z]{1,2}$; "" when the host sent neither */
   revision: string
   /** the revision the mission refers to (the highest Studio revision of the document) */
   latest: boolean
@@ -133,8 +134,54 @@ function isProjectFile(absolutePath: string | undefined, directory: string | und
   return canonicalPathKey(absolutePath) === canonicalPathKey(`${root}/${path}`)
 }
 
+// --- Swarm 1.3.5 row RV-3 (U14, C53; spec 04 §1.5): VERBATIM COPY of the label formatter in
+// packages/datum-studio/vendor/src/lib/studio/contract/revision-label.ts (the app does not import datum-studio, as for
+// the DATUM name pattern). v135-revision-label-copy.test.ts pins its outputs to the vendored ones. Change both together.
+const REV_LETTER_PATTERN = "^[A-Z]{1,2}$"
+const REV_LETTER_RE = new RegExp(REV_LETTER_PATTERN)
+const REVISION_NO_MAX = 999999
+
+function labelInvalid(message: string, field: "rev" | "revisionNo"): Error {
+  return Object.assign(new Error(message), { code: "REV_LABEL_INVALID" as const, details: { field } })
+}
+
+function stripRevWord(letter: string): string {
+  return String(letter ?? "").trim().replace(/^rev\s*/i, "")
+}
+
+function isRevisionLetter(s: string): boolean {
+  return REV_LETTER_RE.test(stripRevWord(s))
+}
+
+/** `"C.012"`, `"C.1000"`, `"C"` without a number; throws `REV_LABEL_INVALID` (copy of the vendored function).
+ * @internal test seam */
+export function formatRevisionCode(letter: string, revisionNo?: number): string {
+  const l = stripRevWord(letter)
+  if (!REV_LETTER_RE.test(l)) throw labelInvalid("Invalid revision letter", "rev")
+  if (revisionNo === undefined) return l
+  if (!(Number.isInteger(revisionNo) && revisionNo >= 0 && revisionNo <= REVISION_NO_MAX)) {
+    throw labelInvalid("Invalid revision number", "revisionNo")
+  }
+  return `${l}.${String(revisionNo).padStart(3, "0")}`
+}
+
+/** `"Rev C.012"`; `"Rev C"` without a number (copy of the vendored function).
+ * @internal test seam */
+export function formatRevisionLabel(letter: string, revisionNo?: number): string {
+  return `Rev ${formatRevisionCode(letter, revisionNo)}`
+}
+// --- end of the verbatim copy
+
+/**
+ * The chip: `Rev D.256` (letter and number, 1.3.5); `Rev D` (letter only); the legacy `rev 12` (number only; no current
+ * host sends that, kept so nothing renders blank). A wire letter that passes `REV_LETTER` but is not a revision letter
+ * (`^[A-Z]{1,2}$`) prints the 1.3.4 form `Rev X · rev N`. "" when the host sent neither.
+ */
 function revisionLabel(file: Pick<ProjectFileWire, "docRev" | "revisionNo">) {
-  const letter = typeof file.docRev === "string" && REV_LETTER.test(file.docRev) ? `Rev ${file.docRev}` : ""
+  const wireLetter = typeof file.docRev === "string" && REV_LETTER.test(file.docRev) ? file.docRev : ""
+  const hasNo = Number.isInteger(file.revisionNo) && file.revisionNo! >= 0 && file.revisionNo! <= REVISION_NO_MAX
+  if (wireLetter && isRevisionLetter(wireLetter)) return formatRevisionLabel(wireLetter, hasNo ? file.revisionNo : undefined)
+  const letter = wireLetter ? `Rev ${wireLetter}` : ""
   const no = Number.isInteger(file.revisionNo) && file.revisionNo! >= 0 ? `rev ${file.revisionNo}` : ""
   return [letter, no].filter(Boolean).join(" · ")
 }

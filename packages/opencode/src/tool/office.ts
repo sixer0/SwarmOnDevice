@@ -5,7 +5,10 @@
  *  1. the session gate (`officeGate`, register 4 (a)-(c)) re-checked at call time: `OFFICE_NOT_OFFICE_SESSION`;
  *  2. host applicability (`swarm.office.host`): `OFFICE_WRONG_HOST`;
  *  3. the exact-key argument check of register 2.3/2.4 and the sidecar caps of register 7: `OFFICE_INVALID_ARGS`;
- *  4. the per-turn caps (`OFFICE_WRITES_PER_TURN_MAX`, `OFFICE_READS_PER_TURN_MAX`), counted per session from the turn's
+ *  4. the repeat guard (row BK-C1, 05c F7-1): the sixth identical call in a row with identical results
+ *     (`OFFICE_REPEAT_LIMIT`) is refused with `OFFICE_ACTION_LIMIT`, because the processor's doom_loop ask runs while
+ *     the SDK already runs `execute`;
+ *  5. the per-turn caps (`OFFICE_WRITES_PER_TURN_MAX`, `OFFICE_READS_PER_TURN_MAX`), counted per session from the turn's
  *     first call until `session.idle`, whatever steps, continuations or compactions happen in between:
  *     `OFFICE_ACTION_LIMIT`;
  *  and only then reaches the pending-call service (`office/pending.ts`), which publishes the action to the pane. Every
@@ -20,6 +23,7 @@
  *  process and touches no file (SEC-10, SEC-22, SEC-37). Logs carry ids, the action and the code only (SEC-36). */
 
 import { SessionStatusEvent } from "@opencode-ai/schema/session-status-event"
+import type { SessionV1 } from "@opencode-ai/core/v1/session"
 import type { JSONSchema7 } from "@ai-sdk/provider"
 import { Effect, Schema } from "effect"
 import { EventV2Bridge } from "@/event-v2-bridge"
@@ -302,6 +306,42 @@ export function withoutCallEchoes(output: string) {
   })
 }
 
+/** Row BK-C1 (05c F7-1 / C31, U18 O-1 safe version): identical Office calls before this tool refuses the next one. It
+ *  is the processor's `DOOM_LOOP_THRESHOLD` (processor.ts imports this module, so the value is repeated here and a
+ *  parity test pins the two together).
+ *  @internal test seam */
+export const OFFICE_REPEAT_LIMIT = 5
+/** Messages read for the count: the processor's doom_loop window. */
+const OFFICE_REPEAT_WINDOW = OFFICE_REPEAT_LIMIT * 2 + 2
+
+/** The `identicalCalls` count of `session/processor.ts`, kept here because processor.ts imports this module: how many
+ *  finished tool calls in a row, newest first, match the newest one (same tool, same input, same result, Office results
+ *  without their per-call echoes). It skips `skipCallID`, crosses step messages and stops at the person's last
+ *  non-synthetic text. A parity test compares the two on generated sequences.
+ *  @internal test seam */
+export function repeatedCalls(messages: SessionV1.WithParts[], skipCallID?: string) {
+  const newestFirst = messages.toReversed().flatMap((message) => {
+    if (message.info.role === "user" && message.parts.some((part) => part.type === "text" && !part.synthetic)) return [null]
+    return message.parts
+      .filter((part): part is SessionV1.ToolPart => part.type === "tool" && part.callID !== skipCallID)
+      .toReversed()
+  })
+  const end = newestFirst.indexOf(null)
+  const calls = (end === -1 ? newestFirst : newestFirst.slice(0, end)).filter((part) => part !== null)
+  const finished = calls.filter((part) => part.state.status === "completed" || part.state.status === "error")
+  const newest = finished[0]
+  if (!newest) return { count: 0 }
+  const key = repeatKey(newest)
+  const mismatch = finished.findIndex((part) => repeatKey(part) !== key)
+  return { count: mismatch === -1 ? finished.length : mismatch, tool: newest.tool, input: newest.state.input }
+}
+
+function repeatKey(part: SessionV1.ToolPart) {
+  const state = part.state
+  const result = state.status === "completed" ? state.output : state.status === "error" ? state.error : ""
+  return JSON.stringify([part.tool, state.input, OFFICE_TOOL_IDS.has(part.tool) ? withoutCallEchoes(result) : result])
+}
+
 /** Register 8.4: the plain line before the envelope of a failed result. Shipped text only. */
 function notDoneLine(action: OfficeActionId, code: string) {
   const known = ERROR_CODES.has(code) ? (code as OfficeActionErrorCode) : "OFFICE_API_ERROR"
@@ -472,10 +512,15 @@ export const OfficeTools = Effect.gen(function* () {
   const events = yield* EventV2Bridge.Service
   const turns = new Map<string, Turn>()
   const unsubscribe = yield* events.listen((event) =>
-    Effect.sync(() => {
+    Effect.gen(function* () {
       if (event.type !== SessionStatusEvent.Idle.type) return
       const sessionID = (event.data as { sessionID?: unknown } | undefined)?.sessionID
-      if (typeof sessionID === "string") turns.delete(sessionID)
+      if (typeof sessionID !== "string") return
+      turns.delete(sessionID)
+      // Row BK-C1 (review 47 N9): the run is over, so no Office action of this session can still be wanted. Stop's
+      // interruption normally closed them already; this closes whatever is left (`aborted`) instead of letting it wait
+      // for its deadline.
+      yield* pending.cancelSession(sessionID)
     }),
   )
   yield* Effect.addFinalizer(() => unsubscribe)
@@ -514,6 +559,23 @@ export const OfficeTools = Effect.gen(function* () {
             const f8 = action === "office_excel_set_formula" ? formulaRuleF8(args) : undefined
             if (f8 !== undefined)
               return toOutput(yield* refuse(action, "OFFICE_FORMULA_REFUSED", callID, ctx.sessionID, f8), source)
+            // Row BK-C1 (F7-1): the processor asks about a doom loop only after the SDK started this call, so the
+            // sixth identical call would reach the pane before the ask ends the turn. Refuse it here, unpublished.
+            const recent = yield* sessions.messages({ sessionID: ctx.sessionID, limit: OFFICE_REPEAT_WINDOW }).pipe(
+              // SEC-36: ids and the action only. The per-turn caps still bound a run whose history cannot be read.
+              Effect.catchCause(() =>
+                Effect.logWarning("office repeat count unavailable", { sessionID: ctx.sessionID, callID, action }).pipe(
+                  Effect.as([] as SessionV1.WithParts[]),
+                ),
+              ),
+            )
+            const repeated = repeatedCalls(recent, callID)
+            if (
+              repeated.count >= OFFICE_REPEAT_LIMIT &&
+              repeated.tool === action &&
+              JSON.stringify(repeated.input) === JSON.stringify(args)
+            )
+              return toOutput(yield* refuse(action, "OFFICE_ACTION_LIMIT", callID, ctx.sessionID), source)
             const turn = turns.get(ctx.sessionID) ?? { reads: 0, writes: 0 }
             turns.set(ctx.sessionID, turn)
             const write = WRITE_IDS.has(action)

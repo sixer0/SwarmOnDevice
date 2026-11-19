@@ -5,10 +5,11 @@
  * dibaca compose (`COMPOSE_PARAM_KEYS`). Medan ini tambahan (+) atas T2-54;
  * diajukan ke SR-04 lewat file_requests (tipe lokal sampai diratifikasi).
  */
-import type { NormDocSnapshotV2, ParamMap, ParamValue, StudioTier } from "../../contract";
+import type { NormDocSnapshotV2, ParamMap, ParamValue, StudioTier, TemplateSlotDef } from "../../contract";
 import { isFullWrapperTier } from "../../engine/front/texts";
 import { PARAMS_BY_KEY } from "../../params";
 import { uncheckedFigureCount } from "./front";
+import { slotLayout } from "./structure";
 import type { ComposeAssetInfo, ComposeInput, SkeletonInput } from "./types";
 
 /** Satu-satunya kunci parameter yang dibaca compose (tingkat dokumen dan slot). */
@@ -74,6 +75,23 @@ export interface ComposeContextRecord {
 /** Snapshot norm/v2 dengan konteks compose (+). */
 export type ComposedSnapshotV2 = NormDocSnapshotV2 & { compose?: ComposeContextRecord };
 
+/**
+ * Swarm 1.3.5 BK-G1 (C19b): compose forwards every `chart.kind.<code>.*` value that differs from the registry default
+ * into the chart spec (blocks.ts `kindTemplateParams`), so the stored context keeps exactly those keys, by the same
+ * test (absent, null, unregistered or equal to the default = not forwarded = not stored). Sorted for determinism. No
+ * shipped template sets one (research/03a T-14), so no stored context changes; such documents were refused before.
+ */
+function chartKindParams(params: ParamMap): Record<string, ParamValue> {
+  const out: Record<string, ParamValue> = {};
+  for (const k of Object.keys(params).filter((key) => key.startsWith("chart.kind.")).sort()) {
+    const v = params[k];
+    const def = PARAMS_BY_KEY.get(k);
+    if (v === undefined || v === null || !def || JSON.stringify(v) === JSON.stringify(def.default)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 function pick(params: ParamMap, controlSheetTemplate: boolean): Record<string, ParamValue> {
   const out: Record<string, ParamValue> = {};
   for (const k of COMPOSE_PARAM_KEYS) {
@@ -81,7 +99,21 @@ function pick(params: ParamMap, controlSheetTemplate: boolean): Record<string, P
     const v = params[k];
     if (v !== undefined && !elided(k, v)) out[k] = v;
   }
-  return out;
+  return { ...out, ...chartKindParams(params) };
+}
+
+/**
+ * Swarm 1.3.5 BK-G1 (N-3): the one rule for "this slot renders a unit", shared with `composeV2` (snapshot.ts): a slot
+ * with a payload, or any slot whose content mode is not INPUT (an INPUT slot without a payload is a placeholder at
+ * most). A rendered control sheet without a payload reads the template method statement like any other.
+ */
+export function slotRendersUnit(slot: Pick<TemplateSlotDef, "slotKey" | "contentMode">, sections: Readonly<Record<string, unknown>> | undefined): boolean {
+  return sections?.[slot.slotKey] !== undefined || slot.contentMode !== "INPUT";
+}
+
+function plainAuthorMethod(payload: unknown): boolean {
+  const m = (payload as { methodStatement?: { text?: unknown } } | undefined)?.methodStatement;
+  return typeof m?.text === "string" && m.text.trim() !== "";
 }
 
 /**
@@ -90,22 +122,21 @@ function pick(params: ParamMap, controlSheetTemplate: boolean): Record<string, P
  * author's text and never reads the template keys, so they are not stored (no sha churn for such documents). Any
  * other shape (runs, no statement, no control sheet payload) counts as "may read the template" and the keys are kept.
  */
-function authorMethodEverywhere(sections: Readonly<Record<string, unknown>> | undefined): boolean {
-  const sheets = Object.values(sections ?? {}).filter((p): p is { methodStatement?: unknown } => (p as { type?: unknown } | null)?.type === "controlSheet");
-  return (
-    sheets.length > 0 &&
-    sheets.every((p) => {
-      const m = p.methodStatement as { text?: unknown } | undefined;
-      return typeof m?.text === "string" && m.text.trim() !== "";
-    })
-  );
+function authorMethodEverywhere(sections: Readonly<Record<string, unknown>> | undefined, renderedSheets: readonly TemplateSlotDef[]): boolean {
+  const sheets = Object.values(sections ?? {}).filter((p) => (p as { type?: unknown } | null)?.type === "controlSheet");
+  // BK-G1 (N-3, research/05c §D): a payload count alone missed a rendered control sheet that has no payload (a MIXED
+  // slot, `slotRendersUnit`); that sheet reads the template, so every rendered sheet must carry the author's text too.
+  // Only a "true" of the row-26 rule can turn "false" here, i.e. only the case the D-258 guard refused changes.
+  return sheets.length > 0 && sheets.every(plainAuthorMethod) && renderedSheets.every((s) => plainAuthorMethod(sections?.[s.slotKey]));
 }
 
 /** Proyeksi masukan compose ke konteks tersimpan (deterministik). */
 export function composeContextOf(input: ComposeInput, tier: StudioTier): ComposeContextRecord {
   // T-14: the same condition compose applies (snapshot.ts passes src.meta.tier and uncheckedFigureCount(src.sections)
   // to controlSheetFront); recompose sees the same source, so the projection is symmetric.
-  const cst = isFullWrapperTier(input.source.meta) && uncheckedFigureCount(input.source.sections) > 0 && !authorMethodEverywhere(input.source.sections);
+  // BK-G1: the rendered control sheets are the ones composeV2 emits (same layout call, same tier, same predicate).
+  const renderedSheets = () => slotLayout(input.skeleton, tier, input.source.structure).ordered.filter((s) => s.sectionType === "controlSheet" && slotRendersUnit(s, input.source.sections));
+  const cst = isFullWrapperTier(input.source.meta) && uncheckedFigureCount(input.source.sections) > 0 && !authorMethodEverywhere(input.source.sections, renderedSheets());
   const ctx: ComposeContextRecord = { v: 1, skeleton: input.skeleton, tier, params: pick(input.params, cst) };
   if (input.slotParams) {
     ctx.slotParams = {};

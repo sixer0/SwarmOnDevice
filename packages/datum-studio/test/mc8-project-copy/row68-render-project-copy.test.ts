@@ -212,7 +212,8 @@ async function meta(documentId: string): Promise<{ docNumber: string; docRev: st
     return { docNumber: String(r.doc_number).replaceAll("/", "-"), docRev: String(r.doc_rev), revisionNo: Number(r.revision_no) }
   })
 }
-const nameOf = (m: { docNumber: string; docRev: string; revisionNo: number }, ext: string) => `${m.docNumber} Rev${m.docRev} rev${m.revisionNo}.${ext}`
+// 1.3.5 RV-2 (register 14.1): the one label `Rev <letter>.<NNN>` (was `Rev<letter> rev<N>`).
+const nameOf = (m: { docNumber: string; docRev: string; revisionNo: number }, ext: string) => `${m.docNumber} Rev ${m.docRev}.${String(m.revisionNo).padStart(3, "0")}.${ext}`
 const rowDeliverables = () => (store as unknown as { missions: { rowContract(m: string, r: string): { deliverables: S[] } } }).missions.rowContract(M, "1").deliverables
 
 let doc = ""

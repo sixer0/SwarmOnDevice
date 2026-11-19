@@ -1,7 +1,7 @@
 <!-- expect: | mode=doc lang=EN -->
 # Areas of work
 
-PT Cahaya Mandala Perkasa (Rekadaya) works in six areas, and each one serves Indonesian government agencies.
+PT Contoh Mandiri (Contoh) works in six areas, and each one serves Indonesian government agencies.
 
 - perimeter detection systems for military sites,
 - video evidence management for police units,
@@ -10,4 +10,4 @@ PT Cahaya Mandala Perkasa (Rekadaya) works in six areas, and each one serves Ind
 - data platforms hosted in Indonesia for agencies,
 - government technology systems for ministries.
 
-In each area Rekadaya designs the system, installs the equipment and trains the operators. The manufacturer supplies the equipment through Rekadaya. Rekadaya then answers to the end user for the whole system under an Indonesian contract.
+In each area Contoh designs the system, installs the equipment and trains the operators. The manufacturer supplies the equipment through Contoh. Contoh then answers to the end user for the whole system under an Indonesian contract.

@@ -492,6 +492,7 @@ export async function assembleDocxDetailed(ctx: RenderContext, opts: AssembleDoc
     parts: [...sectionParts, ...mediaOut.parts],
     relationships: [...sectionRels, ...mediaOut.relationships],
     fonts: planEmbeddedFonts(ctx.tpl, new Set(facesUsed)),
+    ...(ctx.revisionNo !== undefined ? { revisionNo: ctx.revisionNo } : {}), // 1.3.5 RV-1b: core description face
   });
 
   ctx.log({

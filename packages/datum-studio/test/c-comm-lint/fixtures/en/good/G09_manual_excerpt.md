@@ -7,7 +7,7 @@ A writer keeps each sentence to one main claim and one support element, because 
 
 Why: a semicolon joins two claims that a second-language reader must then separate again.
 
-Right: "Rekadaya builds the platform. The agency owns the data." Wrong: "Rekadaya builds the platform; the agency owns the data."
+Right: "Contoh builds the platform. The agency owns the data." Wrong: "Contoh builds the platform; the agency owns the data."
 
 Check: the checker reports each semicolon in prose under S-04.
 

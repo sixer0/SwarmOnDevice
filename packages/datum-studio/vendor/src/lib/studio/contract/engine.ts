@@ -90,6 +90,12 @@ export interface RenderContext {
   scope?: RenderScope;
   /** Delta SR-04: render draf (bawaan `scope.kind !== "DOCUMENT"`); penanda `render.draft.marker`. */
   draft?: boolean;
+  /**
+   * Swarm 1.3.5 RV-1b (spec 04 §1.3): the stored revision number of the rendered revision (`naming.revisionNo`), read
+   * only by the document face (`engine/front/revision-face.ts`, `REV C.012`). Absent = preview / pure render: the face
+   * prints the letter as before.
+   */
+  revisionNo?: number;
 }
 
 /** Lingkup render (register §15.1; nama API E40 dipetakan ke E27). */
@@ -173,6 +179,8 @@ export interface DocxPackageInput {
   /** Relasi tambahan `word/_rels/document.xml.rels`. */
   relationships: Array<{ id: string; type: string; target: string; targetMode?: "External" }>;
   fonts?: EmbeddedFontPlan;
+  /** 1.3.5 RV-1b: stored revision number (`RenderContext.revisionNo`); the core description prints `REV C.012`. */
+  revisionNo?: number;
 }
 
 /** Rencana penanaman fon odttf (I04). */

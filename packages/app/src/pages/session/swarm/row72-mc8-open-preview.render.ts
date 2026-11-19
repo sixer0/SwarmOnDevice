@@ -86,7 +86,7 @@ describe("1.3.3 row 72 deliverable links (DOM)", () => {
     expect(buttons(HTML_D)).toEqual(["Open", "Preview"])
     expect(buttons(DOCX_D)).toEqual(["Open"])
     expect(ui.link("doc-d", PDF_D).querySelector("[data-deliverable-open]")!.getAttribute("aria-label")).toBe(
-      "Open PDF Rev D · rev 256",
+      "Open PDF Rev D.256",
     )
   })
 
@@ -106,8 +106,8 @@ describe("1.3.3 row 72 deliverable links (DOM)", () => {
     const ui = mount()
     const groups = [...ui.item("doc-d").querySelectorAll<HTMLElement>("[data-deliverable-revision]")]
     expect(groups.map((g) => [g.dataset.deliverableRevision, g.dataset.latest])).toEqual([
-      ["Rev D · rev 256", "true"],
-      ["Rev C · rev 201", "false"],
+      ["Rev D.256", "true"],
+      ["Rev C.201", "false"],
     ])
     expect(groups[0].querySelector("[data-deliverable-latest]")!.textContent).toBe("Latest")
     expect(groups[1].querySelector("[data-deliverable-latest]")).toBeNull()

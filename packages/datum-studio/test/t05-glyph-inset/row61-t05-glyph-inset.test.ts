@@ -3,6 +3,8 @@
 // is cut by a slanted side, so the glyph's text samples hit the node outline and the geometry lint reports
 // `textOverNode` (GEOM_TEXT_NODE). Fix: the glyph is inset by node shape so it stays inside the outline.
 // A box keeps its glyph byte-identical. Synthetic fixtures (the rev 183/184 specs are not in the repo).
+// Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-13): only PEMASOK and PUSTAKA draw a glyph, so the geometry checks use
+// PEMASOK (◇); an internal mark draws none (asserted below).
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -14,7 +16,7 @@ import { markGlyphSvg, shapeSvg } from "@/lib/studio/engine/diagram/core/svg";
 
 useStudioEnv();
 
-const spec = (shape: string | undefined, mark = "TERUKUR"): StudioDiagramV1 =>
+const spec = (shape: string | undefined, mark = "PEMASOK"): StudioDiagramV1 =>
   ({
     $schema: "studio.diagram/v1",
     family: "graph",
@@ -38,11 +40,11 @@ const spec = (shape: string | undefined, mark = "TERUKUR"): StudioDiagramV1 =>
   }) as unknown as StudioDiagramV1;
 
 const svgOf = (s: StudioDiagramV1) => buildDiagramSvgRaw(s, { release: false }).svg;
-const glyphTexts = (svg: string) => [...svg.matchAll(/<text\b[^>]*text-anchor="end"[^>]*>■<\/text>/g)].map((m) => m[0]);
+const glyphTexts = (svg: string) => [...svg.matchAll(/<text\b[^>]*text-anchor="end"[^>]*>◇<\/text>/g)].map((m) => m[0]);
 
 describe("row 61 T-05: provenance glyph does not touch a slanted node side", () => {
   for (const shape of ["diamond", "parallelogram"]) {
-    for (const mark of ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI"]) {
+    for (const mark of ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI", "PUSTAKA"]) {
       it(`${shape} with mark ${mark}: zero GEOM_TEXT_NODE`, () => {
         const svg = svgOf(spec(shape, mark));
         const lint = lintDiagramGeometry(svg);
@@ -66,6 +68,16 @@ describe("row 61 T-05: provenance glyph does not touch a slanted node side", () 
     }
     expect(lintDiagramGeometry(svg).counts.textOverNode).toBe(0);
   });
+
+  it("PU-2: an internal mark (TERUKUR, DITURUNKAN, ASUMSI) draws no glyph; the node keeps its data-mark", () => {
+    for (const mark of ["TERUKUR", "DITURUNKAN", "ASUMSI"]) {
+      const svg = svgOf(spec(undefined, mark));
+      expect([...svg.matchAll(/<text\b[^>]*text-anchor="end"[^>]*>[■◈△◇◫]<\/text>/g)]).toEqual([]);
+      expect(svg).toContain('data-node="a"');
+    }
+    expect(glyphTexts(svgOf(spec(undefined, "PEMASOK"))).length).toBe(2);
+    expect([...svgOf(spec(undefined, "PUSTAKA")).matchAll(/text-anchor="end"[^>]*>◫<\/text>/g)].length).toBe(2);
+  });
 });
 
 describe("row 61 T-05: glyph clears the outline for every diamond and parallelogram size", () => {
@@ -75,7 +87,7 @@ describe("row 61 T-05: glyph clears the outline for every diamond and parallelog
       const hits: string[] = [];
       for (let w = 8; w <= 64; w += 2) {
         for (const h of [4.76, 7.14, 9.52, 14.29, 19.05]) {
-          const nd = { id: "a", x: 10, y: 10, w, h, spec: { id: "a", label: "x", shape, mark: "TERUKUR" } } as never;
+          const nd = { id: "a", x: 10, y: 10, w, h, spec: { id: "a", label: "x", shape, mark: "PEMASOK" } } as never;
           const svg = `<svg viewBox="0 0 100 50">${shapeSvg(nd, "ink700", "none")}${markGlyphSvg(nd)}</svg>`;
           if (lintDiagramGeometry(svg).counts.textOverNode) hits.push(`${w}x${h}`);
         }
@@ -87,8 +99,8 @@ describe("row 61 T-05: glyph clears the outline for every diamond and parallelog
   it("parity flow fixture (stadium, parallelogram, diamond) with a mark on every node: zero GEOM_TEXT_NODE", () => {
     const file = path.resolve(import.meta.dir, "..", "ported", "_fixtures", "tests", "parity", "fixtures", "diagram", "dg_flow.json");
     const fx = JSON.parse(readFileSync(file, "utf8"));
-    for (const n of fx.nodes) n.mark = "TERUKUR";
-    fx.legend = ["TERUKUR"];
+    for (const n of fx.nodes) n.mark = "PEMASOK";
+    fx.legend = ["PEMASOK"];
     const lint = lintDiagramGeometry(svgOf(fx));
     expect(lint.defects.filter((d) => d.kind === "textOverNode")).toEqual([]);
   });

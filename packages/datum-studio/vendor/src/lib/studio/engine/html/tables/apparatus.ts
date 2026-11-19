@@ -5,7 +5,7 @@
  * (`render.caption.separator`) + teks; SUMBER = label kapital (`labelRun`
  * peran `table.source`/`figure.source`) + isi + `PROVENANS` glif bertanda.
  */
-import type { Caption, Inline, NormBlock, ProvenanceMark, RenderContext, RoleKey, RunProps, SourceLine } from "../../../contract";
+import { isPrintedMark, type Caption, type Inline, type NormBlock, type ProvenanceMark, type RenderContext, type RoleKey, type RunProps, type SourceLine } from "../../../contract";
 import { snapApparatusPara } from "../../docx/blocks/rhythm";
 import { apparatusLabelRunText, artifactLabelText, keyLineText, provenanceMarkLabelText, wrapperLangOf } from "../../front/texts";
 import { mapKeyRowText } from "../../diagram/core/sheet";
@@ -75,12 +75,16 @@ export function sourceParagraphCss(ctx: RenderContext, roleKey: RoleKey): string
 
 const LABEL_LEAD_RE = /^\s*(sumber|source|kunci|key)\b/i;
 
-/** Daftar tanda provenans ber-glif: `■ TERUKUR · ◈ DITURUNKAN`. */
+/**
+ * Daftar tanda provenans ber-glif: `◇ PEMASOK · ◫ PUSTAKA`. Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3): only the
+ * printed marks (`isPrintedMark`); TERUKUR, DITURUNKAN and ASUMSI are data and print nothing (DOCX twins
+ * tables/render.ts `sourceRuns`, figures/figure.ts `provenanceMarksXml`, figures/derivation.ts `glyphXml`).
+ */
 export function provenanceHtml(marks: readonly ProvenanceMark[], ctx: RenderContext, textRun: RunProps): string {
   const p = ctx.tpl.params;
   const rail = role(ctx, "rail.mark");
   const parts: string[] = [];
-  for (const m of marks) {
+  for (const m of marks.filter(isPrintedMark)) {
     const glyphRun: RunProps = { faceRole: "symbolGlyph", ...(rail.glyphRun?.[m] ?? {}) };
     const glyphStyle = css(
       `font-family:${fontFamily(glyphRun, p) ?? "sans-serif"}`,
@@ -114,7 +118,8 @@ export function sourceInner(source: SourceLine, ctx: RenderContext, roleKey: Rol
     inner += `<span class="st-source-label" style="${escText(runCss(labelRun, p))}">${escText(L.source)}</span>&#160;&#160;`;
   }
   inner += inlineHtml(src.inline, textRun, p, roleKey);
-  const marks = src.provenance ?? [];
+  // PU-2: when no printed mark remains, the PROVENANS key and its spacer are omitted.
+  const marks = (src.provenance ?? []).filter(isPrintedMark);
   if (marks.length > 0 && pBool(p, "source.glyphKey.include", true)) {
     inner +=
       `<span style="display:inline-block;min-width:4mm"></span>` +

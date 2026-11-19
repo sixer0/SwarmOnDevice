@@ -21,6 +21,7 @@ import type { HostToolExtension, HostToolSession } from "../tool-table.ts"
 import { ACTOR_PATTERN, EXPORT_FILES, MISSION_TOOL_NAMES, MISSION_TOOL_SCHEMAS, type ExportFile, type GetInclude } from "./schemas.ts"
 import { errorResult, MissionToolError, okResult, type MissionLog } from "./tool-result.ts"
 import { checkLabelsRequest, labelsCheckText, withLabelsCheck } from "./labels-check.ts"
+import { checkDocRevIssueRequest, docRevIssueText, withDocRevIssue } from "./doc-rev-issue.ts"
 import { checkMissionSchema, describeAjvError, groupNameOk } from "../../store/mission/validate.ts"
 import { MISSION_GUIDE_URI } from "./mission-guide.ts"
 import { patchCorrection } from "./next-call.ts"
@@ -720,6 +721,8 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
         // 1.3.3 row 62 (ST-9, U20): a label-check request the person could not answer is refused here (labels-check.ts).
         const labels = await checkLabelsRequest({ store }, a.mission as string, a.request as never)
         if (labels.issues.length > 0) throw new MissionToolError("SCHEMA_INVALID", "the label-check request cannot be answered as sent", { def: "studio_mission_request_decision input", issues: labels.issues })
+        // 1.3.5 row RV-4 (spec 04 §1.6.3, U17): an issue-letter request is checked here (doc-rev-issue.ts).
+        await checkDocRevIssueRequest({ store }, a.mission as string, a.request as never)
         const r = await write(dry(a), (tx) => M.requestDecision(tx, a.mission as string, a.request as never, writeOptions(a, s)))
         return { text: `decision request ${r.id} open: ${r.question} (blocks ${(r.blockingRows ?? []).join(", ") || "-"})${dryNote(a)}${labels.note}`, data: { request: r, dryRun: dry(a) } }
       },
@@ -746,8 +749,10 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
         // 1.2.8 row 45b (SR8-05, N8-461): provenance from the session, never from the arguments.
         const answer = { ...pick(a, ["option", "by", "decisionId", "date", "text"]), via: s.agentId, attested: s.attested === true } as never
         // 1.3.3 row 62 (ST-9, U20): a label check is answered by the person only; the user's approval raises labels_verified.
-        const r = await withLabelsCheck({ store, log: opts.log, now }, { mission, request, by: a.by, session: s, dryRun: dry(a) }, () => write(dry(a), (tx) => M.answerDecision(tx, mission, request, answer, o)))
-        return { text: `decision request ${request} answered ${String(a.option)} -> ${r.decision.id}; released ${r.released.join(", ") || "-"}${dryNote(a)}${labelsCheckText(r.labelsCheck)}`, data: { ...r, dryRun: dry(a) } }
+        // 1.3.5 row RV-4 (U17): an issue-letter request is answered by the person only; the approval writes the next letter.
+        const call = { mission, request, by: a.by, session: s, dryRun: dry(a) }
+        const r = await withDocRevIssue({ store, log: opts.log }, call, () => withLabelsCheck({ store, log: opts.log, now }, call, () => write(dry(a), (tx) => M.answerDecision(tx, mission, request, answer, o))))
+        return { text: `decision request ${request} answered ${String(a.option)} -> ${r.decision.id}; released ${r.released.join(", ") || "-"}${dryNote(a)}${labelsCheckText(r.labelsCheck)}${docRevIssueText(r.docRevIssue)}`, data: { ...r, dryRun: dry(a) } }
       },
     ),
     // 1.2.8 row 45 (PROJ-b, N8-142/N8-143). Row 45b (SR8-05): only an attested Mission Control session places a

@@ -20,6 +20,7 @@ import type {
   FaceRole,
   ProvenanceMark,
 } from "../../../contract";
+import { isPrintedMark } from "../../../contract/enums";
 import { symbolBody } from "../../symbols";
 import { FONT_ASCENT_EM, FONT_DESCENT_EM, measure, tspanLines } from "../../chart/core/textfit";
 import { diagramFitActive } from "../fit/state";
@@ -488,6 +489,8 @@ export const MARK_COLOUR_TOKENS: Readonly<Record<ProvenanceMark, string>> = {
   DITURUNKAN: "signal",
   PEMASOK: "ink400",
   ASUMSI: "alert",
+  // Swarm 1.3.5 (U16, spec 04 S4-7): PUSTAKA ◫, the external grey as PEMASOK.
+  PUSTAKA: "ink400",
 };
 
 /**
@@ -747,9 +750,14 @@ export function markGlyphAnchor(
   return { x: boxX, y: Math.min(boxY, bottom - descMm) };
 }
 
-/** Glif asal (mono; pitfall warisan: jangan tukar wajah). Row 124: warna per tanda (Tabel 7.1). */
+/**
+ * Glif asal (mono; pitfall warisan: jangan tukar wajah). Row 124: warna per tanda (Tabel 7.1). Swarm 1.3.5 row PU-2
+ * (U12, U16, spec 04 §2.3 S4-13): only PEMASOK and PUSTAKA are drawn; an internal mark (TERUKUR, DITURUNKAN, ASUMSI)
+ * stays in the spec and the node's `data-mark`, and draws no glyph. Layout space is unchanged.
+ */
 export function markGlyphSvg(nd: SheetNode, ends?: ReadonlyArray<readonly [GlyphPt, GlyphPt]>): string {
   const mk = nd.spec.mark;
+  if (!isPrintedMark(mk)) return "";
   const glyph = mk ? MARKS[mk] : "";
   const fill = colourOf(mk ? (MARK_COLOUR_TOKENS[mk] ?? "signal") : "signal");
   const at = markGlyphAnchor(nd, ends); // 1.2.9 row 66a: connector ends of a circle (non-legacy figures)
@@ -1069,7 +1077,8 @@ export function nodeTextGroundSvg(
     lines.push({ x: cx, y: cy, s: pyStr(n.label), role: "caption", anchor: "middle" });
     if (n.sub) lines.push({ x: cx, y: cy + capMm, s: pyStr(n.sub), role: "source_line", anchor: "middle" });
   }
-  if (n.mark) {
+  if (isPrintedMark(n.mark)) {
+    // PU-2: the paper ground follows the drawn glyph, so an internal mark gets none.
     const glyph = MARKS[n.mark] ?? "";
     const at = markGlyphAnchor(nd, ends);
     lines.push({ x: at.x, y: at.y, s: glyph, role: "register_block", anchor: "end", face: "data" });

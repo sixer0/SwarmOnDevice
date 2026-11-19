@@ -40,7 +40,7 @@
       "expect": "DATUM-34",
       "spec": {"family": "layered", "id": "1.5", "title": "Glif menggantung.", "classification": "BIASA",
                "width_mm": 128, "labels_verified": true, "sources": ["S"],
-               "nodes": [{"id": "a", "label": "A", "mark": "ASUMSI", "class": {"tier": 0}},
+               "nodes": [{"id": "a", "label": "A", "mark": "PEMASOK", "class": {"tier": 0}},
                          {"id": "b", "label": "B", "class": {"tier": 1}}],
                "edges": [{"from": "a", "to": "b", "kind": "data", "label": "tautan"}],
                "legend": ["solid data"]}

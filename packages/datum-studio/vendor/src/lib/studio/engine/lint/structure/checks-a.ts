@@ -15,7 +15,7 @@ import type {
   StudioDiagramV1,
   TableBlock,
 } from "../../../contract";
-import { PROVENANCE_MARKS } from "../../../contract/enums";
+import { isPrintedMark, PROVENANCE_MARKS } from "../../../contract/enums";
 import { fmtFixed, numberConvention, numberPatternSources } from "../../bind/format";
 import { derivedColorTokens, tintHex } from "../../tokens";
 import { findings, notRun, pBool, pRaw, type CheckOutcome, type Finding, type StructCtx } from "./context";
@@ -500,10 +500,15 @@ function a22(ctx: StructCtx): CheckOutcome {
   if (!pBool(ctx, "admiralty.requiredOnExternalClaims", true)) return notRun("admiralty.requiredOnExternalClaims = false pada templat");
   const f: Finding[] = [];
   let n = 0;
+  // Swarm 1.3.5 (U12, U16, spec 04 S4-12): the printed external marks (PEMASOK, PUSTAKA) need a grade; the PEMASOK
+  // detail is kept byte for byte, PUSTAKA names its own mark. sourceRegister rows below are unchanged.
   for (const [k, e] of Object.entries(ctx.register as Record<string, RegisterEntry>)) {
-    if (e?.mark !== "PEMASOK") continue;
+    if (!isPrintedMark(e?.mark)) continue;
     n++;
-    if (!ADMIRALTY_GRADE.test(e.src ?? "")) f.push({ pointer: ptr("register", k, "src"), detail: `besaran pemasok "${k}" tanpa nilai Admiralty di sumbernya (DT-25)` });
+    if (!ADMIRALTY_GRADE.test(e.src ?? "")) {
+      const what = e.mark === "PEMASOK" ? "besaran pemasok" : "besaran pustaka (PUSTAKA)";
+      f.push({ pointer: ptr("register", k, "src"), detail: `${what} "${k}" tanpa nilai Admiralty di sumbernya (DT-25)` });
+    }
   }
   for (const { t, pointer, item } of tables(ctx)) {
     if (t.type !== "sourceRegister") continue;
@@ -515,7 +520,7 @@ function a22(ctx: StructCtx): CheckOutcome {
       }
     });
   }
-  return findings(f, n === 0 ? "tidak ada klaim eksternal (register PEMASOK / register sumber)" : `${n} klaim eksternal bernilai Admiralty`);
+  return findings(f, n === 0 ? "tidak ada klaim eksternal (register PEMASOK/PUSTAKA / register sumber)" : `${n} klaim eksternal bernilai Admiralty`);
 }
 
 function diagrams(ctx: StructCtx): Array<{ it: WalkItem; d: StudioDiagramV1 }> {
@@ -631,11 +636,14 @@ function a30(ctx: StructCtx): CheckOutcome {
   return findings(f, `${figs.length} gambar bercaption dan bernomor`);
 }
 
-/** DATUM-34 Tanda rumah (provenans) tanpa legenda. */
+/**
+ * DATUM-34 Tanda rumah (provenans) tanpa legenda. Swarm 1.3.5 F-17 (C65): hanya simpul bertanda yang DICETAK
+ * (PEMASOK, PUSTAKA) dihitung; tanda internal tidak menggambar glif sehingga tidak butuh legenda.
+ */
 function a34(ctx: StructCtx): CheckOutcome {
   const f: Finding[] = [];
   for (const { it, d } of diagrams(ctx)) {
-    const marked = d.nodes.filter((n) => n.mark !== undefined).length;
+    const marked = d.nodes.filter((n) => isPrintedMark(n.mark)).length;
     if (marked > 0 && (!d.legend || d.legend.filter((l) => l.trim() !== "").length === 0)) {
       f.push({ pointer: `${it.pointer}/spec/legend`, detail: `${label(it)}: ${marked} simpul bertanda rumah tanpa legenda (SM-03)` });
     }

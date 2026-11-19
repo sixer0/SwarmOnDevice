@@ -22,7 +22,7 @@ const PORTED = ["C-30", "C-33", "C-38", "C-A4", "C-16.6"]
 const live = (id: string) => isLintImplemented(getLintDef(id)!)
 /** AC-LNT-4 justified exceptions, each with its reason in FIXTURES.md (at most 2 per rule). */
 const EXCEPTIONS: Record<string, string[]> = {
-  "C-38": ["en/good/G03_security_terms.md"],
+  // BK-G2 (C42): the C-38 exception for en/good/G03 is gone; "Profile S." now ends a sentence
   // CS-7b: manual-mode fixtures whose wrong example sits in a lint-off region (Studio has no lint-off marker)
   "C-A4": ["id/good/G11_manual_lint_off.md"],
   "C-16.6": ["en/good/G09_manual_excerpt.md", "id/good/G11_manual_lint_off.md"],
@@ -105,9 +105,9 @@ describe("AC-LNT-2 release safety", () => {
 
 describe("pure cores (offsets for studio_text_check)", () => {
   test("C-30: offsets point at the token; URLs, e-mail, .docx titles, Node.js and source brackets stay quiet", () => {
-    const t = "Lihat calc_storage.py:12 dan /home/tim/data. Hash 9a03ee5c5a3bb174 dan § 4 serta [PEMASOK, B2]."
+    const t = "Lihat calc_storage.py:12 dan /home/tim/data. Hash 9a03ee5c5a3bb174 dan § 4 serta [TERUKUR, B2]."
     const hits = findSchemaIdentifiers(t)
-    expect(hits.map((h) => t.slice(h.start, h.end))).toEqual(["calc_storage.py:12", "/home/tim/data", "9a03ee5c5a3bb174", "§ 4", "[PEMASOK, B2]"])
+    expect(hits.map((h) => t.slice(h.start, h.end))).toEqual(["calc_storage.py:12", "/home/tim/data", "9a03ee5c5a3bb174", "§ 4", "[TERUKUR, B2]"]) // BK-G2 (spec 04 §2.4): a printed mark's digraph [PEMASOK, B2] is no longer reported
     expect(findSchemaIdentifiers("Unduh https://contoh.id/a_b, kirim ke nama_tim@contoh.id, baca Laporan_Akhir.docx dan pakai Node.js [Datasheet C3].")).toEqual([])
     expect(findSchemaIdentifiers("Key: ■ diukur, ◈ diturunkan.")).toEqual([])
     expect(findSchemaIdentifiers("Angka 1234567890123 bukan hash.")).toEqual([])

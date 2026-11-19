@@ -8,10 +8,11 @@ Paths of sources are relative to `Reference Skill/`. sha256 is of the source fil
 
 | Rule | Fixture | Reason |
 |---|---|---|
-| C-38 | en/good/G03_security_terms.md | Studio's sentence splitter (tokenize.ts rule b) reads the single capital in "ONVIF Profile S." as an initial and joins two sentences into one of 52 words; the mean 20.5 comes from the same join. The checker splits there. Tokeniser gap G-6 of the spec, not a rule fault. |
 | C-A4 | id/good/G11_manual_lint_off.md | Manual-mode fixture: the wrong example ("Hal ini ... analisa resiko") sits between lint-off markers, which the checker skips in manual mode; Studio has no lint-off marker (a Studio document puts wrong examples in an exampleWrongRight block, which no language rule scans), so the harness reads the region as prose. |
 | C-16.6 | id/good/G11_manual_lint_off.md | Same lint-off region ("kamu", "nggak"). |
 | C-16.6 | en/good/G09_manual_excerpt.md | Manual-mode fixture: the "Before" example ("It is worth noting ... the heart of the market") sits between lint-off markers; same reason as G11. |
+
+The former C-38 exception for en/good/G03_security_terms.md ("ONVIF Profile S." read as an initial, tokeniser gap G-6) is closed in 1.3.5 row BK-G2 (C42): English reference nouns and "profile" are now reference nouns in tokenize.ts, so the splitter ends the sentence there and G03 gives 0 C-38 findings.
 
 ## Recall and precision per rule (measured 2026-11-18, CS-7b)
 
@@ -21,7 +22,7 @@ Recall = bad fixtures whose expect line names the rule and that report at least 
 |---|---|---|---|---|
 | C-30 | 3/3 | 54/54 | (CS-7a) | (CS-7a) |
 | C-33 | 2/2 | 54/54 | (CS-7a) | (CS-7a) |
-| C-38 | 5/5 | 53/54 (G03) | (CS-7a) | (CS-7a) |
+| C-38 | 5/5 | 54/54 (G03 exception closed by BK-G2) | (CS-7a) | (CS-7a) |
 | C-A4 | 8/8 (ID B04, B10, B11, B12, B18; EN B01, B14, B22) | 53/54 (G11) | 36 | 0 |
 | C-16.6 | 12/12 (ID B06, B07, B08; EN B01, B02, B03, B05, B13, B32, B35, B36, B57) | 52/54 (EN G09, ID G11) | 62 | 0 |
 
@@ -32,7 +33,7 @@ Wrong forms in these bad fixtures that the 1.3.5 lexicon does not report, by cho
 | Derived file | Source | Source sha256 | Source expect | Studio expect | Edits | Note |
 |---|---|---|---|---|---|---|
 | id/good/G01_surat_dinas.md | Manual Bahasa Indonesia/Pemeriksa gspidlint/Fixture/good/G01_surat_dinas.md | f5298f236e09579b821e020765a7a6e397fcee1ed5eca7175214e621bda8a343 | class=official | (none) | 6 organisation or system name(s) replaced; 1 document number(s) removed |  |
-| id/good/G02_ringkasan_eksekutif.md | Manual Bahasa Indonesia/Pemeriksa gspidlint/Fixture/good/G02_ringkasan_eksekutif.md | d288cf26ef912c395b32d0598b697e48d868294c3c06dc3001a35e4aabaa23ca | class=external | (none) | 3 organisation or system name(s) replaced |  |
+| id/good/G02_ringkasan_eksekutif.md | Manual Bahasa Indonesia/Pemeriksa gspidlint/Fixture/good/G02_ringkasan_eksekutif.md | d288cf26ef912c395b32d0598b697e48d868294c3c06dc3001a35e4aabaa23ca | class=external | (none) | 3 organisation or system name(s) replaced || BK-G2 (F14): the remaining real agency acronyms (and, in G02, the place) replaced by invented ones (BKW, BKRT, Kawasan Delta Timur) |
 | id/good/G03_notulen.md | Manual Bahasa Indonesia/Pemeriksa gspidlint/Fixture/good/G03_notulen.md | a350fc7e3110fbf86f8c1468492451746e966ca9039bf171a0cc0550f8bd5834 | class=internal | (none) | 1 person name(s) replaced; 1 organisation or system name(s) replaced |  |
 | id/good/G04_laporan_teknis.md | Manual Bahasa Indonesia/Pemeriksa gspidlint/Fixture/good/G04_laporan_teknis.md | 900941e53317efd2dabfd983a4a8ac1f3d40bfc57df11458fb90a04269330d95 | class=external | (none) | 1 organisation or system name(s) replaced |  |
 | id/good/G05_narasi_rab.md | Manual Bahasa Indonesia/Pemeriksa gspidlint/Fixture/good/G05_narasi_rab.md | 63525e9c4e2ec1108eacf3e111a69904def2cbaea39d4e4e99c01a09561067d4 | class=external | (none) | header only |  |
@@ -77,7 +78,7 @@ Wrong forms in these bad fixtures that the 1.3.5 lexicon does not report, by cho
 | en/good/G21-allowed-full-name.md | Manual SWARM Bahasa Inggris/Checker RevD/fixtures/good/G21-allowed-full-name.md | 371aca148805db42f011283d83d8ffc2db67da72a8120216440a60a683d94f5d | fixture class=external names=sources/N43_names.txt absent=B-02 | (none) | 4 organisation or system name(s) replaced |  |
 | en/good/G22-bullets-not-counted.md | Manual SWARM Bahasa Inggris/Checker RevD/fixtures/good/G22-bullets-not-counted.md | 32f64e86bcb128ae6578a99f9425535414948b39baf917655550237a7fd6ff03 | fixture class=external absent=S-01 | (none) | 5 organisation or system name(s) replaced |  |
 | en/good/G23-abbrev-plural-gloss.md | Manual SWARM Bahasa Inggris/Checker RevD/fixtures/good/G23-abbrev-plural-gloss.md | 6a7fd94df5547671881340cc962e2637ed55d01a63416bbee71a400c70641c1d | fixture class=external absent=G-24 | (none) | 5 organisation or system name(s) replaced |  |
-| en/good/G24-internal-institutions.md | Manual SWARM Bahasa Inggris/Checker RevD/fixtures/good/G24-internal-institutions.md | 1b449af1d49b0b3f6cde6dd29ae67d778834b0a8c2078ecb5c7316f9cc2e9842 | fixture class=internal absent=G-24 | (none) | 4 organisation or system name(s) replaced |  |
+| en/good/G24-internal-institutions.md | Manual SWARM Bahasa Inggris/Checker RevD/fixtures/good/G24-internal-institutions.md | 1b449af1d49b0b3f6cde6dd29ae67d778834b0a8c2078ecb5c7316f9cc2e9842 | fixture class=internal absent=G-24 | (none) | 4 organisation or system name(s) replaced || BK-G2 (F14): the remaining real agency acronyms (and, in G02, the place) replaced by invented ones (BKW, BKRT, Kawasan Delta Timur) |
 | en/good/G25-sum-in-words-address.md | Manual SWARM Bahasa Inggris/Checker RevD/fixtures/good/G25-sum-in-words-address.md | 849dc7deea6437e188f3ffbb9586b33f7aec5326190320128c3a516a6798873c | fixture class=external | (none) | header only |  |
 | en/good/G26-outside-slots.md | Manual SWARM Bahasa Inggris/Checker RevD/fixtures/good/G26-outside-slots.md | c9a7d364edaee1f4c188d3d2f69abbf58a3951f899b010b4482c5568b1675407 | fixture class=external absent=B-27 | (none) | 2 organisation or system name(s) replaced |  |
 | en/good/G27-internal-known.md | Manual SWARM Bahasa Inggris/Checker RevD/fixtures/good/G27-internal-known.md | 1316ad6d78e410669e18de75f6d5995548f31c063448d2876ade25b6cf808525 | fixture class=internal known="(scrubbed)" absent=G-24,S-01 | (none) | 4 person name(s) replaced; 2 organisation or system name(s) replaced |  |

@@ -1,9 +1,9 @@
 <!-- expect: | mode=doc lang=EN -->
 # Answer page
 
-**Question.** Can Rekadaya rely on the feed of Example Data, Inc. (Arunika) for Indonesian government cases?
+**Question.** Can Contoh rely on the feed of Example Data, Inc. (Arunika) for Indonesian government cases?
 
-**Short answer.** Not yet, because the figures that Arunika gives for Indonesia are its own statements and none has been measured. The six-week trial set out in the development plan will measure them against case records. Rekadaya should sign no commercial commitment before the trial result.
+**Short answer.** Not yet, because the figures that Arunika gives for Indonesia are its own statements and none has been measured. The six-week trial set out in the development plan will measure them against case records. Contoh should sign no commercial commitment before the trial result.
 
 **Confidence.** Moderate. The design of the trial is sound, but the Indonesian ground-truth data does not yet exist [Dev plan, p. 134].
 

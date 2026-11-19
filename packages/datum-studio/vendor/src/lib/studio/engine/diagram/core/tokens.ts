@@ -72,7 +72,7 @@ export const DIAGRAM_TOKENS = {
     vertical_lattice: 4.7625,
   },
   rules_mm: { primary: 0.45, hair: 0.2, photocopy_floor: 0.18 },
-  marks: { TERUKUR: "■", DITURUNKAN: "◈", PEMASOK: "◇", ASUMSI: "△" } as Readonly<
+  marks: { TERUKUR: "■", DITURUNKAN: "◈", PEMASOK: "◇", ASUMSI: "△", PUSTAKA: "◫" } as Readonly<
     Record<ProvenanceMark, string>
   >,
   numerals: { thousands: ".", decimal: "," },

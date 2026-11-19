@@ -264,6 +264,9 @@ const MARK_FALLBACK: Readonly<Record<ProvenanceMark, keyof typeof PALETTE_FALLBA
   DITURUNKAN: "signal",
   PEMASOK: "ink400",
   ASUMSI: "alert",
+  // Swarm 1.3.5 (spec 04 S4-7, S4-8): PUSTAKA has no `marks.pustaka.colour` ParamDef (no paramsSha256 change); the
+  // external grey of PEMASOK comes from this fallback.
+  PUSTAKA: "ink400",
 };
 
 export function markColor(tpl: ResolvedTemplate, m: ProvenanceMark): string {

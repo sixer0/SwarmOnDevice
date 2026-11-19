@@ -28,7 +28,7 @@ describe("row 73 links on card, row and summary", () => {
     expect(decisionDocumentIds(m)).toEqual(["doc-d"])
     const links = latestLinks(missionDeliverableLinks(m, { documentId: "doc-d" }, DIR72))
     expect(links.length).toBe(3)
-    expect(new Set(links.map((l) => l.revision))).toEqual(new Set(["Rev D · rev 256"]))
+    expect(new Set(links.map((l) => l.revision))).toEqual(new Set(["Rev D.256"]))
     expect(links[0].path).toBe(`deliverables/${M72}/${PDF_D}`)
   })
 

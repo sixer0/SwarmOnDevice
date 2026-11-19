@@ -10,8 +10,8 @@
  *    tutup) yang disusul spasi atau akhir teks, dan pada batas paragraf.
  *    Titik BUKAN akhir kalimat bila: (a) kata sebelumnya singkatan umum
  *    (`ABBREVIATIONS`), (b) kata sebelumnya satu huruf (inisial nama),
- *    kecuali huruf itu didahului kata rujukan (`Lampiran A.`, `Tabel B.`;
- *    `REFERENCE_NOUNS`),
+ *    kecuali huruf itu didahului kata rujukan (`Lampiran A.`, `Tabel B.`,
+ *    `Profile S.`; `REFERENCE_NOUNS`, ID dan EN),
  *    (c) karakter non-spasi berikutnya huruf kecil (kalimat Indonesia
  *    diawali kapital), (d) titik menutup penanda butir di awal kalimat
  *    (`1.`, `12.` dalam enumerasi sebaris "1. Setiap ... 2. Setiap ..."):
@@ -43,9 +43,15 @@ export const ABBREVIATIONS: ReadonlySet<string> = new Set([
 /** Penanda butir enumerasi sebaris: hanya numeral 1-3 digit sebelum titik (FIX-L). */
 const ENUM_MARKER = /^\d{1,3}$/u;
 
-/** Kata rujukan yang lazim diikuti satu huruf penanda (bukan inisial nama). */
+/**
+ * Kata rujukan yang lazim diikuti satu huruf penanda (bukan inisial nama). Swarm 1.3.5 BK-G2 (C42): padanan
+ * Inggris ditambahkan, juga `profile` ("ONVIF Profile S." mengakhiri kalimat); heuristik kapital tidak dipakai
+ * karena akan memecah "John S. Smith".
+ */
 const REFERENCE_NOUNS: ReadonlySet<string> = new Set([
   "lampiran", "bagian", "tabel", "gambar", "huruf", "kolom", "baris", "tipe", "kelas", "seri", "revisi", "blok", "zona",
+  "appendix", "section", "part", "table", "figure", "letter", "column", "row", "type", "class", "series", "revision",
+  "block", "zone", "profile",
 ]);
 
 export function words(text: string): string[] {
@@ -68,7 +74,10 @@ export function countWords(text: string): number {
 const TOKEN_CP = /^[\p{L}\p{N}.]$/u;
 const WORD_CP = /^[\p{L}\p{N}]$/u;
 
-/** Lebar (1 atau 2 unit UTF-16) titik kode yang berakhir tepat sebelum `i`. */
+/**
+ * Lebar (1 atau 2 unit UTF-16) titik kode yang berakhir tepat sebelum `i`. Pasangan hanya high + low surrogate
+ * (U+DC00..U+DFFF); surrogate tunggal bukan bagian token, sengaja (BK-G2 N-2, dipatok di uji).
+ */
 function cpWidthBefore(text: string, i: number): number {
   const c = text.charCodeAt(i - 1);
   if (c >= 0xdc00 && c <= 0xdfff && i >= 2) {

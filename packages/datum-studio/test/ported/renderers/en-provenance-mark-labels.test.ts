@@ -16,8 +16,14 @@ import { composeV2 } from '@/lib/studio/services/compose';
 import { datumSlots, defaultParams, e1, merge, skeletonInput } from '../structure/_kit';
 import { canonicalTemplate, makeCtx, unzip } from './_kit';
 
-const ID_LABELS = ['TERUKUR', 'DITURUNKAN', 'PEMASOK', 'ASUMSI'];
-const EN_LABELS = ['MEASURED', 'DERIVED', 'VENDOR', 'ASSUMED'];
+// Swarm 1.3.5 row PU-1 (U16, spec 04 §2.1, AC-PUS-1): fifth mark PUSTAKA, EN PUBLISHED (appended last). The rail of
+// provDoc lists every mark (PROVENANCE_MARKS).
+// Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3, AC-PUS-5): only PEMASOK and PUSTAKA are printed, so the printed labels
+// are VENDOR/PUBLISHED (EN) and PEMASOK/PUSTAKA (ID); the internal labels appear in neither language.
+const ID_LABELS = ['TERUKUR', 'DITURUNKAN', 'PEMASOK', 'ASUMSI', 'PUSTAKA'];
+const EN_LABELS = ['MEASURED', 'DERIVED', 'VENDOR', 'ASSUMED', 'PUBLISHED'];
+const ID_PRINTED = ['PEMASOK', 'PUSTAKA'];
+const EN_PRINTED = ['VENDOR', 'PUBLISHED'];
 
 const t = (text: string) => ({ text });
 
@@ -119,19 +125,19 @@ describe('EN-PROV: render murni mencetak label menurut bahasa dokumen', () => {
     expect(present(json, EN_LABELS)).toEqual([]);
   });
 
-  it('DOCX EN: MEASURED/DERIVED/VENDOR/ASSUMED, tanpa label tanda Indonesia', () => {
-    expect(present(out.EN.docx, EN_LABELS)).toEqual(EN_LABELS);
+  it('DOCX EN: VENDOR/PUBLISHED saja (tanda internal tidak dicetak), tanpa label tanda Indonesia', () => {
+    expect(present(out.EN.docx, EN_LABELS)).toEqual(EN_PRINTED);
     expect(present(out.EN.docx, ID_LABELS)).toEqual([]);
   });
 
-  it('HTML EN: MEASURED/DERIVED/VENDOR/ASSUMED, tanpa label tanda Indonesia', () => {
-    expect(present(out.EN.html, EN_LABELS)).toEqual(EN_LABELS);
+  it('HTML EN: VENDOR/PUBLISHED saja (tanda internal tidak dicetak), tanpa label tanda Indonesia', () => {
+    expect(present(out.EN.html, EN_LABELS)).toEqual(EN_PRINTED);
     expect(present(out.EN.html, ID_LABELS)).toEqual([]);
   });
 
-  it('DOCX ID dan HTML ID tetap TERUKUR/DITURUNKAN/PEMASOK/ASUMSI, tanpa label EN', () => {
+  it('DOCX ID dan HTML ID: PEMASOK/PUSTAKA saja, tanpa label EN', () => {
     for (const text of [out.ID.docx, out.ID.html]) {
-      expect(present(text, ID_LABELS)).toEqual(ID_LABELS);
+      expect(present(text, ID_LABELS)).toEqual(ID_PRINTED);
       expect(present(text, EN_LABELS)).toEqual([]);
     }
   });

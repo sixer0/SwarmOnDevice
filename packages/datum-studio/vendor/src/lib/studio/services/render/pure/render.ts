@@ -114,7 +114,7 @@ export interface PureRenderOptions {
   readiness?: RenderEnvReadiness | (() => Promise<RenderEnvReadiness>);
   /**
    * Penamaan DATUM (bawaan dari `doc.meta`: title, docNumber, rev). Row 75 (M-05, U15): `revisionNo` = the stored
-   * numeric revision; the service always passes it so the delivered name carries ` rev<N>`.
+   * numeric revision; the service always passes it so the delivered name carries it (1.3.5 RV-1a: as `Rev <X>.<NNN>`).
    */
   naming?: { title?: string; docNumber?: string; rev?: string; revisionNo?: number };
   /** Ukur tata letak HTML untuk lint render (bawaan true; butuh Chromium). */
@@ -396,13 +396,15 @@ async function runPure(
     scope: run.scope,
     draft: run.draft,
     ...(opts.slots ? { slots: opts.slots } : {}),
+    // RV-1b (spec 04 §1.3): the face prints `REV <letter>.<NNN>` from the stored number; absent = letter only.
+    ...(opts.naming?.revisionNo !== undefined ? { revisionNo: opts.naming.revisionNo } : {}),
   };
   const ctx = opts.extendContext ? opts.extendContext(base) : base;
 
   const nameFor = (f: StudioOutputFormat): string => {
     const n = opts.naming ?? {};
     try {
-      // C18 / TR-07: bentuk dari data templat (R-78 `naming.file.form`); absen = `<Judul> <nomor> Rev<X>`.
+      // C18 / TR-07: bentuk dari data templat (R-78 `naming.file.form`); absen = `<Judul> <nomor> Rev <X>.<NNN>` (RV-1a).
       const name = datumFileNameByForm(
         tpl.params[PARAM_NAMING_FILE_FORM],
         { title: n.title ?? meta.title, docNumber: n.docNumber ?? meta.docNumber ?? "", rev: n.rev ?? meta.rev, issueDate: meta.issueDate, revisionNo: n.revisionNo },

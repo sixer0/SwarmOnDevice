@@ -7,8 +7,10 @@
  * mcp-host imports it.
  *
  * - Folder: `<project>/deliverables/<mission id>/` (register section 5).
- * - File name: `<doc number with / as -> Rev<letter> rev<N>.<ext>` (register section 5). The copier also checks the name
- *   against the vendored DATUM name rule and refuses a document number for which the two would differ.
+ * - File name: `<doc number with / as -> Rev <letter>.<NNN>.<ext>` (1.3.5 RV-2, register section 14.1; before 1.3.5
+ *   `Rev<letter> rev<N>`, and that form is still built for a stored letter outside `^[A-Z]{1,2}$`; copies made earlier
+ *   keep their stored paths and stay valid). The copier also checks the name against the vendored DATUM name rule and
+ *   refuses a document number for which the two would differ.
  * - Row `deliverables` JSON: one parser.
  * - Containment: a stored path is `deliverables/<mission id>/<name...>` of plain segments, and every segment below the
  *   project folder is looked at with lstat: a symbolic link at any of them, or a parent that is not a folder, is refused.
@@ -20,14 +22,25 @@
  */
 import { lstatSync, realpathSync, type Stats } from "node:fs"
 import path from "node:path"
+import { formatRevisionLabel, isRevisionLetter } from "../../../vendor/src/lib/studio/contract/revision-label.ts"
 import type { RowDeliverable } from "./types.ts"
 
 /** Register section 5: one folder per project for all missions. */
 export const PROJECT_DELIVERABLES_DIR = "deliverables"
 
-/** Register section 5: `<doc number> Rev<letter> rev<N>.<ext>` from stored document metadata (`/` in the number -> `-`). */
+/**
+ * Register section 14.1 (1.3.5 RV-2, U14, C53): `<doc number> Rev <letter>.<NNN>.<ext>` from stored document metadata
+ * (`/` in the number -> `-`; NNN = the Studio revision number padded to 3 digits, full width above 999), e.g.
+ * `012-GSP-KT-XI-2026 Rev D.256.pdf`. It is exactly the vendored `datumFileName("", number, letter, ext, revisionNo)`
+ * (project-copy.ts checks that equality). A stored letter outside `^[A-Z]{1,2}$`, or a number outside 0..999999, keeps
+ * the 1.3.4 form `<doc number> Rev<letter> rev<N>.<ext>`, so a stored value never makes this throw (the gate reads it).
+ */
 export function deliverableFileName(docNumber: string, docRev: string, revisionNo: number, format: string): string {
-  return `${docNumber.trim().replace(/\//g, "-")} Rev${docRev} rev${revisionNo}.${format.toLowerCase()}`
+  const num = docNumber.trim().replace(/\//g, "-")
+  const ext = format.toLowerCase()
+  const inRange = Number.isInteger(revisionNo) && revisionNo >= 0 && revisionNo <= 999999
+  if (inRange && isRevisionLetter(docRev)) return `${num} ${formatRevisionLabel(docRev, revisionNo)}.${ext}`
+  return `${num} Rev${String(docRev ?? "").trim().replace(/^rev\s*/i, "")} rev${revisionNo}.${ext}`
 }
 
 /** The project-relative path a copy is stored under: `deliverables/<mission id>/<name>`. */

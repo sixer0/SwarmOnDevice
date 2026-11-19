@@ -19,4 +19,4 @@ Atas perhatian Bapak, kami ucapkan terima kasih.
 
 Hormat kami,
 
-Direktur PT Cahaya Mandala Perkasa
+Direktur PT Contoh Mandiri

@@ -36,6 +36,7 @@ import type {
   SourceLine,
   SymbolSheetBlock,
 } from "../../../contract";
+import { isPrintedMark } from "../../../contract/enums";
 import { facesInXml, hfRunXml, inlinePlain, runOwnProps } from "../package/xml";
 import {
   DEFAULT_CAPTION_SEPARATOR,
@@ -276,12 +277,15 @@ export function sourceLineXml(src: SourceLine, ctx: RenderContext, address: stri
   const lang = langOf(ctx);
   const L = figureLabels(lang);
   const provenanceWords = knownLabels((l) => l.provenance, lang);
+  // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3; HTML twin html/tables/apparatus.ts `sourceInner`): only the printed
+  // marks; when none remains, the PROVENANS key is omitted. Internal marks are still data: they satisfy P5-23 below.
+  const printed = (src.provenance ?? []).filter(isPrintedMark);
   if ("runs" in src.inline) {
     let xml = apparatusRunsXml(src.inline, base, label, p, lang);
     const plain = inlinePlain(src.inline);
-    if (src.provenance?.length && !provenanceWords.some((w) => plain.includes(w))) {
+    if (printed.length > 0 && !provenanceWords.some((w) => plain.includes(w))) {
       xml += textRun(FIGURE_LABEL_SPACING.provenanceBefore + L.provenance + FIGURE_LABEL_SPACING.provenanceAfter, label, p);
-      xml += provenanceMarksXml(src.provenance, ctx, base);
+      xml += provenanceMarksXml(printed, ctx, base);
     }
     return paragraphXml(para, xml);
   }
@@ -295,10 +299,10 @@ export function sourceLineXml(src: SourceLine, ctx: RenderContext, address: stri
     xml += textRun(FIGURE_LABEL_SPACING.provenanceBefore + L.provenance + FIGURE_LABEL_SPACING.provenanceAfter, label, p);
     xml += textRun(seg, base, p);
   }
-  if (segments.length === 1 && src.provenance?.length) {
+  if (segments.length === 1 && printed.length > 0) {
     xml += textRun(FIGURE_LABEL_SPACING.provenanceBefore + L.provenance + FIGURE_LABEL_SPACING.provenanceAfter, label, p);
-    xml += provenanceMarksXml(src.provenance, ctx, base);
-  } else if (segments.length === 1 && p["source.provenanceField.required"] !== false) {
+    xml += provenanceMarksXml(printed, ctx, base);
+  } else if (segments.length === 1 && !src.provenance?.length && p["source.provenanceField.required"] !== false) {
     warnRender(ctx, "P5-23", "Baris SUMBER figur tanpa medan PROVENANS", address);
   }
   return paragraphXml(para, xml);

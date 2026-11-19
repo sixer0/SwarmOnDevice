@@ -295,8 +295,9 @@ Teks (`Inline`) memakai tepat satu dari:
 | `diagram` | `spec` (simpul dan penghubung, tanpa ukuran/warna), `caption`, `source` |
 | `aside`, `monoBlock`, `assumptionInline`, `derivation`, `symbolSheet` | lihat `GET /api/studio/registry?kind=schema&schemaId=studio.doc/v2` |
 
-`source` = teks + `provenance` opsional (`TERUKUR`, `DITURUNKAN`, `PEMASOK`, `ASUMSI`). Studio
+`source` = teks + `provenance` opsional (`TERUKUR`, `DITURUNKAN`, `PEMASOK`, `ASUMSI`, `PUSTAKA`). Studio
 menambahkan label SUMBER dan PROVENANS sendiri.
+Studio prints only PEMASOK and PUSTAKA; the other marks are required as data and not printed. `PUSTAKA` (◫, EN `PUBLISHED`) menandai angka atau pernyataan dari sumber yang terbit untuk publik (buku, artikel, standar, laporan publik); sebut di sumbernya penulis atau penerbit, judul, edisi atau tahun, halaman atau URL, dan tingkat Admiralty seperti `[B2]` (DATUM-22 meminta tingkat untuk entri register PEMASOK dan PUSTAKA). Lembar data atau penawaran pemasok tetap `PEMASOK`.
 Lebar tabel (DT-10a): daftar ID tanpa spasi dipatah setelah , ; / bila lebih dari 16 karakter dan tidak muat di kolomnya; URL
 (`://`, `www.`, `mailto:`), nomor dokumen, dan path tidak pernah dipatah dan dihitung utuh.
 
@@ -739,8 +740,10 @@ Peran halaman depan (`kicker`, `title`, `standfirst`, dan sejenisnya) ditolak di
 
 Medan `rail` (paragraf dan butir daftar) membawa rel bukti: daftar baris
 `{ kind: "mark" | "source" | "note", mark?, text? | runs? }`. `kind: "mark"` + `mark` (`TERUKUR`,
-`DITURUNKAN`, `PEMASOK`, `ASUMSI`) menandai provenans; `kind: "source"` menyebut sumber; `kind: "note"`
-catatan pendek. Bentuk cetaknya milik templat: `datum-gsp` versi 3 ke atas mencetak rel sebagai
+`DITURUNKAN`, `PEMASOK`, `ASUMSI`, `PUSTAKA`) menandai provenans; `kind: "source"` menyebut sumber; `kind: "note"`
+catatan pendek.
+Studio prints only PEMASOK and PUSTAKA; the other marks are required as data and not printed. Baris `kind: "mark"` dengan tanda data tim sendiri tanpa `label`, `text`, atau `runs` tidak dicetak; yang membawa teks sendiri dicetak teksnya saja, tanpa glyph dan label.
+Bentuk cetaknya milik templat: `datum-gsp` versi 3 ke atas mencetak rel sebagai
 chip di kolom margin (bingkai `framePr`, sesuai house style rev B). Hanya paragraf yang membawa
 chip (inang) menyempit untuk memberi ruang kolom margin; prosa tanpa rel tetap selebar kolom teks.
 Mesin menolak merender bila ada paragraf menyempit tanpa chip atau chip tanpa inang (cek G-RAIL-3
@@ -1198,7 +1201,7 @@ keluarnya, karena pipa tetap mengirim keluaran yang tidak sah.
 | `###` (dan lebih dalam) | paragraf `role: "subheading"` |
 | paragraf | `paragraph` |
 | komentar sebaris sendiri `<!-- role: closingAction -->` TEPAT sebelum paragraf | `role` paragraf itu (nilai seksi 4.2, peka huruf); komentar tidak tampil di penampil Markdown dan tidak menjadi teks |
-| penanda di AWAL paragraf: `[TERUKUR]`, `[DITURUNKAN]`, `[PEMASOK]`, `[ASUMSI]`, `[SUMBER: x]`, `[CATATAN: x]` | baris `rail` (penanda di tengah kalimat tetap teks) |
+| penanda di AWAL paragraf: `[TERUKUR]`, `[DITURUNKAN]`, `[PEMASOK]`, `[ASUMSI]`, `[PUSTAKA]`, `[SUMBER: x]`, `[CATATAN: x]` | baris `rail` (penanda di tengah kalimat tetap teks) |
 | daftar `-` atau `1.` | `list` (`ordered`); sarang diratakan |
 | tabel GFM + `Tabel n.m. Judul` + `Sumber: x [TERUKUR]` | `table` dengan `caption`, `source`, `provenance`; kolom angka = peran `numeral`; perataan dibuang |
 | `![caption](sha256:<heks> "Sumber: x")` sendirian | `image` (unggah aset dulu, seksi 10) |
@@ -1216,7 +1219,7 @@ Markdown sebelum impor, jangan menunggu importer menebak):
 | `[EXECUTED-DOC]` | `[SUMBER: <dokumen yang dieksekusi>]` (baris rel `kind: "source"`) | menyebut sumber, bukan jenis provenans baru |
 | `[GSP-STATEMENT]` | `[CATATAN: Pernyataan GSP: ...]` (baris rel `kind: "note"` berprefiks tetap) | pernyataan pihak sendiri sebagai catatan, bukan ukuran |
 
-Penanda rel non-kontrak: `[PUBLIC-SOURCE]` dipetakan ke `TERUKUR` dan `[VENDOR]` ke `PEMASOK`
+Penanda rel non-kontrak: `[PUBLIC-SOURCE]` is mapped to `PUSTAKA` (since 1.3.5; before, `TERUKUR`), dan `[VENDOR]` dipetakan ke `PEMASOK`
 (peringatan `MARK_ALIAS`); penanda lain (mis. `[ASSESSED]`, `[EXECUTED-DOC]`) TIDAK ditebak,
 tetap teks, dengan peringatan `UNMAPPED_MARKER`. Peran yang tidak dikenal memicu `ROLE_UNKNOWN`,
 komentar peran yang tidak langsung diikuti paragraf memicu `ROLE_MARKER_UNATTACHED`, dan komentar
@@ -1692,8 +1695,11 @@ formats: ["docx", "html"], figures: ["png"] }`.
   OUTPUT_EXISTS`: berkas bernama sama dengan isi lain sudah ada di folder; Studio tidak pernah menimpanya, sebutkan
   berkasnya kepada orang. `project copy: none (no-mission ...)`: dokumen tidak milik misi, tidak ada yang disalin.
   Dokumen masuk `deliverables` baris hanya bila `docKey`-nya `row-<id baris>-<nama>`.
-- **Nama berkas.** Nama final selalu memuat nomor revisi Studio: `<Judul> <nomor> Rev<X> rev<N>.<ext>`.
-  Render dari dua revisi tidak pernah berebut nama yang sama.
+- **Nama berkas.** Nama final selalu memuat huruf terbit dan nomor revisi Studio: `<Judul> <nomor> Rev <X>.<NNN>.<ext>`,
+  misalnya `Laporan Uji Lapangan 012-UJI-KT-XI-2026 Rev C.012.pdf` (nomor tiga angka; dari 1000 ditulis penuh, `Rev C.1000`).
+  Render dari dua revisi tidak pernah berebut nama yang sama. Nama lama `Rev<X> rev<N>` tetap diterima, dan huruf tersimpan
+  yang bukan satu atau dua huruf besar (mis. `c`, `ABC`, `1`) tetap memberi bentuk lama itu.
+- **Huruf terbit.** Huruf (`meta.rev`) diubah hanya oleh orang. Agen yang mengirim huruf lain lewat pembuatan, kiriman, `setMeta`, atau impor ditolak 422 `DOC_REV_PERSON_ONLY` dan tidak ada yang disimpan; biarkan `meta.rev` apa adanya. Agen boleh mengusulkan huruf berikut hanya bila huruf saat ini sudah terbit, yaitu ada revisi berhuruf itu yang Final dengan berkas terverifikasi dan status rilis `PASS` (dokumen NOTA: bukan `FAIL`). Usulan dikirim dengan `studio_mission_request_decision` berbaris konteks `doc_rev_issue document=<id> from=<huruf> to=<huruf berikut>` dan pilihan `approve` lalu `decline`; orang yang memutuskan di Mission Control. Huruf yang belum terbit memberi `DOC_REV_NOT_ISSUED`, huruf `Z` atau huruf ganda (mis. `AA`) memberi `DOC_REV_LETTER_EXHAUSTED`. Nomor revisi tetap berlanjut: `Rev B.013` mengikuti `Rev A.012`.
 - **Figur yang gagal disiapkan.** Satu figur yang gagal tidak lagi menggagalkan DOCX. Job menjadi
   `PARTIAL` dengan galat figur itu di `errors`, figur lain tetap tercetak, dan di tempat figur itu ada
   placeholder berbingkai bertuliskan `FIGURE_PREPARE_FAILED`. Verifikasi menggagalkan berkasnya
@@ -1828,7 +1834,7 @@ ditimpa, salinannya disimpan ke `<downloadDir>/.bak/<nama>.bak-<YYYYMMDDTHHMMSSZ
 tetap. Untuk setiap berkas disimpan paling banyak 5 cadangan terbaru (`BACKUP_KEEP`); cadangan yang
 lebih lama dihapus. Teks hasilnya `cadangan berkas lama: <path> (backupResidue N di .bak/; backupRemoved
 M)`, dan `structuredContent` memuat `backup`, `backupResidue`, serta `backupRemoved` (hanya bila lebih
-dari 0). `studio_report_refresh` memakai aturan yang sama. Nama final membawa `rev<N>` (seksi 8.3),
+dari 0). `studio_report_refresh` memakai aturan yang sama. Nama final membawa nomor revisi (`Rev C.012`, seksi 8.3),
 jadi render revisi baru menulis berkas baru, bukan menimpa.
 
 `downloadDir` (di `studio_file_verify` dan `studio_figure_preview`) bersifat opsional dan hanya salinan tambahan:

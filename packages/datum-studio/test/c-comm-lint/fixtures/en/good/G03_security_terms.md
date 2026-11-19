@@ -7,6 +7,6 @@ The radar tracks vessels moving at up to 40 knots within 24 nautical miles of th
 
 All recorders take their time from the system clock, which is synchronised to two NTP servers. The clock drift on the recorders stayed below 5 ms during the test. The client's security posture assessment of March 2026 rated remote access as the main gap.
 
-PT Cahaya Mandala Perkasa (Rekadaya) will install six Canon VB-H45 cameras at the loading dock, where the software wrapper converts the vendor's stream to ONVIF Profile S. Both parties will negotiate in good faith on the price of the second phase, and the drawings are printed in landscape format on A3 sheets.
+PT Contoh Mandiri (Contoh) will install six Canon VB-H45 cameras at the loading dock, where the software wrapper converts the vendor's stream to ONVIF Profile S. Both parties will negotiate in good faith on the price of the second phase, and the drawings are printed in landscape format on A3 sheets.
 
 The perimeter fence carries a taut-wire tripwire sensor along its full length. The intrusion signal travels along the fibre at about 200,000 km/s.

@@ -30,8 +30,8 @@ function input(projectDir: string, over: Partial<ProjectCopyInput> = {}, tag = "
 describe("row 68: file name and folder (register section 5)", () => {
   test("name = number, revision letter, Studio revision number, extension; no title, timestamp or hash", () => {
     expect(PROJECT_DELIVERABLES_DIR).toBe("deliverables")
-    expect(projectFileName({ docNumber: "012-GSP-KT-XI-2026", docRev: "D", revisionNo: 256 }, "PDF")).toBe("012-GSP-KT-XI-2026 RevD rev256.pdf")
-    expect(projectFileName({ docNumber: "012/GSP/KT/XI/2026", docRev: "A", revisionNo: 3 }, "DOCX")).toBe("012-GSP-KT-XI-2026 RevA rev3.docx")
+    expect(projectFileName({ docNumber: "012-GSP-KT-XI-2026", docRev: "D", revisionNo: 256 }, "PDF")).toBe("012-GSP-KT-XI-2026 Rev D.256.pdf")
+    expect(projectFileName({ docNumber: "012/GSP/KT/XI/2026", docRev: "A", revisionNo: 3 }, "DOCX")).toBe("012-GSP-KT-XI-2026 Rev A.003.docx")
     expect(new RegExp(DATUM_FILENAME_PATTERN).test(projectFileName({ docNumber: "012-GSP-KT-XI-2026", docRev: "D", revisionNo: 256 }, "HTML"))).toBe(true)
   })
 
@@ -41,7 +41,7 @@ describe("row 68: file name and folder (register section 5)", () => {
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.dir).toBe(path.join(dir, "deliverables", M))
-    expect(r.files.map((f) => f.path).sort()).toEqual(["docx", "html", "pdf"].map((e) => `deliverables/${M}/012-GSP-KT-XI-2026 RevD rev256.${e}`))
+    expect(r.files.map((f) => f.path).sort()).toEqual(["docx", "html", "pdf"].map((e) => `deliverables/${M}/012-GSP-KT-XI-2026 Rev D.256.${e}`))
     for (const f of r.files) {
       expect(sha(readFileSync(path.join(dir, f.path)))).toBe(f.sha256)
       expect(f).toMatchObject({ docRev: "D", revisionNo: 256, latest: true, documentId: "d".repeat(24) })
@@ -62,7 +62,7 @@ describe("row 68: file name and folder (register section 5)", () => {
     const one = input(dir)
     const r = copyToProject({ ...one, outputs: one.outputs.filter((o) => o.format === "PDF") })
     expect(r.ok && r.files.map((f) => f.format)).toEqual(["PDF"])
-    expect(readdirSync(path.join(dir, "deliverables", M))).toEqual(["012-GSP-KT-XI-2026 RevD rev256.pdf"])
+    expect(readdirSync(path.join(dir, "deliverables", M))).toEqual(["012-GSP-KT-XI-2026 Rev D.256.pdf"])
   })
 })
 
@@ -70,7 +70,7 @@ describe("row 68: refusals", () => {
   test("a file of the same name with other content is never overwritten (OUTPUT_EXISTS)", () => {
     const dir = project()
     expect(copyToProject(input(dir)).ok).toBe(true)
-    const target = path.join(dir, "deliverables", M, "012-GSP-KT-XI-2026 RevD rev256.pdf")
+    const target = path.join(dir, "deliverables", M, "012-GSP-KT-XI-2026 Rev D.256.pdf")
     const before = readFileSync(target)
     const r = copyToProject(input(dir, {}, "other"))
     expect(r).toMatchObject({ ok: false, code: "OUTPUT_EXISTS" })
@@ -139,7 +139,7 @@ describe("row 68: refusals", () => {
     mkdirSync(dest, { recursive: true })
     const victim = path.join(WORK, `victim-${n}.txt`)
     writeFileSync(victim, "keep")
-    symlinkSync(victim, path.join(dest, "012-GSP-KT-XI-2026 RevD rev256.pdf"))
+    symlinkSync(victim, path.join(dest, "012-GSP-KT-XI-2026 Rev D.256.pdf"))
     expect(copyToProject(input(dir))).toMatchObject({ ok: false, code: "PATH_OUTSIDE_ROOT" })
     expect(readFileSync(victim, "utf8")).toBe("keep")
   })

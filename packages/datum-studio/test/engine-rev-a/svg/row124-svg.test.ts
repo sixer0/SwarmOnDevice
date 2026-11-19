@@ -76,7 +76,9 @@ describe("CP-43 colour roles <= 5 (DT-06 ID p.48, Table 9.4 p.57)", () => {
       s.edges[4].kind = "verify"; // verd: ink900, ink700, ink400, signal, alert + verd = 6 printed
     });
     const svg = svgOf(six);
-    expect(lintColours(svg).length).toBe(6);
+    // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-13): the ASUMSI glyph is internal and no longer drawn, so the
+    // alert value leaves the print: 5 values; the budget is unchanged.
+    expect(lintColours(svg).length).toBe(5);
     expect(colour.svgColourBudget(svg).count).toBe(3);
   });
   test("the engine's own DATUM-25 count equals the Rev A file count", () => {
@@ -136,17 +138,22 @@ describe("CP-28/48 caption label GAMBAR n.m, bold (DT-15 ID p.41)", () => {
 });
 
 // ── CP-29: evidence-mark glyph colours per Table 7.1 (ID p.38) ───────────────────────────────
+// Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-13): only the external marks are drawn, ◇ PEMASOK and ◫ PUSTAKA, both
+// in the external grey ink400; TERUKUR, DITURUNKAN and ASUMSI stay in the spec and draw no glyph.
 describe("CP-29 mark glyph colours (Table 7.1 ID p.38)", () => {
-  const TABLE_7_1: Record<string, string> = { "■": "#101418", "◈": "#B45309", "◇": "#6B7783", "△": "#9B1C1C" };
-  const withAllMarks = () =>
+  const ALL_GLYPHS = ["■", "◈", "◇", "△", "◫"];
+  const PRINTED: Record<string, string> = { "◇": "#6B7783", "◫": "#6B7783" };
+  const withAllMarks = (db = "ASUMSI") =>
     spec((s) => {
-      s.nodes.find((n: any) => n.id === "db").mark = "ASUMSI";
-      s.legend.push("ASUMSI = asumsi retensi"); // DATUM-34: every house glyph used needs a key row
+      s.nodes.find((n: any) => n.id === "db").mark = db;
+      s.legend.push(`${db} = asumsi retensi`); // DATUM-34: every house glyph used needs a key row
     });
-  test("each glyph is filled in its Table 7.1 colour", () => {
-    const glyphs = texts(svgOf(withAllMarks())).filter((t) => t.content in TABLE_7_1);
-    expect(new Set(glyphs.map((g) => g.content))).toEqual(new Set(Object.keys(TABLE_7_1)));
-    for (const g of glyphs) expect(`${g.content} ${g.a.fill}`).toBe(`${g.content} ${TABLE_7_1[g.content]}`);
+  test("each printed glyph is filled in its Table 7.1 colour; internal glyphs are not drawn", () => {
+    const glyphs = texts(svgOf(withAllMarks())).filter((t) => ALL_GLYPHS.includes(t.content));
+    expect(new Set(glyphs.map((g) => g.content))).toEqual(new Set(["◇"]));
+    const withPustaka = texts(svgOf(withAllMarks("PUSTAKA"))).filter((t) => ALL_GLYPHS.includes(t.content));
+    expect(new Set(withPustaka.map((g) => g.content))).toEqual(new Set(["◇", "◫"]));
+    for (const g of [...glyphs, ...withPustaka]) expect(`${g.content} ${g.a.fill}`).toBe(`${g.content} ${PRINTED[g.content]}`);
   });
   test("the four-mark figure still stays within 5 colour values", () => {
     expect(lintColours(svgOf(withAllMarks())).length).toBeLessThanOrEqual(5);

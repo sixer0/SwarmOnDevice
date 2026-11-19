@@ -14,7 +14,7 @@
  * Keduanya di balik garis kiri `rules.derivationLeft*` (0,45 mm signal), menjorok
  * 4,5 mm, ditutup kalimat akibat bila asumsi gagal (P5-50).
  */
-import type { DerivationBlock, NormBlock, ProvenanceMark, RenderContext, RunProps } from "../../../contract";
+import { isPrintedMark, type DerivationBlock, type NormBlock, type ProvenanceMark, type RenderContext, type RunProps } from "../../../contract";
 import { StudioEngineError } from "../../../contract/errors";
 import { buildDerivationBlock, isVerbatimReproduction, type DerivationBuild, type DerivationRow } from "../../bind";
 import { provenanceHtml } from "./apparatus";
@@ -41,8 +41,9 @@ function build(block: NormBlock, d: DerivationBlock, ctx: RenderContext): Deriva
   }
 }
 
+/** Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3): an internal mark (TERUKUR, DITURUNKAN, ASUMSI) is omitted. */
 function markTag(mark: ProvenanceMark | undefined, ctx: RenderContext, run: RunProps): string {
-  return mark ? provenanceHtml([mark], ctx, run) : "";
+  return isPrintedMark(mark) ? provenanceHtml([mark], ctx, run) : "";
 }
 
 function verdictStyle(row: DerivationRow, ctx: RenderContext): string {
@@ -61,7 +62,7 @@ function monoLinesHtml(b: DerivationBuild, ctx: RenderContext): string {
     } else {
       body = escText(r.mono);
     }
-    const mark = r.kind !== "text" && r.mark ? `<span style="display:inline-block;width:3mm"></span>${markTag(r.mark, ctx, markRun)}` : "";
+    const mark = r.kind !== "text" && isPrintedMark(r.mark) ? `<span style="display:inline-block;width:3mm"></span>${markTag(r.mark, ctx, markRun)}` : "";
     const rowCss = r.kind === "result" ? "display:block;font-weight:600" : "display:block";
     return `<span class="st-derivation-line st-derivation-${r.kind}" style="${rowCss}">${body}${mark}</span>`;
   });

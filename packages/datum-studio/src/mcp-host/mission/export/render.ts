@@ -8,6 +8,7 @@
  *   a control character that slipped past would be written as a space, never as a line break.
  * - Only the tables are generated. The architect's prose stays hand-written (§9 rules).
  */
+import { formatRevisionLabel, isRevisionLetter } from "../../../../vendor/src/lib/studio/contract/revision-label.ts"
 import type { DeliverableWire } from "../deliverables.ts"
 import { ROW_KIND_LABELS, type MissionDecision, type MissionDerived, type MissionDoc, type MissionEventRecord, type MissionRow, type MissionStatusSnapshot, type RowStatus } from "../../../store/mission/types.ts"
 
@@ -172,14 +173,25 @@ export function phaseCell(rows: ReadonlyArray<{ id: string; status: RowStatus }>
 
 /** status_tasks.md: mission line, one line per phase of the type in order, Ready and Locks (from the export snapshot). */
 /**
- * Row 86 (MC-08): one deliverables line: `| {docNumber} | {title} | rev {revisionNo} ({docRev}) | {rowId or -} | {owner} |
- * {outputs} |`. Owner is `this mission`, or the owning mission of a linked document (`linked from <id>`). Outputs are
- * the delivered file names (Studio's final name when the DATUM name is absent) with `verified` / `unverified`.
+ * 1.3.5 RV-2 (U14, C53; register section 14.1): the Rev cell `Rev A.008`, the one revision label. A stored letter
+ * outside `^[A-Z]{1,2}$` or a number outside 0..999999 keeps the 1.3.4 cell `rev 8 (x1)`, so no stored value breaks
+ * the export.
+ */
+function revisionCell(docRev: string, revisionNo: number): string {
+  const ok = Number.isInteger(revisionNo) && revisionNo >= 0 && revisionNo <= 999999 && isRevisionLetter(docRev)
+  return ok ? formatRevisionLabel(docRev, revisionNo) : `rev ${revisionNo} (${docRev})`
+}
+
+/**
+ * Row 86 (MC-08): one deliverables line: `| {docNumber} | {title} | Rev {docRev}.{NNN} | {rowId or -} | {owner} |
+ * {outputs} |` (1.3.5 RV-2; before 1.3.5 the cell was `rev {revisionNo} ({docRev})`). Owner is `this mission`, or the
+ * owning mission of a linked document (`linked from <id>`). Outputs are the delivered file names (Studio's final name
+ * when the DATUM name is absent) with `verified` / `unverified`.
  */
 export function deliverableLine(d: DeliverableWire): string {
   const owner = d.linked ? `linked from ${orDash(d.ownerMission)}` : "this mission"
   const outputs = d.outputs.map((o) => `${o.fileName ?? o.finalFileName} (${o.verified ? "verified" : "unverified"})`).join(", ")
-  return `| ${cell(d.docNumber)} | ${cell(d.title)} | ${cell(`rev ${d.revisionNo} (${d.docRev})`)} | ${cell(orDash(d.rowId))} | ${cell(owner)} | ${cell(orDash(outputs))} |`
+  return `| ${cell(d.docNumber)} | ${cell(d.title)} | ${cell(revisionCell(d.docRev, d.revisionNo))} | ${cell(orDash(d.rowId))} | ${cell(owner)} | ${cell(orDash(outputs))} |`
 }
 
 /** Row 86 (MC-08): the `## Deliverables` part of status_tasks.md; no lines at all when there is none (the file stays as before). */

@@ -227,7 +227,8 @@ describe("row 86 MC-08: a document owned by mission A and revised under mission 
     expect(status!.markdown).toContain("## Deliverables")
     const line = status!.markdown.split("\n").find((l) => l.includes(`linked from ${MA}`))
     expect(line).toBeTruthy()
-    expect(line).toContain(`rev ${await currentRev(docA)} (`)
+    // 1.3.5 RV-2 (register 14.1): the Rev cell is the one label `Rev <letter>.<NNN>` (was `rev <n> (<letter>)`).
+    expect(line).toMatch(new RegExp(`\\| Rev [A-Z]{1,2}\\.${String(await currentRev(docA)).padStart(3, "0")} \\|`))
     expect(line).toContain("| 2 |")
     // A fresh mission with nothing: no Deliverables part at all.
     const id = "2026-11-12_m86-empty"

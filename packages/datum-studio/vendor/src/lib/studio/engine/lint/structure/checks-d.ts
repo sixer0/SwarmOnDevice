@@ -745,7 +745,8 @@ function d20(ctx: StructCtx): CheckOutcome {
   const used =
     scales.length > 0 ||
     ctx.walk.items.some((i) => i.block.type === "sourceRegister") ||
-    Object.values(ctx.register).some((e) => e?.mark === "PEMASOK") ||
+    // Swarm 1.3.5 (U16, spec 04 §2.2): a PUSTAKA entry carries a grade too, so it also uses the scale.
+    Object.values(ctx.register).some((e) => e?.mark === "PEMASOK" || e?.mark === "PUSTAKA") ||
     texts(ctx).some((t) => /\bAdmiralty\b/i.test(t.text));
   if (!used) return findings([], "tidak berlaku: skala Admiralty tidak dipakai");
   const f: Finding[] = [];

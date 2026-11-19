@@ -227,7 +227,9 @@ describe("R3/R4: large layered figure", () => {
     expect(r.report.nColour).toBeLessThanOrEqual(5);
     expect(r.svg).toContain('<tspan font-weight="600">GAMBAR 9.1</tspan>');
     expect(r.svg).toMatch(/>KEY {2}/);
-    for (const mark of ["■", "◈", "◇"]) expect(r.svg).toContain(mark); // TERUKUR, DITURUNKAN (accent), PEMASOK glyphs
+    // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-13): only the PEMASOK glyph is drawn; TERUKUR and DITURUNKAN are data.
+    expect(r.svg).toContain("◇");
+    for (const mark of ["■", "◈"]) expect(r.svg).not.toContain(mark);
     // Row 165C (F113-9): an outline on the sheet edge is drawn half a stroke (0.23 mm) inside; its placed x is 0.
     const placed = (v: number) => (Math.abs(v - 0.23) < 0.006 ? 0 : v);
     for (const b of nodeBoxes(r.svg)) {

@@ -1,5 +1,6 @@
 // Swarm 1.3.3 row 72 (MC-8 item 5): the `open-deliverable` rule and handler. Synthetic temp folders only; no module
 // mocks (open-deliverable.ts imports electron types only).
+// 1.3.5 row RV-3 (U14, C53): copies are named in the one-label form `Rev D.256` (a name with a space and two dots).
 import { afterAll, describe, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -19,10 +20,10 @@ mkdirSync(join(dir, "Tool.app", "Contents"), { recursive: true })
 mkdirSync(join(proj, "docs"), { recursive: true })
 mkdirSync(join(other, "deliverables", "m9"), { recursive: true })
 mkdirSync(join(home, ".ssh"), { recursive: true })
-const PDF = join(dir, "012-GSP-KT-XI-2026 RevD rev256.pdf")
+const PDF = join(dir, "012-GSP-KT-XI-2026 Rev D.256.pdf")
 writeFileSync(PDF, "%PDF-1.7\n")
-writeFileSync(join(dir, "012-GSP-KT-XI-2026 RevD rev256.docx"), "docx")
-writeFileSync(join(dir, "012-GSP-KT-XI-2026 RevD rev256.html"), "<p>x</p>")
+writeFileSync(join(dir, "012-GSP-KT-XI-2026 Rev D.256.docx"), "docx")
+writeFileSync(join(dir, "012-GSP-KT-XI-2026 Rev D.256.html"), "<p>x</p>")
 writeFileSync(join(dir, "run.command"), "#!/bin/sh\n")
 writeFileSync(join(dir, "noext"), "x")
 writeFileSync(join(dir, ".hidden.pdf"), "x")
@@ -41,8 +42,8 @@ const check = (path: unknown, roots: string[] = [proj]) => checkedDeliverablePat
 describe("row 72 open-deliverable rule", () => {
   test("a document in <listed folder>/deliverables/<mission>/ is accepted, as its realpath", () => {
     expect(check(PDF)).toBe(PDF)
-    expect(check(join(dir, "012-GSP-KT-XI-2026 RevD rev256.docx"))).toBe(join(dir, "012-GSP-KT-XI-2026 RevD rev256.docx"))
-    expect(check(join(dir, "012-GSP-KT-XI-2026 RevD rev256.html"))).toBe(join(dir, "012-GSP-KT-XI-2026 RevD rev256.html"))
+    expect(check(join(dir, "012-GSP-KT-XI-2026 Rev D.256.docx"))).toBe(join(dir, "012-GSP-KT-XI-2026 Rev D.256.docx"))
+    expect(check(join(dir, "012-GSP-KT-XI-2026 Rev D.256.html"))).toBe(join(dir, "012-GSP-KT-XI-2026 Rev D.256.html"))
     expect(OPEN_DELIVERABLE_EXTENSIONS).toEqual(["pdf", "html", "docx", "xlsx", "pptx", "md", "txt"])
   })
 
@@ -80,7 +81,7 @@ describe("row 72 open-deliverable rule", () => {
   test("input rule: not a string, relative, dot segments, control characters", () => {
     for (const bad of [undefined, null, 7, {}, "", "deliverables/m/x.pdf", `${dir}/../2026-11-17_m72/x.pdf`, `${PDF}\u0000`, `${PDF}\n`])
       expect(check(bad)).toBeNull()
-    expect(check(join(dir, "..", "2026-11-17_m72", "012-GSP-KT-XI-2026 RevD rev256.pdf").replace(dir, `${dir}/../2026-11-17_m72`))).toBeNull()
+    expect(check(join(dir, "..", "2026-11-17_m72", "012-GSP-KT-XI-2026 Rev D.256.pdf").replace(dir, `${dir}/../2026-11-17_m72`))).toBeNull()
   })
 })
 
@@ -107,7 +108,7 @@ describe("row 72 open-deliverable handler", () => {
     expect(r.ok).toBe(true)
     expect(r.opened).toEqual([PDF])
     expect(r.logs.map((l) => l[0])).toEqual(["info"])
-    expect(JSON.stringify(r.logs)).not.toContain("RevD")
+    expect(JSON.stringify(r.logs)).not.toContain("Rev D.256")
   })
 
   test("refused: nothing is opened, false, one warn line without the path", async () => {
@@ -123,7 +124,7 @@ describe("row 72 open-deliverable handler", () => {
       const r = await run(PDF, result)
       expect(r.ok).toBe(false)
       expect(r.logs.map((l) => l[0])).toEqual(["error"])
-      expect(JSON.stringify(r.logs)).not.toContain("RevD")
+      expect(JSON.stringify(r.logs)).not.toContain("Rev D.256")
       expect(String(r.logs[0][2]?.message)).toContain("<path>")
     }
   })

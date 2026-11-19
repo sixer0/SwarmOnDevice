@@ -731,13 +731,15 @@ const CHAR_A04_INTENT: Record<string, [string, string, string]> = {
  * bottom (row 136: 24 hatch lines instead of 40); the marker block is unchanged. Key -> [reason, sync hash, auto hash];
  * replaces the BASE, 56c, 57c, 56d, A02 and A04 values of these keys. Printed with REL128_VIS0_CHAR_PRINT=1.
  */
+// 1.3.5 F-18 (U12, U16, spec 04 section 2.3): the five hashes below were re-pinned because the internal marks (TERUKUR, DITURUNKAN, ASUMSI)
+// are no longer drawn on nodes; only the glyph texts of those marks left the output. The PEMASOK/PUSTAKA marks still print.
 const R129 = "letter case as written (row 43), CATATAN note row (row 54), lone hub width (row 136); texts verified against HEAD"
 const CHAR_129_INTENT: Record<string, [string, string, string]> = {
-  "engine-rev-a/svg/fixtures/case04.studio.json#": [R129, "c0b082a310de9039", "c0b082a310de9039"],
-  "engine-rev-a/svg/fixtures/case04_v2.studio.json#": [R129, "40ea503b11dbf82f", "40ea503b11dbf82f"],
-  "engine-rev-a/svg/fixtures/case05_diagram_block.json#/spec": [R129, "b5928073ccd57ce3", "b5928073ccd57ce3"],
-  "engine-rev-a/svg/fixtures/row162_elk_not_better.json#": [R129, "eca3b09ffd281a49", "eca3b09ffd281a49"],
-  "engine-rev-a/svg/fixtures/row162_large_layered.json#": [R129, "c6d341cead3bf57b", "bf77b0b876306b1c"],
+  "engine-rev-a/svg/fixtures/case04.studio.json#": [R129, "e05a41d71c3deae5", "e05a41d71c3deae5"],
+  "engine-rev-a/svg/fixtures/case04_v2.studio.json#": [R129, "571b34a9d92fd591", "571b34a9d92fd591"],
+  "engine-rev-a/svg/fixtures/case05_diagram_block.json#/spec": [R129, "ac023a384ab4706e", "ac023a384ab4706e"],
+  "engine-rev-a/svg/fixtures/row162_elk_not_better.json#": [R129, "e33116dfac884ff3", "e33116dfac884ff3"],
+  "engine-rev-a/svg/fixtures/row162_large_layered.json#": [R129, "a8f5c69b1c7da98e", "a1ed60863266909d"],
   "fixtures/syn127/f6_fan_in_specs.json#/specs/6/spec": [R129, "1dd5bcf02fc69829", "1dd5bcf02fc69829"],
 }
 /**
@@ -760,7 +762,7 @@ const CHAR_136_VERDICT: Record<string, [string, string]> = {
 const CHAR_ST6_INTENT: Record<string, [string, string]> = {
   "fixtures/syn127/t06_diagram_six_colours.json#/spec": [
     "DATUM-25 colour budget (1.3.3 row 57, ST-6)",
-    "8bebdd3b3ed4a547 040d8eecc5f22fb1 8bebdd3b3ed4a547 040d8eecc5f22fb1 | V[] I[] G[] E[] | V[] I[] G[] E[R2]",
+    "a60fe7fde2eb8d4e 040d8eecc5f22fb1 a60fe7fde2eb8d4e 040d8eecc5f22fb1 | V[] I[] G[] E[] | V[] I[] G[] E[R2]",
   ],
 }
 describe("char", () => {

@@ -27,10 +27,13 @@ const CS7C_FIXTURES = new Set([
 /** sha256 of the base splitter output (tokenize.ts sha256 e65acf70…, before CS-7c) over the paragraphs below. */
 // 1.3.5 CS-9b (C44): digest re-pinned after the e-mail addresses in G02/G10/G29 became staff@example.com (counts unchanged: 306 / 591)
 // 1.3.5 F-12 (C49): digest re-pinned after fixture organisation, person and system names (incl. embassy and agency in G02) were replaced by neutral ones (counts unchanged: 306 / 591)
-const BASE_DIGEST = "716c5dded2c8c01e448c090b09ef01bf8ea6c41e4fc7ad0fe4985df35caa506d"
+// 1.3.5 BK-G2 (C42, deliberate): English reference nouns joined REFERENCE_NOUNS, so en/good/G03 "ONVIF Profile S." now ends a sentence; that
+// paragraph is the only one that moves (1 -> 2 sentences, 591 -> 592), checked against the HEAD splitter over every fixture paragraph.
+// Then F14 (same row): neutral acronyms and place in id/good/G02 and en/good/G24 change those paragraphs' text only (counts unchanged)
+const BASE_DIGEST = "c82e05db9817b5eff4ff8814dcf4908eb245a1c977fae8d9c44c1d147daa8bf3"
 
 describe("C43: sentence boundaries unchanged", () => {
-  test("fixture paragraphs: 306 paragraphs, 591 sentences, digest equal to the base splitter", () => {
+  test("fixture paragraphs: 306 paragraphs, 592 sentences, digest equal to the base splitter plus the C42 split", () => {
     const h = createHash("sha256")
     let paragraphs = 0
     let sentences = 0
@@ -43,7 +46,7 @@ describe("C43: sentence boundaries unchanged", () => {
         h.update("\n")
       }
     }
-    expect([paragraphs, sentences, h.digest("hex")]).toEqual([306, 591, BASE_DIGEST])
+    expect([paragraphs, sentences, h.digest("hex")]).toEqual([306, 592, BASE_DIGEST])
   })
 
   test("the rules of the tokenize.ts header (abbreviation, initial, reference noun, lower case, item marker, closers)", () => {

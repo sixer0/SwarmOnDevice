@@ -43,15 +43,34 @@ export type StudioNumberSource = (typeof STUDIO_NUMBER_SOURCES)[number];
 
 // ── E12-E25: hanya TypeScript ────────────────────────────────────────────
 
-/** E12 — tanda provenans; glif U+25A0, U+25C8, U+25C7, U+25B3 (research/03:141). */
-export const PROVENANCE_MARKS = ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI"] as const;
+/**
+ * E12 — tanda provenans; glif U+25A0, U+25C8, U+25C7, U+25B3 (research/03:141).
+ * Swarm 1.3.5 (U16, spec 04 §2.1): PUSTAKA ◫ (U+25EB) = angka/pernyataan dari sumber yang terbit untuk publik
+ * (buku, artikel, standar, laporan publik); ditambahkan TERAKHIR agar urutan nilai tersimpan tetap.
+ */
+export const PROVENANCE_MARKS = ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI", "PUSTAKA"] as const;
 export type ProvenanceMark = (typeof PROVENANCE_MARKS)[number];
 export const PROVENANCE_GLYPHS: Readonly<Record<ProvenanceMark, string>> = {
   TERUKUR: "■",
   DITURUNKAN: "◈",
   PEMASOK: "◇",
   ASUMSI: "△",
+  PUSTAKA: "◫",
 };
+
+/**
+ * Swarm 1.3.5 (U12, U16, spec 04 S4-9): tanda yang DICETAK — hanya sumber luar (klaim pemasok, pustaka terbit).
+ * TERUKUR, DITURUNKAN dan ASUMSI tetap wajib sebagai data (DATUM-11) tetapi tidak dicetak. Satu predikat untuk
+ * semua renderer (HTML, DOCX, diagram) dan lint, agar keduanya sepakat. Produksi membaca `isPrintedMark`; daftar
+ * ini dibaca uji (test/v135-pustaka).
+ * @internal test seam
+ */
+export const PRINTED_PROVENANCE_MARKS = ["PEMASOK", "PUSTAKA"] as const satisfies readonly ProvenanceMark[];
+
+/** True bila tanda `m` dicetak (PEMASOK atau PUSTAKA); nilai di luar enum = false. */
+export function isPrintedMark(m: unknown): m is (typeof PRINTED_PROVENANCE_MARKS)[number] {
+  return (PRINTED_PROVENANCE_MARKS as readonly unknown[]).includes(m);
+}
 
 /** E13 */
 export const LINT_CHECK_STATUSES = ["PASS", "FAIL", "NOT_RUN", "REPORT"] as const;
