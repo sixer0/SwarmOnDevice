@@ -58,6 +58,9 @@ afterAll(async () => {
   await host?.close()
   mod?.configureTemplateSource(null)
   if (store) await mod.closeHostStore(store)
+  // Drop the cached STUDIO_WORKSPACE_ROOT so a later file in the same process (row197) does not see this store's root.
+  const { resetStudioEnvCache } = await import("../../vendor/src/lib/studio/contract/env")
+  resetStudioEnvCache()
   rmSync(WORK, { recursive: true, force: true })
 })
 
