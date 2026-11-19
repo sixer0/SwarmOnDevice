@@ -109,8 +109,8 @@ const PERSON =
 
 /**
  * Rules G1-G9 of spec 05 §2.3. `before` is the file's current text (undefined when it does not exist), `after` the text
- * about to be written, both without a BOM. Returns the text to write (with the checksum stamped when the block changed)
- * or the refusal. The tools call it through `guard`.
+ * about to be written, both without a BOM. Returns the text to write (with the checksum stamped when the block changed
+ * and the person had not edited it) or the refusal. The tools call it through `guard`.
  * @internal test seam
  */
 export function checkWrite(before: string | undefined, after: string): Result {
@@ -176,6 +176,11 @@ export function checkWrite(before: string | undefined, after: string): Result {
             .join("\n")}`,
           missing.slice(0, 10),
         )
+      // 1.3.5 row F-20 (U20, C68): never restamp a block the person edited as Swarm's. The old start line (a stale or
+      // missing checksum) is kept, so the block stays theirs and G6 holds on every later write, not only this one, until
+      // the person removes the block or the checksum by hand. The stamp below is reached only for Swarm's own block.
+      const old = before!.slice(b.block.startAt, b.block.startTo)
+      return { ok: true, text: after.slice(0, block.startAt) + old + after.slice(block.startTo) }
     }
     return { ok: true, text: stamp(after, block) }
   }

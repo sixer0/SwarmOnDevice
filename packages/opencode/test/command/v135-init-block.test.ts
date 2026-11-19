@@ -120,6 +120,53 @@ describe("v135 init block: guard rules", () => {
     expect(refused(manyBefore, PERSONA + "\n" + block("- x") + "\n").lines).toHaveLength(10)
   })
 
+  test("F-20 (U20, C68): the person's lines in the block survive every later run, not only the next one", () => {
+    const startLine = (text: string) => text.split("\n").find((line) => line.startsWith("<!-- swarm:init:start"))!
+    const MINE = ["- MY OWN RULE: cite sources", "  - my sub-rule, indented"]
+    // Run 1: /init writes the block; Swarm stamps it.
+    const run1 = ok(PERSONA, PERSONA + "\n" + block("- swarm line", "- second swarm line") + "\n")
+    expect(InitBlock.split(run1)?.edited).toBe(false)
+    // The person adds their own lines inside the block by hand.
+    const handEdited = run1.replace("- second swarm line", ["- second swarm line", ...MINE].join("\n"))
+    expect(InitBlock.split(handEdited)?.edited).toBe(true)
+    // Run 2: a write G6 allows (every line of theirs kept, one added). The block stays marked as the person's: the old
+    // start line is kept, no new checksum.
+    const run2 = ok(handEdited, PERSONA + "\n" + block("- swarm line", "- second swarm line", ...MINE, "- added by run 2") + "\n")
+    expect(startLine(run2)).toBe(startLine(handEdited))
+    expect(InitBlock.split(run2)?.edited).toBe(true)
+    // Run 3: /init writes again and leaves out one of the person's lines. Still refused, naming it (at H'' this write was
+    // allowed, because run 2 had restamped the block as Swarm's).
+    const kept = ["- swarm line", "- second swarm line", "- added by run 2"]
+    const dropped = refused(run2, PERSONA + "\n" + block(...kept, MINE[1], "- run 3 line") + "\n")
+    expect(dropped.code).toBe("INIT_BLOCK_USER_LINES")
+    expect(dropped.lines).toEqual([MINE[0]])
+    // Keeping them is allowed, and their lines come out byte-identical; the outside text is untouched.
+    const run3 = ok(run2, PERSONA + "\n" + block(...kept, ...MINE, "- run 3 line") + "\n")
+    expect(run3).toContain("\n" + MINE.join("\n") + "\n")
+    expect(outside(run3)).toBe(outside(run1))
+    expect(InitBlock.split(run3)?.edited).toBe(true)
+    // Removing the block is still the person's call.
+    expect(refused(run3, PERSONA).code).toBe("INIT_BLOCK_USER_LINES")
+  })
+
+  test("F-20 (IN-S1): run 2 as an ordinary /init re-run (adding its lines, or nothing new) keeps the block the person's", () => {
+    const startLine = (text: string) => text.split("\n").find((line) => line.startsWith("<!-- swarm:init:start"))!
+    const MINE = "- MY OWN RULE: cite sources"
+    const run1 = ok(PERSONA, PERSONA + "\n" + block("- swarm line", "- second swarm line") + "\n")
+    const handEdited = run1.replace("- swarm line\n", "- swarm line\n" + MINE + "\n")
+    // Run 2a: /init re-runs, keeps every line of the edited block as template step 2 says, and adds its new lines.
+    const run2 = ok(handEdited, PERSONA + "\n" + block("- swarm line", MINE, "- second swarm line", "- swarm line v2") + "\n")
+    expect(startLine(run2)).toBe(startLine(handEdited))
+    // Run 2b: /init re-runs with nothing new; the file is byte-identical (G8).
+    expect(ok(run2, run2.replace(startLine(run2), START))).toBe(run2)
+    // Run 3: /init "rewrites only its own lines" again; the person's line is not one of them.
+    const own = ["- swarm line", "- second swarm line", "- swarm line v2"]
+    expect(refused(run2, PERSONA + "\n" + block(...own, "- swarm line v3") + "\n").lines).toEqual([MINE])
+    const run3 = ok(run2, PERSONA + "\n" + block(...own, MINE, "- swarm line v3") + "\n")
+    expect(run3.split("\n")).toContain(MINE)
+    expect(InitBlock.split(run3)?.edited).toBe(true)
+  })
+
   test("AC-INI-15: a hand edit inside a stamped block is detected; a block without a checksum counts as edited", () => {
     const first = ok(undefined, block("- a") + "\n")
     const body = "- a\n"

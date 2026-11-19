@@ -121,6 +121,18 @@ describe("collect: whose line is whose", () => {
     expect(InitCheck.compare(input).filter((item) => item.action === "drop")).toEqual([])
   })
 
+  test("F-20: after a G6-allowed write the person's lines in the block are still theirs, so none is dropped", () => {
+    const persona = "# Team\n\nAlways answer in Indonesian.\n"
+    const run1 = stamped(persona, persona + "\n" + [START, "- Use bun test.", END].join("\n") + "\n")
+    // The person repeats an outside rule inside the block by hand; a later write keeps it (G6) and adds a line.
+    const handEdited = run1.replace("- Use bun test.", "- Use bun test.\n- Always answer in Indonesian.")
+    const run2 = stamped(handEdited, persona + "\n" + [START, "- Use bun test.", "- Always answer in Indonesian.", "- Added.", END].join("\n") + "\n")
+    expect(InitBlock.split(run2)?.edited).toBe(true)
+    const input = InitCheck.collect({ name: "AGENTS.md", text: run2 }, [])
+    expect(input.own).toEqual([])
+    expect(InitCheck.compare(input).filter((item) => item.action === "drop")).toEqual([])
+  })
+
   test("a file without a block is all the person's", () => {
     const input = InitCheck.collect({ name: "SWARM.md", text: person }, [])
     expect(input.own).toEqual([])
