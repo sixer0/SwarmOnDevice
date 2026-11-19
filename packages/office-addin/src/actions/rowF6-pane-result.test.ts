@@ -19,7 +19,7 @@ const rid = (n: number) => "ofa_" + String(n).padStart(26, "0")
 
 const evaluate: NonNullable<Book["evaluate"]> = (formula) => {
   const upper = formula.toUpperCase()
-  if (upper === "=WEBSERVICEX(A1)") return { value: "#NAME?", formula: "=_xlfn.WEBSERVICE(A1)" }
+  if (upper === "=ENCODEURL(A1)") return { value: "#NAME?", formula: "=_xlfn.WEBSERVICE(A1)" }
   const sequence = /^=SEQUENCE\((\d+)\)$/.exec(upper)
   if (sequence) return { value: 1, formula: upper, spill: { rows: Number(sequence[1]), columns: 1 } }
   return { value: 0, formula }
@@ -59,7 +59,7 @@ const writeCases: Case[] = [
   ["formula: unknown sheet", "OFFICE_SHEET_NOT_FOUND", formula({ sheet: "Nope", address: "F1", formulas: [["=1"]] })],
   ["formula: read-only workbook", "OFFICE_DOCUMENT_READ_ONLY", formula({ sheet: "Sheet1", address: "F1", formulas: [["=1"]] }, { readOnly: true })],
   ["formula: guard refusal (WEBSERVICE)", "OFFICE_FORMULA_REFUSED", formula({ sheet: "Sheet1", address: "F1", formulas: [['=WEBSERVICE("https://x.test")']] })],
-  ["formula: F-R refusal after the write", "OFFICE_FORMULA_REFUSED", formula({ sheet: "Sheet1", address: "F1", formulas: [["=WEBSERVICEX(A1)"]] })],
+  ["formula: F-R refusal after the write", "OFFICE_FORMULA_REFUSED", formula({ sheet: "Sheet1", address: "F1", formulas: [["=ENCODEURL(A1)"]] })],
   ["formula: spill over the cell cap", "OFFICE_RANGE_TOO_LARGE", formula({ sheet: "Sheet1", address: "F1", formulas: [["=SEQUENCE(5000)"]] })],
   ["formula: thrown host error", "OFFICE_API_ERROR", formula({ sheet: "Sheet1", address: "F1", formulas: [["=1"]] }, { fault: "write" })],
 ]

@@ -5845,6 +5845,14 @@
             "required": true
           },
           {
+            "name": "x-swarm-desktop-nonce",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
             "name": "directory",
             "in": "query",
             "schema": {
@@ -5913,7 +5921,7 @@
             }
           }
         },
-        "description": "The Office pane's result for one pending office.action.requested event. Accepted once, only for its own session; 404 when nothing is pending under this id in this session, 410 after Stop or the deadline.",
+        "description": "The Office pane's result for one pending office.action.requested event, bridge-only: on a server the desktop app started, taken only with the desktop nonce the bridge adds, else 404 as for an unknown id. Accepted once, only for its own session; 404 when nothing is pending under this id in this session, 410 after Stop or the deadline.",
         "summary": "Answer an Office action",
         "requestBody": {
           "content": {

@@ -310,10 +310,15 @@ const seed = Effect.fn("test.seed")(function* (sessionID: SessionID, dir: string
   return { userMsg, current }
 })
 
+const HANG_BOUND = "20 seconds"
+
 const runRepeat = (
   dir: string,
   metadata: Record<string, unknown> | undefined,
   permission: Session.Info["permission"],
+  // Row BK-C1 (review 47 T2): an ordinary session's ask waits for a person, so that run is stopped as soon as the ask
+  // shows instead of waiting out the bound.
+  stopWhenAsked = false,
 ) =>
   Effect.gen(function* () {
     const session = yield* Session.Service
@@ -343,19 +348,26 @@ const runRepeat = (
         messages: [{ role: "user", content: "read it" }],
         tools: {},
       })
-      // A hang (an unanswerable prompt) shows as None; the bound is far above the normal run time.
+      // A hang (an unanswerable prompt) shows as None. Row BK-C1 (review 47 T2): the bound is 20 s, far above the normal
+      // run time even on a loaded machine (it was 4 s), and the test timeout is 30 s.
       .pipe(
-        Effect.timeoutOption("4 seconds"),
+        Effect.timeoutOption(HANG_BOUND),
         Effect.ensuring(Effect.sync(() => (done = true))),
         Effect.forkChild,
       )
     // Watch the permission list while the turn runs: a timed-out ask is withdrawn, so reading it afterwards sees nothing.
     const asked = new Set<string>()
+    let stopped = false
     while (!done) {
       for (const request of yield* permissions.list()) asked.add(request.permission)
+      if (stopWhenAsked && asked.has("doom_loop")) {
+        yield* Fiber.interrupt(run)
+        stopped = true
+        break
+      }
       yield* Effect.sleep("20 millis")
     }
-    const result = yield* Fiber.join(run)
+    const result = stopped ? Option.none<SessionProcessor.Result>() : yield* Fiber.join(run)
     const pending = [...asked]
     return { result, pending, message: handle.message }
   })
@@ -376,7 +388,7 @@ describe("F-2 item 3: doom_loop in an Office session never raises a prompt (H-8,
           }),
         { config: providerCfg },
       ),
-    15_000,
+    30_000,
   )
 
   itProc.live(
@@ -385,13 +397,13 @@ describe("F-2 item 3: doom_loop in an Office session never raises a prompt (H-8,
       provideTmpdirInstance(
         (dir) =>
           Effect.gen(function* () {
-            const { result, pending } = yield* runRepeat(dir, undefined, undefined)
+            const { result, pending } = yield* runRepeat(dir, undefined, undefined, true)
             expect(Option.isNone(result)).toBe(true)
             expect(pending).toContain("doom_loop")
           }),
         { config: providerCfg },
       ),
-    15_000,
+    30_000,
   )
 })
 

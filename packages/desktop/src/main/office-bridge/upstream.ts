@@ -7,7 +7,8 @@
 // - URL: only the sidecar origin from `start` (SC-35, `http://127.0.0.1:<port>`), the register upstream path, and a
 //   query the bridge builds itself (forced `directory`, `roots=true` on P3, `limit` on P3/P5; SC-29).
 // - Headers: an allow-list. From the client only `Accept` and `Last-Event-ID` (admit's `forward`); the bridge sets
-//   `Authorization: Basic`, `Accept-Encoding: identity` and `Content-Type: application/json` on a body (SC-28).
+//   `Authorization: Basic`, `Accept-Encoding: identity` and `Content-Type: application/json` on a body (SC-28), and
+//   on P9 only the `start` desktop nonce as `x-swarm-desktop-nonce` (1.3.5 CS-2: the result route is bridge-only).
 //   `Host` and `Content-Length` come from the URL and the byte body.
 // - Body: re-serialised from the validated object. P2 is forced to `{ title?, permission: OFFICE_SESSION_RULESET,
 //   metadata: { swarm.origin, swarm.office.host } }`; P6 is `{ parts }`; every other route sends no body.
@@ -58,6 +59,12 @@ type UpstreamConfig = {
   /** Sidecar Basic-auth user and password from `start`. Never logged (spec §6). */
   username: string
   password: string
+  /**
+   * 1.3.5 CS-2: the per-launch desktop nonce from `start`, when main started the sidecar with one. Sent as
+   * `x-swarm-desktop-nonce` on the P9 forward only, so only the bridge can post a pane result to a desktop-launched
+   * sidecar. Absent in serve mode. Handled like the password: never logged, never echoed.
+   */
+  desktopNonce?: string
   /** The Office workspace directory (`BridgeDataPaths.workspace`, REG §7.1). */
   workspace: string
   fetch: UpstreamFetch
@@ -156,8 +163,11 @@ function authorization(username: string, password: string) {
   return `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`
 }
 
-/** Headers sent upstream: the allow-list of SC-28, nothing else. */
-function upstreamHeaders(admission: ProxyAdmission, auth: string, hasBody: boolean) {
+/** Header the sidecar's bridge-only result route checks (OC `server/desktop-nonce.ts` HEADER; CS-2). */
+const DESKTOP_NONCE_HEADER = "x-swarm-desktop-nonce"
+
+/** Headers sent upstream: the allow-list of SC-28, plus the desktop nonce on P9 only (CS-2), nothing else. */
+function upstreamHeaders(admission: ProxyAdmission, auth: string, hasBody: boolean, desktopNonce: string | undefined) {
   const accept = admission.forward.accept ?? (admission.route === "P8" ? OFFICE_SSE_CONTENT_TYPE : JSON_TYPE)
   return {
     authorization: auth,
@@ -165,6 +175,7 @@ function upstreamHeaders(admission: ProxyAdmission, auth: string, hasBody: boole
     "accept-encoding": "identity",
     ...(admission.forward.lastEventId === undefined ? {} : { "last-event-id": admission.forward.lastEventId }),
     ...(hasBody ? { "content-type": JSON_TYPE } : {}),
+    ...(admission.route === "P9" && desktopNonce !== undefined ? { [DESKTOP_NONCE_HEADER]: desktopNonce } : {}),
   }
 }
 
@@ -175,7 +186,7 @@ function upstreamHeaders(admission: ProxyAdmission, auth: string, hasBody: boole
 /** @internal test seam */
 export function buildUpstreamRequest(
   admission: ProxyAdmission,
-  config: Pick<UpstreamConfig, "serverUrl" | "username" | "password" | "workspace">,
+  config: Pick<UpstreamConfig, "serverUrl" | "username" | "password" | "workspace" | "desktopNonce">,
   signal?: AbortSignal,
 ): UpstreamRequest | undefined {
   const origin = sidecarOrigin(config.serverUrl)
@@ -190,7 +201,12 @@ export function buildUpstreamRequest(
     url: `${origin}${upstreamPath(admission)}?${upstreamQuery(admission, config.workspace)}`,
     init: {
       method,
-      headers: upstreamHeaders(admission, authorization(config.username, config.password), body !== undefined),
+      headers: upstreamHeaders(
+        admission,
+        authorization(config.username, config.password),
+        body !== undefined,
+        config.desktopNonce,
+      ),
       ...(body === undefined ? {} : { body }),
       ...(signal === undefined ? {} : { signal }),
       redirect: "error",

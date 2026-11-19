@@ -233,6 +233,28 @@ describe("1.3.5 row 37 context part (AC-CTX-1, AC-CTX-6)", () => {
     expect(excel.body.parts[0].text.endsWith(`[Selection cut: first ${rows.length * 9} of 270 cells]`)).toBe(true)
   })
 
+  // 1.3.5 BK-D2 (C22): the host loads only the capped block; the total comes from the address.
+  test("C22: a capped block of a 1 000 x 50 selection says first 200 of 50000 cells", () => {
+    const values = Array.from({ length: 4 }, (_, r) => Array.from({ length: 50 }, (_, c) => `r${r}c${c}`))
+    const excel = composePrompt({ host: "Excel", outline: REFUSED, selection: { host: "Excel", address: "Sheet1!A1:AX1000", values }, instruction: "x" })
+    const text = excel.body.parts[0].text
+    expect(envelopes(text).at(-1)!.content.split("\n")).toHaveLength(1 + 4)
+    expect(text.endsWith("[Selection cut: first 200 of 50000 cells]")).toBe(true)
+    expect(excel.tag).toEqual({ kind: "file", target: "A1:AX1000" })
+  })
+
+  test("C22: an empty capped block of a larger selection still sends the address and the cut note", () => {
+    const values = Array.from({ length: 4 }, () => Array.from({ length: 50 }, () => ""))
+    const excel = composePrompt({ host: "Excel", outline: REFUSED, selection: { host: "Excel", address: "'My Data'!B2:AY1001", values }, instruction: "x" })
+    const text = excel.body.parts[0].text
+    expect(envelopes(text).at(-1)!.content.split("\n")[0]).toBe("'My Data'!B2:AY1001")
+    expect(text.endsWith("[Selection cut: first 200 of 50000 cells]")).toBe(true)
+    expect(excel.tag).toEqual({ kind: "file", target: "B2:AY1001" })
+    // A whole-column selection counts every row of the sheet.
+    const column = composePrompt({ host: "Excel", outline: REFUSED, selection: { host: "Excel", address: "Sheet1!C:C", values: Array.from({ length: 200 }, () => [""]) }, instruction: "x" })
+    expect(column.body.parts[0].text.endsWith("[Selection cut: first 200 of 1048576 cells]")).toBe(true)
+  })
+
   test("an empty selection is no selection: Word blank text, Excel every cell empty (K01)", () => {
     expect(composePrompt({ host: "Word", outline: REFUSED, selection: { host: "Word", text: " \r" }, instruction: "x" }).tag).toEqual({ kind: "file" })
     expect(

@@ -2,7 +2,8 @@
 // §5.2, §6; register rev 4 §3, §4, §7.6). Shared by the main-side controller and the bridge entry (office-bridge.ts),
 // which is a thin adapter over the Electron-free bridge core (TS-RC-2 / TR-5). No Electron import.
 //
-// Secrets: the sidecar password and the leaf key travel only in `start` / `tls-update` (postMessage, in memory). Never in
+// Secrets: the sidecar password, the desktop nonce (1.3.5 CS-2) and the leaf key travel only in `start` / `tls-update`
+// (postMessage, in memory). Never in
 // env, argv, a file or a log line (spec §6). The CA private key is never sent (spec PM-2). Main holds every other
 // per-launch secret of the desktop; none of them is a field here (SC-34).
 
@@ -58,6 +59,12 @@ export type BridgeStartConfig = {
   username: string
   /** Per-launch sidecar password. Held in a closure, never serialised or logged (spec §6). */
   password: string
+  /**
+   * 1.3.5 CS-2: the per-launch desktop nonce main started the local sidecar with (desktop-nonce.ts). The bridge sends it
+   * as `x-swarm-desktop-nonce` on P9 only, so a pane result reaches a desktop-launched sidecar only through the bridge.
+   * Absent when the sidecar holds none (serve mode). Handled like the password: never logged or echoed (SC-34).
+   */
+  desktopNonce?: string
   /** `<userData>` of the desktop app; the bridge uses `<userDataDir>/office-addin/` (register §3). */
   userDataDir: string
   /** Packaged or dev root that holds `office-addin/pane/` (register §3). */
@@ -190,10 +197,15 @@ function isLeafTls(value: unknown): value is LeafTls {
   return isNonEmptyString(value.cert) && isNonEmptyString(value.key)
 }
 
+/** The server's accepted nonce form (OC `server/desktop-nonce.ts` FORMAT, desktop-nonce.ts); kept here so this file stays Electron-free. */
+const DESKTOP_NONCE_FORMAT = /^[A-Za-z0-9_-]{32,128}$/
+
 function isBridgeStartConfig(value: unknown): value is BridgeStartConfig {
   if (!isRecord(value)) return false
   const strings = ["serverUrl", "username", "password", "userDataDir", "resourcesDir"] as const
   if (!strings.every((k) => isNonEmptyString(value[k]))) return false
+  if (value.desktopNonce !== undefined && !(typeof value.desktopNonce === "string" && DESKTOP_NONCE_FORMAT.test(value.desktopNonce)))
+    return false
   if (!isBridgePort(value.port)) return false
   return isLeafTls(value)
 }
@@ -237,6 +249,7 @@ export function buildStartCommand(config: BridgeStartConfig): BridgeStartCommand
     serverUrl: config.serverUrl,
     username: config.username,
     password: config.password,
+    ...(config.desktopNonce === undefined ? {} : { desktopNonce: config.desktopNonce }),
     userDataDir: config.userDataDir,
     resourcesDir: config.resourcesDir,
     port: config.port,

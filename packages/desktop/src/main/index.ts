@@ -468,8 +468,14 @@ const main = Effect.gen(function* () {
         baseEnv: process.env,
         server: async () => {
           const ready = await Effect.runPromise(Deferred.await(serverReady))
+          // 1.3.5 CS-2: the bridge also gets the desktop nonce the local sidecar was started with, for P9 only.
           return ready.username && ready.password
-            ? { url: ready.url, username: ready.username, password: ready.password }
+            ? {
+                url: ready.url,
+                username: ready.username,
+                password: ready.password,
+                ...(localDesktopNonce === undefined ? {} : { desktopNonce: localDesktopNonce }),
+              }
             : undefined
         },
         settings: {

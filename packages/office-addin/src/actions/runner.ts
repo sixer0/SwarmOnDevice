@@ -47,7 +47,7 @@ import type { OfficeActionCancel, OfficeActionRequest } from "../state/stream"
 import type { ExcelActionOutcome, ExcelActions } from "./excel"
 import type { WordActions, WordWriteActions } from "./word"
 
-/** What an executor returns: the result without the three echo fields. @internal test seam (rows 33/34/38/39/41 read it) */
+/** What an executor returns: the result without the three echo fields (views/activity.tsx reads it). */
 export type ActionOutcome = Omit<OfficeActionResult, "action" | "requestID" | "callID">
 
 /** @internal test seam (executors of rows 33/34/38/39/41 read it) */
@@ -165,7 +165,7 @@ export function checkActionResult(result: unknown, request?: Pick<OfficeActionRe
 /**
  * SEC-38: the Office error code name of a thrown value (`OfficeExtension.Error.code`, else the
  * error's `name`), never its message. Anything that is not a bare identifier is `UnknownError`.
- * @internal test seam
+ * actions/word.ts reads it.
  */
 export function errorCodeName(error: unknown) {
   const identifier = (value: unknown) => (typeof value === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value) ? value : undefined)
@@ -176,8 +176,7 @@ export function errorCodeName(error: unknown) {
 
 /**
  * The `{{target}}` of an action that did not run or whose result has no `location`, in the
- * register §8.3 form where the args allow it, else the action id.
- * @internal test seam
+ * register §8.3 form where the args allow it, else the action id. views/activity.tsx reads it.
  */
 export function requestTarget(request: Pick<OfficeActionRequest, "action" | "args">) {
   const args = request.args
@@ -204,7 +203,7 @@ function wellFormed(request: OfficeActionRequest) {
   )
 }
 
-/** @internal test seam (Excel revert, rows 39/45) */
+/** Excel revert snapshots, rows 39/45 (actions/excel.ts reads it). */
 export type SnapshotStore = {
   put: (snapshot: unknown) => string
   get: (snapshotID: string) => unknown

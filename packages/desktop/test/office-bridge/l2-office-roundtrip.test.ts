@@ -911,11 +911,12 @@ describe.skipIf(!L2_ENABLED)(
       expect(turn.events).toBeLessThanOrEqual(6)
     }, 90_000)
 
-    // Finding F7-1 (for an F-n row): the doom_loop check runs in the processor's `tool-call` handler, while the AI SDK
-    // already runs the tool's `execute` for that same call, so the denied sixth call still reaches the pane (6 events,
-    // all completed) before halt() ends the turn. `test.failing` passes while that stands; turn it into `test` when the
-    // check runs before execute.
-    test.failing("T-SEC-22 L2 (F7-1): the denied sixth identical call never reaches the pane: five events", async () => {
+    // Finding F7-1, fixed in row BK-C1 (U18 O-1, Office only): the doom_loop check runs in the processor's `tool-call`
+    // handler while the AI SDK already runs the tool's `execute`, so the sixth call used to reach the pane (6 events).
+    // The Office tool now counts the same streak itself (`OFFICE_REPEAT_LIMIT`, opencode/src/tool/office.ts) and refuses
+    // the sixth identical call with OFFICE_ACTION_LIMIT before anything is published; the processor's deny still ends
+    // the turn with session.error.
+    test("T-SEC-22 L2 (F7-1): the denied sixth identical call never reaches the pane: five events", async () => {
       const turn = await identicalOutlineTurn("L2 doom loop deny no sixth")
       expect(turn.errors.length).toBeGreaterThanOrEqual(1)
       expect(turn.events).toBe(5)

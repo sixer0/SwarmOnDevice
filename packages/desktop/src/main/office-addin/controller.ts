@@ -107,8 +107,12 @@ type OfficeSettings = {
   setEnabled(value: boolean): void | Promise<void>
 }
 
-/** Sidecar credentials from main's `serverReady` (spec §6). Rejects or resolves undefined when the sidecar is not up. */
-type SidecarCredentials = { url: string; username: string; password: string }
+/**
+ * Sidecar credentials from main's `serverReady` (spec §6). Rejects or resolves undefined when the sidecar is not up.
+ * `desktopNonce` (1.3.5 CS-2) is the per-launch nonce main started the local sidecar with, absent otherwise; it goes into
+ * `start` like the password and is never logged (SC-34).
+ */
+type SidecarCredentials = { url: string; username: string; password: string; desktopNonce?: string }
 
 /** @internal test seam */
 export type ControllerClock = RenewalClock & {
@@ -700,6 +704,7 @@ export function createOfficeAddinController(deps: OfficeAddinControllerDeps): Of
       serverUrl: server.url,
       username: server.username,
       password: server.password,
+      ...(server.desktopNonce === undefined ? {} : { desktopNonce: server.desktopNonce }),
       userDataDir: deps.userDataDir,
       resourcesDir: resources.resourcesDir,
       port,

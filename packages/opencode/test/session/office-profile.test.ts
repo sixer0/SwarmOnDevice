@@ -380,6 +380,16 @@ describe("SD-1 Office prompt profile", () => {
     expect(bytes).toBeLessThanOrEqual(OFFICE_INSTRUCTIONS_MAX_BYTES)
   })
 
+  // Row BK-C1 (05c C47): rule 14 tells the model to write no semicolons, so the rule block itself has none (rules 4
+  // and 13 had one each). The literal also stays within the 2 800 B budget the CS rows kept below the 3 072 B cap.
+  test("the rule block has no semicolons and the literal stays within 2 800 B", () => {
+    const text = OfficeProfile.OFFICE_INSTRUCTIONS
+    const rules = text.slice(text.indexOf("Rules:"), text.indexOf("Brief report"))
+    expect(rules.length).toBeGreaterThan(0)
+    expect(rules.match(/;/g) ?? []).toEqual([])
+    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(2800)
+  })
+
   test("the size cap and the retry count equal the add-in's register constants (source-read, no import)", async () => {
     const source = await Bun.file(path.join(import.meta.dir, "../../../office-addin/src/constants.ts")).text()
     const value = (name: string) =>

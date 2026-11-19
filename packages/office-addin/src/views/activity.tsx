@@ -28,12 +28,12 @@ import { OFFICE_WRITE_ACTION_IDS, type OfficeActionResult } from "../constants"
 import type { OfficeActionRequest } from "../state/stream"
 import { useI18n, type Translate } from "../i18n"
 
-/** Where a click on an activity line goes (AC-UI-2). @internal test seam (row 45 reads it) */
+/** Where a click on an activity line goes (AC-UI-2). views/controller.ts and views/thread.tsx read it. */
 export type ActivityTarget =
   | { host: "Word"; paragraph: number }
   | { host: "Excel"; sheet: string; address: string }
 
-/** What `onRevert` resolves to: the revert executor's outcome (`ok`, `code`). @internal test seam */
+/** What `onRevert` resolves to: the revert executor's outcome (`ok`, `code`). views/controller.ts and views/thread.tsx read it. */
 export type RevertOutcome = Pick<ActionOutcome, "ok" | "code">
 
 /** @internal test seam (row 45 mounts the component with it) */
@@ -255,7 +255,7 @@ function Line(props: { line: ActivityLine; onSelect?: ActivityProps["onSelect"];
   )
 }
 
-/** The K03 activity log of one turn. @internal test seam (row 45 mounts it) */
+/** The K03 activity log of one turn (views/thread.tsx mounts it). */
 export function ActivityLog(props: ActivityProps) {
   const { t } = useI18n()
   const lines = () => activityLines(props.entries, t)
@@ -279,7 +279,7 @@ export function ActivityLog(props: ActivityProps) {
  * the location no longer exists or Office refuses; never throws (a failed select changes nothing).
  * Residual (row 38 open item): after a tracked whole-paragraph delete, `body.paragraphs` may still
  * list the deleted paragraph, so the index can be one off until the change is accepted.
- * @internal test seam (row 45 passes it as `onSelect`)
+ * views/controller.ts passes it as the default `select`.
  */
 export async function officeSelect(target: ActivityTarget): Promise<boolean> {
   try {

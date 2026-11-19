@@ -258,8 +258,14 @@ export type Reply = {
   modelID?: string
   completed: boolean
   // 1.3.5 row 45 (F-132-5): the message has no `text` part at all (reasoning only, a tool
-  // step). The thread never shows such a message as a bubble.
+  // step). The thread never shows such a message as a bubble. BK-E (C25a): also a completed
+  // message whose text parts are all blank; while it streams it keeps its bubble (AC-UI-4).
   noText?: boolean
+}
+
+/** BK-E (C25a): no answer = no text part, or a completed message whose text parts are all blank. */
+export function silentReply(texts: readonly string[], completed: boolean) {
+  return texts.length === 0 || (completed && texts.every((text) => text.trim() === ""))
 }
 
 // FR-40: one reply per assistant message, its `text` parts concatenated in arrival order.
@@ -274,7 +280,12 @@ export function replies(state: StreamState): Reply[] {
         providerID: entry[1].providerID,
         modelID: entry[1].modelID,
         completed: entry[1].completed,
-        ...(texts.length === 0 ? { noText: true } : {}),
+        ...(silentReply(
+          texts.map((part) => part.text),
+          entry[1].completed,
+        )
+          ? { noText: true }
+          : {}),
       }
     })
 }

@@ -4,6 +4,7 @@
 // error, an unknown token, a names-read failure or an exception refuses. A refusal names the rule
 // id and the offending function or reference, never the content of a string literal.
 import {
+  EXCEL_BUILTIN_FUNCTIONS,
   EXCEL_DOTTED_BUILTINS,
   EXCEL_EXTERNAL_REF_PATTERN,
   EXCEL_FORMULA_MAX_CHARS,
@@ -63,6 +64,7 @@ type Token = { kind: Kind; text: string; value: string; ws: boolean }
 
 const REFUSED = new Set<string>(EXCEL_REFUSED_FUNCTIONS)
 const DOTTED = new Set(EXCEL_DOTTED_BUILTINS)
+const BUILTIN = new Set(EXCEL_BUILTIN_FUNCTIONS)
 // Register 6.2: any name starting `GET.` is refused with the XLM family.
 const XLM_GET_PREFIX = "GET."
 const OK: FormulaGuardVerdict = { ok: true }
@@ -162,6 +164,9 @@ function check(formula: unknown, ctx: Context, depth: number, stack: readonly st
         continue
       }
       if (dottedUnknown) return refuse("F-2", upper, "add-in or user-defined function")
+      // 1.3.5 BK-D2 (CS-4): a call is no longer presumed built-in. A name Office.js could not
+      // list (for example on an Excel 4.0 macro sheet) is refused, fail closed.
+      if (!BUILTIN.has(upper)) return refuse("F-6", upper, "not a known Excel function or defined name")
       continue
     }
     if (params.has(upper) || upper === "TRUE" || upper === "FALSE" || isCell(t.text)) continue

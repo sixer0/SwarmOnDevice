@@ -1335,15 +1335,16 @@ const layer = Layer.effect(
           const instance = yield* InstanceState.context
           const workdir = input.metadata.workdir
           const cwd = typeof workdir === "string" && path.isAbsolute(workdir) ? workdir : instance.directory
-          // A reader that throws leaves the call as it was (fail-open, logged; review 47 N10, routed to row 55): what
-          // follows still judges it, so in the mode the gate does, and with the mode off the rule that allowed it stands.
+          // 1.3.5 row BK-B1 (CS-3, review N10): a reader that throws fails closed. Nobody would be asked about this call,
+          // so a call whose shape cannot be read is refused as own_api with the same audit line, logged once; before, the
+          // rule that allowed it stood.
           return yield* Effect.try({
             try: () => personOnlyCall({ permission: input.permission, metadata: input.metadata, cwd }),
             catch: String,
           }).pipe(
             Effect.catch((error) =>
               Effect.logError("could not read a call for person-only routes", { permission: input.permission, error }).pipe(
-                Effect.as(undefined),
+                Effect.as({} as ReturnType<typeof personOnlyCall>),
               ),
             ),
           )

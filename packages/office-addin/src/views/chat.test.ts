@@ -338,12 +338,21 @@ describe("U-UI-14 Copy (FR-57, AC-49)", () => {
             : undefined,
       },
     })
-    const [empty, full] = pane.qa("[data-control=copy]")
-    expect(empty!.getAttribute("aria-disabled")).toBe("true")
+    // 1.3.5 BK-E (C25a): a completed reply whose only text part is empty is "no answer", not a
+    // bubble, so the restored a0 shows no Copy. The empty-bubble half of this test now runs on a
+    // live reply that ends with an empty text part (not completed: the bubble stays, Copy off).
+    const [full, ...rest] = pane.qa("[data-control=copy]")
+    expect(rest).toHaveLength(0)
     full!.click()
     await settle()
     expect(full!.textContent).toBe("Copy")
     expect(pane.errors).toContain("copy")
+    await send(pane, "again")
+    reply(pane, { session: "ses_e", id: "a2", text: "" })
+    await settle()
+    const copies = pane.qa("[data-control=copy]")
+    expect(copies).toHaveLength(2)
+    expect(copies[1]!.getAttribute("aria-disabled")).toBe("true")
   })
 
   test("navigator.clipboard.writeText rejects: execCommand('copy') on a hidden textarea is used", async () => {

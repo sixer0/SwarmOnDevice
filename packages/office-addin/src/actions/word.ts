@@ -309,7 +309,7 @@ function apiError(action: WordReadAction) {
 
 const emptySnapshot: WordSnapshot = { paragraphs: [], tables: [], trackedChangeCount: null, trackingMode: null, readOnly: false }
 
-/** @internal test seam */
+/** The Word read executors (views/controller.ts wires them). */
 export function wordActions(): WordActions {
   const supported = () => Office.context.requirements.isSetSupported("WordApi", "1.1")
   const unsupported = (action: WordReadAction) => refuse(action, "OFFICE_API_ERROR", "Word does not support WordApi 1.1.")

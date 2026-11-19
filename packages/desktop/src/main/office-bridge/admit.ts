@@ -359,6 +359,8 @@ export async function admit(request: AdmitRequest, config: AdmitConfig): Promise
     const title = parsed.value.title
     if (title !== undefined && (typeof title !== "string" || title.length > OFFICE_TITLE_MAX_CHARS)) return field()
     if (!isHost(parsed.value.host)) return field()
+    // 1.3.5 CS-7: the session host is the token's paired host. Refused, not rewritten, so a pane bug stays visible.
+    if (parsed.value.host !== verified.host) return field()
     return { ...base, route: "P2", host: parsed.value.host, ...(title === undefined ? {} : { title }) }
   }
   if (matched === "P6") {

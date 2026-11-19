@@ -155,6 +155,102 @@ describe("row 45 F-132-5: a turn without assistant text (AC-F1325-1, AC-F1325-2)
   })
 })
 
+// 1.3.5 BK-E (05c §5 row E; spec 04 §3.1 U18 O-7). C25a: a completed reply whose text parts are
+// all blank is "no answer" (K18 + Retry), not an empty bubble. C25b: a restored session lists the
+// activity of its Office tool parts, read-only (no snapshotID, so no Revert).
+describe("BK-E C25a: a completed reply with only a blank text part", () => {
+  test("live: K18 and Retry, no empty bubble", async () => {
+    const pane = await track({ ...connected, actions: wordSources(wordDoc()) })
+    await send(pane, "Fix the figure")
+    pane.bridge.push(frames.message(SES, "msg_e", "assistant", { providerID: "gsp-ai-tail", modelID: "thinker" }))
+    pane.bridge.push(frames.part(SES, "msg_e", "msg_e_pt", "text"))
+    pane.bridge.push(frames.message(SES, "msg_e", "assistant", { time: { created: 1, completed: 2 } }))
+    pane.bridge.push(frames.idle(SES))
+    await settle()
+    expect(pane.qa("[data-part=reply]")).toHaveLength(0)
+    expect(pane.q("[data-part=empty-reply]")?.textContent).toContain("The model returned no answer.")
+    expect(pane.q("[data-control=retry-turn]")?.textContent).toBe("Retry")
+  })
+
+  test("restored: K18 without Retry, no empty bubble", async () => {
+    const storage = memoryStore()
+    storage.setItem(OFFICE_SESSION_STORAGE_PREFIX + (await docKey(URL_)), "ses_b")
+    const turns = [
+      { info: { id: "u1", role: "user", sessionID: "ses_b" }, parts: [{ type: "text", text: "Question" }] },
+      { info: { id: "a1", role: "assistant", sessionID: "ses_b" }, parts: [{ type: "text", text: "" }] },
+    ]
+    const handler = (r: Recorded): Route | undefined =>
+      r.method === "GET" && r.path === "/swarm/session/ses_b/message" ? { status: 200, body: turns } : undefined
+    const pane = await track({ ...connected, storage, bridge: { handler } })
+    expect(pane.qa("[data-part=user-turn]")).toHaveLength(1)
+    expect(pane.qa("[data-part=reply]")).toHaveLength(0)
+    expect(pane.qa("[data-part=empty-reply]")).toHaveLength(1)
+    expect(pane.qa("[data-control=retry-turn]")).toHaveLength(0)
+  })
+})
+
+describe("BK-E C25b: activity restored read-only after a reload (U18 O-7)", () => {
+  const toolPart = (callID: string, tool: string, status: string, input: Record<string, unknown>, metadata?: Record<string, unknown>) => ({
+    id: `prt_${callID}`,
+    type: "tool",
+    callID,
+    tool,
+    state: { status, input, ...(metadata ? { metadata, output: "x", title: tool } : {}) },
+  })
+
+  async function restoredExcel(parts: unknown[], select?: (target: ActivityTarget) => unknown) {
+    const storage = memoryStore()
+    storage.setItem(OFFICE_SESSION_STORAGE_PREFIX + (await docKey(URL_)), "ses_x")
+    const turns = [
+      { info: { id: "u1", role: "user", sessionID: "ses_x" }, parts: [{ type: "text", text: "Put 42 in B2" }] },
+      { info: { id: "a1", role: "assistant", sessionID: "ses_x" }, parts },
+      { info: { id: "a2", role: "assistant", sessionID: "ses_x" }, parts: [{ type: "text", text: "Wrote Sheet1!B2" }] },
+    ]
+    const handler = (r: Recorded): Route | undefined =>
+      r.method === "GET" && r.path === "/swarm/session/ses_x/message" ? { status: 200, body: turns } : undefined
+    const book = memoryExcelWorkbook({ sheets: [{ name: "Sheet1", cells: { B2: { value: 42 } } }] })
+    return track({ ...connected, host: "Excel", storage, bridge: { handler }, actions: () => ({ host: "Excel", excel: book }), select })
+  }
+
+  test("one office_excel_write_values part gives one line, no Revert; a click selects the location", async () => {
+    const selected: ActivityTarget[] = []
+    const pane = await restoredExcel(
+      [toolPart("call_1", "office_excel_write_values", "completed", { sheet: "Sheet1", address: "B2", values: [[42]] }, { truncated: false, ok: true })],
+      (target) => void selected.push(target),
+    )
+    const lines = pane.qa("[data-part=activity-line]")
+    expect(lines.map((el) => el.getAttribute("data-kind"))).toEqual(["excelWritten"])
+    expect(lines[0]!.textContent).toContain("Wrote Sheet1!B2")
+    expect(pane.qa("[data-control=activity-revert]")).toHaveLength(0)
+    expect(pane.qa("[data-part=reply]")).toHaveLength(1)
+    // The log sits under the user turn, before the reply (as in a live turn).
+    const order = pane.qa("[data-part=user-turn], [data-part=activity-line], [data-part=reply]").map((el) => el.getAttribute("data-part"))
+    expect(order).toEqual(["user-turn", "activity-line", "reply"])
+    pane.q<HTMLButtonElement>("[data-part=activity-select]")!.click()
+    await settle()
+    expect(selected).toEqual([{ host: "Excel", sheet: "Sheet1", address: "B2" }])
+  })
+
+  test("a refused part shows K12 with its code; non-Office and unfinished parts are not listed", async () => {
+    const pane = await restoredExcel([
+      toolPart("call_0", "read", "completed", { filePath: "/x" }, { truncated: false }),
+      toolPart("call_1", "office_excel_read", "running", { sheet: "Sheet1", address: "A1" }),
+      toolPart(
+        "call_2",
+        "office_excel_write_values",
+        "completed",
+        { sheet: "Sheet1", address: "C3", values: [[1]] },
+        { truncated: false, ok: false, code: "OFFICE_WOULD_OVERWRITE_FORMULA" },
+      ),
+      toolPart("call_3", "office_read_outline", "completed", {}, { truncated: false, ok: true }),
+    ])
+    const lines = pane.qa("[data-part=activity-line]")
+    expect(lines.map((el) => el.getAttribute("data-kind"))).toEqual(["refused", "read"])
+    expect(lines[0]!.textContent).toContain(en["office.reason.wouldOverwriteFormula"])
+    expect(pane.qa("[data-control=activity-revert]")).toHaveLength(0)
+  })
+})
+
 describe("row 45 runner wiring in the pane shell", () => {
   test("an agent Word write runs on the twin, P9 echoes requestID/callID/action, no preview is opened (AC-UI-3)", async () => {
     const twin = wordDoc()

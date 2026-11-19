@@ -87,6 +87,8 @@ type Hooks = {
   seed?: (paths: BridgeDataPaths) => Promise<void>
   /** Runs synchronously right after composition, while the store's initial load is still pending. */
   composed?: (routes: ReturnType<typeof composeBridgeRoutes>) => void
+  /** 1.3.5 F-14: the `start` desktop nonce handed to the composed routes (absent, as in serve mode, by default). */
+  desktopNonce?: string
 }
 
 function harness(upstream: (call: Call) => Response | Promise<Response>, hooks: Hooks = {}) {
@@ -118,6 +120,7 @@ function harness(upstream: (call: Call) => Response | Promise<Response>, hooks: 
           port: PORT,
           cert: "",
           key: "",
+          ...(hooks.desktopNonce === undefined ? {} : { desktopNonce: hooks.desktopNonce }),
         },
         deps: {
           pairRequests: (pair) => state.pairs.push(pair),
@@ -788,5 +791,75 @@ describe("1.3.5 P9 and legacy sessions through the composed routes", () => {
     expect(action.status).toBe(404)
     expect(action.json()).toEqual({ error: "ROUTE_NOT_ALLOWED" })
     expect(ctx.h.state.calls.slice(calls).map((call) => call.init.method)).toEqual(["GET"])
+  })
+})
+
+// 1.3.5 F-14 (C57, BK-B2 request): the `start` config's desktop nonce must reach the P9 upstream forward through the
+// composed routes. BK-B1 makes a desktop-launched sidecar refuse a result without it (404), and upstream.test.ts only
+// covers createUpstream given the nonce directly, so this is the guard for the routes -> createUpstream hand-off.
+describe("1.3.5 F-14 CS-2: the start desktop nonce reaches the P9 forward", () => {
+  const RID = "ofa_0123456789abABCDEFGHIJKLMN"
+  const P9 = `/swarm/session/${SESSION}/office/action/${RID}`
+  const NONCE = "F14-synthetic-desktop-nonce_0123456789abcdef"
+  const result = { ok: true, action: "office_word_read", requestID: RID, callID: "call_1" }
+  const ctx = { h: harness(() => new Response("{}")), routes: undefined as ReturnType<typeof composeBridgeRoutes> | undefined }
+  const session = { value: {} as Record<string, unknown> }
+
+  const build = async (desktopNonce: string | undefined) => {
+    ctx.h = harness(
+      (call) => {
+        const path = new URL(call.url).pathname
+        if (path === `/session/${SESSION}`) return Response.json(session.value)
+        if (path === "/global/health") return Response.json({ healthy: true })
+        return new Response(null, { status: 204 })
+      },
+      desktopNonce === undefined ? {} : { desktopNonce },
+    )
+    const built = await ctx.h.build()
+    session.value = officeSession(built.paths.workspace)
+    ctx.routes = built.routes
+    return built.routes
+  }
+
+  afterEach(async () => {
+    await ctx.routes?.stop()
+    ctx.routes = undefined
+    await rm(ctx.h.state.dir, { recursive: true, force: true })
+  })
+
+  const headerKeys = (call: Call) => Object.keys(call.init.headers ?? {}).map((key) => key.toLowerCase())
+
+  test("with a nonce in the start config, P9 carries it; the ownership read and P4/P6 do not; it is never logged", async () => {
+    const routes = await build(NONCE)
+    const token = await pair(ctx.h, routes)
+    const auth = api({ ...json, "X-Swarm-Office-Token": token })
+    const before = ctx.h.state.calls.length
+    const read = await send(routes, request("GET", `/swarm/session/${SESSION}`, api({ "X-Swarm-Office-Token": token })))
+    expect(read.status).toBe(200)
+    const chat = await send(routes, request("POST", `/swarm/session/${SESSION}/prompt_async`, auth, JSON.stringify({ parts: [{ type: "text", text: "hi" }] })))
+    expect(chat.status).toBe(204)
+    const mid = ctx.h.state.calls.length
+    const res = await send(routes, request("POST", P9, auth, JSON.stringify({ result })))
+    expect(res.status).toBe(204)
+    for (const call of ctx.h.state.calls.slice(before, mid)) expect(headerKeys(call)).not.toContain("x-swarm-desktop-nonce")
+    const sent = ctx.h.state.calls.slice(mid)
+    expect(sent.map((call) => [call.init.method, new URL(call.url).pathname])).toEqual([
+      ["GET", `/session/${SESSION}`],
+      ["POST", `/session/${SESSION}/office/action/${RID}`],
+    ])
+    expect(headerKeys(sent[0])).not.toContain("x-swarm-desktop-nonce")
+    expect((sent[1].init.headers as Record<string, string>)["x-swarm-desktop-nonce"]).toBe(NONCE)
+    expect(JSON.stringify(ctx.h.state.logs)).not.toContain(NONCE)
+  })
+
+  test("without a nonce in the start config (serve mode), P9 carries no nonce header", async () => {
+    const routes = await build(undefined)
+    const token = await pair(ctx.h, routes)
+    const mid = ctx.h.state.calls.length
+    const res = await send(routes, request("POST", P9, api({ ...json, "X-Swarm-Office-Token": token }), JSON.stringify({ result })))
+    expect(res.status).toBe(204)
+    const sent = ctx.h.state.calls.slice(mid)
+    expect(sent.map((call) => call.init.method)).toEqual(["GET", "POST"])
+    for (const call of sent) expect(headerKeys(call)).not.toContain("x-swarm-desktop-nonce")
   })
 })

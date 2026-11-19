@@ -1,4 +1,5 @@
 import { OfficePending } from "@/office/pending"
+import { DesktopNonce } from "@/server/desktop-nonce"
 import { OFFICE_ACTION_POST_MAX_BYTES } from "@/office/contract"
 import type { SessionID } from "@/session/schema"
 import { Effect } from "effect"
@@ -81,6 +82,14 @@ export const officeHandlers = HttpApiBuilder.group(InstanceHttpApi, "office", (h
       params: { sessionID: SessionID; requestID: string }
       request: HttpServerRequest.HttpServerRequest
     }) {
+      // 1.3.5 row BK-B1 (CS-2): bridge-only. On a server the desktop app started, a result is taken only with the nonce
+      // the bridge adds on P9; the password alone is readable by an agent's program. Checked before the body is read, and
+      // refused with the same 404 as an unknown id, so a forged post learns nothing and the entry stays pending. A server
+      // holding no nonce (`swarm serve`) is unchanged, as for handlers/config.ts.
+      if (DesktopNonce.present() && !DesktopNonce.matches(ctx.request.headers[DesktopNonce.HEADER])) {
+        yield* Effect.logWarning("office result refused: no desktop nonce")
+        return yield* notPending()
+      }
       const declared = Number(ctx.request.headers["content-length"])
       if (Number.isFinite(declared) && declared > OFFICE_ACTION_POST_MAX_BYTES) return yield* tooLarge()
       const text = yield* Effect.orDie(ctx.request.text)

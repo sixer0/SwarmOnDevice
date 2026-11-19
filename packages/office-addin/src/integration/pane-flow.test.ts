@@ -386,11 +386,11 @@ describe("46a refused formulas through the pane (T-SEC-23..30 pane part, AC-XF-2
   test("F-R: a formula Excel stores as a refused name is restored and refused (T-SEC-33)", async () => {
     const book = excelBook({
       evaluate: (formula) =>
-        formula.toUpperCase() === "=WEBSERVICEX(A1)" ? { value: "#NAME?", formula: "=_xlfn.WEBSERVICE(A1)" } : evaluate(formula),
+        formula.toUpperCase() === "=ENCODEURL(A1)" ? { value: "#NAME?", formula: "=_xlfn.WEBSERVICE(A1)" } : evaluate(formula),
     })
     const pane = await excelPane(book)
     await send(pane, "x")
-    pane.bridge.push(request(1, "office_excel_set_formula", { sheet: "Sheet1", address: "C1", formulas: [["=WEBSERVICEX(A1)"]] }))
+    pane.bridge.push(request(1, "office_excel_set_formula", { sheet: "Sheet1", address: "C1", formulas: [["=ENCODEURL(A1)"]] }))
     await until(() => pane.bridge.actionPosts().length === 1, "refusal")
     expect(resultOf(pane, 1)).toMatchObject({ ok: false, code: "OFFICE_FORMULA_REFUSED" })
     expect(resultOf(pane, 1)!.message).toContain("F-R")

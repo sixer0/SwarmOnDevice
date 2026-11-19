@@ -2,7 +2,7 @@
 // near-miss (AC-XF-3), the bypass corpora T-SEC-24..T-SEC-30 and T-SEC-32 (01b), AC-XF-2
 // (every refused name) and AC-XF-4 (dotted built-ins, pinned with their source).
 import { describe, expect, test } from "bun:test"
-import { EXCEL_DOTTED_BUILTINS, EXCEL_REFUSED_FUNCTIONS } from "../constants"
+import { EXCEL_BUILTIN_FUNCTIONS, EXCEL_DOTTED_BUILTINS, EXCEL_REFUSED_FUNCTIONS } from "../constants"
 import { checkFormula, type FormulaGuardContext } from "./formula-guard"
 
 type FormulaGuardName = NonNullable<FormulaGuardContext["names"]>[number]
@@ -296,9 +296,10 @@ describe("AC-XF-4 (PD-5): EXCEL_DOTTED_BUILTINS", () => {
     expect(source).toContain(
       "https://support.microsoft.com/en-us/office/excel-functions-alphabetical-b3944572-255d-4efb-bb96-c6d90033e188",
     )
-    expect(EXCEL_DOTTED_BUILTINS.length).toBe(70)
-    expect(new Set(EXCEL_DOTTED_BUILTINS).size).toBe(70)
-    for (const name of ["STDEV.S", "NORM.DIST", "PERCENTILE.INC", "CEILING.MATH", "T.DIST.2T", "FORECAST.ETS.CONFINT"])
+    // 1.3.5 BK-D2: 70 from the alphabetical page + ECMA.CEILING ([MS-XLSX] Functions, research/05d).
+    expect(EXCEL_DOTTED_BUILTINS.length).toBe(71)
+    expect(new Set(EXCEL_DOTTED_BUILTINS).size).toBe(71)
+    for (const name of ["STDEV.S", "NORM.DIST", "PERCENTILE.INC", "CEILING.MATH", "T.DIST.2T", "FORECAST.ETS.CONFINT", "ECMA.CEILING"])
       expect(EXCEL_DOTTED_BUILTINS).toContain(name)
     for (const name of EXCEL_DOTTED_BUILTINS) {
       expect(name).toBe(name.toUpperCase())
@@ -319,6 +320,59 @@ describe("AC-XF-4 (PD-5): EXCEL_DOTTED_BUILTINS", () => {
     expectRefused("=_xludf.ANY(1)", "F-2")
     expectRefused("=_xlfn._xludf.ANY(1)", "F-2")
     expectRefused("=_XLUDF.any", "F-2")
+  })
+})
+
+// 1.3.5 BK-D2 (CS-4, C16): a called identifier must be an Excel built-in or a listed defined name.
+describe("CS-4: EXCEL_BUILTIN_FUNCTIONS, unknown called identifiers refuse (F-6)", () => {
+  const NO_NAMES: FormulaGuardContext = { ...CTX, names: [] }
+  test("pinned list: source, retrieval date, count, upper case, no overlap with the refused list", async () => {
+    const source = await Bun.file(new URL("../constants.ts", import.meta.url)).text()
+    expect(source).toContain("BK-D1, retrieved 2026-11-19")
+    expect(source).toContain("https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/5d1b6d44-6fc1-4ecd-8fef-0b27406cc2bf")
+    // research/05d: 521 names on the alphabetical page minus 19 refused, plus ECMA.CEILING; the
+    // other [MS-XLSX]-only names have no function page and stay refused.
+    expect(EXCEL_BUILTIN_FUNCTIONS.length).toBe(505)
+    expect(new Set(EXCEL_BUILTIN_FUNCTIONS).size).toBe(505)
+    for (const name of ["FIELDVALUE", "LONGTEXT", "PQSOURCE", "PYTHON_STR", "PYTHON_TYPE", "PYTHON_TYPENAME", "QUERYSTRING"]) {
+      expect(EXCEL_BUILTIN_FUNCTIONS).not.toContain(name)
+      expectRefused(`=${name}(A1)`, "F-6", NO_NAMES)
+    }
+    expect([...EXCEL_BUILTIN_FUNCTIONS]).toEqual([...EXCEL_BUILTIN_FUNCTIONS].sort())
+    for (const name of EXCEL_BUILTIN_FUNCTIONS) {
+      expect(name).toMatch(/^[A-Z][A-Z0-9_.]*$/)
+      expect(EXCEL_REFUSED_FUNCTIONS as readonly string[]).not.toContain(name)
+      expect(name.startsWith("GET.")).toBe(false)
+    }
+    // The dotted list is exactly the dotted part of the full list.
+    expect(EXCEL_BUILTIN_FUNCTIONS.filter((name) => name.includes("."))).toEqual([...EXCEL_DOTTED_BUILTINS].sort())
+    for (const name of ["SUM", "XLOOKUP", "LET", "LAMBDA", "FILTER", "SEQUENCE", "TEXTJOIN", "INDIRECT", "ECMA.CEILING", "REGEXTEST"])
+      expect(EXCEL_BUILTIN_FUNCTIONS).toContain(name)
+  })
+
+  test("fails at base: an unknown called name with no defined names gives F-6", () => {
+    for (const formula of ["=FOOBAR(1)", "=MyHidden(A1)", "=myhidden (A1)", "=SUM(FOOBAR(1),2)", "=_xlfn.FOOBAR(1)", "=_xlfn._xlws.FOOBAR(1)"]) {
+      const verdict = expectRefused(formula, "F-6", NO_NAMES)
+      expect(verdict.message).toContain("not a known Excel function or defined name")
+    }
+  })
+
+  test("a listed defined name and LET/LAMBDA parameters may still be called", () => {
+    const named: FormulaGuardContext = { ...CTX, names: [{ name: "MyHidden", formula: "=LAMBDA(x,x*2)" }] }
+    expectAllowed("=MyHidden(A1)", named)
+    expectAllowed("=LET(f,LAMBDA(x,x+1),f(2))", NO_NAMES)
+    expectAllowed("=MAP(A1:A3,LAMBDA(v,v*2))", NO_NAMES)
+  })
+
+  test("every listed built-in may be called, plain and with the file-format prefixes", () => {
+    for (const name of EXCEL_BUILTIN_FUNCTIONS) {
+      if (name === "INDIRECT") continue // F-10 literal-only, covered by T-SEC-29
+      expectAllowed(`=${name}(1)`, NO_NAMES)
+      expectAllowed(`=_xlfn.${name.toLowerCase()}(1)`, NO_NAMES)
+    }
+    expectAllowed("=_xlfn._xlws.FILTER(A1:A3,B1:B3)", NO_NAMES)
+    expectAllowed("=_xlfn._xlws.SORT(A1:A3)", NO_NAMES)
+    expectAllowed("=ECMA.CEILING(A1,2)", NO_NAMES)
   })
 })
 

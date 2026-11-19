@@ -288,10 +288,10 @@ describe("ST-14 table (SC-27..SC-30)", () => {
 
 describe("U-BR-06 P2 body", () => {
   test("title and host accepted", async () => {
-    expect(await admit(req("/swarm/session", { body: { title: "Doc chat", host: "Excel" } }), config)).toEqual({
+    expect(await admit(req("/swarm/session", { body: { title: "Doc chat", host: "Word" } }), config)).toEqual({
       kind: "proxy",
       route: "P2",
-      host: "Excel",
+      host: "Word",
       title: "Doc chat",
       token: TOKEN,
       tokenHost: "Word",
@@ -317,6 +317,12 @@ describe("U-BR-06 P2 body", () => {
     ["null body", null],
   ])("rejects %s", async (_name, body) => {
     expect(await code(req("/swarm/session", { body }))).toBe("400 FIELD_NOT_ALLOWED")
+  })
+  // 1.3.5 BK-B2 (CS-7): the session host must be the presenting token's paired host. A Word token cannot create an
+  // Excel session (refused with 400, not silently rewritten, so a pane bug stays visible).
+  test("CS-7: a Word token asking for an Excel session is refused", async () => {
+    expect(await code(req("/swarm/session", { body: { host: "Excel" } }))).toBe("400 FIELD_NOT_ALLOWED")
+    expect(await code(req("/swarm/session", { body: { title: "Doc chat", host: "Excel" } }))).toBe("400 FIELD_NOT_ALLOWED")
   })
   test("title of exactly 200 chars is accepted", async () => {
     expect(await code(req("/swarm/session", { body: { host: "Word", title: "t".repeat(200) } }))).toBe("proxy")

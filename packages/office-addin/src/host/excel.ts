@@ -5,7 +5,7 @@
 // ever named (FR-15).
 import { OFFICE_CONTEXT_WHOLE } from "../constants"
 import { completeWrite, prepareWrite, type Refusal, type WriteAction } from "../excel"
-import type { ContextScope } from "../state/prompt"
+import { selectionCap, type ContextScope } from "../state/prompt"
 import { errorDetail, failWith, refusedTarget, unsupported, type ExcelChanged, type ExcelHost } from "./types"
 
 // Reads the selection, then plans the write: target, refusals, assignments (FR-02:
@@ -96,7 +96,15 @@ export function excelHost(): ExcelHost {
         if (located && scope !== OFFICE_CONTEXT_WHOLE)
           return { ok: false as const, code: "office.error.selectionUnsupported" as const, detail: located }
         if (located) return { ok: false as const, code: "office.error.readFailed" as const, detail: located }
-        range.load("values")
+        // C22 (1.3.5 BK-D2): a selection loads only the block the prompt keeps (whole rows from
+        // the top within OFFICE_SELECTION_MAX_CELLS; ExcelApi 1.1 getCell/getBoundingRect, as in
+        // plan()), never the whole selection. address and size stay the selection's.
+        const cap = selectionCap(range.rowCount, range.columnCount)
+        const block =
+          scope === OFFICE_CONTEXT_WHOLE || (cap.rows === range.rowCount && cap.columns === range.columnCount)
+            ? range
+            : range.getCell(0, 0).getBoundingRect(range.getCell(cap.rows - 1, cap.columns - 1))
+        block.load("values")
         await context.sync()
         return {
           ok: true as const,
@@ -105,7 +113,7 @@ export function excelHost(): ExcelHost {
           address: range.address,
           rowCount: range.rowCount,
           columnCount: range.columnCount,
-          values: range.values,
+          values: block.values,
         }
       }).catch(failWith("office.error.readFailed"))
     },

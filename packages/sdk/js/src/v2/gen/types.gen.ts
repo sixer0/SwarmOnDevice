@@ -10812,6 +10812,9 @@ export type SessionOfficeActionResultData = {
   body?: {
     result: OfficeActionResult
   }
+  headers?: {
+    "x-swarm-desktop-nonce"?: string
+  }
   path: {
     sessionID: string
     requestID: string

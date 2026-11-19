@@ -9,7 +9,9 @@
  *  - deadline: the entry is closed, `office.action.cancelled` (`deadline`) is published and the tool gets
  *    `OFFICE_PANE_UNAVAILABLE` (a late post: 410);
  *  - Stop: the tool fiber is interrupted; a published entry is closed and `office.action.cancelled` (`aborted`) is
- *    published (a late post: 410); a queued entry was never seen by a pane and simply leaves the queue.
+ *    published (a late post: 410); a queued entry was never seen by a pane and simply leaves the queue;
+ *  - session idle: `cancelSession`, called by the Office tools' `session.idle` listener (`tool/office.ts`, row BK-C1,
+ *    review 47 N9), closes whatever of that session is still open the same way as Stop.
  *
  *  Binding (SEC-16): a result is accepted only for a published entry of the path's session and only when it echoes the
  *  entry's `requestID`, `callID` and `action`. A mismatch or a malformed result is refused (400) and the entry stays
@@ -259,7 +261,8 @@ export interface Interface {
     result: unknown
   }) => Effect.Effect<void, ResultRefused>
   /** Cancel every action of a session: a published one is closed (late post: 410) with `office.action.cancelled`
-   *  (`aborted`), a queued one leaves the queue; their callers are interrupted. */
+   *  (`aborted`), a queued one leaves the queue; their callers are interrupted. Called on `session.idle` by
+   *  `tool/office.ts`. */
   readonly cancelSession: (sessionID: string) => Effect.Effect<void>
 }
 

@@ -129,17 +129,46 @@ function selectionPart(selection: SelectionRead | undefined) {
       kept.length < text.length ? `[Selection cut: first ${kept.length} of ${text.length} characters]` : undefined
     return { content: kept, target: selectionTarget("word", kept), note }
   }
+  // C22 (1.3.5 BK-D2): the host loads only the capped block, so the selection's size is taken
+  // from its address (rows x columns of the A1 range); values are the fallback.
   const values = selection.values
-  if (valuesToTsv(values) === "") return undefined
-  const width = values[0]?.length ?? 0
-  const total = values.length * width
-  const columns = Math.min(width, OFFICE_SELECTION_MAX_CELLS)
-  const rows = Math.max(1, Math.floor(OFFICE_SELECTION_MAX_CELLS / Math.max(1, columns)))
-  const kept = values.slice(0, rows).map((row) => row.slice(0, columns))
-  const count = kept.length * columns
+  const size = addressSize(selection.address) ?? { rows: values.length, columns: values[0]?.length ?? 0 }
+  const total = size.rows * size.columns
+  const cap = selectionCap(size.rows, size.columns)
+  const kept = values.slice(0, cap.rows).map((row) => row.slice(0, cap.columns))
+  const count = kept.length * cap.columns
   const note = count < total ? `[Selection cut: first ${count} of ${total} cells]` : undefined
+  // An empty selection is no selection; an empty first block of a larger one still names it.
+  if (valuesToTsv(kept) === "" && !note) return undefined
   const content = `${selection.address}\n${valuesToTsv(kept)}`
   return { content, target: selectionTarget("excel", content), note }
+}
+
+/**
+ * C22 (1.3.5 BK-D2): the block of an Excel selection that reaches the prompt, whole rows from
+ * the top within OFFICE_SELECTION_MAX_CELLS. The Excel host loads only this block.
+ */
+export function selectionCap(rowCount: number, columnCount: number) {
+  const columns = Math.min(columnCount, OFFICE_SELECTION_MAX_CELLS)
+  const rows = Math.min(rowCount, Math.max(1, Math.floor(OFFICE_SELECTION_MAX_CELLS / Math.max(1, columns))))
+  return { rows, columns }
+}
+
+const SHEET_ROWS = 1_048_576
+const SHEET_COLUMNS = 16_384
+
+// Rows x columns of the cells part of a Range.address ("Sheet1!B2:D9", "'Q 1'!C:C", "Sheet1!3:5").
+function addressSize(text: string) {
+  const cells = text.slice(text.lastIndexOf("!") + 1).replaceAll("$", "")
+  const ends = cells.split(":")
+  if (ends.length > 2) return undefined
+  const parts = ends.map((end) => /^([A-Z]{1,3})?(\d{1,7})?$/i.exec(end))
+  if (parts.some((part) => !part || (!part[1] && !part[2]))) return undefined
+  const column = (letters: string) => [...letters.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0)
+  const [first, last] = [parts[0]!, parts[parts.length - 1]!]
+  const rows = first[2] && last[2] ? Math.abs(Number(last[2]) - Number(first[2])) + 1 : SHEET_ROWS
+  const columns = first[1] && last[1] ? Math.abs(column(last[1]) - column(first[1])) + 1 : SHEET_COLUMNS
+  return { rows, columns }
 }
 
 // FR-23 / FR-24, 1.3.5 FI-1 (register §7, §10.9): every turn sends two text parts. Part 1 is

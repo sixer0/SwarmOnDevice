@@ -106,7 +106,11 @@ function installBook(book: Book, options: FakeOptions = {}) {
           address: spill ? `${sheet.name}!${address(rowIndex, columnIndex, spill.rows, spill.columns).replace(/([A-Z]+)(\d+)/g, "$$$1$$$2")}` : "",
         }
       },
-      getSpillParentOrNullObject: () => ({ load, isNullObject: true, address: "" }),
+      // Office.js returns the sheet-qualified absolute address of the anchor ("Sheet1!$B$1").
+      getSpillParentOrNullObject: () => {
+        const parent = parts(sheet.cells[first]).spillParent
+        return { load, isNullObject: parent === undefined, address: parent ? `${sheet.name}!${parent.replace(/([A-Z]+)(\d+)/, "$$$1$$$2")}` : "" }
+      },
     }
   }
   const namedItems = (scope: string | undefined) => ({
@@ -218,9 +222,11 @@ const evaluate: NonNullable<Book["evaluate"]> = (formula) => {
   const upper = formula.toUpperCase()
   if (upper === "=SUM(B2:B5)") return { value: 10, formula: "=SUM(B2:B5)" }
   if (upper === "=1/0") return { value: "#DIV/0!", formula: "=1/0" }
-  if (upper === "=NOSUCH(1)") return { value: "#NAME?", formula: "=NOSUCH(1)" }
-  // T-SEC-33 simulated divergence: Excel stores a name the pre-check never saw.
-  if (upper === "=WEBSERVICEX(A1)") return { value: "#NAME?", formula: "=_xlfn.WEBSERVICE(A1)" }
+  // A listed built-in the running build lacks (BK-D2: an unknown name is refused before the write).
+  if (upper === "=GROUPBY(1)") return { value: "#NAME?", formula: "=GROUPBY(1)" }
+  // T-SEC-33 simulated divergence: Excel stores a name the pre-check never saw (BK-D2: the sent
+  // name must be a built-in to reach the write, so the twin rewrites ENCODEURL).
+  if (upper === "=ENCODEURL(A1)") return { value: "#NAME?", formula: "=_xlfn.WEBSERVICE(A1)" }
   const sequence = /^=SEQUENCE\((\d+)(?:,(\d+))?\)$/.exec(upper)
   if (sequence) return { value: 1, formula: upper, spill: { rows: Number(sequence[1]), columns: Number(sequence[2] ?? 1) } }
   return { value: 0, formula }
@@ -297,7 +303,7 @@ describe("AC-XF-1 set-formula writes the formula", () => {
 
 describe("AC-XF-5 error values", () => {
   test("=1/0 returns ok, verified false, errors [{a1, error}]", async () => {
-    const result = await both(base, (twin) => set(twin, { sheet: "Sheet1", address: "D1:D2", formulas: [["=1/0"], ["=NOSUCH(1)"]] }))
+    const result = await both(base, (twin) => set(twin, { sheet: "Sheet1", address: "D1:D2", formulas: [["=1/0"], ["=GROUPBY(1)"]] }))
     expect(result.outcome).toMatchObject({
       ok: true,
       verified: false,
@@ -365,9 +371,92 @@ describe("AC-XF-6 / T-SEC-31 spill", () => {
   })
 })
 
-describe("AC-XF-7 / T-SEC-33 post-write re-check F-R", () => {
-  test("a twin that normalises WEBSERVICEX( to _xlfn.WEBSERVICE( restores the snapshot and returns F-R", async () => {
+// 1.3.5 BK-D2 (CS-5, C26): a set-formula into a cell another formula spills into would turn that
+// anchor into #SPILL! outside `address`; it is refused before anything is written.
+describe("CS-5: set-formula into another formula's spill", () => {
+  const spilling = (extra: Partial<Book> = {}) =>
+    base({
+      sheets: [
+        {
+          name: "Sheet1",
+          cells: {
+            B1: { value: 1, formula: "=SEQUENCE(3)", spill: { rows: 3, columns: 1 } },
+            B2: { value: 0, spillParent: "B1" },
+            B3: { value: 0, spillParent: "B1" },
+          },
+        },
+      ],
+      ...extra,
+    })
+
+  test("fails at base: B1 spills to B1:B3, set_formula on B2 is refused and nothing is written", async () => {
+    const result = await both(spilling, (twin) => set(twin, { sheet: "Sheet1", address: "B2", formulas: [["=1+1"]] }))
+    expect(result.outcome).toMatchObject({ ok: false, action: ACTION, code: "OFFICE_WOULD_OVERWRITE_FORMULA", verified: false })
+    expect(result.outcome.message).toBe(
+      "Nothing was written: B2 is filled by the spill of the formula in B1, and writing there would turn it into #SPILL!. Clear or change B1 first, or include B1 in address.",
+    )
+    expect(result.assigned).toEqual([])
+    expect(cellsOf(result).B2).toEqual({ value: 0, spillParent: "B1" })
+    expect(result.outcome.data).toBeUndefined()
+  })
+
+  test("several cells and two anchors are named; the message stays within 300 characters", async () => {
+    const book = () =>
+      base({
+        sheets: [
+          {
+            name: "Sheet1",
+            cells: {
+              A1: { value: 1, formula: "=SEQUENCE(1,3)", spill: { rows: 1, columns: 3 } },
+              B1: { value: 0, spillParent: "A1" },
+              C1: { value: 0, spillParent: "A1" },
+              D1: { value: 1, formula: "=SEQUENCE(3)", spill: { rows: 3, columns: 1 } },
+              D2: { value: 0, spillParent: "D1" },
+              D3: { value: 0, spillParent: "D1" },
+            },
+          },
+        ],
+      })
+    const result = await both(book, (twin) =>
+      set(twin, { sheet: "Sheet1", address: "B1:D2", formulas: [["=1", "=2", "=3"], ["=4", "=5", "=6"]] }),
+    )
+    expect(result.outcome).toMatchObject({ ok: false, code: "OFFICE_WOULD_OVERWRITE_FORMULA" })
+    // D1 is inside the address (its formula is replaced), so only A1's spill blocks: B1 and C1.
+    expect(result.outcome.message).toContain("B1, C1 are filled by the spill of the formula in A1")
+    expect(result.outcome.message).not.toContain("D2")
+    expect(result.outcome.message!.length).toBeLessThanOrEqual(300)
+    expect(result.assigned).toEqual([])
+  })
+
+  test("the anchor itself inside the address: written, the replaced formula listed in changed only", async () => {
+    const result = await both(spilling, (twin) =>
+      set(twin, { sheet: "Sheet1", address: "B1:B2", formulas: [["=1+1"], ["=2+2"]] }),
+    )
+    expect(result.outcome).toMatchObject({ ok: true, data: { changed: ["B1", "B2"], errors: [] } })
+    expect(cellsOf(result).B3).toBeUndefined()
+  })
+
+  test("without the spill API (ExcelApi 1.12) the write runs as before", async () => {
+    const args = { sheet: "Sheet1", address: "B2", formulas: [["=1+1"]] }
+    installBook(spilling(), { sets: ALL_SETS.filter((set) => set !== "ExcelApi 1.12") })
+    const fromOffice = await officeExcelActions().setFormula(args, createSnapshotStore())
+    const memory = memoryExcelWorkbook(spilling({ spillApi: false }))
+    const fromMemory = await memory.setFormula(args, createSnapshotStore())
+    expect(fromMemory).toEqual(fromOffice)
+    expect(fromOffice).toMatchObject({ ok: true, spilled: null, data: { changed: ["B2"] } })
+  })
+
+  test("an unknown called name is refused before the write (CS-4), not after it", async () => {
     const result = await both(base, (twin) => set(twin, { sheet: "Sheet1", address: "C6", formulas: [["=WEBSERVICEX(A1)"]] }))
+    expect(result.outcome).toMatchObject({ ok: false, code: "OFFICE_FORMULA_REFUSED" })
+    expect(result.outcome.message).toStartWith("Nothing was written: C6 F-6 WEBSERVICEX")
+    expect(result.assigned).toEqual([])
+  })
+})
+
+describe("AC-XF-7 / T-SEC-33 post-write re-check F-R", () => {
+  test("a twin that normalises ENCODEURL( to _xlfn.WEBSERVICE( restores the snapshot and returns F-R", async () => {
+    const result = await both(base, (twin) => set(twin, { sheet: "Sheet1", address: "C6", formulas: [["=ENCODEURL(A1)"]] }))
     expect(result.outcome).toMatchObject({ ok: false, action: ACTION, code: "OFFICE_FORMULA_REFUSED" })
     expect(result.outcome.message).toContain("F-R")
     expect(result.outcome.message).toContain("F-1 WEBSERVICE")

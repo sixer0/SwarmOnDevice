@@ -3656,10 +3656,11 @@ export class Session2 extends HeyApiClient {
   /**
    * Answer an Office action
    *
-   * The Office pane's result for one pending office.action.requested event. Accepted once, only for its own session; 404 when nothing is pending under this id in this session, 410 after Stop or the deadline.
+   * The Office pane's result for one pending office.action.requested event, bridge-only: on a server the desktop app started, taken only with the desktop nonce the bridge adds, else 404 as for an unknown id. Accepted once, only for its own session; 404 when nothing is pending under this id in this session, 410 after Stop or the deadline.
    */
   public officeActionResult<ThrowOnError extends boolean = false>(
     parameters: {
+      "x-swarm-desktop-nonce"?: string
       sessionID: string
       requestID: string
       directory?: string
@@ -3673,6 +3674,7 @@ export class Session2 extends HeyApiClient {
       [
         {
           args: [
+            { in: "headers", key: "x-swarm-desktop-nonce" },
             { in: "path", key: "sessionID" },
             { in: "path", key: "requestID" },
             { in: "query", key: "directory" },

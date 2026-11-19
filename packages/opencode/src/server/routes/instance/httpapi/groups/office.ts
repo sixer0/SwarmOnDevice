@@ -4,6 +4,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "
 import { Authorization } from "../middleware/authorization"
 import { InstanceContextMiddleware } from "../middleware/instance-context"
 import { WorkspaceRoutingMiddleware, WorkspaceRoutingQuery } from "../middleware/workspace-routing"
+import { DesktopNonceHeaders } from "./autonomy"
 import { described } from "./metadata"
 
 // 1.3.5 row 32a (register 3.3, 5.2; 01b SEC-16..18): the Office pane's answer to one `office.action.requested` event.
@@ -73,6 +74,8 @@ export const OfficeApi = HttpApi.make("office")
         HttpApiEndpoint.post("actionResult", OfficePaths.actionResult, {
           params: { sessionID: SessionID, requestID: Schema.String },
           query: WorkspaceRoutingQuery,
+          // 1.3.5 row BK-B1 (CS-2): bridge-only. The desktop bridge adds the per-launch nonce on P9 (row BK-B2).
+          headers: DesktopNonceHeaders,
           payload: ActionResultPayload,
           success: described(HttpApiSchema.NoContent, "Result accepted"),
           error: [
@@ -86,7 +89,7 @@ export const OfficeApi = HttpApi.make("office")
             identifier: "session.officeActionResult",
             summary: "Answer an Office action",
             description:
-              "The Office pane's result for one pending office.action.requested event. Accepted once, only for its own session; 404 when nothing is pending under this id in this session, 410 after Stop or the deadline.",
+              "The Office pane's result for one pending office.action.requested event, bridge-only: on a server the desktop app started, taken only with the desktop nonce the bridge adds, else 404 as for an unknown id. Accepted once, only for its own session; 404 when nothing is pending under this id in this session, 410 after Stop or the deadline.",
           }),
         ),
       )

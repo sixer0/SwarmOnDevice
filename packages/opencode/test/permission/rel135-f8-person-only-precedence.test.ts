@@ -280,3 +280,31 @@ it.instance("F-8: what a person's rule allows besides still runs on it, with the
     expect(stub.calls).toEqual([])
   }),
 )
+
+// 1.3.5 row BK-B1 (CS-3, review N10): the person-only reader fails closed. A call whose shape cannot be read (here the
+// command is a getter that throws, read by `personOnlyCall`) under a person's "*": "allow", with the mode off and nobody
+// to ask, is refused as own_api with the same audit line. Before, the throw was logged and the rule let the call run.
+it.instance("CS-3: a call the person-only reader cannot read is refused, not run on the person's rule", () =>
+  Effect.gen(function* () {
+    const test = yield* TestInstance
+    const permission = yield* Permission.Service
+    const root = yield* newRoot
+    const input = bash(root.id, "echo unreadable", test.directory)
+    const metadata: Record<string, unknown> = { workdir: test.directory }
+    Object.defineProperty(metadata, "command", {
+      enumerable: true,
+      get() {
+        throw new Error("synthetic unreadable command")
+      },
+    })
+    expectRefused(yield* settled({ ...input, metadata }))
+    expect(yield* permission.list()).toEqual([])
+    // In the mode the same refusal leaves the own_api audit line (mode off keeps no audit, as for F-8 above).
+    yield* modeOn(root.id)
+    expectRefused(yield* settled({ ...input, metadata }))
+    expect(stub.calls).toEqual([])
+    expect(
+      (yield* decisions(root.id)).map((line) => [line.permission, line.class, line.decision, line.category, line.decidedBy]),
+    ).toEqual([["bash", "X", "reject", "own_api", "system:shipped_rule"]])
+  }),
+)

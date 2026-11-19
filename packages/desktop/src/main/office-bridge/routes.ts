@@ -190,6 +190,7 @@ export function composeBridgeRoutes(context: BridgeRoutesContext, options: Bridg
     serverUrl: context.config.serverUrl,
     username: context.config.username,
     password: context.config.password,
+    desktopNonce: context.config.desktopNonce,
     workspace: context.paths.workspace,
     fetch: options.fetch ?? runtimeFetch,
     log,

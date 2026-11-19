@@ -91,7 +91,13 @@ const text = (result: UpstreamResult) =>
   result.kind === "buffered" ? new TextDecoder().decode(result.body) : "<stream>"
 
 /** A well-formed pane request through admit(), with extra headers the pane might add or an attacker might set. */
-async function admitted(target: string, method: string, headers: Record<string, string>, body?: unknown) {
+async function admitted(
+  target: string,
+  method: string,
+  headers: Record<string, string>,
+  body?: unknown,
+  tokenHost: "Word" | "Excel" = "Word",
+) {
   const raw = body === undefined ? undefined : new TextEncoder().encode(JSON.stringify(body))
   const request: AdmitRequest = {
     method,
@@ -106,7 +112,7 @@ async function admitted(target: string, method: string, headers: Record<string, 
     }),
     ...(raw ? { body: raw } : {}),
   }
-  const admission = await admit(request, { port: PORT, verifyToken: (token) => (token === TOKEN ? "Word" : undefined) })
+  const admission = await admit(request, { port: PORT, verifyToken: (token) => (token === TOKEN ? tokenHost : undefined) })
   if (admission.kind !== "proxy") throw new Error(`not proxied: ${JSON.stringify(admission)}`)
   return admission
 }
@@ -228,7 +234,8 @@ describe("U-BR-09: upstream request build (allow-listed headers, query, body)", 
   })
 
   test("P2 body is forced to title + ruleset + metadata, re-serialised", async () => {
-    const admission = await admitted("/swarm/session", "POST", {}, { title: "Q3 plan", host: "Excel" })
+    // 1.3.5 CS-7: an Excel session needs an Excel token (admit refuses a host other than the token's).
+    const admission = await admitted("/swarm/session", "POST", {}, { title: "Q3 plan", host: "Excel" }, "Excel")
     const sidecar = stub(ok)
     await upstream(sidecar.fetch).forward(admission)
     const body = JSON.parse(new TextDecoder().decode(sidecar.calls[0].init.body))
@@ -660,5 +667,72 @@ describe("1.3.5 ruleset, P9 and legacy sessions", () => {
     const built = buildUpstreamRequest(admission, { serverUrl: SERVER, username: "opencode", password: PASSWORD, workspace: WORKSPACE })
     expect(new URL(built!.url).pathname).toBe(`/session/${SID}/office/action/${RID}`)
     expect(JSON.parse(new TextDecoder().decode(built!.init.body))).toEqual({ result })
+  })
+})
+
+// 1.3.5 BK-B2 (CS-2 bridge side): the P9 result route is bridge-only on a desktop-launched sidecar. The bridge adds the
+// per-launch desktop nonce as `x-swarm-desktop-nonce` on the P9 forward only: never on P1-P8, never on the P9 ownership
+// read, and never in a log record. Without a nonce in `start` (serve mode, L2) nothing is added.
+describe("BK-B2 CS-2: desktop nonce on P9 only", () => {
+  const NONCE = "N".repeat(21) + "_-" + "n".repeat(20)
+  const RID = "ofa_0123456789abABCDEFGHIJKLMN"
+  const result = { ok: true, action: "office_word_read", requestID: RID, callID: "call_1" }
+  const p9: ProxyAdmission = { ...base, route: "P9", sessionID: SID, requestID: RID, result }
+  const p9ok = (call: Call) =>
+    new URL(call.url).pathname === `/session/${SID}` ? json(owned()) : new Response(null, { status: 204 })
+
+  test("P9 forward carries the nonce; its ownership read does not", async () => {
+    const logged: unknown[] = []
+    const sidecar = stub(p9ok)
+    const answer = await createUpstream({
+      serverUrl: SERVER,
+      username: "opencode",
+      password: PASSWORD,
+      desktopNonce: NONCE,
+      workspace: WORKSPACE,
+      fetch: sidecar.fetch,
+      log: (...args) => logged.push(args),
+    }).forward(p9)
+    expect(answer.status).toBe(204)
+    expect(sidecar.calls).toHaveLength(2)
+    expect(sidecar.calls[0].init.headers).not.toHaveProperty("x-swarm-desktop-nonce")
+    expect(sidecar.calls[1].init.headers).toEqual({
+      authorization: AUTH,
+      accept: "application/json",
+      "accept-encoding": "identity",
+      "content-type": "application/json",
+      "x-swarm-desktop-nonce": NONCE,
+    })
+    expect(JSON.stringify(logged)).not.toContain(NONCE)
+  })
+
+  test.each(ADMISSIONS.map((admission) => [admission.route, admission] as const))(
+    "%s never carries the nonce (forward and ownership read)",
+    async (_route, admission) => {
+      const sidecar = stub(ok)
+      await createUpstream({
+        serverUrl: SERVER,
+        username: "opencode",
+        password: PASSWORD,
+        desktopNonce: NONCE,
+        workspace: WORKSPACE,
+        fetch: sidecar.fetch,
+      }).forward(admission)
+      expect(sidecar.calls.length).toBeGreaterThan(0)
+      for (const call of sidecar.calls) expect(Object.keys(call.init.headers)).not.toContain("x-swarm-desktop-nonce")
+    },
+  )
+
+  test("serve mode (no nonce in start): P9 is sent without the header", async () => {
+    const sidecar = stub(p9ok)
+    expect((await upstream(sidecar.fetch).forward(p9)).status).toBe(204)
+    expect(Object.keys(sidecar.calls[1].init.headers)).not.toContain("x-swarm-desktop-nonce")
+  })
+
+  test("buildUpstreamRequest adds the header for P9 only", () => {
+    const config = { serverUrl: SERVER, username: "opencode", password: PASSWORD, desktopNonce: NONCE, workspace: WORKSPACE }
+    expect(buildUpstreamRequest(p9, config)!.init.headers["x-swarm-desktop-nonce"]).toBe(NONCE)
+    for (const admission of ADMISSIONS)
+      expect(buildUpstreamRequest(admission, config)!.init.headers).not.toHaveProperty("x-swarm-desktop-nonce")
   })
 })

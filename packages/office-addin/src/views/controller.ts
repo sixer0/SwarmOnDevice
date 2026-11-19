@@ -16,6 +16,7 @@
 // ruleset) shows K19 (AC-LEG-1).
 import { batch, createSignal } from "solid-js"
 import {
+  OFFICE_ACTION_IDS,
   OFFICE_BODY_LIMIT_BYTES,
   OFFICE_CONTEXT_SELECTION,
   OFFICE_HOST_EXCEL,
@@ -25,6 +26,7 @@ import {
   OFFICE_SESSION_RULESET_LEGACY,
   OFFICE_WRITE_ACTION_IDS,
   type OfficeActionId,
+  type OfficeActionResult,
 } from "../constants"
 import { officeExcelActions } from "../actions/excel"
 import {
@@ -63,7 +65,7 @@ import {
   writeToken,
   type PaneStore,
 } from "../state/storage"
-import { initialStream, replies, type Reply, type StreamState } from "../state/stream"
+import { initialStream, replies, silentReply, type Reply, type StreamState } from "../state/stream"
 import { officeSelect, type ActivityTarget, type RevertOutcome } from "./activity"
 
 export type Timers = {
@@ -167,6 +169,8 @@ export type HistoryItem =
   | { kind: "reply"; reply: Reply }
   // A restored turn whose assistant messages hold no text (F-132-5): K18, no Retry.
   | { kind: "empty"; id: string }
+  // BK-E (C25b, U18 O-7): the restored turn's Office actions, read-only (no snapshotID, no Revert).
+  | { kind: "activity"; id: string; entries: RunnerActivity[] }
 
 // `empty`: K18; `turn` set = the Retry button resends that live turn's instruction.
 export type ThreadItem =
@@ -192,13 +196,50 @@ function restoredTarget(context: string) {
   return match ? selectionTarget(match[1] as "word" | "excel", match[3]!) : undefined
 }
 
+const record = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
+
+const isActionId = (value: unknown): value is OfficeActionId =>
+  typeof value === "string" && (OFFICE_ACTION_IDS as readonly string[]).includes(value)
+
+// BK-E (C25b, U18 O-7; register §2.5): a finished Office tool part of a restored message as a
+// runner activity entry, so views/activity.tsx draws the same line a live turn drew. Built from
+// `tool`, `state.status`, `state.input` and `metadata.ok/code` (tool/office.ts toOutput) only;
+// the output text is never parsed. No `snapshotID` and no `data`, so no Revert and no details:
+// the snapshot store is pane memory and is gone after a reload. The location comes from the
+// input (`requestTarget`), so a click still selects it. Running or pending parts are skipped.
+function restoredActivity(sessionID: string, part: unknown): RunnerActivity[] {
+  const tool = record(part)
+  const state = record(tool?.state)
+  const callID = typeof tool?.callID === "string" ? tool.callID : undefined
+  if (tool?.type !== "tool" || !isActionId(tool.tool) || !state || !callID) return []
+  if (state.status !== "completed" && state.status !== "error") return []
+  const action = tool.tool
+  const args = record(state.input) ?? {}
+  const metadata = record(state.metadata)
+  const ok = state.status === "completed" && metadata?.ok === true
+  const code = typeof metadata?.code === "string" ? metadata.code : undefined
+  const request = { sessionID, requestID: callID, callID, action, args, deadline: 0 }
+  const result = {
+    ok,
+    action,
+    requestID: callID,
+    callID,
+    ...(ok ? {} : { code: (code ?? "OFFICE_API_ERROR") as OfficeActionResult["code"] }),
+  }
+  return [{ type: "result", request, result, status: 204 }]
+}
+
 // History (P5) to plain thread items: user turns show the instruction (the last text part) and
 // a tag from the context part; assistant turns show their `text` parts only (FR-40, D5b). A
 // legacy turn without a context part restores without a tag (AC-CTX-4). Row 45 (F-132-5):
 // assistant messages without a text part (tool steps, reasoning only) are not shown; a user turn
-// answered only by such messages gets the K18 notice instead of an empty bubble.
+// answered only by such messages gets the K18 notice instead of an empty bubble. BK-E: a message
+// whose text parts are all blank counts as no text (C25a); the Office tool parts of a turn's
+// answers are listed read-only under its user item (C25b), as the live turn showed them.
 function historyItems(entries: HistoryEntry[]): HistoryItem[] {
-  const items = entries.flatMap((entry): HistoryItem[] => {
+  type Parsed = HistoryItem | { kind: "reply"; reply: Reply; activity: RunnerActivity[] }
+  const items = entries.flatMap((entry): Parsed[] => {
     const texts = entry.parts.flatMap((part) => (part.type === "text" && !part.synthetic ? [part.text] : []))
     if (entry.info.role === "user") {
       const context = texts.length > 1 ? texts[0] : undefined
@@ -226,17 +267,28 @@ function historyItems(entries: HistoryEntry[]): HistoryItem[] {
           providerID: info.providerID,
           modelID: info.modelID,
           completed: true,
-          ...(texts.length === 0 ? { noText: true } : {}),
+          ...(silentReply(texts, true) ? { noText: true } : {}),
         },
+        activity: entry.parts.flatMap((part) => restoredActivity(info.sessionID, part)),
       },
     ]
   })
+  const firstUser = items.findIndex((item) => item.kind === "user")
+  const activityOf = (list: Parsed[]) => list.flatMap((item) => ("activity" in item ? item.activity : []))
+  const log = (id: string, entries: RunnerActivity[]): HistoryItem[] =>
+    entries.length > 0 ? [{ kind: "activity", id, entries }] : []
   return items.flatMap((item, index): HistoryItem[] => {
-    if (item.kind !== "user") return item.kind === "reply" && item.reply.noText ? [] : [item]
+    if (item.kind !== "user") {
+      if (item.kind !== "reply") return [item]
+      const shown: HistoryItem[] = item.reply.noText ? [] : [{ kind: "reply", reply: item.reply }]
+      // Answers before any user turn keep their own log in place.
+      return firstUser < 0 || index < firstUser ? [...log(item.reply.messageID, activityOf([item])), ...shown] : shown
+    }
     const next = items.findIndex((other, at) => at > index && other.kind === "user")
     const answers = items.slice(index + 1, next < 0 ? items.length : next)
     const silent = answers.length > 0 && answers.every((other) => other.kind === "reply" && other.reply.noText)
-    return silent ? [item, { kind: "empty", id: item.id }] : [item]
+    const head = [item, ...log(item.id, activityOf(answers))]
+    return silent ? [...head, { kind: "empty", id: item.id }] : head
   })
 }
 
@@ -781,6 +833,7 @@ export function createPaneController(deps: PaneDeps) {
       const past: ThreadItem[] = history().map((item): ThreadItem => {
         if (item.kind === "user") return { kind: "user", key: `h-${item.id}`, text: item.text, tag: item.tag }
         if (item.kind === "empty") return { kind: "empty", key: `he-${item.id}` }
+        if (item.kind === "activity") return { kind: "activity", key: `ha-${item.id}`, entries: item.entries }
         return { kind: "reply", key: `h-${item.reply.messageID}`, reply: item.reply, streaming: false }
       })
       const seen = new Set(history().flatMap((item) => (item.kind === "reply" ? [item.reply.messageID] : [])))

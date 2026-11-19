@@ -299,7 +299,7 @@ describe.skipIf(!L2_ENABLED)("SD-1 I-BR-20 through the bridge and a real sidecar
 
   test("I-BR-20 an untitled Office session's title call carries none of the markers (U-SD-04 over the wire)", async () => {
     const workspace = bridge!.workspace
-    const created = await authed({ method: "POST", path: "/swarm/session", body: { host: "Excel" } })
+    const created = await authed({ method: "POST", path: "/swarm/session", body: { host: "Word" } }) // 1.3.5 CS-7: the token is a Word pairing
     expect(created.status).toBe(200)
     const office = (created.json() as { id: string }).id
     const stream = await openEvents(tls, { token })

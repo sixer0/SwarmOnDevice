@@ -758,6 +758,8 @@ describe("H-34-1 a row over the cap: rest of the row and the rows below are stil
     )
     expect((run.outcome[0].data as { cells: unknown[] }).cells.length).toBe(OFFICE_EXCEL_READ_MAX_CELLS)
     expect((run.outcome[0].data as { nextAddress: string }).nextAddress).toBe(`${columnName(10_000)}1`)
+    // 1.3.5 BK-D2 (H-39-1): the rows below the cut row are named, so no row is silently skipped.
+    expect(run.outcome[0].message).toBe(`Rows 2-10001 were not read: read A2:${columnName(10_000)}10001 after nextAddress.`)
   })
 })
 

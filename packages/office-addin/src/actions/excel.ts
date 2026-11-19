@@ -415,6 +415,7 @@ async function readRange(source: ExcelSource, name: string, parsed: Parsed, incl
   const cells: Cell[] = []
   let used = 2 // "[]"
   let next: ExcelArea | undefined
+  let belowMessage: string | undefined
   let lastRow = target.rowIndex
   const end = target.rowIndex + target.rowCount
   const perBlock = Math.max(1, Math.floor(BLOCK_CELLS / target.columnCount))
@@ -487,6 +488,13 @@ async function readRange(source: ExcelSource, name: string, parsed: Parsed, incl
           rowCount: 1,
           columnCount: target.columnIndex + target.columnCount - from,
         }
+        // 1.3.5 BK-D2 (H-39-1): nextAddress names only the rest of this row, so the rows below
+        // are named in `message` (allowed on an ok result, at most 300 characters). Only reached
+        // when a column of the rest is over a cap, so more than one row is always left below.
+        if (top + r + 1 < end) {
+          const below = { ...target, rowIndex: top + r + 1, rowCount: end - (top + r + 1) }
+          belowMessage = `Rows ${below.rowIndex + 1}-${end} were not read: read ${areaAddress(below)} after nextAddress.`
+        }
         break scan
       }
     }
@@ -498,6 +506,7 @@ async function readRange(source: ExcelSource, name: string, parsed: Parsed, incl
     ok: true,
     action: "office_excel_read",
     location: prefix + areaAddress(read),
+    ...(belowMessage ? { message: belowMessage } : {}),
     data: { cells, ...(next ? { nextAddress: areaAddress(next) } : {}), ...hidden },
   }
 }
@@ -844,6 +853,28 @@ async function setFormula(source: ExcelSource, args: FormulaArgs, snapshots: Sna
   }
 
   const before = await source.block(sheet.name, area, true)
+
+  // 1.3.5 BK-D2 (CS-5, C26): a target another formula spills into, with that formula's anchor
+  // outside `address`, would turn the anchor into #SPILL! outside the change report; refused
+  // before anything is written. An anchor inside `address` is replaced by this write, so its old
+  // spill goes away (the replaced formula is listed in `changed` only). Without the spill API
+  // (ExcelApi 1.12, `null`) such cells cannot be seen and the write runs as before.
+  const plain = cells.filter((cell) => !isFormula(before.formula[cell.r]?.[cell.c], before.value[cell.r]?.[cell.c]))
+  const parents = plain.length > 0 ? await source.spillParents(sheet.name, plain) : null
+  const blocked = plain.flatMap((cell, index) => {
+    const anchor = parents?.[index]?.replaceAll("$", "").toUpperCase()
+    const at = anchor ? parseAddress(anchor) : undefined
+    const inside =
+      at?.rows !== undefined &&
+      at.columns !== undefined &&
+      at.rows[0] >= area.rowIndex &&
+      at.rows[0] < area.rowIndex + area.rowCount &&
+      at.columns[0] >= area.columnIndex &&
+      at.columns[0] < area.columnIndex + area.columnCount
+    return anchor && !inside ? [{ a1: cell.a1, anchor }] : []
+  })
+  if (blocked.length > 0) return refuse(FORMULA_ACTION, "OFFICE_WOULD_OVERWRITE_FORMULA", spillMessage(blocked))
+
   await source.writeFormula(sheet.name, area, args.formulas)
   const after = await source.block(sheet.name, area, true)
   const restore = () =>
@@ -919,6 +950,28 @@ async function setFormula(source: ExcelSource, args: FormulaArgs, snapshots: Sna
       ? { ...lists, expected: excerpt(cells.find((cell) => cell.a1 === mismatch.a1)!.formula), actual: excerpt(mismatch.formula) }
       : lists,
   }
+}
+
+// CS-5 refusal text: cells grouped by the anchor whose spill fills them, at most
+// MESSAGE_CELLS_MAX cells, fewer when the message would pass 300 characters.
+function spillMessage(blocked: { a1: string; anchor: string }[]) {
+  const build = (shown: number) => {
+    const kept = blocked.slice(0, shown)
+    const anchors = [...new Set(kept.map((item) => item.anchor))]
+    const groups = anchors.map((anchor) => {
+      const list = kept.filter((item) => item.anchor === anchor).map((item) => item.a1)
+      return `${list.join(", ")} ${list.length === 1 ? "is" : "are"} filled by the spill of the formula in ${anchor}`
+    })
+    const more = shown < blocked.length ? " (and more)" : ""
+    const named = anchors.join(", ")
+    return (
+      `Nothing was written: ${groups.join("; ")}${more}, and writing there would turn ${anchors.length === 1 ? "it" : "them"} ` +
+      `into #SPILL!. Clear or change ${named} first, or include ${named} in address.`
+    )
+  }
+  let shown = Math.min(blocked.length, MESSAGE_CELLS_MAX)
+  while (shown > 1 && build(shown).length > 300) shown--
+  return build(shown)
 }
 
 // The guard's view of this workbook. A names-read failure is `names: null`, which the guard

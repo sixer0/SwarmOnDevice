@@ -4,7 +4,7 @@
 // recorded in `calls` so a test can assert what would reach Office.js.
 import { OFFICE_CONTEXT_WHOLE } from "../constants"
 import { address, completeWrite, prepareWrite, type ExcelValue, type Refusal, type WriteAction } from "../excel"
-import type { ContextScope } from "../state/prompt"
+import { selectionCap, type ContextScope } from "../state/prompt"
 import { refusedTarget, unsupported, type ExcelChanged, type ExcelHost, type HostFailure, type WordAnchor, type WordHost } from "./types"
 import { planWordWrite, sameAnchor, samePlan } from "./word"
 import { buildWordRead, wordOutlineOutcome, type WordActions, type WordSnapshot } from "../actions/word"
@@ -229,6 +229,11 @@ function grid(book: MemoryWorkbook, area: MemorySelection) {
   )
 }
 
+function capped(area: MemorySelection) {
+  const cap = selectionCap(area.rowCount, area.columnCount)
+  return { rowCount: cap.rows, columnCount: cap.columns }
+}
+
 function used(book: MemoryWorkbook): MemorySelection {
   const filled = [...book.cells.entries()]
     .filter((entry) => entry[1] !== "" && entry[1] !== null && entry[1] !== undefined)
@@ -302,7 +307,8 @@ export function memoryExcelHost(
         address: `${book.sheet}!` + address(area.rowIndex, area.columnIndex, area.rowCount, area.columnCount),
         rowCount: area.rowCount,
         columnCount: area.columnCount,
-        values: grid(book, area),
+        // C22 (1.3.5 BK-D2): like excel.ts, a selection returns only the capped block.
+        values: grid(book, scope === OFFICE_CONTEXT_WHOLE ? area : { ...area, ...capped(area) }),
       }
     },
     preview: async (action, reply) => {
