@@ -18,6 +18,8 @@ import PROMPT_PLANNER from "./prompt/planner.txt"
 import PROMPT_VERIFIER from "./prompt/verifier.txt"
 import PROMPT_DATA_COLLECTOR from "./prompt/data-collector.txt"
 import PROMPT_DOCUMENT_WRITER from "./prompt/document-writer.txt"
+import PROMPT_INIT_CHECK from "./prompt/init-check.txt"
+import { InitCheck } from "@/command/init-check"
 import { Permission } from "@/permission"
 import { AutonomyTable } from "@/permission/autonomy-table"
 import { DATUM_STUDIO_MCP, DatumStudioMcp } from "@/mcp/datum-studio"
@@ -320,6 +322,35 @@ const layer = Layer.effect(
             options: {},
             mode: "subagent",
             native: true,
+          },
+          // 1.3.5 row IN-5 (U21, C71): the check at the end of /init. Hidden (the /init template names it) and read only:
+          // the rules after `user` deny everything but reading the project and the init_check tool, so neither a
+          // person's baseline "ask" nor a standing grant gives it a write, a shell, a task or the web. U20: it can only
+          // report; the /init session drops the lines it lists through the block guard.
+          [InitCheck.AGENT]: {
+            name: InitCheck.AGENT,
+            description: `Runs the check at the end of /init: finds lines of the /init block and init notes that repeat or contradict the person's own instructions and notes. Reads only. Started by /init.`,
+            prompt: PROMPT_INIT_CHECK,
+            permission: Permission.merge(
+              defaults,
+              user,
+              Permission.fromConfig(
+                {
+                  "*": "deny",
+                  read: { "*": "allow", "*.env": "deny", "*.env.*": "deny", "*.env.example": "allow" },
+                  grep: "allow",
+                  glob: "allow",
+                  list: "allow",
+                  init_check: "allow",
+                  external_directory: "deny",
+                },
+                { shipped: true },
+              ),
+            ),
+            options: {},
+            mode: "subagent",
+            native: true,
+            hidden: true,
           },
           compaction: {
             name: "compaction",

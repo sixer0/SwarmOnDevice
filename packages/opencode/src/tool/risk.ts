@@ -317,7 +317,7 @@ const SENSITIVE_FILES = new Set([
   // Git.
   ".gitconfig", ".gitattributes", ".gitmodules", ".gitignore",
   // Rules for the agent.
-  "swarm.json", "swarm.jsonc", "opencode.json", "opencode.jsonc", "tui.json", "tui.jsonc", "agents.md", "claude.md", "context.md", "gemini.md", ".cursorrules", ".windsurfrules", ".mcp.json",
+  "swarm.json", "swarm.jsonc", "opencode.json", "opencode.jsonc", "tui.json", "tui.jsonc", "swarm.md", "agents.md", "claude.md", "context.md", "gemini.md", ".cursorrules", ".windsurfrules", ".mcp.json",
   // Shells, and what they source.
   ".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_aliases", ".profile", ".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".kshrc", ".cshrc", ".tcshrc", ".inputrc", ".envrc",
   // Tool settings that can run something or redirect where it fetches from.

@@ -14,6 +14,8 @@ import { TaskTool } from "./task"
 import { Database } from "@opencode-ai/core/database/database"
 import { TodoWriteTool } from "./todo"
 import { RememberTool } from "./remember"
+import { InitCheckTool } from "./init-check"
+import { InitCheck } from "@/command/init-check"
 import { SkillDraftTool } from "./skill_draft"
 import { Memory } from "@/memory/memory"
 import { WebFetchTool } from "./webfetch"
@@ -113,6 +115,7 @@ const layer = Layer.effect(
     const question = yield* QuestionTool
     const todo = yield* TodoWriteTool
     const remember = yield* RememberTool
+    const initCheck = yield* InitCheckTool
     const skillDraft = yield* SkillDraftTool
     const memory = yield* Memory.Service
     const lsptool = yield* LspTool
@@ -235,6 +238,7 @@ const layer = Layer.effect(
           search: Tool.init(websearch),
           skill: Tool.init(skilltool),
           remember: Tool.init(remember),
+          initCheck: Tool.init(initCheck),
           skillDraft: Tool.init(skillDraft),
           patch: Tool.init(patchtool),
           question: Tool.init(question),
@@ -260,6 +264,7 @@ const layer = Layer.effect(
             tool.fetch,
             tool.todo,
             tool.remember,
+            tool.initCheck,
             tool.search,
             tool.skill,
             tool.skillDraft,
@@ -285,7 +290,8 @@ const layer = Layer.effect(
     })
 
     const describeTask = Effect.fn("ToolRegistry.describeTask")(function* (agent: Agent.Info) {
-      const items = (yield* agents.list()).filter((item) => item.mode !== "primary")
+      // 1.3.5 IN-5: a hidden built-in subagent (init-check) is started by name from its command, never chosen from this list.
+      const items = (yield* agents.list()).filter((item) => item.mode !== "primary" && !(item.native && item.hidden))
       const filtered = items.filter(
         (item) => Permission.evaluate("task", item.name, agent.permission).action !== "deny",
       )
@@ -320,6 +326,8 @@ const layer = Layer.effect(
         if (office) return false
         // Primary agents only: a subagent is where raw pages and files get read, and notes outlive the session.
         if (tool.id === RememberTool.id) return remembering && input.agent.mode !== "subagent"
+        // 1.3.5 IN-5: the /init check is the init-check subagent's tool only.
+        if (tool.id === InitCheckTool.id) return input.agent.name === InitCheck.AGENT
         // 01b section 6.2: an agent that may not load skills does not draft them either.
         if (tool.id === SkillDraftTool.id)
           return !Permission.disabled(["skill"], Permission.merge(input.agent.permission, input.permission ?? [])).has(

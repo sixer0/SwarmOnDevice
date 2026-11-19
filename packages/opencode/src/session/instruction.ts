@@ -20,6 +20,12 @@ import SWARM_RULES from "./prompt/swarm-rules.txt"
 /** Swarm's built-in rules (spec 191 §1.3, L49): always entry 0 of `system()`, for every agent, before any file. */
 export const PROMPT_SWARM_RULES: string = SWARM_RULES
 
+/**
+ * 1.3.5 IN-5: the project instruction file names in the order `instructionFiles` below reads them (CLAUDE.md only
+ * with claude_compat). Read by the /init check tool; a test pins it against `instructionFiles`.
+ */
+export const PROJECT_INSTRUCTION_FILES = ["SWARM.md", "AGENTS.md", "CLAUDE.md", "CONTEXT.md"] as const
+
 function extract(messages: SessionV1.WithParts[]) {
   const paths = new Set<string>()
   for (const msg of messages) {

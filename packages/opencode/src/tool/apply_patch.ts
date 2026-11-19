@@ -18,6 +18,7 @@ import DESCRIPTION from "./apply_patch.txt"
 import { FileSystem } from "@opencode-ai/core/filesystem"
 import { Format } from "../format"
 import * as Bom from "@/util/bom"
+import { InitBlock } from "../command/init-block"
 import { Archive } from "./archive"
 import { Autonomy } from "@/permission/autonomy"
 import { Session } from "@/session/session"
@@ -136,9 +137,11 @@ export const ApplyPatchTool = Tool.define(
             const oldContent = ""
             const newContent =
               hunk.contents.length === 0 || hunk.contents.endsWith("\n") ? hunk.contents : `${hunk.contents}\n`
-            const next = Bom.split(newContent)
-            const diff = trimDiff(createTwoFilesPatch(filePath, filePath, oldContent, next.text))
+            const split = Bom.split(newContent)
             const replaces = (yield* afs.existsSafe(filePath)) ? (yield* Bom.readFile(afs, filePath)).text : undefined
+            // 1.3.5 row IN-1 (U20, spec 05 G1-G9): an add onto an existing file is judged against what is there.
+            const next = { ...split, text: InitBlock.guard(replaces, split.text, path.relative(instance.worktree, filePath)) }
+            const diff = trimDiff(createTwoFilesPatch(filePath, filePath, oldContent, next.text))
 
             let additions = 0
             let deletions = 0
@@ -190,6 +193,17 @@ export const ApplyPatchTool = Tool.define(
               return yield* Effect.fail(new Error(`apply_patch verification failed: ${error}`))
             }
 
+            const movePath = hunk.move_path ? path.resolve(instance.directory, hunk.move_path) : undefined
+            const replaces =
+              movePath && (yield* afs.existsSafe(movePath)) ? (yield* Bom.readFile(afs, movePath)).text : undefined
+            // 1.3.5 row IN-1 (U20, spec 05 G1-G9): judged where the text lands (a move onto an existing file is judged
+            // against that file), on the final text, and stamped before the prompt.
+            newContent = InitBlock.guard(
+              movePath ? replaces : oldContent,
+              newContent,
+              path.relative(instance.worktree, movePath ?? filePath),
+            )
+
             const diff = trimDiff(createTwoFilesPatch(filePath, filePath, oldContent, newContent))
 
             let additions = 0
@@ -198,10 +212,6 @@ export const ApplyPatchTool = Tool.define(
               if (change.added) additions += change.count || 0
               if (change.removed) deletions += change.count || 0
             }
-
-            const movePath = hunk.move_path ? path.resolve(instance.directory, hunk.move_path) : undefined
-            const replaces =
-              movePath && (yield* afs.existsSafe(movePath)) ? (yield* Bom.readFile(afs, movePath)).text : undefined
 
             fileChanges.push({
               filePath,
@@ -339,8 +349,13 @@ export const ApplyPatchTool = Tool.define(
           }
           if (change.movePath && (yield* current(change.movePath)) !== change.replaces)
             return yield* Effect.fail(redo(change.movePath))
-          const text = now === change.oldContent ? change.newContent : FileSeen.merge(change.oldContent, change.newContent, now)
-          if (text === undefined) return yield* Effect.fail(redo(change.filePath))
+          const merged = now === change.oldContent ? change.newContent : FileSeen.merge(change.oldContent, change.newContent, now)
+          if (merged === undefined) return yield* Effect.fail(redo(change.filePath))
+          // A merge with what landed meanwhile keeps the /init block rules too (IN-1).
+          const text =
+            merged === change.newContent
+              ? merged
+              : InitBlock.guard(change.movePath ? change.replaces : now, merged, label(change.movePath ?? change.filePath))
           planned.push({ change, text })
         }
 
@@ -403,7 +418,9 @@ export const ApplyPatchTool = Tool.define(
             if (change.type === "update") updates.push({ file: target, event: "change" })
             written.push(target)
             // Inside the lock and after the formatter, so that what is remembered is what is on disk.
-            const final = (yield* format.file(target)) ? yield* Bom.syncFile(afs, target, change.bom) : text
+            // G10 (IN-1): a file holding the /init block is not formatted.
+            const final =
+              !InitBlock.holds(text) && (yield* format.file(target)) ? yield* Bom.syncFile(afs, target, change.bom) : text
             FileSeen.wrote(ctx.sessionID, target, final)
           }).pipe(
             Effect.mapError(

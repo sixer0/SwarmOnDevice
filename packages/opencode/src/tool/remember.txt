@@ -19,6 +19,8 @@ How to write a note:
 
 Mission index entry: after the final report of a mission, write exactly one entry with kind "index" and missionId, text "YYYY-MM-DD <mission-id> | <outcome> | triggers: k1, k2, k3 | docs/<mission-id>/10_report/report.md" (one line, at most 300 characters, at most 5 triggers: words a later request about the same subject would contain). Body (optional, up to 2000 characters): key decisions and what is still open. Writing it again for the same mission replaces it.
 
+/init notes: use kind "init" only when the person ran /init (no missionId), text "[swarm-init <key>] ..." with key L1 or L2-<group>, at most 300 characters, body at most 4000, at most 8 such notes. Writing again with the same key replaces its note, but a note the person edited is kept: say so in your reply.
+
 Recall before you re-investigate something the project may already know: recall with words searches the notes, recall with an id returns that note's body and checks its links. Recall writes nothing.
 
 To correct a note, remove it by its id (forget) and add the new one. When the user says to forget something, remove it. forget wins over recall, and recall over text; body and refs are only used with text.

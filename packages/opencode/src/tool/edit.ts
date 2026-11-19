@@ -22,6 +22,7 @@ import { assertExternalDirectoryEffect } from "./external-directory"
 import { Reach } from "./reach"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Bom from "@/util/bom"
+import { InitBlock } from "../command/init-block"
 import { Autonomy } from "@/permission/autonomy"
 import { checkpointFailedText } from "@/permission/autonomy-texts"
 import type { InstanceContext } from "@/project/instance-context"
@@ -236,7 +237,8 @@ export const EditTool = Tool.define(
                 const next = Bom.split(params.newString)
                 const desiredBom = next.bom
                 contentOld = ""
-                contentNew = next.text
+                // 1.3.5 row IN-1 (U20): a new file may hold the /init block only at its end; stamped before the prompt.
+                contentNew = InitBlock.guard(undefined, next.text, label)
                 diff = trimDiff(createTwoFilesPatch(filePath, filePath, contentOld, contentNew))
                 Secrets.assertNoPlaceholder(contentNew, contentOld, label)
                 const trust = yield* Reach.editTrust(ctx, instance, [filePath])
@@ -255,7 +257,7 @@ export const EditTool = Tool.define(
                 // 1.2.7 F-5: the write, not the prompt above, waits for a revert of this folder.
                 yield* Effect.gen(function* () {
                   yield* afs.writeWithDirs(filePath, Bom.join(contentNew, desiredBom))
-                  if (yield* format.file(filePath)) {
+                  if (!InitBlock.holds(contentNew) && (yield* format.file(filePath))) {
                     contentNew = yield* Bom.syncFile(afs, filePath, desiredBom)
                   }
                 }).pipe(ActionCheckpoint.checkpointWriteHold(instance.directory))
@@ -288,7 +290,9 @@ export const EditTool = Tool.define(
               })()
               const next = Bom.split(replaced)
               const desiredBom = source.bom || next.bom
-              contentNew = next.text
+              // 1.3.5 row IN-1 (U20, spec 05 G1-G9): checked on the final text, so a fuzzy match that moves a byte outside
+              // the /init block is refused too; the checksum is stamped before the prompt.
+              contentNew = InitBlock.guard(contentOld, next.text, label)
               Secrets.assertNoPlaceholder(contentNew, contentOld, label)
 
               diff = trimDiff(
@@ -317,7 +321,8 @@ export const EditTool = Tool.define(
               yield* Effect.gen(function* () {
                 saved = yield* checkpointBefore(ctx, instance, filePath, "edit")
                 yield* afs.writeWithDirs(filePath, Bom.join(contentNew, desiredBom))
-                if (yield* format.file(filePath)) {
+                // G10: a file holding the /init block is not formatted.
+                if (!InitBlock.holds(contentNew) && (yield* format.file(filePath))) {
                   contentNew = yield* Bom.syncFile(afs, filePath, desiredBom)
                 }
               }).pipe(ActionCheckpoint.checkpointWriteHold(instance.directory))
