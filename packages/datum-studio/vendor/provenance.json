@@ -135,12 +135,13 @@
   "rowPU2_135": "2026-11-19: 1.3.5 spec 04 row PU-2 (U12, U16, C55; spec 04 §2.3 print filter, AC-PUS-5/-6). 10 vendor files re-patched or copied -> patched (files[].patch_rowPU2_135, before = previous sha256): renderers print marks only where isPrintedMark (PEMASOK, PUSTAKA) in the HTML/DOCX rail, assumption rail, SUMBER/PROVENANS of tables and figures, derivations, verbatim reproduction and diagram node glyphs; internal marks stay data; the ink400 fallback for PUSTAKA in the rail glyph lookups. Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/pu2_diffs/ (svg.ts diff against the PU-1 version). counts recomputed from files[]: {\"files\": 628, \"copied\": 377, \"patched\": 189, \"replaced\": 12, \"added\": 50, \"bytes\": 10767915} -> {\"files\": 628, \"copied\": 374, \"patched\": 192, \"replaced\": 12, \"added\": 50, \"bytes\": 10773084} (+5169, equal to the delta). patch_rows += rowPU2-135-print-filter",
   "rowBKG2_135": "2026-11-19: 1.3.5 spec 04 row BK-G2 (U12, U13, C53; spec 04 §2.4 AC-PUS-7; 05c G2 C42, CS-8a, N-2). 2 vendor files re-patched (files[].patch_rowBKG2_135, before = previous sha256; statuses unchanged): engine/lint/language/comm-kitchen.ts (C-30 reports internal marks only, via isPrintedMark; mixed-case snake_case), engine/lint/language/tokenize.ts (English reference nouns and profile). Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/bk_g2_diffs/. counts recomputed from files[]: {\"files\": 628, \"copied\": 374, \"patched\": 192, \"replaced\": 12, \"added\": 50, \"bytes\": 10773084} -> {\"files\": 628, \"copied\": 374, \"patched\": 192, \"replaced\": 12, \"added\": 50, \"bytes\": 10774746} (+1662, equal to the delta). Lint closure sha changes (audit field only). patch_rows += rowBKG2-135-lint-splitter",
   "rowSK3_135": "2026-11-19: 1.3.5 spec 04 row SK-3 (U12, U16, U17, C55, C59; spec 04 §2.7 P10, P11, §1.4, §1.6; AC-PUS-8 guide part). 2 vendor files re-patched (files[].patch_rowSK3_135, before = previous sha256; statuses unchanged): docs/STUDIO-AGENT-GUIDE.md (PUSTAKA in the mark lists, print rule line, [PUSTAKA] marker, [PUBLIC-SOURCE] alias, file name Rev <X>.<NNN>, issue-letter bullet in 8.3), scripts/studio/mcp/resources.ts (recipe marker line). Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/sk3_diffs/. counts by delta: files/copied/patched/replaced/added unchanged; bytes 10774746 + 1984 + 88 = 10776818. patch_rows += rowSK3-135-agent-guide",
-  "rowF17_135": "2026-11-19: 1.3.5 row F-17 (C65; spec 04 §2.3-§2.6). 3 vendor files re-patched (files[].patch_rowF17_135, before = previous sha256): engine/diagram/core/spec.ts and engine/lint/structure/checks-a.ts (DATUM-34 asks a legend row only for printed marks PEMASOK/PUSTAKA), engine/html/blocks/semantic.ts (table3col auto spacer only after a rail that prints a line, DOCX parity). Status copied -> patched for semantic.ts and for checks-a.ts (its sha already differed from source since PU-1). Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/f17_diffs/. counts recomputed from files[]: {\"files\": 628, \"copied\": 374, \"patched\": 192, \"replaced\": 12, \"added\": 50, \"bytes\": 10776818} -> {\"files\": 628, \"copied\": 372, \"patched\": 194, \"replaced\": 12, \"added\": 50, \"bytes\": 10777637} (+819 = 266 + 163 + 390). patch_rows += rowF17-135-legend-margin"
+  "rowF17_135": "2026-11-19: 1.3.5 row F-17 (C65; spec 04 §2.3-§2.6). 3 vendor files re-patched (files[].patch_rowF17_135, before = previous sha256): engine/diagram/core/spec.ts and engine/lint/structure/checks-a.ts (DATUM-34 asks a legend row only for printed marks PEMASOK/PUSTAKA), engine/html/blocks/semantic.ts (table3col auto spacer only after a rail that prints a line, DOCX parity). Status copied -> patched for semantic.ts and for checks-a.ts (its sha already differed from source since PU-1). Diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/f17_diffs/. counts recomputed from files[]: {\"files\": 628, \"copied\": 374, \"patched\": 192, \"replaced\": 12, \"added\": 50, \"bytes\": 10776818} -> {\"files\": 628, \"copied\": 372, \"patched\": 194, \"replaced\": 12, \"added\": 50, \"bytes\": 10777637} (+819 = 266 + 163 + 390). patch_rows += rowF17-135-legend-margin",
+  "rowF19_135": "2026-11-19: 1.3.5 row F-19 (C74; review v5 N1). Status correction only, no file bytes changed: 3 files re-pinned by PU-1 (files[].patch_rowPU1_135, diffs in docs/2026-11-18_swarm_1_3_5_patch/implementation/pu1_diffs/) kept status copied although sha256 != source_sha256; status copied -> patched for engine/docx/blocks/semantic.ts, engine/docx/tables/style.ts, engine/html/tables/style.ts. counts recomputed from files[]: {\"files\": 628, \"copied\": 372, \"patched\": 194, \"replaced\": 12, \"added\": 50, \"bytes\": 10777637} -> {\"files\": 628, \"copied\": 369, \"patched\": 197, \"replaced\": 12, \"added\": 50, \"bytes\": 10777637} (bytes unchanged). After this row no copied entry has sha256 != source_sha256. patch_rows += rowF19-135-provenance-status"
  },
  "counts": {
   "files": 628,
-  "copied": 372,
-  "patched": 194,
+  "copied": 369,
+  "patched": 197,
   "replaced": 12,
   "added": 50,
   "bytes": 10777637
@@ -3439,7 +3440,7 @@
   },
   {
    "path": "src/lib/studio/engine/docx/blocks/semantic.ts",
-   "status": "copied",
+   "status": "patched",
    "bytes": 4441,
    "source_sha256": "bf89b821834e014074e2c73592891c60ac134182b9f0d78fa4dd2b76205cfb5a",
    "sha256": "1b9480ee479a491d9cfa44f281eb5ccbebf38eaf67f5ad1e8b4a3ad50876552a",
@@ -3823,7 +3824,7 @@
   },
   {
    "path": "src/lib/studio/engine/docx/tables/style.ts",
-   "status": "copied",
+   "status": "patched",
    "bytes": 13169,
    "source_sha256": "05d89d4ef3b9649eb24d0d42b4ea92bb3ba260053ddfa426257e00368c3af802",
    "sha256": "d881f282003fa10d41fe8e77a46ae2860ad0f7392de23026e5130509544ff038",
@@ -4430,7 +4431,7 @@
   },
   {
    "path": "src/lib/studio/engine/html/tables/style.ts",
-   "status": "copied",
+   "status": "patched",
    "bytes": 11230,
    "source_sha256": "972d45bc2f97d05c3e60467610c0f96f8b5b864258be7c77b5e3ece0bbe95c8b",
    "sha256": "3e54f49e0979796d024ca2ce6452150964260e9706d337cc1843726008298639",
@@ -7124,6 +7125,7 @@
   "rowPU2-135-print-filter",
   "rowBKG2-135-lint-splitter",
   "rowSK3-135-agent-guide",
-  "rowF17-135-legend-margin"
+  "rowF17-135-legend-margin",
+  "rowF19-135-provenance-status"
  ]
 }
