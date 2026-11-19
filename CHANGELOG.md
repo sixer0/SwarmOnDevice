@@ -1,6 +1,6 @@
 # Changelog Swarm 1.1.0 sampai 1.3.5
 
-Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3, 1.3.4 dan 1.3.5 2026-11-18) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
+Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3, 1.3.4 dan 1.3.5 2026-11-18, bagian 1.3.5 dilengkapi 2026-11-19) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
 
 Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); nomor rilis Swarm dibaca dari `SwarmRelease`. Mulai 1.2.0 versi app ikut nomor rilis Swarm.
 
@@ -32,7 +32,7 @@ Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); 
 
 ## 1.3.5 (2026-11-18)
 
-Rilis add-in Office dan penutupan backlog 1.3.4, dibangun di branch `release/1.3.5` dari `85648d380c` (main sesudah 1.3.4). Isinya tiga bagian: add-in Office kini membaca seluruh dokumen dan mengubahnya di tempat, delapan butir backlog dan dua temuan add-in ditutup, dan skill komunikasi Swarm diperkaya dari manual penulisan pemilik. Sampai catatan ini ditulis, kode sudah lulus uji per bagian dan tinjauan, tetapi aplikasi belum dibangun, belum dipasang, dan belum diuji di Word dan Excel terpasang; pemeriksaan singkat Word 16.115 dan Excel 16.115 di mesin pemilik sudah dijalankan sebelum jalur edit dibangun.
+Rilis add-in Office dan penutupan backlog 1.3.4, dibangun di branch `release/1.3.5` dari `85648d380c` (main sesudah 1.3.4). Isinya: add-in Office kini membaca seluruh dokumen dan mengubahnya di tempat, delapan butir backlog dan dua temuan add-in ditutup, skill komunikasi Swarm diperkaya dari manual penulisan pemilik, dan atas permintaan pemilik tanggal 19 November ditambahkan tanda sumber PUSTAKA, label revisi baru, sisa backlog keamanan, add-in dan Studio, serta perintah /init yang baru. Sampai catatan ini ditulis, kode sudah lulus uji per bagian dan tinjauan, tetapi aplikasi belum dibangun, belum dipasang, dan belum diuji di Word dan Excel terpasang; pemeriksaan singkat Word 16.115 dan Excel 16.115 di mesin pemilik sudah dijalankan sebelum jalur edit dibangun.
 
 **Add-in Office: memahami dan mengubah dokumen yang terbuka**
 1. Agen kini memahami seluruh dokumen. Setiap giliran membawa kerangka dokumen yang terbuka (judul bagian, paragraf dan tabel di Word; sheet, area terpakai, nilai dan rumus di Excel) beserta rujukan seleksi bila ada, dan agen dapat membaca bagian mana pun secara bertahap (paling banyak 200 paragraf atau 10.000 sel per bacaan, 80 bacaan per giliran). Teks tersembunyi dan teks yang sudah dihapus terlacak tidak ikut dibaca. Tombol cakupan seleksi atau seluruh dokumen dihapus karena konteks kini otomatis.
@@ -59,19 +59,42 @@ Rilis add-in Office dan penutupan backlog 1.3.4, dibangun di branch `release/1.3
 **Komunikasi**
 19. Skill `gsp-document-prose` ditulis ulang menjadi skill komunikasi Swarm untuk dokumen dan chat dalam bahasa Indonesia dan Inggris, termasuk laporan kerja singkat dan bentuk laporan add-in Office. Isinya diambil dari manual penulisan Indonesia Rev B, manual penulisan Inggris Rev D, dan kartu chat pemilik, disesuaikan dengan Swarm; jumlah skill bawaan tetap 10.
 20. Skill `diagram-flow` mendapat resep alur baru (antara lain aliran pesan antar pool dan batas jumlah langkah per lebar gambar), dan contoh yang dulu menyuruh agen mengisi `labels_verified: true` diperbaiki: penanda itu hanya boleh diberikan orang.
-21. House style untuk dokumen eksternal mengikuti manual Rev B: tanda penilaian sumber dan glyph asal nilai hanya untuk dokumen kerja internal, tingkat klasifikasi ditanyakan dan tidak dipilih sendiri, dan kalimat PPN serta kolofon disesuaikan.
+21. House style mengikuti manual Rev B: tingkat klasifikasi ditanyakan dan tidak dipilih sendiri, dan kalimat PPN serta kolofon disesuaikan. Aturan tanda sumber yang semula hanya untuk dokumen kerja internal diganti oleh aturan pada butir 23.
 22. Lint Studio mendapat lima aturan bahasa baru dari pemeriksa penulisan pemilik, semuanya hanya melapor dan tidak pernah menggagalkan dokumen: istilah teknis di prosa (C-30), konsistensi format angka (C-33), panjang kalimat (C-38), daftar kata tidak baku (C-A4), dan kata peremeh (C-16.6). Alat baru `studio_text_check` memeriksa teks lepas, termasuk balasan chat, dengan aturan yang sama ditambah enam aturan chat. Pemisah kalimat Studio kini linear pada teks panjang.
 
-**Batasan yang diketahui**
-- Dokumen eksternal TERBIT dan SERAH masih dirender dengan glyph asal nilai dan tanda penilaian sumber, dan lint masih meminta tanda itu pada daftar sumber pemasok; mengubahnya di tingkat data dan render menunggu keputusan pemilik di 1.3.6. Di 1.3.5 aturan Rev B sampai ke agen lewat skill dan lewat laporan lint.
-- Panggilan aksi Office yang sama persis untuk keenam kalinya tetap sampai ke panel satu kali sebelum penjaga pengulangan menghentikannya; tulisan ganda umumnya gagal karena teks atau sel sudah berubah.
-- Rumus yang ditulis ke sel yang sedang diisi spill rumus lain membuat rumus itu #SPILL! tanpa dilaporkan, dan nama terdefinisi tersembunyi di dalam rumus belum diperiksa penuh.
-- Daftar aktivitas tidak dipulihkan untuk sesi yang dimuat ulang di panel; balasan dengan satu bagian teks kosong masih tampil sebagai gelembung kosong.
-- Sebab giliran Office pertama yang kosong (F-132-5) belum ditemukan; yang diperbaiki adalah gejalanya.
-- Aturan C-38 dapat salah menghitung kalimat yang memuat singkatan berinisial seperti "Profile S."; ambang aturan baru masih konstanta, belum parameter templat.
-- PowerPoint dan Outlook belum didukung.
+**Tanda sumber dan label revisi**
+23. Tanda sumber kelima, PUSTAKA (◫), dipakai untuk sumber yang diterbitkan untuk publik, seperti buku dan artikel. Penanda lama `[PUBLIC-SOURCE]` kini dibaca sebagai PUSTAKA. Di semua dokumen, hanya tanda PEMASOK (◇) dan PUSTAKA beserta nilai penilaian sumbernya yang dicetak. Tanda untuk data internal, seperti TERUKUR, tetap wajib ada sebagai data tetapi tidak lagi dicetak, dan legenda DATUM-34 hanya meminta baris untuk tanda yang dicetak. Data dan putusan rilis dokumen yang sudah tersimpan tidak berubah. Dengan ini konflik tanda di dokumen eksternal yang tercatat di awal 1.3.5 (U11) selesai lewat keputusan U12 dan U16.
+24. Label revisi kini satu bentuk, `Rev C.012`: huruf terbit diikuti nomor revisi tiga digit. Bentuk ini dipakai di nama berkas, salinan di folder proyek (misalnya `012-GSP-KT-XI-2026 Rev C.012.pdf`), chip di panel misi, ekspor misi, dan muka dokumen (sampul, punggung, footer). Salinan lama bernama seperti `RevA rev7` tetap sah dan tetap lolos pemeriksaan. Render ulang revisi lama menghasilkan berkas baru dengan nama baru; berkas lama dan catatannya tetap ada.
+25. Huruf terbit hanya diubah oleh pengguna. Agen yang mencoba mengubahnya ditolak dan tidak ada yang disimpan. Agen boleh mengusulkan huruf berikutnya lewat permintaan keputusan, tetapi hanya bila huruf saat ini sudah benar-benar terbit, yaitu revisinya final dan rilisnya lulus. Huruf baru ditulis sesudah pengguna menyetujuinya.
 
-Sumber: `docs/2026-11-18_swarm_1_3_5_patch/` (masterplan/01_specs.md, masterplan/03_comm_spec.md, decisions/decisions.md, implementation/, test/00_s5_live_check.md); temuan asal di `docs/2026-11-18_swarm_1_3_3_uji_diagram/test/03_temuan.md` dan `docs/2026-11-17_swarm_1_3_2_patch/test/01_live_test_installed.md`.
+**Add-in Office: sisa backlog**
+26. Aksi Office yang sama persis untuk keenam kalinya berturut-turut kini ditolak sebelum sampai ke dokumen, dan aksi Office yang masih terbuka ditutup ketika giliran berakhir.
+27. Hasil aksi dari panel hanya diterima bila membawa kode rahasia per peluncuran yang ditambahkan oleh jembatan aplikasi desktop, sehingga hasil palsu lewat panggilan langsung ke server tidak terhitung. Pemeriksaan "hanya orang" yang gagal membaca sebuah panggilan kini menolak panggilan itu, bukan meloloskannya. Panel hanya dapat membuat sesi untuk host pasangannya sendiri.
+28. Penjaga rumus Excel kini memakai daftar fungsi bawaan Excel (505 fungsi). Rumus yang memanggil nama yang bukan fungsi bawaan dan bukan nama terdefinisi di workbook ditolak sebelum ditulis. Set formula menolak menulis ke sel yang sedang diisi spill rumus lain dan menyebut sel rumus tersebut. Seleksi Excel yang besar dibaca hanya sampai 200 sel yang dipakai prompt, dan bacaan yang terpotong menyebut baris mana yang masih perlu dibaca.
+29. Balasan yang berakhir dengan teks kosong kini menampilkan "The model returned no answer." dengan tombol Retry. Chat yang dibuka ulang kembali menampilkan daftar aksi Office yang sudah dijalankan, dalam mode baca saja dan tanpa tombol Revert.
+
+**Studio: sisa backlog**
+30. Templat dengan dua lembar kendali, atau pengaturan jenis grafik yang tersimpan, tidak lagi membuat penulisan dokumen TERBIT atau SERAH gagal dengan STRUCTURE_INTEGRITY_REFUSED.
+31. Baris yang keluarannya menyebut kunci dokumennya sendiri kini ditolak DELIVERABLE_NOT_BOUND sampai dokumen dengan kunci itu terikat, juga ketika dokumen lain sudah terikat ke baris tersebut.
+32. Aturan lint C-30 tidak lagi melaporkan tanda PEMASOK, PUSTAKA, atau nilai penilaian sumber di dalam prosa, dan kini menangkap identifier huruf campuran. Pemisah kalimat tidak lagi memotong kalimat sesudah singkatan seperti "Profile S." atau "Table B.", sehingga C-38 tidak lagi salah hitung.
+33. Skill house-style, skill komunikasi, skill Mission Control, dan panduan agen Studio memakai aturan tanda sumber dan label revisi yang baru.
+
+**Perintah /init**
+34. /init kini mengenalkan Swarm pada cara kerja pengguna: alur kerja, Studio dan Mission Control sebagai alat kerja utama, Obsidian sebagai memori praktis, indeks knowledge library, dan gaya bahasa sesuai skill. Peta library disimpan sebagai paling banyak delapan catatan memori jenis "init" dengan tiga tingkat kedalaman (tahap kerja, kelompok folder atau domain, dan baris penunjuk), lalu diganti per kunci ketika /init dijalankan ulang. /init juga memeriksa Studio, Mission Control, vault, dan skill bahasa.
+35. /init tidak pernah mengganti persona yang sudah dibuat pengguna. Ia hanya memperbarui blok bertanda miliknya di SWARM.md atau AGENTS.md. Swarm menolak tulisan yang mengubah teks di luar blok itu, baris yang diedit pengguna di dalam blok tidak boleh dibuang, dan di berkas yang belum punya blok /init hanya menambahkan di akhir. Catatan memori buatan atau editan pengguna tidak pernah diganti. Di akhir, subagen init-check yang hanya membaca (alat init_check) membandingkan blok /init dan catatan init dengan teks dan catatan pengguna. /init hanya membuang barisnya sendiri yang mengulang isi pengguna; topik yang mirip, sama, atau bertentangan dilaporkan sebagai usulan, dan teks serta catatan pengguna tidak pernah diubah.
+36. SWARM.md kini termasuk berkas yang ditahan seperti AGENTS.md: dalam mode otonom, tulisan agen ke berkas itu menunggu persetujuan pengguna.
+
+**Batasan yang diketahui**
+- Untuk alat selain Office, panggilan identik keenam masih berjalan sekali sebelum penjaga pengulangan menghentikannya.
+- Templat belum dapat mengubah glyph atau warna PUSTAKA.
+- Fungsi Excel yang dirilis Microsoft sesudah daftar fungsi dibuat akan ditolak sampai daftar itu diperbarui.
+- Saat Swarm dijalankan sebagai server tanpa aplikasi desktop, hasil panel belum memakai kode rahasia per peluncuran.
+- Sebab giliran Office pertama yang kosong (F-132-5) belum ditemukan; yang diperbaiki adalah gejalanya.
+- /init: perubahan yang dibuat agen di dalam blok atas permintaan pengguna dianggap teks Swarm pada /init berikutnya. Penghapusan berkas, penulisan lewat shell, dan penanda yang berada di dalam blok kode belum dijaga.
+- PowerPoint dan Outlook belum didukung.
+- Ditunda ke 1.3.6 (keputusan U18 dan C64, `report/backlog_1_3_6.md`): penjaga pengulangan untuk semua alat di tingkat processor, aturan pemeriksa yang belum punya definisi di manual (C-14, C-21, C-24, C-26a, C-28, C-29) dan aturan berbasis makna, ambang lint sebagai parameter templat, pemeriksa diagram GG-04/05/12 sebagai cacat preview, pemecahan berkas excel.ts, jawaban 503 dini sidecar beserta koreksi komentar harness uji, serta sisa temuan lama F-SG2-4, F-10, F-11 dan F-132-1 sampai 4.
+
+Sumber: `docs/2026-11-18_swarm_1_3_5_patch/` (masterplan/01_specs.md, masterplan/03_comm_spec.md, masterplan/04_spec_rev_pustaka_backlog.md, masterplan/05_spec_init.md, report/backlog_1_3_6.md, decisions/decisions.md, implementation/, test/00_s5_live_check.md); temuan asal di `docs/2026-11-18_swarm_1_3_3_uji_diagram/test/03_temuan.md` dan `docs/2026-11-17_swarm_1_3_2_patch/test/01_live_test_installed.md`.
 
 ---
 

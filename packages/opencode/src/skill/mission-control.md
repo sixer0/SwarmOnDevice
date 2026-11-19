@@ -134,7 +134,7 @@ Make documents in Studio for the row (the datum-house-style skill has the docume
 The retire call of step 1, then the done call of step 4:
 ```json
 {"mission":"2026-11-08_example-mission","rows":[{"id":"2","retire":["doc_id_of_old_draft"],"note":"superseded by the final draft"}]}
-{"mission":"2026-11-08_example-mission","rows":[{"id":"2","status":"done","note":"render rev 4 verified, sha256 matches; deliverables/2026-11-08_example-mission/012-GSP-KT-XI-2026 RevA rev4.pdf"}]}
+{"mission":"2026-11-08_example-mission","rows":[{"id":"2","status":"done","note":"render rev 4 verified, sha256 matches; deliverables/2026-11-08_example-mission/012-GSP-KT-XI-2026 Rev A.004.pdf"}]}
 ```
 For a format Studio does not make (for example XLSX), the done note names the check that was run and its existing result file. A figure whose labels a person has not checked does not block the row: it closes done and carries the awaiting-human mark (awaitingHumanCheck) until the person clears it in Mission Control. Never send labels_verified: true yourself (LABELS_VERIFIED_PERSON_ONLY).
 

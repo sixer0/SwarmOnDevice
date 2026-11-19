@@ -30,6 +30,9 @@ Kelas pembaca menentukan sapaan, suara, dan panjang kalimat. Bila ragu, pilih ke
 | Internal | memo, kajian kerja | 14 sampai 22 | 35 |
 | Chat | balasan percakapan | 18 atau kurang | hampir tidak ada yang di atas 25 |
 
+Batas tabel ini untuk bahasa Indonesia. Teks berbahasa Inggris boleh memakai kalimat terpanjang 35 kata di teks
+eksternal dan 40 kata di teks internal. Di chat, satu paragraf paling banyak empat kalimat dan 70 kata.
+
 Teks internal tidak diubah menjadi teks eksternal dengan menyunting: tulis ulang dari awal untuk pembaca baru. Tulis
 kepada pembaca, bukan tentang dia sebagai orang ketiga, dan jangan mengajari hal yang sudah ia kuasai.
 
@@ -71,6 +74,7 @@ kepada pembaca, bukan tentang dia sebagai orang ketiga, dan jangan mengajari hal
    rujukan, tenggat, penanggung jawab, atau tingkat klasifikasi. Nilai yang tidak ada menjadi isian kosong yang
    terlihat, dan angka turunan dihitung ulang. Fakta yang bisa berubah, seperti tarif, ambang, atau pejabat, ditulis
    dengan tanggalnya dan tempat memeriksanya.
+   Untuk angka dari sumber luar, tanda PEMASOK atau PUSTAKA dan tingkat Admiralty-nya boleh dicetak. Kepastian data tim sendiri tetap ditulis dengan kata.
 10. **Kata harfiah: tanpa kata promosi, kiasan, atau frasa mesin.** Tanpa kata promosi seperti komprehensif, holistik,
     atau inovatif. Kata andal, optimal, dan signifikan hanya boleh di samping angka. Tanpa kiasan esai, benda yang
     dihidupkan, atau frasa pengumuman. Tanpa ekor makna seperti ", sehingga memastikan" atau ", ensuring". Bentuk
@@ -123,11 +127,12 @@ Bentuk balasan mengikuti jenis pertanyaan:
 - Tanpa bentuk lisan: nggak, banget, aja, udah, gimana, bikin, "Nah".
 - Kata baku (KBBI VI, EYD V): analisis, risiko, praktik, sistem, jadwal, izin, mengubah, memengaruhi,
   mengoordinasikan, memberi tahu, sekadar, efektivitas, aktivitas, standardisasi, objek, kuitansi, andal, survei,
-  respons, miliar, terdiri atas, bergantung pada, membahas (tanpa "tentang"), menerapkan, rapat, batas waktu, tindak
-  lanjut, surel.
+  respons, miliar, terdiri atas, bergantung pada, membahas (tanpa "tentang"), menerapkan (bukan
+  "mengimplementasikan"), rapat, batas waktu, tindak lanjut, surel.
 - "di" dan "ke" ditulis terpisah sebelum tempat ("di atas rak"), dan awalan di- serangkai dengan kata kerja
   ("dikirim"). "Apa pun" dan "siapa pun" terpisah, "meskipun" dan "walaupun" serangkai. Bentuk terikat serangkai:
-  antarlembaga, nonteknis, pascaoperasi. Tanda hubung hanya sebelum huruf kapital.
+  antarlembaga, nonteknis, pascaoperasi. Bentuk terikat diberi tanda hubung hanya sebelum huruf kapital:
+  non-Indonesia.
 - Pleonasme dibuang: "dalam rangka untuk", "adalah merupakan", "agar supaya", "naik ke atas", "seperti misalnya".
 - "Hal ini" diganti nama rujukannya ("keterlambatan itu"). "Di mana" bukan kata sambung, tulis "tempat" atau
   pecah kalimatnya.
@@ -251,18 +256,18 @@ Naskah lama:
 
 Tulisan ulang:
 
-> The backup link keeps the site online when the main fibre fails. The vendor states that its optical modules switch
-> over in under 50 milliseconds. The project team has not tested that figure yet. The owner should approve the second route by
-> 4 December so that the installation can start in January.
+> The backup link keeps the site online when the main fiber fails. The vendor states that its optical modules switch
+> over in under 50 milliseconds. The project team has not tested that figure yet. The owner should approve the second
+> route by 4 December so that the installation can start in January.
 
 ## 7. Periksa sebelum mengirim
 
 1. Apakah kalimat pertama memuat jawaban atau hasilnya? (C-CHAT-01)
 2. Adakah kalimat yang melampaui batas kelas pembacanya, atau rata-rata yang terlalu tinggi? (C-38, di chat
    C-CHAT-04)
-3. Adakah kode, path, nama berkas, nama alat atau skill, hash, glyph, atau digraf di teks? (C-30, C-37)
+3. Adakah kode, path, nama berkas, nama alat atau skill, hash, atau tanda provenans data internal (■ ◈ △, TERUKUR, DITURUNKAN, ASUMSI) di teks? Tanda dan tingkat sumber luar (◇ PEMASOK, ◫ PUSTAKA) boleh. (C-30, C-37)
 4. Adakah kata promosi, kiasan, frasa mesin, ekor makna, atau bentuk lisan? (C-16.6, C-A4)
-5. Adakah ejaan tidak baku, pleonasme, atau calque? (C-A4)
+5. Adakah ejaan tidak baku, pleonasme, atau kalke? (C-A4)
 6. Adakah lebih dari satu bentuk angka dalam satu berkas, atau kalimat yang dimulai dengan angka? (C-33)
 7. Adakah titik koma, tanda pisah berlebih, atau tanda seru? (C-26c, DATUM-03, C-CHAT-05)
 8. Apakah setiap kalimat punya subjek dan predikat, dan huruf kapital sesudah setiap titik? (C-36, C-35)

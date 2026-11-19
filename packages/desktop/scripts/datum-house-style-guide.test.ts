@@ -1,7 +1,7 @@
 // Swarm 1.2.6 row 101 (W-01, G-02, M-05/U15): GUIDE pins on the bundled datum-house-style skill.
 // The skill used to teach captions that start with "GAMBAR n.m", while Studio prints that label itself (row 27
 // refuses the token at submit, row 28 fails a wrapped caption). These pins hold the corrected caption rule and the
-// delivered-name rule `<Judul> <nomor> Rev<X> rev<N>` (row 75), and tie both to the Studio constants they quote.
+// delivered-name rule (row 75; since 1.3.5 SK-1 `<Judul> <nomor> Rev <X>.<NNN>`), and tie both to the Studio constants they quote.
 import { expect, test } from "bun:test"
 import fs from "node:fs/promises"
 import path from "node:path"
@@ -71,16 +71,35 @@ for (const [name, file] of [
   })
 }
 
-test("SKILL.md: delivered file name rule is `<Judul> <nomor> Rev<X> rev<N>` and its examples pass DATUM_FILENAME_PATTERN", async () => {
+// 1.3.5 row SK-1 (spec 04 §1.2, U14, U17): the delivered name is `<Judul> <nomor> Rev <X>.<NNN>`; the older
+// `Rev<X> rev<N>` names stay valid; the issue letter is the person's (DOC_REV_PERSON_ONLY, doc_rev_issue).
+test("SKILL.md: delivered file name rule is `<Judul> <nomor> Rev <X>.<NNN>` and its examples pass DATUM_FILENAME_PATTERN", async () => {
   const text = flat(await read(SKILL))
-  expect(text).toContain("`<Judul> <nomor> Rev<X> rev<N>`")
-  expect(text).toContain("`<Judul> <nomor> Rev<X> rev<N>.<ext>`")
-  expect(text).toMatch(/Studio appends ` rev<N>` to every file it renders/)
+  expect(text).toContain("`<Judul> <nomor> Rev <X>.<NNN>`")
+  expect(text).toContain("`<Judul> <nomor> Rev <X>.<NNN>.<ext>`")
+  expect(text).toMatch(/Studio builds this name for every file it renders/)
+  expect(text).not.toMatch(/Studio appends ` rev<N>`/)
+  expect(text).toContain("DOC_REV_PERSON_ONLY")
+  expect(text).toContain("`doc_rev_issue document=<id> from=<letter> to=<next letter>`")
   const re = await namePattern()
-  const examples = [...text.matchAll(/`([^`]*\d{3}-GSP-[A-Z]+-[IVX]+-\d{4} Rev[A-Z] rev\d+\.(?:pdf|docx))`/g)].map((m) => m[1])
+  const examples = [...text.matchAll(/`([^`]*\d{3}-GSP-[A-Z]+-[IVX]+-\d{4} Rev [A-Z]\.\d{3}\.(?:pdf|docx))`/g)].map((m) => m[1])
   expect(examples.length).toBeGreaterThan(0)
   for (const n of examples) expect(n).toMatch(re)
+  expect("Rencana Anggaran Biaya 008-GSP-RAB-VIII-2026 Rev D.256.pdf").toMatch(re)
   expect("Rencana Anggaran Biaya 008-GSP-RAB-VIII-2026 RevD rev256.pdf").toMatch(re)
+})
+
+// 1.3.5 row SK-1 (spec 04 §2.7 P1-P5, U12, U16; AC-PUS-8): marks and grades are printed for external sources only.
+test("SKILL.md: external-source mark rule replaces the internal-working-documents wording", async () => {
+  const text = flat(await read(SKILL))
+  expect(text).toContain("provenance glyphs and Admiralty grades are printed only for external sources")
+  expect(text).toContain("| ◫ | PUSTAKA / PUBLISHED |")
+  expect(text).toContain("Studio prints only ◇ PEMASOK and ◫ PUSTAKA.")
+  expect(text).toContain("for PEMASOK and PUSTAKA only (see \"External sources\" below).")
+  expect(text).toContain("**External sources (owner decisions U12, U16).**")
+  expect(text).not.toContain("internal working documents only")
+  expect(text).not.toContain("belong to internal working documents")
+  expect(text).not.toContain("termasuk PPN 11 % efektif")
 })
 
 // Fix row FX-10 (gate 04 F5): references/03 taught table and chart captions that open with the label token
@@ -99,8 +118,9 @@ test("references/03: Studio prints the label; no example teaches the token; the 
 })
 
 // Fix row FX-10 (gate 04 F11): the file-name example uses neutral revision numbers, not a project's.
-test("SKILL.md: the rev<N> example numbers are neutral", async () => {
+test("SKILL.md: the revision example numbers are neutral", async () => {
   const text = flat(await read(SKILL))
   expect(text).not.toMatch(/\brev2\d\d\b/)
-  expect(text).toMatch(/`\.\.\. RevD rev11\.pdf`, then `\.\.\. RevD rev12\.pdf`/)
+  expect(text).not.toMatch(/Rev [A-Z]\.2\d\d\b/)
+  expect(text).toMatch(/`\.\.\. Rev D\.011\.pdf`, then `\.\.\. Rev D\.012\.pdf`/)
 })

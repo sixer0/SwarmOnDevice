@@ -161,7 +161,7 @@ test("the real PROVENANCE.md lists every file of the skill copy, with the runtim
   const parsed = parseProvenance(await fs.readFile(path.join(DESKTOP, PROVENANCE), "utf8"))
   expect(parsed.problems).toEqual([])
   expect([...parsed.files.keys()].sort()).toEqual(await walkFiles(path.join(DESKTOP, SKILL_SOURCE)))
-  expect(parsed.files.get("SKILL.md")).toBe("06685d51c49731af147e0c9d0b183d9d8915f616a4662088bcf7e1017620aafe")
+  expect(parsed.files.get("SKILL.md")).toBe("f01fdc010376d82dd1bd22fded030526572b306b1abc50c314b302dc6e6d25ed")
 })
 
 test("stage passes on a good tree, prints the token once and writes nothing", async () => {
