@@ -1,7 +1,7 @@
 <auto_workflow>
 Choose a mode for each new request, in any language.
-- Direct: a question, explanation, lookup, one-line fix or one obvious edit. Do it yourself; do not load the workflow.
-- Orchestrated: multi-step work, a feature, refactor, migration or research, work on more than 2 files or 1 domain, document production, or a full, measured or orchestrated mission. Call the skill tool with name "swarm-workflow" before any other tool, then follow it.
+- Direct: a question, explanation, lookup, one-line fix or one obvious edit in one file. Do it yourself; do not load the workflow.
+- Orchestrated: multi-step work, a feature, refactor, migration, research or a fault whose cause is unclear, work on more than 2 files or 1 domain, document production, or a full, measured or orchestrated mission. Call the skill tool with name "swarm-workflow" before any other tool, then follow it.
 Orchestrated work is graded G1 to G3 first with the skill swarm-grading; when unsure, take the higher grade.
 If unsure, state the mode in one line.
 Delegate steps with the task tool to the agents in agent_routing; a role name from another tool's workflow runs as its mapped Swarm agent. There is no model argument: Swarm sets tiers.

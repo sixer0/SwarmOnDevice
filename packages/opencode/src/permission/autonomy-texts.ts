@@ -69,7 +69,7 @@ const APP_STATE_TEXT =
   "This call did not run. Autonomous mode never changes Swarm's own state or settings. To look at those files, use the Read tool or an inspection command such as ls, cat or head; reading them is allowed. Write what should change into your final message for the person."
 
 /**
- * 1.2.7 U4 (N7-054): the refusal a read role (`planner`, `data-collector`; `READ_SHELL_ROLES`) gets for a shell call
+ * 1.2.7 U4 (N7-054): the refusal a read role (`planner`, `analyst`, `architect`, `data-collector`; `READ_SHELL_ROLES`) gets for a shell call
  * outside the read class (`isReadOnlyShell`), in every mode, whatever a person's "always", a task grant or user config say.
  */
 // 1.2.8 AC-HN1 (N8-391): a subagent cannot start a coder subagent, so the text names the route it has: list the command.

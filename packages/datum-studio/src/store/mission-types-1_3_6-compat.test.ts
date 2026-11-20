@@ -71,6 +71,10 @@ if (TREE_135) {
   console.log("[compat] 1.3.5 tree not set")
 }
 
+const testIfGenuine: typeof test = GENUINE
+  ? test
+  : ((test as unknown as { skip?: typeof test }).skip ?? ((name: string) => console.log(`[compat] SKIPPED: ${name}`)))
+
 const opened: Store[] = []
 async function openWith(lib: StoreLib, dir: string): Promise<Store> {
   const s = new lib.SqliteStudioStore()
@@ -393,6 +397,7 @@ describe("1.3.6 Mission Control types: back-compat with a 1.3.5 store and downgr
   })
 
   const D2 = "2026-11-20_design-downgrade"
+  let t6: { drive: (st: Store, label: string) => Promise<void>; designSha: string; genuineDir: string } | undefined
   test("T6 downgrade to 1.3.5: the 1.3.5 pin changes nothing; a running design mission still reads, moves and closes", async () => {
     const s = await openWith(LOCAL, DIR)
     await buildRunning(s, D2, "design", [["identification", "intake"], ["analysis", "synthesis"], ["hld", "draft"], ["lld", "draft"], ["review", "review"], ["review", "gate"]], "design/hld", false)
@@ -444,12 +449,15 @@ describe("1.3.6 Mission Control types: back-compat with a 1.3.5 store and downgr
     await closeStore(local)
     expect(logs.slice(n).filter((e) => ["STORE_SCHEMA_NEWER", "MISSION_TYPE_CHANGED"].includes(String(e.context?.code)))).toEqual([])
 
-    if (!GENUINE) {
-      console.log("[compat] 1.3.5 tree not set: genuine 1.3.5 downgrade skipped")
-      return
-    }
+    t6 = { drive, designSha, genuineDir }
+  })
+
+  // Second half of T6: skipped visibly (not a silent pass) unless MC_COMPAT_135_DS names a genuine 1.3.5 datum-studio tree.
+  // (bun: test.skip, reported as a skip; the node harness has none, so it logs the skip instead.)
+  testIfGenuine("T6b genuine 1.3.5 SqliteStudioStore downgrade (skipped: MC_COMPAT_135_DS not set)", async () => {
+    const { drive, designSha, genuineDir } = t6!
     const m = logs.length
-    const old = await openWith(GENUINE, genuineDir)
+    const old = await openWith(GENUINE!, genuineDir)
     await drive(old, "genuine 1.3.5 SqliteStudioStore")
     await closeStore(old)
     const codes = logs.slice(m).map((e) => String(e.context?.code))

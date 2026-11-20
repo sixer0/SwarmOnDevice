@@ -87,6 +87,18 @@ describe("row 15: built-in skill architect-roles (R-2)", () => {
     expect(body).toContain("Self-check, by counting:")
   })
 
+  // 1.3.6 row 50a (C29 I48-2, C28 I47-3): one approval after the breakdown; the LLD set does not share 02_ with 02_plan.md.
+  test("one approval after the breakdown; LLD files numbered 03 to 05", () => {
+    expect(section("task-architect")).toContain(
+      "before the person's one approval, which covers the proposal and your breakdown together",
+    )
+    expect(text).not.toContain("after the person approves the request translator's proposal")
+    expect(section("system-designer")).toContain(
+      "Output: 03_masterplan/03_lld.md, 03_masterplan/04_blueprint.md, 03_masterplan/05_workflow.md.",
+    )
+    expect(text).not.toContain("02_lld")
+  })
+
   test("only real tool names; never the requested role tag; no master-controller or swarm-workflow load", () => {
     for (const name of namedTools(text)) expect(isRealTool(name) ? name : `not a registered tool: ${name}`).toBe(name)
     expect(text).not.toContain("requested_role")

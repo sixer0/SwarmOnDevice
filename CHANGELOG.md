@@ -44,7 +44,7 @@ Rilis cara kerja tim agen, dibangun di branch `release/1.3.6` dari `a745c76256` 
 **Agen bawaan baru: analyst dan architect**
 5. Agen `analyst` menangani analisis per peran: data, product, business, system, market, document, dan PM. Agen `architect` menangani rincian misi, desain solusi, dan desain sistem. Keduanya tidak mengubah kode.
 6. Izin kedua agen sama persis dengan izin planner, tidak lebih luas: jalur Markdown yang sama, perintah shell baca saja yang sama, dan akses baca Studio yang sama tanpa alat tulis Studio. Kesamaan ini dibuktikan oleh uji baru yang membandingkan izin ketiga agen. Keduanya memakai tingkat model thinker, sama seperti planner, di peta tingkat aplikasi desktop dan di Mission Control.
-7. Agen planner kini hanya memegang dua peran: request-translator dan project-planner. Prompt planner, verifier, dan data-collector ditulis ulang sesuai peran barunya, dan jumlah subagen spesialis naik dari lima menjadi tujuh.
+7. Agen planner kini hanya memegang dua peran: request-translator dan project-planner. Prompt planner dan verifier ditulis ulang sesuai peran barunya, sedangkan prompt data-collector hanya mendapat satu butir serah terima baru. Jumlah subagen spesialis naik dari lima menjadi tujuh.
 8. Nama peran yang dipakai di delegasi diterjemahkan ke agen kelompoknya. Nama baru: project-planner (ke planner); product-analyst, business-analyst, system-analyst, dan market-analyst (ke analyst); solution-architect dan system-designer (ke architect). Nama lama data-analyst, document-analyst, dan pm-analyst kini menuju analyst, dan task-architect menuju architect. Setiap nama peran membawa satu baris yang menyebut skill dan bagian kartu yang harus dimuat.
 
 **Enam skill bawaan baru**

@@ -94,6 +94,17 @@ describe("1.3.6 row 13 planner-roles built-in skill text", () => {
     expect(body).toContain("Grade G<n> <Name>; workflow <type-id>; criteria: <short list>")
   })
 
+  // 1.3.6 row 50a (C28 I47-1/I47-2, C29 I48-2): role line without a section, narrowed role, one approval.
+  test("role line without a section is followed as is; narrowed role; one approval after the breakdown", () => {
+    expect(TEXT).toContain("if it names a role with no section here, follow that role line itself")
+    expect(TEXT).toContain("You turn a request into intent, a mission proposal or a tracked plan; you never change code.")
+    expect(TEXT).not.toContain("plan and analyse")
+    expect(section("request-translator")).toContain(
+      "the person approves once, after the breakdown, and that approval covers this proposal shown with it",
+    )
+    expect(TEXT).not.toContain("to the person for approval, then to task-architect")
+  })
+
   test("no requested_role, no PHASES_COLLAPSED, no master-controller", () => {
     expect(TEXT).not.toContain("requested_role")
     expect(TEXT).not.toContain("PHASES_COLLAPSED")

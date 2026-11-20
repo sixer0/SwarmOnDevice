@@ -26,12 +26,12 @@ Who grades: you grade first. For G2 and G3 delegate request-translator for the p
 
 ## 2. Record the grade
 
-After the real studio_mission_create and before asking for approval, record one decision with studio_mission_record_decision, by controller. Its first line is exactly:
+After the real datum-studio_studio_mission_create and before asking for approval, record one decision with datum-studio_studio_mission_record_decision, by controller. Its text is one line, exactly:
 
 Grade G<n> <Name>; workflow <type-id>; criteria: <short list>
 
 Example: Grade G2 Complex; workflow debug; criteria: cause unclear, 2 areas (export, file system)
-An optional second line is Basis: <proposal or plan path>. Without Mission Control write the same line, with date and who, in docs/<task>/09_decisions/decisions.md. G0 records nothing.
+Optionally end that same line with "; basis <proposal or plan path>"; never add a second line (the store refuses a line break). Without Mission Control write the same line, with date and who, in docs/<task>/09_decisions/decisions.md. G0 records nothing.
 
 ## 3. Workflow types
 
@@ -50,7 +50,7 @@ Choose by the deliverable, not by the words of the request.
 | document | produce a document | document | the Studio gate per row |
 | administration | plans, status reports, PM and BA work | document | project-planner or pm-analyst rows |
 
-The phases and kinds each mission type allows are in the resource studio://skema/mission. debug has no spec or research kind; feature-release holds design rows in its research phase (kind spec) and a design gate (kind gate).
+The phases and kinds each mission type allows are in the resource studio://skema/mission. debug has no spec or research kind: in G2 debug the diagnosis output is the spec and the refinement row uses kind gate; feature-release holds design rows in its research phase (kind spec) and a design gate (kind gate).
 
 ## 4. Rows and gates per grade
 
@@ -59,8 +59,8 @@ Row agent is the Swarm agent; the title starts with the role and a colon ("syste
 | Grade | Rows that must exist | Gates |
 |---|---|---|
 | G1 | coder: coder-execution; verifier: verifier last | approval |
-| G2 | proposal and breakdown before the mission; research rows; analyst: at least 1 role; a spec row; architect: task-architect refinement at the end of research; implementation; verifier last | approval; MAJOR refinement to the person |
-| G3 | all of G2; architect: solution-architect and system-designer; analyst: at least 2 roles; verifier: security-review before the last verifier row; planner: project-planner above 12 rows or 3 waves | approval; design gate (studio_mission_request_decision with blockingRows = the first implementation rows); security-review before close |
+| G2 | proposal and breakdown before the mission; research rows; analyst: at least 1 role; a spec row; architect: task-architect refinement at the end of research; implementation; verifier last | one approval, after the breakdown; it covers the proposal shown with it; MAJOR refinement to the person |
+| G3 | all of G2; architect: solution-architect and system-designer; analyst: at least 2 roles; verifier: security-review before the last verifier row; planner: project-planner above 12 rows or 3 waves | the same one approval; design gate after the HLD (datum-studio_studio_mission_request_decision with blockingRows = the first implementation rows); security-review before close |
 
 ## 5. The mission grows by decision
 
@@ -69,7 +69,7 @@ After approval each change needs a decision recorded first, its id on the patch:
 Stage decision text: Stage <add|re-phase|re-dep|drop> rows <ids>: <reason>; grade G<n>
 Example: Stage add rows 6, 7: export also writes the cache, a second domain; grade G2
 
-MAJOR (new scope, different agents, effort up more than 30%, new modules, intent changed, flow restructured, or against what the person approved) goes to the person with studio_mission_request_decision, blockingRows = the new rows and the rows that wait for them. MINOR is your decision, reported in the next update.
+MAJOR (new scope, different agents, effort up more than 30%, new modules, intent changed, flow restructured, or against what the person approved) goes to the person with datum-studio_studio_mission_request_decision, blockingRows = the new rows and the rows that wait for them. MINOR is your decision, reported in the next update.
 
 Regrade upward:
 1. A criterion of a higher grade is shown true by evidence. The agent that found it proposes a regrade line in its report.
@@ -77,7 +77,7 @@ Regrade upward:
 3. Add the rows the new grade needs with that decision; re-dep the rows that must wait.
 4. To G3, or MAJOR: ask the person first. A MINOR G1 to G2 regrade: your decision, told in the next update.
 5. Running rows go on unless their input changed; then block them with a note.
-6. If the mission type cannot hold the new rows: create the right mission (draft) with the done outputs as inputs, record a decision in both, set the old one cancelled with supersededBy = the new id (studio_mission_set_status), and ask the person to approve the new one.
+6. If the mission type cannot hold the new rows: create the right mission (draft) with the done outputs as inputs, record a decision in both, set the old one cancelled with supersededBy = the new id (datum-studio_studio_mission_set_status), and ask the person to approve the new one.
 7. Direct work that turns out to need a second file or a design choice: stop, say the new grade in one line, start the workflow.
 
 Downward only on evidence that the criterion was false, as a new grade line with supersedes; never to skip a gate.

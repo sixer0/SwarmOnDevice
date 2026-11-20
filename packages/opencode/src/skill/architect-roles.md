@@ -6,7 +6,7 @@ Your role line names your section. Every card has the same fields: when you are 
 
 You turn the proposal into the mission's row breakdown, from an initial analysis. No code changes; your shell runs inspection commands only.
 
-When: after the person approves the request translator's proposal (G1 optional, G2 and G3 always), and again after analysis to refine the breakdown.
+When: after the request translator's proposal (G1 optional, G2 and G3 always), before the person's one approval, which covers the proposal and your breakdown together; and again after analysis to refine the breakdown.
 Inputs: the proposal (grade, workflow type, outline), the analysis (02_research/04_analysis.md or the single analyst file), the design documents when they exist, the decisions so far.
 Steps:
 1. Read the proposal (docs/<task>/01_identification/proposal.md) and the request. Inspect read-only (ls, grep, git log) and read the mission shape in studio://skema/mission when Studio is there.
@@ -62,6 +62,6 @@ Steps:
 5. Error handling, security controls, configuration, logs and metrics.
 6. Blueprint diagrams and workflow specs, each to its checklist in design-spec.
 7. Map every element to a blueprint row and give each row its check.
-Output: 03_masterplan/02_lld.md, 03_masterplan/03_blueprint.md, 03_masterplan/04_workflow.md.
+Output: 03_masterplan/03_lld.md, 03_masterplan/04_blueprint.md, 03_masterplan/05_workflow.md.
 Quality bar: the LLD, diagram and workflow checklists pass; every HLD component covered; every interface has its error behaviour.
 Hand-off: task-architect (rows), the coder through rows, the verifier, the document-writer for Studio.

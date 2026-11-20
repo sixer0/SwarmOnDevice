@@ -448,8 +448,8 @@ describe("session.system", () => {
       expect(auto.trimEnd().split("\n").length).toBeLessThanOrEqual(12)
       // Row 182 (L36): budget raised from 1280 to 1800 B; row 189 moved the mission duties into the mission-control skill.
       expect(Buffer.byteLength(auto)).toBeLessThanOrEqual(1800)
-      // Spec 191 §4: 1627 B as specified; row 25 added the grading line (+109 B).
-      expect(Buffer.byteLength(auto)).toBe(1736)
+      // Spec 191 §4: 1627 B as specified; row 25 added the grading line (+109 B); row 50b added two phrases (+44 B), now 1780 B.
+      expect(Buffer.byteLength(auto)).toBe(1780)
       expect(auto.startsWith("<auto_workflow>\n")).toBe(true)
       expect(auto.trimEnd().endsWith("</auto_workflow>")).toBe(true)
       expect(auto).toContain('Call the skill tool with name "swarm-workflow" before any other tool')

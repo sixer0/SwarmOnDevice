@@ -89,7 +89,7 @@ export const ROLE_LINES: Readonly<Record<string, string>> = {
   "document-converter": "Produce, convert or translate the document in the house style.",
   "document-translator": "Produce, convert or translate the document in the house style.",
   "senior-code-reviewer": "Review against the criteria; give a pass or fail verdict with evidence; make no edits.",
-  "security-review": "Review against the criteria; give a pass or fail verdict with evidence; make no edits.",
+  "security-review": "Review against the criteria; give a verdict PASS, PASS-WITH-FINDINGS or FAIL, with evidence; make no edits.",
   "pm-verifier": "Review against the criteria; give a pass or fail verdict with evidence; make no edits.",
   "document-reviewer": "Review against the criteria; give a pass or fail verdict with evidence; make no edits.",
   "test-expert": "Run the tests and report. If tests must be written, say so: the controller sends that to coder.",

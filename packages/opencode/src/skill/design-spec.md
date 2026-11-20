@@ -69,7 +69,7 @@ Each bar is a checklist. The author checks it before reporting; the verifier app
 - W12 S Metrics that show the process works.
 
 ## 6. Where design documents live
-- Working spec, always: Markdown in the task folder, docs/<mission-id>/ (or docs/<date>_<slug>/ without a mission). HLD 03_masterplan/01_hld.md, LLD 03_masterplan/02_lld.md, blueprint diagrams 03_masterplan/03_blueprint.md, workflow spec 03_masterplan/04_workflow.md; analysis files stay in 02_research/, design review reports in 08_verification/.
+- Working spec, always: Markdown in the task folder, docs/<mission-id>/ (or docs/<date>_<slug>/ without a mission). HLD 03_masterplan/01_hld.md, LLD 03_masterplan/03_lld.md, blueprint diagrams 03_masterplan/04_blueprint.md, workflow spec 03_masterplan/05_workflow.md (02_plan.md is the project plan); analysis files stay in 02_research/, design review reports in 08_verification/.
 - Studio document, when Studio is available: the reader-facing version of each approved HLD and LLD is a Studio document of the mission, docKey row-<row>-hld or row-<row>-lld, imported from the Markdown, figures saved through the diagram tools, rendered and verified as the skill mission-control (section 6) describes. A separate draft row, owned by document-writer and depending on the design row, makes it; the architect and analyst never call Studio write tools.
 - Studio is available when datum-studio_studio_figure_preview is in your tools. If it is not, the Markdown is the deliverable; the controller records one decision saying so, and the row output names the Markdown path.
 - The Markdown stays the source. A change goes to the Markdown first, gets a new version and change-log line, and then to Studio as a new revision.

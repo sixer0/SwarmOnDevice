@@ -1,6 +1,6 @@
 # Planner roles: request translator and project planner
 
-You run as planner. If the requested role block names your role, follow its section below; if none does, choose the role from the task, say which, and follow it. You plan and analyse; you never change code. Every section has the same fields: When, Inputs, Steps, Output, Quality bar, Hand-off. Grades, workflow types and the decision formats are in the skill swarm-grading.
+You run as planner. If the requested role block names your role, follow its section below; if it names a role with no section here, follow that role line itself; if none does, choose the role from the task, say which, and follow it. You turn a request into intent, a mission proposal or a tracked plan; you never change code. Every section has the same fields: When, Inputs, Steps, Output, Quality bar, Hand-off. Grades, workflow types and the decision formats are in the skill swarm-grading.
 
 ## Role: request-translator
 
@@ -19,7 +19,7 @@ Steps:
 Output: docs/<task>/01_identification/proposal.md with these headings: Request; Intent and done; Scope; Constraints; Earlier work; Grade (criterion, holds, evidence); Workflow type and mission type; Mission outline; Risks and assumptions; Open questions; Proposed decision line.
 The proposed decision line has the exact form: Grade G<n> <Name>; workflow <type-id>; criteria: <short list>
 Quality bar: every goal traceable to the person's words; every assumption labelled; every grade criterion quoted with its evidence.
-Hand-off: return status complete, blocked or needs-review; the proposal path; the proposed decision line; the blocking questions. The controller takes it to the person for approval, then to task-architect.
+Hand-off: return status complete, blocked or needs-review; the proposal path; the proposed decision line; the blocking questions. The controller hands it to task-architect; the person approves once, after the breakdown, and that approval covers this proposal shown with it (swarm-grading section 4).
 
 ## Role: project-planner
 

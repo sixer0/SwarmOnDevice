@@ -112,6 +112,18 @@ describe("1.3.6 row 12 built-in skill swarm-grading", () => {
     }
   })
 
+  // 1.3.6 row 50a (C29 I48-1, I48-2, I48-4; C28 I47-4).
+  test("grade decision is one line; one approval; debug spec; full Studio tool names", () => {
+    expect(text).toContain("Its text is one line, exactly:")
+    expect(text).toContain('Optionally end that same line with "; basis <proposal or plan path>"; never add a second line')
+    expect(text).not.toContain("An optional second line")
+    expect(text).toContain("| one approval, after the breakdown; it covers the proposal shown with it;")
+    expect(text).toContain("design gate after the HLD")
+    expect(text).toContain("in G2 debug the diagnosis output is the spec and the refinement row uses kind gate")
+    const bare = [...text.matchAll(/(?<![\w-])studio_[a-z_]+/g)].map((m) => m[0])
+    expect(bare).toEqual([])
+  })
+
   test("only real tool names", () => {
     const must = [
       "studio_mission_create",

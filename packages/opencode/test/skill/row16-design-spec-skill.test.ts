@@ -110,6 +110,11 @@ describe("1.3.6 row 16 built-in skill design-spec", () => {
     expect(where).toContain("the architect and analyst never call Studio write tools")
     expect(where).toContain("If it is not, the Markdown is the deliverable")
     expect(where).toContain("The Markdown stays the source.")
+    // 1.3.6 row 50a (C28 I47-3): the LLD set is numbered 03 to 05 so it never shares 02_ with the plan.
+    expect(where).toContain(
+      "LLD 03_masterplan/03_lld.md, blueprint diagrams 03_masterplan/04_blueprint.md, workflow spec 03_masterplan/05_workflow.md (02_plan.md is the project plan)",
+    )
+    expect(text).not.toContain("02_lld")
   })
 
   test("design missions: G3 design work uses the design mission type with its five phases", () => {
