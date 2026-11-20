@@ -1281,6 +1281,8 @@ describe("tool.task", () => {
     const specialists = {
       coder: { mode: "subagent" as const, description: "Implements code." },
       planner: { mode: "subagent" as const, description: "Plans." },
+      analyst: { mode: "subagent" as const, description: "Analyses." },
+      architect: { mode: "subagent" as const, description: "Designs." },
       verifier: { mode: "subagent" as const, description: "Checks." },
       "data-collector": { mode: "subagent" as const, description: "Reads." },
       "document-writer": { mode: "subagent" as const, description: "Writes documents." },
@@ -1337,10 +1339,10 @@ describe("tool.task", () => {
             expect([name, seen?.agent]).toEqual([name, expected])
           }
           expect((yield* call("Explore")).seen?.agent).toBe("explore")
-          expect((yield* call("TASK-ARCHITECT")).seen?.agent).toBe("planner")
+          expect((yield* call("TASK-ARCHITECT")).seen?.agent).toBe("architect")
           const session = yield* Session.Service
           const child = (yield* call("task-architect")).seen!
-          expect((yield* session.get(child.sessionID)).title).toBe("inspect bug (@planner subagent)")
+          expect((yield* session.get(child.sessionID)).title).toBe("inspect bug (@architect subagent)")
         }),
       withAgents,
     )
@@ -1355,6 +1357,14 @@ describe("tool.task", () => {
           "pm-analyst",
           "pm-planner",
           "image-prompt-specialist",
+          // 1.3.6 register 9.2: 29 -> 36 keys.
+          "project-planner",
+          "product-analyst",
+          "business-analyst",
+          "system-analyst",
+          "market-analyst",
+          "solution-architect",
+          "system-designer",
           "explore",
           "data-collector",
           "document-reader",
@@ -1422,7 +1432,7 @@ describe("tool.task", () => {
           Effect.sync(() => {
             process.env[ModelsDev.BUNDLED_ENV] = JSON.stringify({
               provider: { id: "shipped-ai", name: "Shipped", env: [], models: {} },
-              subagents: { general: "worker", explore: "worker-fast", coder: "worker", planner: "thinker" },
+              subagents: { general: "worker", explore: "worker-fast", coder: "worker", planner: "thinker", architect: "thinker" },
             })
           }),
           () =>
@@ -1527,7 +1537,7 @@ describe("tool.task", () => {
           const architect = firstText((yield* call("task-architect")).seen)
           expect(
             architect.startsWith(
-              `<requested_role name="task-architect" agent="planner">\n${RoleAlias.ROLE_LINES["task-architect"]}\n</requested_role>\n\nlook`,
+              `<requested_role name="task-architect" agent="architect">\n${RoleAlias.ROLE_LINES["task-architect"]}\n</requested_role>\n\nlook`,
             ),
           ).toBe(true)
           for (const exact of ["planner", "explore", "Explore", "general-purpose"])

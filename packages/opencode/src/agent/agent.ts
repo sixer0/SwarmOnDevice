@@ -15,6 +15,8 @@ import PROMPT_EXPLORE from "./prompt/explore.txt"
 import PROMPT_SUMMARY from "./prompt/summary.txt"
 import PROMPT_TITLE from "./prompt/title.txt"
 import PROMPT_PLANNER from "./prompt/planner.txt"
+import PROMPT_ANALYST from "./prompt/analyst.txt"
+import PROMPT_ARCHITECT from "./prompt/architect.txt"
 import PROMPT_VERIFIER from "./prompt/verifier.txt"
 import PROMPT_DATA_COLLECTOR from "./prompt/data-collector.txt"
 import PROMPT_DOCUMENT_WRITER from "./prompt/document-writer.txt"
@@ -287,8 +289,27 @@ const layer = Layer.effect(
           },
           planner: {
             name: "planner",
-            description: `Plans and analyses without changing code: states the intent, writes a blueprint or spec, or analyses collected findings and recommends. Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for intent, blueprint, analysis and spec steps. Also the role called request-translator, task-architect, data-analyst, pm-analyst or pm-planner in workflow texts.`,
+            description: `Plans without changing code: restates a request as intent with a proposed grade and workflow type, or turns the approved analysis into a tracked plan. Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for intent and plan steps. Also the role called request-translator, project-planner or pm-planner in workflow texts.`,
             prompt: PROMPT_PLANNER,
+            permission: Permission.merge(defaults, user, specialist(markdownOnly)),
+            options: {},
+            mode: "subagent",
+            native: true,
+          },
+          // 1.3.6 row 11 (register 9.1 / L1, U4): analyst and architect take planner's permission recipe exactly, never wider.
+          analyst: {
+            name: "analyst",
+            description: `Analyses without changing code: turns collected findings into requirements, findings, options and a recommendation, in the role asked for (data, product, business, system, market, document or PM analysis). Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for analysis steps after collection. Also the role called data-analyst, product-analyst, business-analyst, system-analyst, market-analyst, document-analyst or pm-analyst in workflow texts.`,
+            prompt: PROMPT_ANALYST,
+            permission: Permission.merge(defaults, user, specialist(markdownOnly)),
+            options: {},
+            mode: "subagent",
+            native: true,
+          },
+          architect: {
+            name: "architect",
+            description: `Designs without changing code: breaks a request into blueprint rows, chooses a solution and writes the HLD, or writes the LLD, blueprint diagrams and workflow specs. Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for breakdown and design steps. Also the role called task-architect, solution-architect or system-designer in workflow texts.`,
+            prompt: PROMPT_ARCHITECT,
             permission: Permission.merge(defaults, user, specialist(markdownOnly)),
             options: {},
             mode: "subagent",

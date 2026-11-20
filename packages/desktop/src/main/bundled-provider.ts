@@ -39,6 +39,8 @@ export const BUNDLED_PROVIDER = {
     coder: "worker",
     planner: "thinker",
     verifier: "thinker",
+    analyst: "thinker",
+    architect: "thinker",
     "data-collector": "worker-fast",
     "document-writer": "worker",
   },

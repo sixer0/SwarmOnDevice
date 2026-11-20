@@ -655,7 +655,7 @@ it.instance(
       expect(end).toBeGreaterThan(-1)
       expect(system.slice(end + "</gsp_workflow>".length, routing).trim()).toBe("")
       expect(system.slice(system.indexOf("</agent_routing>") + "</agent_routing>".length, auto).trim()).toBe("")
-      expect(system).toContain("- planner: intent, blueprint, analysis or spec; no code changes.")
+      expect(system).toContain("- planner: intent and tracked plan; no code changes.")
       // Row 192 (spec 191 §4, SW-10): the block names the built-in swarm-workflow even with a ~/.claude master-controller
       // on disk (homeWorkflowSkill), and that copy is not even listed by default (was: 'name "master-controller"').
       expect(system).toContain('Call the skill tool with name "swarm-workflow"')

@@ -1,11 +1,12 @@
-# Changelog Swarm 1.1.0 sampai 1.3.5
+# Changelog Swarm 1.1.0 sampai 1.3.6
 
-Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3, 1.3.4 dan 1.3.5 2026-11-18, bagian 1.3.5 dilengkapi 2026-11-19) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
+Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3, 1.3.4 dan 1.3.5 2026-11-18, bagian 1.3.5 dilengkapi 2026-11-19, bagian 1.3.6 2026-11-20) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
 
 Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); nomor rilis Swarm dibaca dari `SwarmRelease`. Mulai 1.2.0 versi app ikut nomor rilis Swarm.
 
 | Versi | Tanggal | Cara rilis | Fokus |
 |---|---|---|---|
+| 1.3.6 | 2026-11-20 | Patch menu dari 1.2.0 (satu berkas; belum dibangun) | Tingkat permintaan G0-G3, agen analyst dan architect, enam skill bawaan, protokol tim, tipe misi design |
 | 1.3.5 | 2026-11-18 | Patch menu dari 1.2.0 (satu berkas; belum dibangun) | Add-in Office membaca seluruh dokumen dan mengubahnya di tempat (Word tracked changes, Excel langsung dengan Undo dan Revert), backlog T-02 sampai T-16, skill komunikasi dan lint bahasa Studio |
 | 1.3.4 | 2026-11-18 | Patch menu | Kebocoran memori render, render yang terputus, Restart dan buka ulang memori melanjutkan kerja agen, brief whats-new untuk 1.3.2 sampai 1.3.4 |
 | 1.3.3 | 2026-11-18 | Patch menu | 29 perbaikan: Mission Control (panggilan teks, alasan akhir giliran, deliverable di folder proyek), mesin diagram dan dokumen Studio, pustaka pengetahuan teknis GSP, kestabilan memori dan cache, tiga skill |
@@ -27,6 +28,56 @@ Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); 
 | 1.1.2 | 2026-11-05 | Patch menu (pertama) | Menu "Update from File…" |
 | 1.1.1 | 2026-11-04 | Installer | Mode otonom dengan persetujuan |
 | 1.1.0 | 2026-11-03 | Installer | Knowledge Library, pemasang tools, CLI `swarm` |
+
+---
+
+## 1.3.6 (2026-11-20)
+
+Rilis cara kerja tim agen, dibangun di branch `release/1.3.6` dari `a745c76256` (kepala `release/1.3.5` termasuk perbaikan installer Windows). Pemilik melihat Swarm memperlakukan setiap permintaan sebagai permintaan sederhana: permintaan besar mendapat jalur sependek permintaan kecil, hasil analisis dan desain tipis, pelaksana mengambil jalan pintas, dan verifier menemukan kesalahan terlambat dan kebanyakan lewat linter. Jawabannya ada empat: setiap permintaan diberi tingkat G0 sampai G3 sebelum jalurnya dipilih, dua agen bawaan baru (analyst dan architect) dengan kartu peran masing-masing, protokol tim yang mengatur jalur isu sampai ke agen utama, dan tipe misi baru `design`. Perubahan sistem dibatasi: Mission Control hanya mendapat satu tipe misi baru sebagai data, tanpa perubahan basis data, skema, atau transisi tahap. Sampai catatan ini ditulis, kode sedang dikerjakan dan diuji per bagian; aplikasi belum dibangun, belum dipasang, dan belum diuji langsung.
+
+**Tingkat permintaan dan jenis alur kerja**
+1. Sebelum memilih jalur, agen utama memberi setiap permintaan satu tingkat: G0 Langsung (pertanyaan, pencarian, atau satu edit yang jelas pada paling banyak satu berkas), G1 Standar (satu domain, sekitar dua sampai lima berkas, risiko rendah), G2 Kompleks (lebih dari satu domain, perlu spesifikasi atau riset luar, sebab belum jelas, atau lebih dari lima berkas), dan G3 Enterprise (deliverable desain, banyak pemangku kepentingan, risiko keamanan, data atau rilis, atau dampak yang sulit dibalik). Kriteria tertinggi yang terpenuhi menentukan tingkatnya, dan bila ragu dipilih tingkat yang lebih tinggi.
+2. G0 tetap secepat sekarang: tanpa misi dan tanpa dokumen kerja. G1 mendapat rencana dan misi dengan coder dan verifier. G2 menambahkan usulan dari request-translator, rincian dari task-architect, baris riset, paling sedikit satu peran analyst, dan spesifikasi sebelum implementasi. G3 menambahkan misi `design` (atau baris desain) dengan solution-architect dan system-designer, paling sedikit dua peran analyst, baris tinjauan keamanan, dan persetujuan orang sesudah desain.
+3. Tingkat dicatat sebagai satu keputusan misi yang diawali `Grade G<n> <Name>; workflow <type-id>; criteria: ...`, atau di berkas keputusan bila Studio tidak tersedia. Penilaian ulang adalah keputusan baru yang menggantikan keputusan lama.
+4. Jenis alur kerja dipilih terpisah dari tingkat: direct, enhancement, new-project, refactor, migration, debug, research, design, document, dan administration. Masing-masing punya tipe misi bawaan; migration selalu membawa baris rollback.
+
+**Agen bawaan baru: analyst dan architect**
+5. Agen `analyst` menangani analisis per peran: data, product, business, system, market, document, dan PM. Agen `architect` menangani rincian misi, desain solusi, dan desain sistem. Keduanya tidak mengubah kode.
+6. Izin kedua agen sama persis dengan izin planner, tidak lebih luas: jalur Markdown yang sama, perintah shell baca saja yang sama, dan akses baca Studio yang sama tanpa alat tulis Studio. Kesamaan ini dibuktikan oleh uji baru yang membandingkan izin ketiga agen. Keduanya memakai tingkat model thinker, sama seperti planner, di peta tingkat aplikasi desktop dan di Mission Control.
+7. Agen planner kini hanya memegang dua peran: request-translator dan project-planner. Prompt planner, verifier, dan data-collector ditulis ulang sesuai peran barunya, dan jumlah subagen spesialis naik dari lima menjadi tujuh.
+8. Nama peran yang dipakai di delegasi diterjemahkan ke agen kelompoknya. Nama baru: project-planner (ke planner); product-analyst, business-analyst, system-analyst, dan market-analyst (ke analyst); solution-architect dan system-designer (ke architect). Nama lama data-analyst, document-analyst, dan pm-analyst kini menuju analyst, dan task-architect menuju architect. Setiap nama peran membawa satu baris yang menyebut skill dan bagian kartu yang harus dimuat.
+
+**Enam skill bawaan baru**
+9. `swarm-grading`: cara menentukan tingkat dan jenis alur kerja, cara mencatatnya, baris dan gerbang per tingkat, dan cara misi tumbuh lewat keputusan.
+10. `planner-roles`, `analyst-roles`, dan `architect-roles`: satu kartu per peran dengan enam bagian yang sama (kapan dipakai, masukan, langkah, keluaran, standar mutu, serah terima). Project-planner wajib pada misi G3 yang punya lebih dari 12 baris atau lebih dari tiga gelombang kerja; di luar itu perannya opsional. Kartu task-architect memuat tabel baris dengan sebelas kolom.
+11. `design-spec`: standar mutu untuk HLD, LLD, diagram blueprint, dan spesifikasi alur kerja, tempat dokumen desain disimpan (Markdown di folder kerja dan dokumen Studio bila tersedia), serta cara menjalankan misi desain. Skill ini dimuat otomatis pada misi bertipe `design`.
+12. `team-protocol`: jaringan tim, jalur isu, mediasi, serta prinsip pelaksana dan verifier (butir 14 sampai 18).
+13. Jumlah skill bawaan naik dari 10 menjadi 16, dan keenam nama baru menjadi nama yang dicadangkan.
+
+**Jalur isu dan mediasi**
+14. Tim berbentuk bintang: setiap subagen melapor hanya kepada agen utama. Isu adalah apa pun yang tidak diselesaikan oleh spesifikasi barisnya, misalnya aturan yang bertentangan dengan tugas, kebutuhan yang tidak jelas, perubahan di luar berkas barisnya, pemeriksaan yang tetap gagal, risiko terhadap data atau berkas orang, atau jalan pintas yang tergoda diambil. Subagen menuliskannya sebagai baris `ISSUE I<baris>-<n>` dengan tingkat keparahan, bukti, dan usulan pemilik, dan tidak menyelesaikannya sendiri.
+15. Setiap isu melewati tahap raised, recorded, mediated, dan resolved, atau escalated kepada orang. Hanya agen utama yang mencatat temuan dan keputusan di misi, dan ia memilih satu dari lima cara mediasi: perbaiki sekarang, baris baru, terima, tunda, atau tanya orang. Tidak ada agen yang menjawab permintaan keputusan; jawaban itu milik orang.
+
+**Prinsip pelaksana dan verifier**
+16. Pelaksana membaca aturan, kebutuhan, dan tujuan di balik tugas sebelum menulis kode, lalu bekerja langkah demi langkah tanpa jalan pintas: tanpa stub, tanpa pemeriksaan yang dilewati, dan tanpa error yang dibungkam.
+17. Verifier menilai hasil dengan bukti terkuat lebih dulu: menjalankan hasilnya seperti orang memakainya, lalu melihat sendiri tampilan yang dirender, baru kemudian uji otomatis serta lint dan typecheck. Semua jenis bukti yang ada tetap dijalankan, dan uji yang hijau tidak pernah mengalahkan hasil yang gagal dijalankan atau tampilan yang salah. Putusannya PASS, PASS-WITH-FINDINGS, atau FAIL. Perbaikan diusulkan sebagai baris `HEAL` dan tidak pernah diterapkan sendiri oleh verifier; batas tiga kali percobaan tidak berubah.
+18. Data-collector menyerahkan fakta beserta sumbernya, celah, dan pertanyaan terbuka kepada analyst pada pekerjaan G2 dan G3.
+
+**Mission Control**
+19. Tipe misi baru `design` (versi 1) dengan lima fase: identifikasi, analisis, desain tingkat tinggi, desain tingkat rendah, dan tinjauan. Tipe ini ditambahkan di urutan terakhir sebagai data; empat tipe lama, basis data, skema, dan migrasinya tidak berubah, dan misi yang tersimpan tetap terbaca bila Swarm kembali ke 1.3.5. Uji kompatibilitas baru membuktikan hal ini.
+20. Skill Mission Control menyebut analyst dan architect pada tingkat thinker dan sebagai agen yang boleh membaca misi, serta menjelaskan pencatatan tingkat dan kapan memakai tipe `design`.
+
+**Versi**
+21. Versi rilis naik ke 1.3.6 di aplikasi desktop, Studio, dan lockfile, dan versi manifest add-in Office naik ke 1.0.0.5.
+
+**Batasan yang diketahui**
+- Teks panduan tidak membuktikan perilaku. Tingkat, peran, dan jalur isu baru teruji sebagai teks dan izin; uji langsung dengan permintaan sungguhan masih harus dijalankan sesudah aplikasi dipasang.
+- Enam skill baru menambah ukuran prompt di setiap sesi.
+- Label tampilan untuk tipe `design` dan untuk agen baru di panel aplikasi belum dibuat.
+- Tabel ketergantungan baris untuk misi desain belum ada di skill `design-spec`; skill itu baru memuat uraian per fase. Ditunda ke 1.3.7.
+- Butir sistem di backlog 1.3.6 (antara lain penjaga pengulangan untuk semua alat dan aturan pemeriksa bahasa yang belum punya definisi) tidak termasuk patch ini.
+
+Sumber: `docs/2026-11-20_swarm_1_3_6_patch/` (identification/02_structured.md revisi 2, research/03_analysis.md bagian 9, masterplan/01_specs_a_grading_workflow.md, masterplan/01_specs_b_analyst_design_team.md, masterplan/01_specs_c_execution_discipline.md, masterplan/01_specs_d_mission_control.md, decisions/decisions.md, implementation/).
 
 ---
 

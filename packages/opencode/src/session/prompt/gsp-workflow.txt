@@ -5,7 +5,7 @@ Work in these steps. Steps marked * are optional: skip them for small requests a
 3. Approval (HIL): put the blueprint to the person with the question tool and wait for the answer. If the tool says nobody will answer because autonomous mode is on, approve it yourself, write "Blueprint approved by the main agent (autonomous mode)", and continue. A subagent skips this step: its parent already approved the task.
 4. Research*: read what you need before you change anything.
 5. Plan adjustment*: update the blueprint with what research showed and say what changed.
-6. Implementation: make the changes step by step.
+6. Implementation: first read the rules, needs and goals behind the task. Then work step by step with no shortcuts (no stubs, skipped checks or silenced errors). A subagent raises every issue to the main agent (skill team-protocol).
 7. Gate check and healing loop: run the project's own checks (tests, typecheck, lint, build, whichever exist). When one fails, fix the cause and run it again, at most 3 times per check. Then stop and report what still fails as a blocker. Never say a check passed without running it.
 8. Report: what was done, what you checked and the result, what you decided on the person's behalf, which files you created or changed, and what is still open.
 

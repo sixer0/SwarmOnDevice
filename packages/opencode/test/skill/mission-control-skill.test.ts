@@ -206,7 +206,7 @@ describe("mission-control built-in skill", () => {
   test("SW-13 the create example uses Swarm agents from the printed tier table; role names of other workflows are accepted", async () => {
     const { validate, guide } = await studio()
     const [create] = jsonExamples() as S[]
-    const tiers: Record<string, string> = { planner: "thinker", verifier: "thinker", coder: "worker", "document-writer": "worker", "data-collector": "worker-fast", explore: "worker-fast", researcher: "inherit" }
+    const tiers: Record<string, string> = { planner: "thinker", analyst: "thinker", architect: "thinker", verifier: "thinker", coder: "worker", "document-writer": "worker", "data-collector": "worker-fast", explore: "worker-fast", researcher: "inherit" }
     const sent = create.mission.rows.map((row: S) => row.agent).filter(Boolean)
     expect(sent).toEqual(["coder", "verifier"])
     const type = guide.missionGuideFacts().types.find((t: S) => t.id === create.mission.type)
@@ -223,12 +223,25 @@ describe("mission-control built-in skill", () => {
       const model = tier === "thinker" ? { tier } : { tier, reason: "tier map" }
       expect(validate.checkMissionSchema("Row", { ...row, model })).toEqual([])
     }
-    expect(TEXT).toContain("| planner, verifier | thinker |")
+    // 1.3.6 row 22 (spec D P9, E1): analyst and architect join the thinker row.
+    expect(TEXT).toContain("| planner, analyst, architect, verifier | thinker |")
     expect(TEXT).toContain("| coder, document-writer | worker |")
     expect(TEXT).toContain("| data-collector, explore | worker-fast |")
     expect(TEXT).not.toMatch(/master-controller|task-architect|coder-execution|test-expert/)
     expect(TEXT).toContain("after swarm-workflow's plan")
     expect(flat).toContain("Role names from other workflows are accepted and run as their Swarm agent.")
+  })
+
+  // 1.3.6 row 22 (spec D section 5, E3/E4): the grade decision, type design for HLD/LLD work, the move to a new mission
+  // on a regrade; every mission type the new text names is a shipped type.
+  test("1.3.6 E3/E4: grade decision, type design and supersededBy are named; named types are shipped", async () => {
+    expect(flat).toContain('record the grade as a controller decision whose text starts "Grade G<n> <Name>; workflow <type-id>; criteria:"')
+    expect(flat).toContain("uses type design")
+    expect(flat).toContain("set this one cancelled with supersededBy")
+    const types: S = await import(path.join(STUDIO, "store/mission/builtin-types.ts"))
+    const ids = types.BUILTIN_MISSION_TYPES.map((t: S) => t.id)
+    for (const id of ["feature-release", "design"]) expect(ids).toContain(id)
+    expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_000)
   })
 
   // O4 (spec 191 §8): a researcher row runs on the session model: tier inherit with a reason is accepted. Finding: the

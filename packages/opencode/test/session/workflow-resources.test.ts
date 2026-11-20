@@ -66,7 +66,7 @@ describe("row 195: both texts name the resources", () => {
       expect(text).toContain("verification gate")
       expect(text).toContain("Mission Control")
       expect(text).toContain("mission-control")
-      for (const agent of ["planner", "coder", "verifier", "data-collector", "explore", "document-writer", "researcher", "general"])
+      for (const agent of ["planner", "analyst", "architect", "coder", "verifier", "data-collector", "explore", "document-writer", "researcher", "general"])
         expect(text.includes(agent) ? agent : `missing ${agent}`).toBe(agent)
     })
   }
@@ -137,7 +137,8 @@ describe("row 195: registry check, every name the texts use exists", () => {
       ...[...RESOURCES.matchAll(/^\| ([a-z-]+) \|/gm)].map((m) => m[1]),
       ...RULES.match(/the task tool \(([^)]+)\)/)![1].split(", "),
     ]
-    expect(named.length).toBe(16)
+    // 1.3.6 row 46b (C25): analyst and architect joined the roster table and the rules list (+2 each): 16 -> 20.
+    expect(named.length).toBe(20)
     for (const name of named) {
       const ok = AGENT_SOURCES.some((text) => text.includes(`name: "${name}"`))
       expect(ok ? name : `unknown agent ${name}`).toBe(name)
@@ -177,7 +178,8 @@ describe("row 198: the roster tiers equal the shipped tier map", () => {
     const map = desktop.BUNDLED_PROVIDER.subagents as Record<string, string>
     const tiers = new Set(Object.keys(desktop.BUNDLED_PROVIDER.provider.models))
     const rows = [...RESOURCES.matchAll(/^\| ([a-z-]+) \| [^|]+ \| ([a-z -]+) \| [^|]+ \|$/gm)].map((m) => [m[1]!, m[2]!])
-    expect(rows.length).toBe(8)
+    // 1.3.6 row 46b (C25): analyst and architect rows added, both thinker in the shipped map: 8 -> 10.
+    expect(rows.length).toBe(10)
     for (const [agent, tier] of rows) expect(`${agent}: ${tier}`).toBe(`${agent}: ${map[agent] ?? "session model"}`)
     // Every agent in the map has a roster row.
     for (const agent of Object.keys(map)) expect(rows.map(([a]) => a)).toContain(agent)

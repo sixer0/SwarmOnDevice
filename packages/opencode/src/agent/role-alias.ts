@@ -10,12 +10,20 @@
 /** Requested role name (lower case) to the Swarm agent it runs as. */
 export const ROLE_ALIASES: Readonly<Record<string, string>> = {
   "request-translator": "planner",
-  "task-architect": "planner",
-  "data-analyst": "planner",
-  "document-analyst": "planner",
-  "pm-analyst": "planner",
   "pm-planner": "planner",
+  "project-planner": "planner",
   "image-prompt-specialist": "planner",
+  // 1.3.6 register 9.2 (U4): the analyst and architect groups.
+  "data-analyst": "analyst",
+  "document-analyst": "analyst",
+  "pm-analyst": "analyst",
+  "product-analyst": "analyst",
+  "business-analyst": "analyst",
+  "system-analyst": "analyst",
+  "market-analyst": "analyst",
+  "task-architect": "architect",
+  "solution-architect": "architect",
+  "system-designer": "architect",
   explore: "explore",
   "data-collector": "data-collector",
   "document-reader": "data-collector",
@@ -43,16 +51,36 @@ export const ROLE_ALIASES: Readonly<Record<string, string>> = {
 /** The fixed role line put in front of the child's prompt, per requested role name. A name without a line gets no
  *  prefix (an exact or case-only match of the agent itself, and `general-purpose`). Each line is at most 160 bytes. */
 export const ROLE_LINES: Readonly<Record<string, string>> = {
-  "request-translator": "Restate the request: intent, scope, constraints and open questions. No plan, no code.",
-  "task-architect": "Turn the request into a blueprint table: rows, owner, dependency and the check per row. No code.",
-  "data-analyst": "Analyse the collected findings and recommend; give the evidence for every claim.",
-  "document-analyst": "Analyse the collected findings and recommend; give the evidence for every claim.",
-  "pm-analyst": "Write the project-management analysis or plan as a Markdown document.",
-  "pm-planner": "Write the project-management analysis or plan as a Markdown document.",
+  // 1.3.6 register 9.2: each group role line names its group skill and section (spec B §4, spec C 7.3).
+  "request-translator":
+    "Request translator: restate intent, scope, constraints, open questions; propose grade and type. Load skill planner-roles, section request-translator.",
+  "pm-planner":
+    "Project planner: turn the approved analysis into a tracked plan. Load skill planner-roles, section project-planner.",
+  "project-planner":
+    "Project planner: turn the approved analysis into a tracked plan. Load skill planner-roles, section project-planner.",
+  "data-analyst":
+    "Data analyst: findings, requirements and risks from the collected evidence. Load skill analyst-roles, section data-analyst.",
+  "document-analyst":
+    "Document analyst: judge fit, quality and gaps of the documents. Load skill analyst-roles, section document-analyst.",
+  "pm-analyst": "PM analyst: scope, stakeholders, feasibility and cost. Load skill analyst-roles, section pm-analyst.",
+  "product-analyst": "Product analyst: users, needs, journeys. Load skill analyst-roles, section product-analyst.",
+  "business-analyst":
+    "Business analyst: processes, rules, requirements. Load skill analyst-roles, section business-analyst.",
+  "system-analyst":
+    "System analyst: current system, interfaces, data, constraints. Load skill analyst-roles, section system-analyst.",
+  "market-analyst":
+    "Market analyst: market, competitors, vendors, trends. Load skill analyst-roles, section market-analyst.",
+  "task-architect":
+    "Task architect: blueprint rows with owner, dependency and check. No code. Load skill architect-roles, section task-architect.",
+  "solution-architect":
+    "Solution architect: options, chosen solution, HLD. No code. Load skill architect-roles, section solution-architect.",
+  "system-designer":
+    "System designer: LLD, interfaces, data, diagrams, workflow specs. No code. Load skill architect-roles, section system-designer.",
   "image-prompt-specialist": "Write image-generation prompts as text; do not generate images.",
   "document-reader": "Read and extract from the given files or images; give the source path for every fact.",
   "image-analyst": "Read and extract from the given files or images; give the source path for every fact.",
-  "coder-execution": "Implement the specified row and run its checks.",
+  "coder-execution":
+    "Implement the row: read its rules, needs and goals first; no shortcuts; raise every issue to the main agent. Load skill team-protocol, section Implementer.",
   "database-specialist": "Schema, migration or query work; run the project's checks.",
   "git-specialist": "Git operations as asked; never push or force anything without the person's approval.",
   "docker-specialist": "Container and compose work; report the commands run and their output.",

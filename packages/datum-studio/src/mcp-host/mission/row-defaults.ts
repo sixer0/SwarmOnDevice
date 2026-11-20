@@ -51,6 +51,8 @@ export const VERIFICATION_DEFAULT = "the done note names the check that was run 
 /** @internal test seam */
 export const AGENT_TIERS: Readonly<Record<string, RowModel>> = {
   planner: { tier: "thinker" },
+  analyst: { tier: "thinker" },
+  architect: { tier: "thinker" },
   verifier: { tier: "thinker" },
   coder: { tier: "worker", reason: "Swarm tier map: coder runs on worker" },
   "document-writer": { tier: "worker", reason: "Swarm tier map: document-writer runs on worker" },

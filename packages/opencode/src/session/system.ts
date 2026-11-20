@@ -115,7 +115,9 @@ const ROUTING_AGENT = "build"
 /** One fixed line per shipped subagent, in this order (spec 161 §7, D7). The registry decides which lines appear,
  *  never what they say, so no user or project agent text reaches the system prompt. */
 const ROUTING_LINES: readonly { name: string; text: string; mcp?: string }[] = [
-  { name: "planner", text: "- planner: intent, blueprint, analysis or spec; no code changes." },
+  { name: "planner", text: "- planner: intent and tracked plan; no code changes." },
+  { name: "analyst", text: "- analyst: analysis by role (data, product, business, system, market); no code changes." },
+  { name: "architect", text: "- architect: mission breakdown, solution and system design; no code changes." },
   { name: "coder", text: "- coder: implement, fix or refactor code and make its checks pass." },
   { name: "verifier", text: "- verifier: check finished work against its criteria, review, run tests; edits no code, writes only Markdown after asking." },
   { name: "data-collector", text: "- data-collector: read and digest the person's own files and documents." },

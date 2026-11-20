@@ -1,6 +1,6 @@
 // N8-356 (Swarm 1.2.8 row 47): the built-in skill pack and the rule texts it ships with.
 // - "MEM-f" (AC-MEMf, 01e section 6): the close order report -> index entry -> done in swarm-workflow and mission-control,
-//   remember.txt names kind "index", swarm-rules.txt stays 2213 B; skill_draft counts as a local tool for remember (C54).
+//   remember.txt names kind "index", swarm-rules.txt stays 2233 B; skill_draft counts as a local tool for remember (C54).
 // - "skill-authoring" (AC-SKi, 01b SK-i): a reserved built-in with the 01b section 3.4 triggers; the trigger suggests it
 //   and a person who turned it off in skills.disabled never gets it suggested (C36).
 // - "obsidian-memory" (AC-OBSg, 01c section 8.1 with the 01_specs section 5.2 link rule): required and reserved.
@@ -185,9 +185,9 @@ describe("MEM-f", () => {
     expect(Buffer.byteLength(missionControl)).toBeLessThanOrEqual(24_000)
   })
 
-  test('remember.txt names kind "index"; swarm-rules.txt stays 2213 B; obsidian-memory does not restate the format', () => {
+  test('remember.txt names kind "index"; swarm-rules.txt stays 2233 B; obsidian-memory does not restate the format', () => {
     expect(read(SRC, "tool", "remember.txt")).toContain('kind "index"')
-    expect(Buffer.byteLength(read(SRC, "session", "prompt", "swarm-rules.txt"))).toBe(2213)
+    expect(Buffer.byteLength(read(SRC, "session", "prompt", "swarm-rules.txt"))).toBe(2233)
     const obsidian = skillFile("obsidian-memory.md")
     expect(obsidian).toContain('`remember` with kind "index"')
     expect(obsidian).not.toContain("YYYY-MM-DD")
@@ -499,7 +499,8 @@ describe("swarm-whats-new", () => {
   // 1.3.3 (owner standard 2026-11-18): 1.3.3 and 1.3.2 joined; the size cap follows check-whats-new.ts (16 KiB).
   // 1.3.4: memory, restart resume and consent carry.
   // 1.3.5 row 48: Office add-in, studio_text_check, mission rows, skill drafts.
-  const VERSIONS = ["1.3.5", "1.3.4", "1.3.3", "1.3.2", "1.3.1", "1.3.0", "1.2.9", "1.2.8", "1.2.7", "1.2.6", "1.2.5", "1.2.4", "1.2.3", "1.2.2", "1.2.1", "1.2.0"]
+  // 1.3.6: grading, role skills, team protocol.
+  const VERSIONS = ["1.3.6", "1.3.5", "1.3.4", "1.3.3", "1.3.2", "1.3.1", "1.3.0", "1.2.9", "1.2.8", "1.2.7", "1.2.6", "1.2.5", "1.2.4", "1.2.3", "1.2.2", "1.2.1", "1.2.0"]
 
   it.live("listed as a built-in with its description and English and Indonesian triggers", () =>
     provideTmpdirInstance(() =>

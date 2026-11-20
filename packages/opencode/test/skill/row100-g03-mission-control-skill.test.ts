@@ -92,7 +92,9 @@ describe("row 100 G-03: mission-control names the fixed behaviour", () => {
       "Rows added or dropped after approval, and changes to a row's deps, agent, phase, kind, size, model tier, output or verification, show in datum-studio_studio_mission_get as derived.drift, each with its decision id. docs/<mission>/09_decisions/decisions.md is an export of that register (datum-studio_studio_mission_export), never a second place to write decisions.",
     )
     // 1.3.3 row 14 (MC-3): the rewritten skill is 177 lines (register section 9 cap: 180 lines, 24 000 bytes)
+    // 1.3.6 row 22 (spec D P10): E1-E4 extend existing lines; still 177 lines, 23 584 bytes, cap unchanged.
     expect(TEXT.replace(/\n$/, "").split("\n").length).toBe(177)
+    expect(Buffer.byteLength(TEXT)).toBe(23_584)
     expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_000)
   })
 
@@ -116,7 +118,8 @@ describe("row 100 S-03b: delegation rules", () => {
   })
 
   test("subagent Studio access follows S-02: reads allowed, row writes ask, answer_decision denied", () => {
-    expect(flat).toContain("planner and document-writer may read missions")
+    // 1.3.6 row 22 (spec D E2): analyst and architect read like planner (AGENT_BASELINE N3).
+    expect(flat).toContain("planner, analyst, architect and document-writer may read missions")
     expect(flat).toContain("datum-studio_studio_mission_update_row included, ask the person first")
     expect(flat).toContain("datum-studio_studio_mission_answer_decision is denied to every agent")
   })

@@ -10,7 +10,9 @@ Agents. Delegate a step with the task tool, picking the agent by kind of work:
 
 | Agent | Role | Tier | Delegate when |
 |---|---|---|---|
-| planner | intent, blueprint, analysis, spec; no code changes | thinker | the request is unclear, large or needs a design |
+| planner | intent and tracked plan; no code changes | thinker | the request is unclear or needs a tracked plan |
+| analyst | analysis by role (data, product, business, system, market); no code changes | thinker | G2 or G3 work needs analysis of data, product, business, system or market |
+| architect | mission breakdown, solution and system design; no code changes | thinker | G2 or G3 work needs a breakdown, solution or system design |
 | coder | implement, fix, refactor, make its checks pass | worker | a row changes code or config |
 | verifier | check finished work against its criteria, review, run tests; edits no code, writes only Markdown after asking | thinker | a row is finished; always the last rows |
 | data-collector | read and digest the person's own files and documents | worker-fast | the inputs are the person's files |
@@ -43,7 +45,7 @@ The person watches the mission in Swarm's Activity panel -> Agents tab (Mission 
 1. Restate the request in 1 to 3 sentences: intent, what "done" means, constraints, open questions.
 2. If something essential is unclear, ask with the question tool; with autonomous mode on, take the safest reading and record it as a decision.
 3. Task folder: docs/YYYY-MM-DD_<slug>/ in the project, never the filesystem root. Check docs/ first: continue an earlier folder that covers the same work.
-4. For larger or unclear work, delegate the restatement and blueprint to planner and read what it returns.
+4. Grade the work with the skill swarm-grading and record the grade; for G2 and G3 delegate the proposal to request-translator and the breakdown to task-architect.
 
 ## 2. Plan
 
@@ -77,7 +79,7 @@ No step work before the plan is approved.
 Load the skill mission-control and follow its steps 1 to 4:
 
 - One mission row per plan row: same id, order, deps, size.
-- agent is the Swarm agent name from the table in section 0 (planner, coder, verifier, data-collector, explore, document-writer, researcher).
+- agent is the Swarm agent name from the table in section 0 (planner, analyst, architect, coder, verifier, data-collector, explore, document-writer, researcher).
 - model.tier is that agent's tier. A row below thinker gives a reason, e.g. "Swarm tier map: coder runs on worker". researcher uses inherit, reason "runs on the session model".
 - owner is "swarm-workflow"; leave project.dir and session out (Swarm fills them).
 - After approval set the mission running; each agent marks its row running, done or blocked.
@@ -97,6 +99,7 @@ Return: status complete, blocked or needs-review; files created or changed; the 
 
 - Rows with met dependencies may run in parallel, in one message, if they write different files. One writer per file; one lockfile, migration, build or port user at a time.
 - After each agent returns, read its output files yourself. Missing or empty: send the row back once with the missing paths; still failing: mark it blocked with a note and tell the person.
+- Issues: subagents raise them as ISSUE lines in their reports. Record, mediate and resolve each one by the skill team-protocol, section Issue chain; never let a subagent settle one alone.
 - After approval: a wording fix or extra check is noted in the row. A new row or changed scope is a decision first (record it, then add the row with its decision id); far larger scope goes back to the person.
 - One decision source: record every decision the person makes, and every one you make for them, in the mission with datum-studio_studio_mission_record_decision when it happens. The decisions file under docs/ is its export (datum-studio_studio_mission_export), never a second register edited by hand; closing lists the ids. Without Mission Control, docs/<task>/09_decisions/decisions.md is the register.
 - Long work: read the line "Context: <used> of <limit> tokens used; compaction at <threshold>." each turn. Stop or hand off only when used passes the threshold; below it keep working (auto-compact handles it); after compaction read the mission first.
@@ -104,7 +107,7 @@ Return: status complete, blocked or needs-review; files created or changed; the 
 
 ## 6. Verify
 
-- A verifier row checks the whole result against the plan's checks, runs the tests and pastes the output.
+- A verifier row grades the whole result against the plan's checks, real run and visual check first, then tests and lint, and pastes the output (skill team-protocol, section Verifier).
 - Documents: a row is done only when its Studio verification gate passes (studio_report_check, then studio_report_submit) and its outputs are verified (OUTPUT_UNVERIFIED otherwise); a note never lifts that gate. For a format Studio does not make, the note also names the check run and its result file.
 - Figure gate: machine gate = the inline preview (the standalone preview is not the gate); a figure is done only after the machine gate AND an eye check of the rendered PNG. Other visual output passes the same two gates: machine checks (lint, render report) and an eye check of the rendered image (view the PNG, or send it to a verifier as blind judge). Either gate alone is not done; a clean preview alone is not done.
 - When a check fails, fix the cause through the row's agent and rerun it, at most 3 times per check (gsp_workflow step 7). Then report what still fails as a blocker.

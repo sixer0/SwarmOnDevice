@@ -153,6 +153,10 @@ export const AGENT_BASELINE = {
   researcher: RESEARCHER_AGENT,
   planner: { permission: studioSubagentPermission },
   "document-writer": { permission: studioSubagentPermission },
+  // 1.3.6 row 37 (register L4, U4): analyst and architect take planner's Studio allows
+  // exactly (the same read-only list), never wider.
+  analyst: { permission: studioSubagentPermission },
+  architect: { permission: studioSubagentPermission },
 } as const
 
 // experimental.mcp_timeout: 01f §12 proposed shipping it once row 96 verifies the key

@@ -17,6 +17,7 @@ import { Command } from "../../src/command"
 import { Config } from "../../src/config/config"
 import { ConfigMarkdown } from "../../src/config/markdown"
 import { Skill } from "../../src/skill"
+import { RoleAlias } from "../../src/agent/role-alias"
 import { provideTmpdirInstance, testInstanceStoreLayer, tmpdirScoped } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
@@ -45,6 +46,8 @@ const DESCRIPTION = "guided Swarm setup: workflow, Studio, memory, library"
 const KEYS = ["L1", "L2-alur", "L2-infra", "L2-daya", "L2-sipil", "L2-mutu"]
 const REGISTER_TEXT_PATTERN = /^\[swarm-init (L1|L2-[a-z]{2,12})\] \S.*$/
 const SKILLS = ["swarm-workflow", "mission-control", "datum-house-style", "gsp-document-prose", "knowledge-library", "obsidian-memory"]
+// 1.3.6 row 40b (U8): the workflow skills step 4 names in addition.
+const SKILLS_136 = ["swarm-grading", "analyst-roles", "architect-roles", "design-spec", "team-protocol"]
 const STUDIO_TOOLS = ["studio_mission_create", "studio_document_create", "studio_text_check", "studio_templates_list"]
 const REFUSALS = ["INIT_BLOCK_USER_LINES", "INIT_BLOCK_OUTSIDE_CHANGED", "INIT_BLOCK_NOT_APPENDED"]
 // SI-1: the library rule stays in the skill body; the template states the exception for this run only.
@@ -95,6 +98,7 @@ describe("IN-3: /init template", () => {
     Effect.sync(() => {
       // IN-5 (U21, C71): cap raised from 6144 to 6656 B for step 10 (the init-check subagent) and the Changed / Not done
       // reply form. The check's rules live in the agent prompt and in command/init-check.ts, not in the template.
+      // 1.3.6 row 40b (U8, C24): the cap stays 6656 B; the 1.3.6 workflow text was paid for by compressing wording.
       expect(Buffer.byteLength(TEMPLATE)).toBeLessThanOrEqual(6656)
       expect(TEMPLATE.split("$ARGUMENTS").length).toBe(2)
       // The getter replaces the first ${path} only (command/index.ts), so the template holds exactly one.
@@ -213,6 +217,38 @@ describe("IN-3: /init template", () => {
       expect(flat.trimEnd().split(/ (?=\d+\. [A-Z])/).at(-1)).toMatch(/^11\. Reply/)
       // The named agent is a registered built-in name.
       expect(read(SRC, "command", "init-check.ts")).toContain('export const AGENT = "init-check"')
+    }),
+  )
+
+  // 1.3.6 row 40b (U8, C24): step 4 teaches the 1.3.6 workflow (grading, translator proposal, architect breakdown,
+  // analyst and architect roles, design-spec, team-protocol) and the L1 note gains the grading and analysis stages.
+  it.live("1.3.6 40b: step 4 teaches grading, the proposal and breakdown, the roles and team-protocol", () =>
+    Effect.sync(() => {
+      const step = flat.slice(flat.indexOf("4. Workflow."), flat.indexOf("5. Studio and Mission Control."))
+      expect(step).toContain("Load the skills swarm-workflow and swarm-grading.")
+      expect(step).toContain("grade each request first (G0 to G3, in doubt the higher; G0 works directly)")
+      expect(step).toContain("for G2 and G3 the planner (request-translator) proposes the mission with grade and workflow type")
+      expect(step).toContain("the architect builds the breakdown from an initial analysis")
+      expect(step).toContain("analyst-roles, architect-roles (analyst, architect agents)")
+      expect(step).toContain("design-spec (HLD, LLD, blueprint; mission type design)")
+      expect(step).toContain("team-protocol (issues go to the main agent, who mediates;")
+      expect(step).toContain("implementers read rules, needs and goals first, no shortcuts;")
+      expect(step).toContain("verifier: real run and visual check before tests and lint, HEAL proposals)")
+      for (const name of SKILLS) expect(step).toContain(name)
+      for (const name of SKILLS_136) {
+        expect(step).toContain(name)
+        expect(Skill.RESERVED_SKILL_NAMES.has(name) ? name : `not built in: ${name}`).toBe(name)
+      }
+      // The names match the shipped role register and mission types.
+      expect(RoleAlias.ROLE_ALIASES["request-translator"]).toBe("planner")
+      expect(RoleAlias.ROLE_ALIASES["task-architect"]).toBe("architect")
+      expect(read(PACKAGES, "datum-studio", "src", "store", "mission", "builtin-types.ts")).toContain('"design"')
+      // L1 work stages (U8: adjusted because 1.3.6 adds grading and analysis/design).
+      expect(flat).toContain(
+        "one line per stage (grading, identification, plan, analysis and design, mission rows and research, calculation and criteria, verification, documents, close)",
+      )
+      // U20 stays: improve, never replace.
+      expect(flat).toContain("/init strengthens the person's instructions; it never replaces them.")
     }),
   )
 

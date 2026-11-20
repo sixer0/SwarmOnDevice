@@ -299,10 +299,10 @@ describe("SW-08, SW-09: the built-in swarm-workflow skill", () => {
     expect(WORKFLOW.startsWith("---")).toBe(false)
     expect(WORKFLOW).not.toMatch(/alugra|iris|gsp-budi|\/Users\/|ses_[0-9a-f]|100\.102\./i)
     // Spec 161's set (the shipped agents plus general).
-    const shipped = new Set(["planner", "coder", "verifier", "data-collector", "explore", "document-writer", "researcher", "general"])
+    const shipped = new Set(["planner", "analyst", "architect", "coder", "verifier", "data-collector", "explore", "document-writer", "researcher", "general"])
     const table = [...WORKFLOW.matchAll(/^\| ([a-z-]+) \|/gm)].map((m) => m[1]).filter((name) => name !== "Agent")
     // Row 195 (L55): general joined the roster as the fallback row.
-    expect(table.length).toBe(8)
+    expect(table.length).toBe(10)
     for (const name of table) expect(shipped.has(name) ? name : `unknown agent ${name}`).toBe(name)
     const listed = WORKFLOW.match(/agent is the Swarm agent name from the table in section 0 \(([^)]+)\)/)![1].split(", ")
     for (const name of listed) expect(shipped.has(name) ? name : `unknown agent ${name}`).toBe(name)
@@ -317,7 +317,9 @@ describe("SW-08, SW-09: the built-in swarm-workflow skill", () => {
     // 1.2.8 row 47 (MEM-f, N8-023, INTENT): +311 B to 11952, close order report -> index entry -> done in section 7.
     // 1.3.3 row 153 (S5): prefix rename (datum-studio_), context-line bullet and one deliverable folder, tightened back to -14 B: 11938.
     // 1.3.5 row 22 (T-03): +84
-    expect(Buffer.byteLength(WORKFLOW)).toBe(12022)
+    // 1.3.6 row 21 (R-10): +671 B to 12693 (spec A step 4 +57, spec C +268, L7 table +326, list +20).
+    // 1.3.6 row 21b (C12/C14): -11 B to 12682, planner row narrowed to intent and tracked plan.
+    expect(Buffer.byteLength(WORKFLOW)).toBe(12682)
   })
 })
 
@@ -338,15 +340,15 @@ describe("SW-10, SW-12, SW-15", () => {
     ).toEqual([])
   })
 
-  test("SW-12 a role name still resolves to its Swarm agent (task-architect runs planner)", () => {
+  test("SW-12 a role name still resolves to its Swarm agent (task-architect runs architect)", () => {
     const registry = new Map(
-      ["build", "general", "planner", "coder", "verifier", "explore", "data-collector", "document-writer"].map((name) => [
+      ["build", "general", "planner", "analyst", "architect", "coder", "verifier", "explore", "data-collector", "document-writer"].map((name) => [
         name,
         { name, mode: name === "build" ? "primary" : "subagent" },
       ]),
     )
     const resolved = resolveRole("task-architect", (name) => registry.get(name), [])
-    expect(resolved).toMatchObject({ type: "alias", name: "planner" })
+    expect(resolved).toMatchObject({ type: "alias", name: "architect" })
   })
 
   test("SW-15 built-in rules: <= 2300 B, no emoji, no Claude tool names, the spec's text", () => {
@@ -355,7 +357,8 @@ describe("SW-10, SW-12, SW-15", () => {
     expect(Buffer.byteLength(RULES)).toBeLessThanOrEqual(2300)
     // Row 197 (L57, S194-01): 2043 -> 2060 B for "Swarm's autonomous mode setting (the person turns it on)"; cap kept.
     // Row 102a (1.2.6, W-15/W-17): 2060 -> 2213 B for the metric corpus/filter rule and the bulk-write rule.
-    expect(Buffer.byteLength(RULES)).toBe(2213)
+    // 1.3.6 row 27 (L6): +20 B to 2233 for "analyst, architect" in the agent list.
+    expect(Buffer.byteLength(RULES)).toBe(2233)
     expect(RULES).not.toMatch(/\p{Extended_Pictographic}/u)
     expect(RULES).not.toMatch(/Agent\(|Skill\(|subagent_type|CLAUDE|\.claude|master-controller|\/docs/)
     expect(RULES.startsWith("<swarm_rules>\n")).toBe(true)

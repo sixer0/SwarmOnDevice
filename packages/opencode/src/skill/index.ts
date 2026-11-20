@@ -33,6 +33,12 @@ import PROJECT_FOLDERS_SKILL_BODY from "./project-folders.md" with { type: "text
 import DIAGRAM_FLOW_SKILL_BODY from "./diagram-flow.md" with { type: "text" }
 import SWARM_WHATS_NEW_SKILL_BODY from "./swarm-whats-new.md" with { type: "text" }
 import GSP_DOCUMENT_PROSE_SKILL_TEXT from "./gsp-document-prose.md" with { type: "text" }
+import SWARM_GRADING_SKILL_BODY from "./swarm-grading.md" with { type: "text" }
+import PLANNER_ROLES_SKILL_BODY from "./planner-roles.md" with { type: "text" }
+import ANALYST_ROLES_SKILL_BODY from "./analyst-roles.md" with { type: "text" }
+import ARCHITECT_ROLES_SKILL_BODY from "./architect-roles.md" with { type: "text" }
+import DESIGN_SPEC_SKILL_BODY from "./design-spec.md" with { type: "text" }
+import TEAM_PROTOCOL_SKILL_BODY from "./team-protocol.md" with { type: "text" }
 
 const CLAUDE_EXTERNAL_DIR = ".claude"
 const AGENTS_EXTERNAL_DIR = ".agents"
@@ -270,6 +276,64 @@ export const GSP_DOCUMENT_PROSE_SKILL_DESCRIPTION =
 export const GSP_DOCUMENT_PROSE_SKILL_CONTENT: string =
   skillBody(GSP_DOCUMENT_PROSE_SKILL_TEXT) ?? GSP_DOCUMENT_PROSE_SKILL_TEXT
 
+// Built-in entries shipped with 1.3.6 (row 38; register section 9.3). All six names are reserved, so a disk copy is
+// ignored with the "reserved skill name ignored" warning. design-spec is suggested for the `design` mission type;
+// swarm-grading by keyword; the others by name only.
+/** @internal test seam */
+export const SWARM_GRADING_SKILL_NAME = "swarm-grading"
+const SWARM_GRADING_SKILL_DESCRIPTION =
+  "Grading and workflow types: grade a request G0 Direct to G3 Enterprise from observable criteria, pick its workflow type and mission type, and grow a mission by recorded decisions. Load it when a request is more than a direct answer or edit, or when a running mission must change shape."
+const SWARM_GRADING_SKILL_CONTENT: string = SWARM_GRADING_SKILL_BODY
+const SWARM_GRADING_SKILL_TRIGGERS: Triggers = {
+  keywords: [
+    "grade",
+    "grading",
+    "complexity",
+    "workflow type",
+    "regrade",
+    "kompleksitas",
+    "tingkat kesulitan",
+    "jenis alur kerja",
+  ],
+  files: [],
+  missionTypes: [],
+}
+
+/** @internal test seam */
+export const PLANNER_ROLES_SKILL_NAME = "planner-roles"
+const PLANNER_ROLES_SKILL_DESCRIPTION =
+  "Planner roles: the request-translator's mission proposal (grade, workflow type, mission outline) and the project-planner's tracked plan (waves, owners, milestones). Load it when you run as planner, or when the requested role is request-translator, project-planner or pm-planner."
+const PLANNER_ROLES_SKILL_CONTENT: string = PLANNER_ROLES_SKILL_BODY
+
+/** @internal test seam */
+export const ANALYST_ROLES_SKILL_NAME = "analyst-roles"
+const ANALYST_ROLES_SKILL_DESCRIPTION =
+  "Role cards for the analyst agent: data, product, business, system, market, document and PM analyst, each with inputs, steps, outputs, quality bar and hand-off, plus parallel files and synthesis. Load it when you run as analyst or a role line names an analyst role."
+const ANALYST_ROLES_SKILL_CONTENT: string = ANALYST_ROLES_SKILL_BODY
+
+/** @internal test seam */
+export const ARCHITECT_ROLES_SKILL_NAME = "architect-roles"
+const ARCHITECT_ROLES_SKILL_DESCRIPTION =
+  "Role cards for the architect agent: task architect, solution architect and system designer, each with inputs, steps, outputs, quality bar and hand-off. Load it when you run as architect or a role line names one of these roles."
+const ARCHITECT_ROLES_SKILL_CONTENT: string = ARCHITECT_ROLES_SKILL_BODY
+
+/** @internal test seam */
+export const DESIGN_SPEC_SKILL_NAME = "design-spec"
+const DESIGN_SPEC_SKILL_DESCRIPTION =
+  "Checklists a verifier can apply to HLD, LLD, blueprint diagrams and workflow specs, where design documents live (docs and Studio) and how the design mission type is used. Load it when you write, review or publish a design deliverable."
+const DESIGN_SPEC_SKILL_CONTENT: string = DESIGN_SPEC_SKILL_BODY
+const DESIGN_SPEC_SKILL_TRIGGERS: Triggers = {
+  keywords: [],
+  files: [],
+  missionTypes: ["design"],
+}
+
+/** @internal test seam */
+export const TEAM_PROTOCOL_SKILL_NAME = "team-protocol"
+const TEAM_PROTOCOL_SKILL_DESCRIPTION =
+  "Team protocol for every agent: who reports to whom, the issue chain (raise, record, mediate, resolve, escalate), the implementer rules, and the verifier's evidence order, grade and HEAL proposals. Load it when you implement, verify, raise an issue or mediate one."
+const TEAM_PROTOCOL_SKILL_CONTENT: string = TEAM_PROTOCOL_SKILL_BODY
+
 // gsp-diagram-standard is an on-disk skill like DATUM: a folder beside DATUM's (packaged <Resources>/gsp-diagram-standard,
 // unpackaged Electron <desktop>/datum/gsp-diagram-standard), so scripts/bingkai_lembar.py has one real path. Its root is
 // taken from DATUM's checked root (datum-root.ts), never from the working directory or the environment, and its script
@@ -310,6 +374,12 @@ export const RESERVED_SKILL_NAMES: ReadonlySet<string> = new Set([
   SWARM_WHATS_NEW_SKILL_NAME,
   GSP_DOCUMENT_PROSE_SKILL_NAME,
   GSP_DIAGRAM_STANDARD_SKILL_NAME,
+  SWARM_GRADING_SKILL_NAME,
+  PLANNER_ROLES_SKILL_NAME,
+  ANALYST_ROLES_SKILL_NAME,
+  ARCHITECT_ROLES_SKILL_NAME,
+  DESIGN_SPEC_SKILL_NAME,
+  TEAM_PROTOCOL_SKILL_NAME,
   // Retired in 1.3.3 (row 118): merged into mission-control. Reserved so a user-level skill of the old name cannot
   // appear beside the built-in or stand in for it; a disk copy is ignored with the usual warning.
   RETIRED_MISSION_OPS_SKILL_NAME,
@@ -1052,6 +1122,44 @@ const layer = Layer.effect(
         description: GSP_DOCUMENT_PROSE_SKILL_DESCRIPTION,
         location: "<built-in>",
         content: GSP_DOCUMENT_PROSE_SKILL_CONTENT,
+      }
+      s.skills[SWARM_GRADING_SKILL_NAME] = {
+        name: SWARM_GRADING_SKILL_NAME,
+        description: SWARM_GRADING_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: SWARM_GRADING_SKILL_CONTENT,
+        triggers: SWARM_GRADING_SKILL_TRIGGERS,
+      }
+      s.skills[PLANNER_ROLES_SKILL_NAME] = {
+        name: PLANNER_ROLES_SKILL_NAME,
+        description: PLANNER_ROLES_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: PLANNER_ROLES_SKILL_CONTENT,
+      }
+      s.skills[ANALYST_ROLES_SKILL_NAME] = {
+        name: ANALYST_ROLES_SKILL_NAME,
+        description: ANALYST_ROLES_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: ANALYST_ROLES_SKILL_CONTENT,
+      }
+      s.skills[ARCHITECT_ROLES_SKILL_NAME] = {
+        name: ARCHITECT_ROLES_SKILL_NAME,
+        description: ARCHITECT_ROLES_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: ARCHITECT_ROLES_SKILL_CONTENT,
+      }
+      s.skills[DESIGN_SPEC_SKILL_NAME] = {
+        name: DESIGN_SPEC_SKILL_NAME,
+        description: DESIGN_SPEC_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: DESIGN_SPEC_SKILL_CONTENT,
+        triggers: DESIGN_SPEC_SKILL_TRIGGERS,
+      }
+      s.skills[TEAM_PROTOCOL_SKILL_NAME] = {
+        name: TEAM_PROTOCOL_SKILL_NAME,
+        description: TEAM_PROTOCOL_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: TEAM_PROTOCOL_SKILL_CONTENT,
       }
       yield* registerGspDiagramStandard(s)
       const library = LibraryRoot.current()

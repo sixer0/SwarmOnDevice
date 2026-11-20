@@ -71,7 +71,7 @@ const BaseParameterFields = {
     }),
   ).annotate({
     description:
-      'Extra shell command patterns this subagent may run without asking, e.g. ["sh ./scripts/check.sh"]. Only patterns this session may run itself are accepted. planner and data-collector stay limited to the read class (U4).',
+      'Extra shell command patterns this subagent may run without asking, e.g. ["sh ./scripts/check.sh"]. Only patterns this session may run itself are accepted. planner, data-collector, analyst and architect stay limited to the read class (U4).',
   }),
 }
 

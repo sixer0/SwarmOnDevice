@@ -59,6 +59,8 @@ describe("row 16: model.tier from the agent", () => {
   test("the shipped Swarm tier map; a tier below thinker carries its reason; an unmapped agent inherits", () => {
     expect(Object.fromEntries(Object.entries(AGENT_TIERS).map(([a, m]) => [a, m.tier]))).toEqual({
       planner: "thinker",
+      analyst: "thinker",
+      architect: "thinker",
       verifier: "thinker",
       coder: "worker",
       "document-writer": "worker",

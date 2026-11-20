@@ -62,14 +62,14 @@ Rows: one row per plan step, in plan order. The smallest mission is id, title, t
 
 | Agent | Tier |
 |---|---|
-| planner, verifier | thinker |
+| planner, analyst, architect, verifier | thinker |
 | coder, document-writer | worker |
 | data-collector, explore | worker-fast |
 | researcher | inherit, reason "runs on the session model" |
 Never lower the tier of a planning or verification row. Role names from other workflows are accepted and run as their Swarm agent.
 
 ## 3. Approval
-The mission is a draft until approved; no row may start before that.
+The mission is a draft until approved; no row may start before that. Before approval, record the grade as a controller decision whose text starts "Grade G<n> <Name>; workflow <type-id>; criteria:" (skill swarm-grading); a regrade is a new decision with supersedes. HLD and LLD work uses type design; what it designs is built in a later feature-release mission.
 
 Not autonomous (the default, and whenever Swarm's autonomous mode setting is off): ask the person, then wait. Limits of the request: context is one line of at most 300 characters; options are 2 to 8, each with id, label and consequence (one line, at most 300 characters each); blockingRows goes inside request (at most 64 row ids), never at the top level; recommended is one of the option ids.
 ### datum-studio_studio_mission_request_decision
@@ -107,7 +107,7 @@ While a row runs, progress and hand-offs go on it as a checkpoint {n, m, label} 
 Read the result, not only the call: each patch applies or is refused on its own, and the call fails only when no patch applies. data.results[] {id, ok, code?, message?, noteSaved?} has one entry per patch, in order; fix a refused patch by its code (below) and send that patch again. Notes are never held back by dependencies: a note-only patch always applies, and a status refused DEP_NOT_DONE in a patch that also carries a note still stores the note (noteSaved: true).
 
 ## 5. Changes after approval: one decision record
-Decisions live in the mission store: it is the one decision record. Record each decision before the change it allows; decisions are append-only, and a correction is a new decision with "supersedes":["C2"]. After approval, adding a row, changing a structural field (phase, kind, deps, agent, title, output, verification, ownership, size, model), dropping a row or reopening a done row needs a decision id. rows[].decision gives one patch its own decision and overrides the call-level decision. Record the decision first, then patch.
+Decisions live in the mission store: it is the one decision record. Record each decision before the change it allows; decisions are append-only, and a correction is a new decision with "supersedes":["C2"]. After approval, adding a row, changing a structural field (phase, kind, deps, agent, title, output, verification, ownership, size, model), dropping a row or reopening a done row needs a decision id. rows[].decision gives one patch its own decision and overrides the call-level decision. Record the decision first, then patch. Work that outgrows the phases of the mission's type (a regrade to G3) moves to a new mission: record the decision, create the new mission, then set this one cancelled with supersededBy naming it.
 ### datum-studio_studio_mission_record_decision
 ```json
 {"mission":"2026-11-08_example-mission","decision":{"id":"C2","by":"controller","date":"2026-11-08","text":"Add a docs check; row 3 is covered by row 2.","rows":["3","4"]}}
@@ -143,7 +143,7 @@ Numbers: every derived number (a sum, ratio, conversion or estimate) is recomput
 ## 7. Delegating a row
 - When the row's agent promises files, pass them to the task tool as expected_outputs (absolute, or relative to the session directory). A path missing after the run fails the task with "Promised output missing: <paths>" (SUBAGENT_OUTPUT_MISSING): mark the row blocked with that text as the note, or continue the same task_id. Never mark it done.
 - A subagent that ends without an answer fails with "Subagent returned no result:" (SUBAGENT_NO_RESULT) and the reason: continue its task_id, or mark the row blocked with the reason.
-- Studio for subagents: planner and document-writer may read missions and documents and preview or revise figures without a prompt. Their other Studio calls, datum-studio_studio_mission_update_row included, ask the person first; datum-studio_studio_mission_answer_decision is denied to every agent. So the controller writes row status and messages from the agent's returned report, and writes the output file of an agent that cannot edit files (verifier).
+- Studio for subagents: planner, analyst, architect and document-writer may read missions and documents and preview or revise figures without a prompt. Their other Studio calls, datum-studio_studio_mission_update_row included, ask the person first; datum-studio_studio_mission_answer_decision is denied to every agent. So the controller writes row status and messages from the agent's returned report, and writes the output file of an agent that cannot edit files (verifier).
 
 ## 8. Pause and close
 Stopping unfinished: set the mission paused with a note saying what is open and why; no row may go running until the mission is running again. Before closing, check that each row's status matches the work actually done (a skipped step is dropped with a note saying why; datum-studio_studio_mission_get with include rows, findings and deliverables shows them), write the final report, and write its mission index entry with the remember tool: kind "index", missionId, and text "YYYY-MM-DD <mission-id> | <outcome> | triggers: k1, k2 | docs/<mission-id>/10_report/report.md" (one line, at most 300 characters). The final report and your last message list every object you created or changed in this task, each with its id: missions (draft ones too), rows, decisions, documents with revision, rendered files, skill drafts and memory entries; before writing "none", check datum-studio_studio_mission_list and your own tool calls.
