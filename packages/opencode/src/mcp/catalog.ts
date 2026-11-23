@@ -86,6 +86,14 @@ export function callerSessionMeta(sessionID: string): Record<string, unknown> {
 }
 
 /**
+ * 1.3.7 row 134 (contract CP, spec B1 3.1): the `_meta` key that tells datum-studio the call comes from a child
+ * (subagent) session, with that session's parent id. Swarm's code sets it per call only when the session has a parent;
+ * a root call carries no key. The DS constant (row 135) is pinned equal. An honest-client signal (SEC F-0): the store
+ * may use it only to refuse more, never to grant.
+ */
+export const CALLER_PARENT_META = "studio/callerParent"
+
+/**
  * Row 197 (S194-01): the `_meta` key that tells datum-studio Swarm's autonomous mode setting is on for the calling
  * session (the person turns it on). Only Swarm's own code sets it, per call; the model writes `arguments`, never `_meta`.
  */

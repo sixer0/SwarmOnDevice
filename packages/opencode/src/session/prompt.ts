@@ -1451,7 +1451,8 @@ const layer = Layer.effect(
             ])
             const facts = TurnFacts.render({
               seen: TurnFacts.seen(msgs),
-              now: { date: new Date().toDateString(), routing, tools, mcp: mcpText },
+              // Row 35 (C1a): the session directory, the same value memory uses below.
+              now: { date: new Date().toDateString(), folder: session.directory, routing, tools, mcp: mcpText },
               line: TurnFacts.contextLine(
                 TurnFacts.context({
                   cfg: yield* config.get(),

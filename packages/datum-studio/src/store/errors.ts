@@ -99,7 +99,105 @@ export const STORE_ERROR_CODES = [
   "DELIVERABLE_NOT_BOUND",
   // 1.3.5 row RV-4 (spec 04 §1.6.1, U17): an agent write changed the issue letter (meta.rev); store-bridge/doc-rev.ts.
   "DOC_REV_PERSON_ONLY",
+  // 1.3.7 row 144 (register 1.2, RC-13; specs SB1 11, SB2 5, SA 4.5): mission integrity, sync and revision refusals.
+  // Details shapes: StoreErrorDetails1_3_7 below. Next-call hints are row 68; raisers are rows 29-61, 44, 83, 107.
+  "PLAN_INVALID",
+  "APPROVE_BY_SUBAGENT",
+  "APPROVAL_REQUEST_OPEN",
+  "APPROVAL_ANSWER_NOT_APPROVE",
+  "DECISION_CLAIMS_PERSON",
+  "DONE_WITHOUT_START",
+  "OUTPUT_MISSING",
+  "OUTPUT_STALE",
+  "ROW_REWRITE_REFUSED",
+  "DECISION_REQUEST_OVERLAP",
+  "DOC_REV_TARGET_OPEN",
+  "CHAPTER_INCOMPLETE",
+  "EXTEND_NEEDS_USER_DECISION",
+  "CHAT_ANSWER_REFUSED",
+  "CHILDREN_OPEN",
+  "OPEN_ITEM_CLOSED",
+  "EXTENSION_CLOSED",
 ] as const
+
+/** 1.3.7 row 144: the store codes new in 1.3.7, in register 1.2 order (the row 144 test pins this list). */
+export const STORE_ERROR_CODES_1_3_7 = [
+  "PLAN_INVALID",
+  "APPROVE_BY_SUBAGENT",
+  "APPROVAL_REQUEST_OPEN",
+  "APPROVAL_ANSWER_NOT_APPROVE",
+  "DECISION_CLAIMS_PERSON",
+  "DONE_WITHOUT_START",
+  "OUTPUT_MISSING",
+  "OUTPUT_STALE",
+  "ROW_REWRITE_REFUSED",
+  "DECISION_REQUEST_OVERLAP",
+  "DOC_REV_TARGET_OPEN",
+  "CHAPTER_INCOMPLETE",
+  "EXTEND_NEEDS_USER_DECISION",
+  "CHAT_ANSWER_REFUSED",
+  "CHILDREN_OPEN",
+  "OPEN_ITEM_CLOSED",
+  "EXTENSION_CLOSED",
+] as const satisfies readonly StoreErrorCode[]
+
+/** Register 1.2 reason tokens (SEC R-04/R-05/R-06/R-10/R-12, RC-5). */
+export const CHAT_ANSWER_REFUSED_REASONS = [
+  "subagent",
+  "quote-not-verified",
+  "quote-mismatch",
+  "quote-before-request",
+  "person-only-request",
+  "approval-by-chat",
+  "gate-by-chat",
+  "quote-ambiguous",
+  "quote-reused",
+] as const
+export const EXTEND_NEEDS_USER_DECISION_REASONS = [
+  "subagent",
+  "no-person-proof",
+  "quote-mismatch",
+  "quote-before-close",
+  "quote-too-short",
+  "not-linked",
+] as const
+export const DOC_REV_TARGET_OPEN_REASONS = ["no-request", "request-open", "not-issued"] as const
+export const OUTPUT_MISSING_CAUSES = ["missing", "link", "not-file", "empty", "document", "document-foreign"] as const
+export const CHILDREN_OPEN_REASONS = ["open", "all-dropped"] as const
+
+/**
+ * `details` of each 1.3.7 code, as the raisers build them (SB1 2-7, SB2 2.3/4.3/5, SA 4.5). Type aliases, not
+ * interfaces, so each shape stays assignable to the `Record<string, unknown>` that StoreError takes.
+ * OPEN_ITEM_CLOSED and EXTENSION_CLOSED come from a trigger and carry no details.
+ */
+export type StoreErrorDetails1_3_7 = {
+  PLAN_INVALID: { rules: { rule: string; rows: string[]; message: string }[]; more?: number }
+  APPROVE_BY_SUBAGENT: { mission?: string; decision?: string }
+  APPROVAL_REQUEST_OPEN: { requests: string[] }
+  APPROVAL_ANSWER_NOT_APPROVE: { request: string; option: string; latest?: true }
+  DECISION_CLAIMS_PERSON: { decision: string; requests: string[] }
+  DONE_WITHOUT_START: { row: string }
+  OUTPUT_MISSING: { row: string; path?: string; documentId?: string; cause: (typeof OUTPUT_MISSING_CAUSES)[number] }
+  OUTPUT_STALE:
+    | { row: string; path: string; modifiedAt: number; startedAt: number }
+    | { row: string; documentId: string; revisionNo: number; startRevision: number }
+  ROW_REWRITE_REFUSED: { row: string; fields: string[] }
+  DECISION_REQUEST_OVERLAP: { mission: string; request: string; overlap: string[]; fix: "supersedes" }
+  DOC_REV_TARGET_OPEN: {
+    mission: string
+    target: string
+    document?: string
+    letter?: string
+    reason: (typeof DOC_REV_TARGET_OPEN_REASONS)[number]
+    request?: string
+  }
+  CHAPTER_INCOMPLETE: { chapters: { chapter: string; rule: string }[] }
+  EXTEND_NEEDS_USER_DECISION: { reason: (typeof EXTEND_NEEDS_USER_DECISION_REASONS)[number]; mission?: string }
+  CHAT_ANSWER_REFUSED: { reason: (typeof CHAT_ANSWER_REFUSED_REASONS)[number]; request?: string }
+  CHILDREN_OPEN: { row: string; open: string[]; more?: number; reason?: (typeof CHILDREN_OPEN_REASONS)[number] }
+  OPEN_ITEM_CLOSED: undefined
+  EXTENSION_CLOSED: undefined
+}
 
 export type StoreErrorCode = (typeof STORE_ERROR_CODES)[number]
 
@@ -128,6 +226,9 @@ const MISSION_TRIGGER_CODES: readonly StoreErrorCode[] = [
   "SNAPSHOT_IMMUTABLE",
   "MESSAGE_IMMUTABLE",
   "EVENT_IMMUTABLE",
+  // 1.3.7 row 144: RAISE(ABORT, '<CODE>') of the migration 0012 triggers (SB1 8.1, SB2 7, RC-13)
+  "OPEN_ITEM_CLOSED",
+  "EXTENSION_CLOSED",
   "KIND_NOT_ALLOWED",
   "MISSION_CLOSED",
   "PHASE_UNKNOWN",

@@ -15,6 +15,8 @@ import { MIGRATION_0010_ID, MIGRATION_0010_SQL } from "./0010_datum_revision_ret
 import { MIGRATION_0010_DOWN_SQL } from "./0010_datum_revision_retention.down.ts"
 import { MIGRATION_0011_ID, MIGRATION_0011_SQL } from "./0011_datum_purge_fk_indexes.ts"
 import { MIGRATION_0011_DOWN_SQL } from "./0011_datum_purge_fk_indexes.down.ts"
+import { MIGRATION_0012_ID, MIGRATION_0012_SQL } from "./0012_datum_mission_integrity.ts"
+import { MIGRATION_0012_DOWN_LOSS_SQL, MIGRATION_0012_DOWN_SQL } from "./0012_datum_mission_integrity.down.ts"
 
 /**
  * Store migrations (spec §3.1: own runner, journal table shaped like core's
@@ -64,6 +66,9 @@ export const MIGRATIONS: readonly Migration[] = [
   // 1.3.3 row 144 (ST-11, row 83 finding): four indexes on foreign-key child columns of the revision cascade, additive only.
   // Reverse step drops them; an index holds no data, so it declares no downLossSql.
   { seq: 11, id: MIGRATION_0011_ID, sql: MIGRATION_0011_SQL, down: MIGRATION_0011_DOWN_SQL },
+  // 1.3.7 row 33 (SB1 8.1, SB2 7, REC 1.2 additions 1-5, SEC R-01/R-06): mission integrity tables and columns, additive only.
+  // Reverse step drops them and strips docs/ deliverable entries (RC-22); data present needs acceptDataLoss.
+  { seq: 12, id: MIGRATION_0012_ID, sql: MIGRATION_0012_SQL, down: MIGRATION_0012_DOWN_SQL, downLossSql: MIGRATION_0012_DOWN_LOSS_SQL },
 ]
 
 /**
@@ -78,6 +83,7 @@ export const MIGRATIONS: readonly Migration[] = [
  * 0009: taken by 1.3.3 row 5 (`20261117000000_datum_mission_row_contract`, see MIGRATIONS).
  * 0010: taken by 1.3.3 row 82 (`20261117120000_datum_revision_retention`, see MIGRATIONS).
  * 0011: taken by 1.3.3 row 144 (`20261117180000_datum_purge_fk_indexes`, see MIGRATIONS).
+ * 0012: taken by 1.3.7 row 33 (`20261123000000_datum_mission_integrity`, see MIGRATIONS).
  */
 export const RESERVED_MIGRATIONS: Readonly<Record<number, string>> = {}
 

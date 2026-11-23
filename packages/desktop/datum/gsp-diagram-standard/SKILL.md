@@ -90,11 +90,11 @@ Bila permintaan jatuh ke daftar ini, tulis kalimat "Mesin diagram Studio belum d
 
 **Label (DOC-03, GRM-05).** "Labels name what flows and how much. 'Data', 'link', 'connect' are not labels." Label terlarang: data, link, connect, line, uses. Pemisah bagian label ` · `, tanda kali `×`, spasi antara nilai dan satuan (`6 Mb/s`, `30 °C`). Contoh benar: `RTSP H.265 · 6 Mb/s`, `2 × 25G OS2`. Label simpul menyebut bendanya dan ratingnya: `label` untuk nama, `sub` untuk rating, `tag` untuk ID kebutuhan (`REQ-NET-03`) atau designasi IEC 81346 (`=G01-QA1`). Tanpa garis bawah pada tag, label, dan nomor gambar (FW-12), kecuali nama yang dikutip dari sistem lain seperti variabel PLC. Bila label garis tidak bisa ditulis, garis itu tidak semestinya ada atau dua simpul itu satu.
 
-**Caption sebagai simpulan (DOC-01).** Satu kalimat berakhir titik yang menyatakan simpulan, bukan topik. Salah: "Network diagram". Benar: "Every remote post reaches the hub over two independent paths, microwave and VSAT". Caption hanya mengklaim apa yang terlihat di gambar, di key row, di baris CATATAN, atau di tabel tepat di bawahnya. Bila masukan penentu masih anggapan, caption mengatakannya ("clearance depends on the canopy survey"). Jangan awali caption dengan "Gambar n.m"; nomor dibuat Studio.
+**Judul sebagai simpulan (DOC-01, GD-02-01, GD-06-24).** Isi `spec.title` dengan satu kalimat simpulan yang berakhir titik dan menyatakan pesan gambar, bukan nama jenisnya. Salah: "Network diagram". Benar: "Every remote post reaches the hub over two independent paths, microwave and VSAT." Bila `spec.title` diisi, judul itulah yang tercetak di atas gambar, di dokumen maupun di ekspor SVG dan PNG; `caption` blok tetap wajib dan pendek, karena dipakai untuk daftar gambar, teks alternatif, dan nama berkas. Tanpa `spec.title`, caption yang tercetak, jadi caption itu pun harus berupa simpulan. Judul hanya mengklaim apa yang terlihat di gambar, di baris KETERANGAN, di baris CATATAN, atau di tabel tepat di bawahnya. Bila masukan penentu masih anggapan, judul mengatakannya ("clearance depends on the canopy survey") dan anggapan itu ditulis di `notes[]`. `DATUM-41` melapor bila judul bukan satu kalimat simpulan atau hanya mengulang caption. Jangan awali judul atau caption dengan "Gambar n.m"; nomor dibuat Studio.
 
 **Baris sumber (DOC-02).** Sebut dokumen dan klausul asal, lalu provenans angka penentu, misalnya `Kajian 004 §4.2 Tabel 4.6; kapasitas [PEMASOK, B2]`. Tanda dan tingkat seperti B2 dicetak hanya untuk sumber luar, yaitu klaim pemasok (PEMASOK) atau pustaka terbit (PUSTAKA), di semua dokumen; data tim sendiri ditulis kepastiannya dengan kata. Jangan mengawali dengan kata SUMBER: mesin mencetak labelnya sendiri, sehingga awalan itu tercetak dua kali ("SUMBER SUMBER: ..."). Sebut edisi standar hanya dari Lampiran A manual atau dari bahan tugas, jangan dari ingatan (AIM-06).
 
-**Key row (GRM-09).** Legenda adalah satu baris di kaki gambar, hanya bila pola atau simbol perlu dijelaskan. Isi `legend[]`. Tanda provenans pada simpul mewajibkan baris key (`DATUM-34`).
+**Baris kunci (GRM-09, GD-06-22).** Kunci wajib begitu gambar memakai dua makna garis atau bentuk atau lebih: jenis garis, kotak beraksen, kotak eksternal atau sekunder, simbol, dan tanda provenans. Studio membuat kunci sendiri dari makna yang benar-benar dipakai dan mencetaknya di bawah gambar dengan label KETERANGAN (KEY pada halaman berbahasa Inggris). Isi `legend[]` dengan `{symbol, label}` untuk setiap makna agar labelnya bermakna; `DATUM-40` melapor bila label bawaan tersisa atau bila sebuah butir menyebut makna yang tidak dipakai. Contoh dari korpus (riser sistem keamanan): `{symbol: "data", label: "video dan data IP"}`, `{symbol: "control", label: "sinyal alarm dan kendali"}`, `{symbol: "sync", label: "catu daya"}`. Label menyebut apa yang dibawa garis itu, bukan nama polanya. Maksimal 7 butir per kelompok kunci (garis, kotak, simbol, tanda; GD-02-12); kelompok yang lebih panjang ditolak, jadi pecah gambarnya. Tanda provenans pada simpul ikut masuk kunci (`DATUM-34`). Kunci kini aman dan karena itu tidak lagi opsional. Dulu kunci dibuang dari panduan karena tercetak menimpa simpul dan garis. Sekarang kunci, judul, dan catatan masing-masing mendapat pita sendiri di bawah atau di atas gambar yang dicadangkan sebelum simpul ditempatkan, dengan ukuran dari isinya. Kunci yang panjang pindah ke lebih banyak kolom atau baris dan gambar bertambah tinggi; bila tetap tidak muat, gambar ditolak `DATUM-33-pita`. Kunci tidak pernah menimpa gambar dan tidak ada butir yang dipotong.
 
 **Arah baca (PER-05).** Aliran dan pipeline kiri ke kanan; hierarki, tier, dan daya atas ke bawah.
 
@@ -104,7 +104,7 @@ Spec Appendix D (p601) tidak sama dengan spec v2 Studio. Pakai kolom kanan.
 
 | Appendix D | Studio v2 hari ini |
 |---|---|
-| `title` | `caption` pada blok diagram (bukan di `spec`) |
+| `title` | `spec.title` = satu kalimat simpulan berakhir titik (GD-02-01), tercetak sebagai judul gambar; `caption` blok tetap wajib dan pendek |
 | `sources[]` | `source` pada blok, dan `spec.sources[]` |
 | `width_mm` | `width: "text"` atau `"full"` pada blok diagram |
 | `id`, `lang`, `apparatus` | tidak diterima di spec v2; diisi Studio dari dokumen dan templat. Blok diagram diberi `id` sendiri bila dirujuk penghubung `offpage` |
@@ -115,8 +115,8 @@ Spec Appendix D (p601) tidak sama dengan spec v2 Studio. Pakai kolom kanan.
 | `nodes[].mark: "PEMASOK"` | `mark` (TERUKUR, DITURUNKAN, PEMASOK, ASUMSI) + baris key |
 | `boundaries[] {label, nodes[]}` | `zones[] {id, label, members[]}` |
 | `{{register.key}}` | tidak ada; token `{{...}}` yang tersisa ditolak `PLACEHOLDER_UNFILLED` di pratinjau, lint, dan render. Tulis nilainya dari register dan sebut kuncinya di baris sumber |
-| `notes[]` | dicetak sebagai baris CATATAN di kaki gambar |
-| `legend[] {symbol,label}` | `legend[]`; bila blok juga punya `keyRow`, hanya `legend[]` yang dicetak (`KEYROW_SUPERSEDED`) |
+| `notes[]` | dicetak di pita CATATAN di bawah gambar; pakai untuk ASUMSI dan PERTANYAAN TERBUKA serta batas berlakunya gambar (misalnya `ASUMSI: jumlah kamera dari survei awal, belum diukur`) |
+| `legend[] {symbol,label}` | `legend[]` menerima `{symbol, label}` apa adanya (bentuk manual) atau string; makna yang tidak dipakai di gambar dilaporkan `DATUM-40`. Bila blok juga punya `keyRow`, hanya `legend[]` yang dicetak (`KEYROW_SUPERSEDED`) |
 | `labels_verified` | agen selalu mengirim `false`; `true` dari agen ditolak `LABELS_VERIFIED_PERSON_ONLY`. Nilai `false` membuat gambar berstatus draf sampai orang memeriksanya (bagian 11.4) |
 
 Setiap simpul memerlukan `class` (boleh `{}`), setiap garis memerlukan `from`, `to`, `kind`, `label`.
@@ -330,14 +330,21 @@ Setiap vonis "patuh" atau "tidak patuh" mengutip bunyi aturannya (id dan kalimat
 ### 11.4 Pemeriksaan label, tinjau, dan terbit
 
 - **Pemeriksaan label oleh orang.** Ajukan dengan `datum-studio_studio_mission_request_decision`, opsi persis `approve` dan `decline`, dan baris `context` dengan bentuk persis `labels_verified row=<id baris> document=<id dokumen> revision=<nomor> figures=<pid>,<pid>`. Satu permintaan memuat sekitar 17 gambar; kirim beberapa permintaan bila lebih. Hanya orang yang menjawab di Mission Control; jawaban agen atau controller ditolak `LABELS_VERIFIED_PERSON_ONLY`. Sesudah disetujui, mesin menaikkan `labels_verified` pada gambar yang tidak berubah sejak revisi yang disebut. Suntingan agen atas gambar yang sudah diperiksa wajib mengirim `labels_verified: false` (mesin menolak selain itu), jadi gambar yang berubah diperiksa lagi.
-- **Deliverable sudah di folder proyek.** Render seluruh dokumen (bukan bab atau slot) yang lolos verifikasi menyalin PDF, DOCX, dan HTML ke `<folder proyek>/deliverables/<id misi>/`; balasan render memuat baris `project copy:` dengan path-nya. Saat baris misi masuk tinjau (`needs-review`) atau selesai, saat permintaan keputusan menyebut dokumen itu (juga pemeriksaan label), dan saat terbit, salinan revisi terakhir harus sudah ada di sana; kalau belum, mesin menolak dengan `DELIVERABLE_NOT_IN_PROJECT`. Sebut path salinan itu di laporan. Bila salinan hilang, render dokumen lagi; jangan menyalin dengan tangan. Bila sebabnya `sha-mismatch` atau `PROJECT_UNWRITABLE`, tanyakan kepada orangnya.
+- **Deliverable sudah di folder proyek.** Render seluruh dokumen (bukan bab atau slot) yang lolos verifikasi menyalin PDF, DOCX, dan HTML ke `<folder proyek>/docs/<id misi>/11_deliverables/`; balasan render memuat baris `project copy:` dengan path-nya. Saat baris misi masuk tinjau (`needs-review`) atau selesai, saat permintaan keputusan menyebut dokumen itu (juga pemeriksaan label), dan saat terbit, salinan revisi terakhir harus sudah ada di sana; kalau belum, mesin menolak dengan `DELIVERABLE_NOT_IN_PROJECT`. Sebut path salinan itu di laporan. Bila salinan hilang, render dokumen lagi; jangan menyalin dengan tangan. Bila sebabnya `sha-mismatch` atau `PROJECT_UNWRITABLE`, tanyakan kepada orangnya.
 
 ### 11.5 Pelajaran dari uji 2026-11-17 (33 gambar dinilai terhadap halaman manual)
 
 1. **Pecah, jangan pangkas.** Bila mesin menolak karena kapasitas, bagi menjadi dua gambar dengan pasangan `offpage`. Jangan mengurangi isi sampai lolos: gambar 3 sampai 5 simpul yang meniru contoh 20 simpul dinilai sketsa, bukan tiruan.
 2. **Angka turunan harus bisa dihitung ulang dari yang tergambar.** Bila separuh pohon dibuang, nilai akar ikut berubah atau gambar itu salah.
-3. **Caption hanya menyebut yang digambar.** Sebelum mengirim, cocokkan tiap benda dan angka di caption dengan simpul dan label di gambar.
+3. **Judul dan caption hanya menyebut yang digambar.** Sebelum mengirim, cocokkan tiap benda dan angka di judul dan caption dengan simpul dan label di gambar.
 4. **Pilih jenis yang benar sebelum menyerah:** jadwal memakai chart `W-07`, RACI memakai tabel (bukan diagram), diagram satu garis mencoba simbol `iec:` lebih dulu.
+
+### 11.6 Kebiasaan kerja gambar
+
+Dua kebiasaan ini dulu ada di resource panduan diagram dan kini tinggal di sini:
+
+- Pratinjau bentuk sebelum menjanjikannya (Preview a shape before promising it.). Jangan menjanjikan family, simbol, atau tata letak kepada orang sebelum pratinjaunya lolos.
+- A/B: acak sisi sebelum juri melihatnya (randomise sides before a judge sees them). Saat dua versi gambar dibandingkan, juri tidak boleh tahu mana yang lama dan mana yang baru.
 
 ## 12. Lembar berbingkai
 

@@ -230,6 +230,11 @@ const DIAGRAM_SPEC_V2 = obj(
     // Swarm 1.3.3 row 26 (ST-5): tier labels, same definition as v1 (node `ref` comes with nodes above). Last, so
     // the "allowed here" list of a refusal keeps its earlier order (row 178 pins).
     tiers: DIAGRAM_V1_PROPS.tiers,
+    // Swarm 1.3.7 row 31 (SF 6.1, F4; register 1.6 "v2 fields"): the figure title as an official optional field (one
+    // conclusion sentence; the block caption stays the short list-of-figures entry), and the framed A3/A1 sheet
+    // (SF 11, F9; standalone export only). After `tiers`, so earlier names keep their place in a refusal's list.
+    title: { type: "string", minLength: 1, maxLength: B.diagramText.title },
+    sheet: DIAGRAM_V1_PROPS.sheet,
   },
   ["family", "nodes"],
 );

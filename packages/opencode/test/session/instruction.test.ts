@@ -305,6 +305,102 @@ describe("Instruction.systemPaths global config", () => {
   )
 })
 
+// 1.3.7 C1c (row 136): an instruction file outside the project carries OUTSIDE_SUFFIX in its header; the project, the
+// worktree (when not "/") and the global config folder do not. Remote URLs are untouched by the change (instruction.ts).
+describe("Instruction.system outside-project suffix (C1c)", () => {
+  const OUT = Instruction.OUTSIDE_SUFFIX
+  const header = (file: string, outside: boolean) => `Instructions from: ${file}${outside ? OUT : ""}\n`
+  const headers = (rules: string[]) => rules.slice(1).map((item) => item.slice(0, item.indexOf("\n") + 1))
+
+  it.live("marks a config instructions entry in another folder, not the project AGENTS.md or the global one", () =>
+    Effect.gen(function* () {
+      const globalTmp = yield* tmpWithFiles({ "AGENTS.md": "# Global" })
+      const elsewhere = yield* tmpWithFiles({ "docs/core-rules.md": "# Core" })
+      const projectTmp = yield* tmpWithFiles({ "AGENTS.md": "# Project" })
+      const outside = path.join(elsewhere, "docs", "core-rules.md")
+
+      yield* Effect.gen(function* () {
+        const svc = yield* Instruction.Service
+        expect(headers(yield* svc.system())).toEqual([
+          header(path.join(globalTmp, "AGENTS.md"), false),
+          header(path.join(projectTmp, "AGENTS.md"), false),
+          header(outside, true),
+        ])
+      }).pipe(
+        provideInstance(projectTmp),
+        provideInstruction({ home: globalTmp, config: globalTmp }, {}, compatConfig({}, { instructions: [outside] })),
+      )
+    }),
+  )
+
+  it.live("non-git project (worktree '/'): a file in the project directory is not marked, a file elsewhere is", () =>
+    Effect.gen(function* () {
+      const globalTmp = yield* tmpdirScoped()
+      const elsewhere = yield* tmpWithFiles({ "rules.md": "# Elsewhere" })
+      const projectTmp = yield* tmpWithFiles({ "team/rules.md": "# Team" })
+      const inside = path.join(projectTmp, "team", "rules.md")
+      const outside = path.join(elsewhere, "rules.md")
+
+      yield* Effect.gen(function* () {
+        const svc = yield* Instruction.Service
+        expect(headers(yield* svc.system())).toEqual([header(inside, false), header(outside, true)])
+      }).pipe(
+        provideInstance(projectTmp),
+        provideInstruction(
+          { home: globalTmp, config: globalTmp },
+          {},
+          compatConfig({}, { instructions: [inside, outside] }),
+        ),
+      )
+    }),
+  )
+
+  it.live("git project opened in a subfolder: a file at the worktree root is not marked", () =>
+    Effect.gen(function* () {
+      const globalTmp = yield* tmpdirScoped()
+      const repo = yield* tmpdirScoped({ git: true })
+      yield* writeFiles(repo, { "AGENTS.md": "# Repo", "app/keep.txt": "" })
+
+      yield* Effect.gen(function* () {
+        const svc = yield* Instruction.Service
+        expect(headers(yield* svc.system())).toEqual([header(path.join(repo, "AGENTS.md"), false)])
+      }).pipe(provideInstance(path.join(repo, "app")), provideInstruction({ home: globalTmp, config: globalTmp }))
+    }),
+  )
+
+  it.live("symlinks: a link into the project is not marked, a link to a file elsewhere is", () =>
+    Effect.gen(function* () {
+      const globalTmp = yield* tmpdirScoped()
+      const elsewhere = yield* tmpWithFiles({ "far.md": "# Far" })
+      const projectTmp = yield* tmpWithFiles({ "near.md": "# Near" })
+      const links = yield* tmpdirScoped()
+      // A folder elsewhere that is a link to the project, and a link elsewhere to a file elsewhere.
+      nodeFs.symlinkSync(projectTmp, path.join(links, "project-link"))
+      nodeFs.symlinkSync(path.join(elsewhere, "far.md"), path.join(links, "far-link.md"))
+      const viaLink = path.join(links, "project-link", "near.md")
+      const farLink = path.join(links, "far-link.md")
+
+      yield* Effect.gen(function* () {
+        const svc = yield* Instruction.Service
+        expect(headers(yield* svc.system())).toEqual([header(viaLink, false), header(farLink, true)])
+      }).pipe(
+        provideInstance(projectTmp),
+        provideInstruction(
+          { home: globalTmp, config: globalTmp },
+          {},
+          compatConfig({}, { instructions: [viaLink, farLink] }),
+        ),
+      )
+    }),
+  )
+
+  test("outsideProject checks the path as written and its real path against each root", () => {
+    expect(Instruction.outsideProject("/a/project/x.md", ["/a/project"])).toBe(false)
+    expect(Instruction.outsideProject("/a/other/x.md", ["/a/project", "/c/config"])).toBe(true)
+    expect(Instruction.outsideProject("/c/config/AGENTS.md", ["/a/project", "/c/config"])).toBe(false)
+  })
+})
+
 const LIBRARY_SUITE = "Instruction with a library root"
 const library = LibraryRoot.current()
 

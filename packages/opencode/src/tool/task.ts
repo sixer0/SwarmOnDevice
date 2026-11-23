@@ -22,6 +22,7 @@ import { existsSync } from "node:fs"
 import * as path from "path"
 import { MCP } from "@/mcp"
 import { RoleAlias } from "../agent/role-alias"
+import { OfficeProfile } from "../session/office-profile"
 import { Permission } from "@/permission"
 import { READ_SHELL_ROLES } from "@/permission/autonomy-table"
 import type { PermissionV1 } from "@opencode-ai/core/v1/permission"
@@ -386,6 +387,9 @@ export const TaskTool = Tool.define(
             ),
         ),
       ]
+      // S-03b: captured here, so a background run checks `expected_outputs` against the same session directory.
+      // 1.3.7 C1b (row 36): moved above the grant check so the brief line (and row 37) share the same root.
+      const root = (yield* InstanceState.context).directory
       // 1.2.7 P-01a: validated before any child session exists, so a refused grant starts nothing.
       const grantPatterns = (params.permissions?.bash ?? []).map((pattern) => pattern.trim())
       if ((params.permissions?.bash ?? []).length > 0) {
@@ -445,8 +449,11 @@ export const TaskTool = Tool.define(
 
       const ops = ctx.extra?.promptOps as TaskPromptOps
       if (!ops) return yield* Effect.fail(new Error("TaskTool requires promptOps in ctx.extra"))
-      // S-03b: captured here, so a background run checks `expected_outputs` against the same session directory.
-      const root = (yield* InstanceState.context).directory
+      // 1.3.7 C1b (row 36, REC 1.1): every brief, a resume included, names the project folder after the role prefix
+      // (the `<requested_role>` block stays first) and before the caller's prompt. An Office session gets no path.
+      const folderLine = OfficeProfile.isOfficeSession(parent)
+        ? ""
+        : `Project folder: ${root}. Relative paths in this brief start here.\n\n`
 
       // 1.2.7 P-01a (N7-133): the grant lives in the permission service's memory for this child only; a call without
       // `permissions` (a resume included) drops any earlier one. Without the service nothing is granted (fail-closed).
@@ -456,7 +463,7 @@ export const TaskTool = Tool.define(
       yield* setGrant(grantPatterns)
 
       const runTask = Effect.fn("TaskTool.runTask")(function* () {
-        const parts = yield* ops.resolvePromptParts(prefix + params.prompt)
+        const parts = yield* ops.resolvePromptParts(prefix + folderLine + params.prompt)
         const result = yield* ops.prompt({
           messageID: MessageID.ascending(),
           sessionID: nextSession.id,

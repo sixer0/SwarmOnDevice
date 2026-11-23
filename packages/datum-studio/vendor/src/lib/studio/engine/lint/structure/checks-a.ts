@@ -16,6 +16,7 @@ import type {
   TableBlock,
 } from "../../../contract";
 import { isPrintedMark, PROVENANCE_MARKS } from "../../../contract/enums";
+import { diagramLegendTexts } from "../../../contract/types/diagram";
 import { fmtFixed, numberConvention, numberPatternSources } from "../../bind/format";
 import { derivedColorTokens, tintHex } from "../../tokens";
 import { findings, notRun, pBool, pRaw, type CheckOutcome, type Finding, type StructCtx } from "./context";
@@ -644,7 +645,8 @@ function a34(ctx: StructCtx): CheckOutcome {
   const f: Finding[] = [];
   for (const { it, d } of diagrams(ctx)) {
     const marked = d.nodes.filter((n) => isPrintedMark(n.mark)).length;
-    if (marked > 0 && (!d.legend || d.legend.filter((l) => l.trim() !== "").length === 0)) {
+    // Swarm 1.3.7 row 31b (SF 4): a legend item may be `{ symbol, label }`; its printed text is the label.
+    if (marked > 0 && diagramLegendTexts(d.legend).filter((l) => l.trim() !== "").length === 0) {
       f.push({ pointer: `${it.pointer}/spec/legend`, detail: `${label(it)}: ${marked} simpul bertanda rumah tanpa legenda (SM-03)` });
     }
   }

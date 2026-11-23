@@ -229,7 +229,7 @@ describe("i CP-28/48: stand-alone figure apparatus", () => {
     expect(r.svg).not.toContain('data-st-caption="1"')
     // Under the drawing: KUNCI, then SUMBER/PROVENANS as the lowest line (page apparatus order).
     const yOf = (start: string) => Number(/\by="([0-9.]+)"/.exec((r.svg.match(/<text\b[^>]*>[\s\S]*?<\/text>/g) ?? []).find((t: string) => t.replace(/<[^>]+>/g, "").startsWith(start))!)![1])
-    expect(yOf("SUMBER")).toBeGreaterThan(yOf("KUNCI"))
+    expect(yOf("SUMBER")).toBeGreaterThan(yOf("KETERANGAN"))
   })
 
   test("SUMBER ends with the PROVENANS part of the block's marks (glyph in mark colour + label)", async () => {

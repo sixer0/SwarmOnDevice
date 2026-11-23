@@ -41,7 +41,7 @@ describe("AC-HT12 probe: KUNCI, SUMBER and height of a stand-alone apparatus fig
   test("route payload: standalone.furniture has keyLines >= 1, sourceLines >= 1 and heightMm > 0; the SVG draws KUNCI and SUMBER", async () => {
     const r = await standaloneFigure()
     const t = textsOf(r.svg)
-    expect(t.some((x) => x.startsWith("KUNCI"))).toBe(true)
+    expect(t.some((x) => x.startsWith("KETERANGAN"))).toBe(true)
     expect(t.some((x) => x.startsWith("SUMBER"))).toBe(true)
     const fu = r.standalone?.furniture
     console.log(`row34c HT12 route furniture: ${JSON.stringify(fu)}`)

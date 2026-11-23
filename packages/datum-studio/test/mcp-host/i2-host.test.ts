@@ -122,7 +122,7 @@ describe("I-2 C74: figure preview route key in the document language", () => {
     const svgOf = async (lang?: "ID" | "EN") =>
       (await route.renderResolved({ block: { type: "diagram", address: "1.1", content: {} } as never, type: "diagram", spec }, tpl, { inline: true, withSvg: true, ...(lang ? { lang } : {}) })).svg as string
     const id = await svgOf("ID")
-    expect(id).toContain("KUNCI  ")
+    expect(id).toContain("KETERANGAN  ")
     expect(id).not.toMatch(/>KEY  /)
     expect(id).toContain("PENUH = ")
     expect(await svgOf("EN")).toContain("KEY  ")

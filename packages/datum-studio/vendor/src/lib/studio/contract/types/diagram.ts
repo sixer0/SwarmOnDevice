@@ -74,6 +74,65 @@ export interface DiagramTierLabel {
   /** A `class.tier` value in use. */
   tier: number;
   label: string;
+  /** Swarm 1.3.7 row 31 (SF 10, F8): note line under the label, at most 32 characters. */
+  note?: string;
+}
+
+/**
+ * Swarm 1.3.7 row 31 (SF 4, F2): one key entry in the `{ symbol, label }` form. `symbol` names the sample (an edge
+ * kind such as `data`, a provenance mark or a library symbol id); `label` is the printed meaning.
+ */
+export interface DiagramLegendEntry {
+  symbol: string;
+  label: string;
+}
+
+/** Swarm 1.3.7 row 31 (SF 4): a `legend[]` item, the plain string (1.3.6 form) or `{ symbol, label }`. */
+export type DiagramLegendItem = string | DiagramLegendEntry;
+
+/**
+ * Swarm 1.3.7 row 31 (SF 4): the printed text of one key entry: the string itself, or `label` of the object form.
+ * Anything else (a stored spec that was never validated) gives "". Readers that did `String(x)` / `x.trim()` on a
+ * legend item use this instead, so an object never prints as "[object Object]".
+ */
+export function diagramLegendText(item: unknown): string {
+  if (typeof item === "string") return item;
+  if (item !== null && typeof item === "object" && typeof (item as { label?: unknown }).label === "string") return (item as DiagramLegendEntry).label;
+  return "";
+}
+
+/** Swarm 1.3.7 row 31 (SF 4): printed texts of a whole `legend` (absent or not an array = []). */
+export function diagramLegendTexts(legend: unknown): string[] {
+  return Array.isArray(legend) ? legend.map(diagramLegendText) : [];
+}
+
+/** Swarm 1.3.7 row 31 (SF 11, F9; OQ-6): title-block values of a framed sheet; a missing value prints empty (row 90). */
+export interface DiagramFramedSheetTitleBlock {
+  /** Noun phrase, at most 25 characters (manual p.102, ISO 7200). */
+  judul?: string;
+  nomor?: string;
+  revisi?: string;
+  tanggal?: string;
+  skala?: string;
+  pembuat?: string;
+  pemeriksa?: string;
+  klasifikasi?: string;
+}
+
+/** Swarm 1.3.7 row 31 (SF 11, F9c; OQ-7): register panel data, copied from the document's register named in `source`. */
+export interface DiagramFramedSheetRegister {
+  /** 1..6 column headings. */
+  columns: string[];
+  /** 1..20 rows of at most 6 cells. */
+  rows: string[][];
+  source: string;
+}
+
+/** Swarm 1.3.7 row 31 (SF 11, F9): framed A3/A1 sheet, standalone export only (ignored in a document render). */
+export interface DiagramFramedSheet {
+  size: "A3" | "A1";
+  titleBlock?: DiagramFramedSheetTitleBlock;
+  register?: DiagramFramedSheetRegister;
 }
 
 export interface DiagramEdge {
@@ -153,7 +212,8 @@ export interface StudioDiagramV1 {
   nodes: DiagramNode[];
   edges?: DiagramEdge[];
   zones?: DiagramZone[];
-  legend?: string[];
+  /** Swarm 1.3.7 row 31 (SF 4): plain strings or `{ symbol, label }`; printed text via `diagramLegendText`. */
+  legend?: DiagramLegendItem[];
   notes?: string[];
   /** Swarm 1.3.3 row 26 (ST-5): tier labels, layered and topology only (engine, row 56). */
   tiers?: DiagramTierLabel[];
@@ -170,6 +230,8 @@ export interface StudioDiagramV1 {
   pools?: DiagramContainer[];
   /** Swarm 1.2.8 row 52 (VIS-0a, N8-266): line jumps at crossings; absent = "on". */
   jumps?: DiagramJumps;
+  /** Swarm 1.3.7 row 31 (SF 11, F9): framed A3/A1 sheet, standalone export only. */
+  sheet?: DiagramFramedSheet;
   /**
    * INTERNAL compose (D-288): sinyal bahwa halaman mencetak baris KUNCI figur ini,
    * jadi mesin tidak menggambar baris KEY di dalam SVG. Diisi `services/compose/blocks.ts`

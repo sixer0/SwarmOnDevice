@@ -26,6 +26,7 @@ import { Autonomy } from "../../src/permission/autonomy"
 import type { AutonomyDecider } from "../../src/permission/autonomy-decider"
 import { AutonomyTable } from "../../src/permission/autonomy-table"
 import {
+  ESCALATION_REASONS,
   MAIN_AGENT_UNAVAILABLE_TEXT,
   REFUSED_TEXT,
   SPEND_STOPPED_TEXT,
@@ -33,6 +34,7 @@ import {
   UNJUDGED_TEXT,
   checkpointFailedText,
   consentedRefusalText,
+  escalationNoAnswerText,
 } from "../../src/permission/autonomy-texts"
 import { ScriptReader } from "../../src/permission/script-reader"
 import { InstanceBootstrap } from "../../src/project/bootstrap"
@@ -56,6 +58,8 @@ const REGISTER_TEXTS: ReadonlySet<string> = new Set([
   ...Object.keys(REFUSED_TEXT).map((category) => consentedRefusalText(category)!),
   GENERAL_REFUSAL,
   MAIN_AGENT_UNAVAILABLE_TEXT,
+  // 1.3.7 row 39 (C3a): the main agent's no-answer is now named with its reason, one text per reason token.
+  ...ESCALATION_REASONS.map((reason) => escalationNoAnswerText(reason)),
   SPEND_STOPPED_TEXT,
   // 1.2.6 row 37b (P-01b, INTENT per 01b 10.2): `CHECKPOINT_FAILED_TEXT` with its reason from the closed list (I-N: a
   // database, a service's data or a device).

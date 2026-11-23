@@ -18,12 +18,12 @@ const specFor = (code: string, style: (typeof STYLES)[number]) => ({ ...clone(SP
 
 describe('label baris KUNCI chart mengikuti bahasa dokumen', () => {
   it('keyLabelText: ID bawaan, EN di dalam withChartLang, status dipulihkan', () => {
-    expect(keyLabelText()).toBe('KUNCI');
+    expect(keyLabelText()).toBe('KETERANGAN');
     expect(withChartLang('EN', () => keyLabelText())).toBe('KEY');
-    expect(withChartLang('ID', () => keyLabelText())).toBe('KUNCI');
-    expect(withChartLang(undefined, () => keyLabelText())).toBe('KUNCI');
+    expect(withChartLang('ID', () => keyLabelText())).toBe('KETERANGAN');
+    expect(withChartLang(undefined, () => keyLabelText())).toBe('KETERANGAN');
     expect(() => withChartLang('EN', () => { throw new Error('x'); })).toThrow('x');
-    expect(keyLabelText()).toBe('KUNCI');
+    expect(keyLabelText()).toBe('KETERANGAN');
   });
 
   const withKey: string[] = [];
@@ -34,8 +34,8 @@ describe('label baris KUNCI chart mengikuti bahasa dokumen', () => {
         const id = pureChartSvg(specFor(def.code, style), EMPTY_CHART_TEMPLATE, 'ID').svg;
         const en = pureChartSvg(specFor(def.code, style), EMPTY_CHART_TEMPLATE, 'EN').svg;
         expect(id).toBe(base);
-        expect(en).not.toContain('>KUNCI<');
-        if (base.includes('>KUNCI<')) {
+        expect(en).not.toContain('>KETERANGAN<');
+        if (base.includes('>KETERANGAN<')) {
           withKey.push(`${def.code}/${style}`);
           expect(en).toContain('>KEY<');
         } else {

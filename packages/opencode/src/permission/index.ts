@@ -23,13 +23,13 @@ import { Reach } from "../tool/reach"
 import { Risk } from "../tool/risk"
 import { Secrets } from "@/tool/secrets"
 import {
-  MAIN_AGENT_UNAVAILABLE_TEXT,
   REFUSED_TEXT,
   ROLE_SHELL_OUTSIDE_READ_TEXT,
   SPEND_STOPPED_TEXT,
   UNJUDGED_TEXT,
   checkpointFailedText,
   consentedRefusalText,
+  escalationNoAnswerText,
   mainAgentDeclined,
   ownApiText,
   subagentStoppedMessage,
@@ -1158,7 +1158,8 @@ const layer = Layer.effect(
       const refusal =
         forSubagent && decision === "reject"
           ? decided?.decidedBy === "system:main_agent_unavailable"
-            ? MAIN_AGENT_UNAVAILABLE_TEXT
+            ? // 1.3.7 row 39 (C3a): the named result with its reason, so a timeout reads apart from an unreadable answer.
+              escalationNoAnswerText(decided?.reason)
             : mainAgentDeclined(decided?.reason || "no reason given.")
           : undefined
       return { class: verdict.class, decision, category, into, refusal, consented: bypass !== undefined, reason: verdict.reason }

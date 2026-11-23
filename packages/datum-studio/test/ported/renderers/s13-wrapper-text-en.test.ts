@@ -107,7 +107,7 @@ describe('S13: entri EN tabel teks (register research/31 §4)', () => {
   });
 
   it('label aparatus satu tabel: HTML (huruf campur) dan DOCX (kapital) dari entri yang sama', () => {
-    expect(apparatusText('ID')).toMatchObject({ source: 'Sumber', provenance: 'Provenans', key: 'Kunci', derivation: 'Turunan' });
+    expect(apparatusText('ID')).toMatchObject({ source: 'Sumber', provenance: 'Provenans', key: 'Keterangan', derivation: 'Turunan' });
     expect(apparatusText('EN')).toMatchObject({ source: 'Source', provenance: 'Provenance', key: 'Key', derivation: 'Derivation' });
     expect(APPARATUS_TEXT.source.ID.toUpperCase()).toBe('SUMBER');
   });
@@ -221,7 +221,7 @@ const FORBIDDEN = [
   'Tabel',
   'Gambar',
   'SUMBER',
-  'KUNCI',
+  'KETERANGAN',
   'PROVENANS',
   'MEMENUHI',
   'Turunan',

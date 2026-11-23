@@ -319,8 +319,10 @@ const layer = Layer.effect(
             name: "verifier",
             description: `Checks finished work against its criteria and reports pass or fail with evidence: runs tests and checks, reviews a diff, a test report or the security of a change. Never edits code; it may write Markdown files (its report) after asking, and its shell commands still ask. No web tools. Use after implementation and before a gate or a report. Reads images (vision): it can check a rendered page, a figure or a screenshot by eye. Can act as a blind judge: it compares two sides given without project context and without knowing which side is the candidate. Also the role called verifier, senior-code-reviewer, security-review or pm-verifier, and test-expert when tests are run rather than written.`,
             prompt: PROMPT_VERIFIER,
-            // 1.2.8 AC-HN17 (D-H3 a, N8-393): it may write Markdown (its report) with an ask, as planner and data-collector
-            // do; every other file stays its own deny. Not editing the artefact it verifies stays guidance in its prompt.
+            // 1.2.8 AC-HN17 (D-H3 a, N8-393): it may write Markdown (its report) with an ask, as planner, analyst, architect
+            // and data-collector do; every other file stays its own deny. Not editing the artefact it verifies stays guidance
+            // in its prompt. 1.3.7 row 38 (C3b, security ruling a, R-15): no interpreter joins the read roles' shell class;
+            // `python3 -I -m json.tool <file>` was not built (pinned by rel137-c3b-interpreter-not-built.test.ts).
             permission: Permission.merge(defaults, user, specialist(markdownOnly)),
             options: {},
             mode: "subagent",

@@ -64,7 +64,7 @@ describe('FIX-F C6: keyRowOnPage untuk diagram yang merujuk artefak', () => {
     // is marked; a reference to an artefact without key rows still returns the spec as is.
     const noKey: Record<string, unknown> = { spec: { artifactId: 'art-1' } };
     expect(diagramSpecForBlock(ART, noKey).keyRowOnPage).toBe(true);
-    expect(noKey.keyRow).toEqual({ runs: [{ t: 'KUNCI  ' }, { t: (ART.legend as string[]).join('  ·  ') }] });
+    expect(noKey.keyRow).toEqual({ runs: [{ t: 'KETERANGAN  ' }, { t: (ART.legend as string[]).join('  ·  ') }] });
     expect(ART.keyRowOnPage).toBeUndefined();
     const bare = { ...ART, legend: undefined } as StudioDiagramV1;
     expect(diagramSpecForBlock(bare, { spec: { artifactId: 'art-1' } })).toBe(bare);
@@ -78,12 +78,12 @@ describe('FIX-F C6: keyRowOnPage untuk diagram yang merujuk artefak', () => {
     const b1 = block('b1', { spec: { artifactId: 'art-1' }, keyRow: KEY });
     const b2 = block('b2', { spec: { artifactId: 'art-1' } });
     const [withKey, without] = await svgsOf([b1, b2]);
-    const want = { runs: [{ t: 'KUNCI  ' }, { t: (ART.legend as string[]).join('  ·  ') }] };
+    const want = { runs: [{ t: 'KETERANGAN  ' }, { t: (ART.legend as string[]).join('  ·  ') }] };
     expect((b1.content as { keyRow?: unknown }).keyRow).toEqual(want);
     expect((b2.content as { keyRow?: unknown }).keyRow).toEqual(want);
-    expect(without).not.toContain('KUNCI  ');
+    expect(without).not.toContain('KETERANGAN  ');
     expect(without).toBe(withKey);
-    expect(withKey).not.toContain('KUNCI  ');
+    expect(withKey).not.toContain('KETERANGAN  ');
     expect(withKey).not.toContain('KEY  ');
     // sama dengan spec inline yang ditandai compose
     expect(withKey).toBe(buildDiagramSvg({ ...ART, keyRowOnPage: true }, { release: false }).svg);

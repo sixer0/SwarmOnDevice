@@ -44,6 +44,70 @@ const containerList = (max: number) =>
       additionalProperties: false,
     },
   }) as const;
+/**
+ * Swarm 1.3.7 row 31 (SF 4, F2; register 1.6 "Legend form"): one key entry is either a plain string (1.3.6 and
+ * earlier, unchanged) or `{ symbol, label }` (the corpus form: `symbol` names the sample, an edge kind such as
+ * `data` or a mark/symbol id; `label` is the printed meaning). Both strings bounded (SEC-FIX2 schema walk).
+ * Readers that need the printed text use `diagramLegendText` (contract/types/diagram.ts).
+ */
+const legendItem = {
+  oneOf: [
+    { type: "string", maxLength: B.diagramText.item },
+    {
+      type: "object",
+      properties: {
+        symbol: { type: "string", minLength: 1, maxLength: B.diagramLegendSymbol },
+        label: { type: "string", minLength: 1, maxLength: B.diagramText.label },
+      },
+      required: ["symbol", "label"],
+      additionalProperties: false,
+    },
+  ],
+} as const;
+/**
+ * Swarm 1.3.7 row 31 (SF 11, F9; OQ-6, OQ-7 defaults accepted by U7): framed A3/A1 sheet, standalone export only
+ * (a document render ignores it with the notice SHEET_IN_DOCUMENT, rows 73/90/99). `titleBlock.judul` is a noun
+ * phrase of at most 25 characters (manual p.102, ISO 7200); `register` is the data of the register panel (F9c), the
+ * agent copies the rows from the document's register and names it in `source`.
+ */
+const sheetText = (max: number) => ({ type: "string", minLength: 1, maxLength: max }) as const;
+const sheet = {
+  type: "object",
+  properties: {
+    size: { enum: ["A3", "A1"] },
+    titleBlock: {
+      type: "object",
+      properties: {
+        judul: sheetText(B.sheetTitleBlock.judul),
+        nomor: sheetText(B.sheetTitleBlock.field),
+        revisi: sheetText(B.sheetTitleBlock.field),
+        tanggal: sheetText(B.sheetTitleBlock.field),
+        skala: sheetText(B.sheetTitleBlock.field),
+        pembuat: sheetText(B.sheetTitleBlock.field),
+        pemeriksa: sheetText(B.sheetTitleBlock.field),
+        klasifikasi: sheetText(B.sheetTitleBlock.field),
+      },
+      additionalProperties: false,
+    },
+    register: {
+      type: "object",
+      properties: {
+        columns: { type: "array", minItems: 1, maxItems: B.sheetRegister.columns, items: sheetText(B.sheetRegister.cell) },
+        rows: {
+          type: "array",
+          minItems: 1,
+          maxItems: B.sheetRegister.rows,
+          items: { type: "array", minItems: 1, maxItems: B.sheetRegister.columns, items: { type: "string", maxLength: B.sheetRegister.cell } },
+        },
+        source: sheetText(B.diagramText.source),
+      },
+      required: ["columns", "rows", "source"],
+      additionalProperties: false,
+    },
+  },
+  required: ["size"],
+  additionalProperties: false,
+} as const;
 const side = { enum: [...DIAGRAM_EDGE_SIDES] } as const;
 // Glue point along a side (fraction of its length, 0 and 1 excluded); needs an explicit side (engine, P1-edge-style).
 const slot = { type: "number", exclusiveMinimum: 0, exclusiveMaximum: 1 } as const;
@@ -185,7 +249,8 @@ export const diagramSchema = {
         additionalProperties: false,
       },
     },
-    legend: strList(B.diagramLegend),
+    // Swarm 1.3.7 row 31 (SF 4): string or `{ symbol, label }` per entry; bound unchanged (24 entries).
+    legend: { type: "array", maxItems: B.diagramLegend, items: legendItem },
     notes: strList(B.diagramNotes),
     // Swarm 1.3.3 row 26 (ST-5; register 03 §6): printed label of a tier, `tier` = a `class.tier` value in use.
     // At most one entry per node (a tier holds at least one node). Shape only here; "layered and topology only" and
@@ -195,7 +260,8 @@ export const diagramSchema = {
       maxItems: B.diagramNodes,
       items: {
         type: "object",
-        properties: { tier: { type: "integer", minimum: 0 }, label: str },
+        // Swarm 1.3.7 row 31 (SF 10, F8): optional note line under the tier label (<= 32 = node `sub` limit, GD-04-13).
+        properties: { tier: { type: "integer", minimum: 0 }, label: str, note: { type: "string", minLength: 1, maxLength: B.diagramTierNote } },
         required: ["tier", "label"],
         additionalProperties: false,
       },
@@ -217,6 +283,8 @@ export const diagramSchema = {
     phases: containerList(B.diagramPhases),
     pools: containerList(B.diagramPools),
     jumps: { enum: [...DIAGRAM_JUMPS] },
+    // Swarm 1.3.7 row 31 (SF 11, F9): framed A3/A1 sheet, standalone export only.
+    sheet,
     // INTERNAL compose (D-288): diisi `services/compose/blocks.ts`, bukan medan agen.
     // `not: {}` = selalu ditolak pada masukan agen (artefak v1, dokumen v1); spec
     // terkomposisi tidak divalidasi ulang di jalur render.

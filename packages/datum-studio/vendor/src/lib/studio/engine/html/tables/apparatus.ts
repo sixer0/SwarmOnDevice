@@ -73,7 +73,8 @@ export function sourceParagraphCss(ctx: RenderContext, roleKey: RoleKey): string
   return css(SOURCE_SPAN_CSS, typeof sz === "number" && sz > 0 ? `font-size:${sz / 2}pt` : undefined);
 }
 
-const LABEL_LEAD_RE = /^\s*(sumber|source|kunci|key)\b/i;
+// Swarm 1.3.7 row 31b (for row 142): the ID key label is now KETERANGAN; KUNCI stays for legacy content.
+const LABEL_LEAD_RE = /^\s*(sumber|source|keterangan|kunci|key)\b/i;
 
 /**
  * Daftar tanda provenans ber-glif: `◇ PEMASOK · ◫ PUSTAKA`. Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3): only the

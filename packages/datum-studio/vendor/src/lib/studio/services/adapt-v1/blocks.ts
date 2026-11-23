@@ -277,7 +277,7 @@ function figureFields(b: { caption: ChartBlock["caption"]; source: ChartBlock["s
 
 /** `StudioDiagramV1` → `DiagramSpecV2` (T2-27). */
 export function adaptDiagramSpec(s: StudioDiagramV1, p: string, rec: AdaptRecorder): DiagramSpecV2 {
-  rec.rest(s, ["$schema", "family", "classification", "labels_verified", "sources", "nodes", "edges", "zones", "legend", "notes", "tiers", "per_row", "direction", "lane_orientation", "phases", "pools", "jumps"], p);
+  rec.rest(s, ["$schema", "family", "classification", "labels_verified", "sources", "nodes", "edges", "zones", "legend", "notes", "tiers", "title", "sheet", "per_row", "direction", "lane_orientation", "phases", "pools", "jumps"], p);
   const out: DiagramSpecV2 = { family: s.family, nodes: s.nodes };
   if (s.classification !== undefined) out.classification = s.classification;
   if (s.labels_verified !== undefined) out.labels_verified = s.labels_verified;
@@ -287,6 +287,13 @@ export function adaptDiagramSpec(s: StudioDiagramV1, p: string, rec: AdaptRecord
   if (s.legend !== undefined) out.legend = s.legend;
   if (s.notes !== undefined) out.notes = s.notes;
   if (s.tiers !== undefined) out.tiers = s.tiers; // Swarm 1.3.3 row 56 (contract row 26, ST-5): carried, printed or refused by the engine
+  // Swarm 1.3.7 row 31b (C13; SF 6.1, 11): v1 `title` (required there) is now also the official v2 `title`, and the
+  // framed `sheet` travels unchanged. C13 also asks for an internal mark `titleSource: "caption"` here so DATUM-41
+  // (row 97) skips converted documents; it is NOT set yet: the adapted document is validated against the v2 schema
+  // (ingest/v2.ts:1000) and DiagramSpecV2 is closed (`additionalProperties: false`, no `titleSource`), so the mark
+  // would refuse every converted v1 diagram. See file_requests.md "row 31b -> controller (decision) titleSource".
+  if (s.title !== undefined) out.title = s.title;
+  if (s.sheet !== undefined) out.sheet = s.sheet;
   if (s.per_row !== undefined) out.per_row = s.per_row;
   if (s.direction !== undefined) out.direction = s.direction; // Swarm 1.2.6 row 45 (T-11)
   // Swarm 1.2.8 row 58a (C132; schema row 52, C30): the four spec-level F-VISIO fields of DiagramSpecV2. Before, a v1

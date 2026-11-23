@@ -10,6 +10,7 @@
  */
 import { formatRevisionLabel, isRevisionLetter } from "../../../../vendor/src/lib/studio/contract/revision-label.ts"
 import type { DeliverableWire } from "../deliverables.ts"
+import { MISSION_DELIVERABLES_FOLDER } from "../../../store/mission/deliverable-path.ts"
 import { ROW_KIND_LABELS, type MissionDecision, type MissionDerived, type MissionDoc, type MissionEventRecord, type MissionRow, type MissionStatusSnapshot, type RowStatus } from "../../../store/mission/types.ts"
 
 /**
@@ -28,7 +29,7 @@ export const MISSION_DOC_FOLDERS = [
   "08_verification",
   "09_decisions",
   "10_report",
-  "11_deliverables",
+  MISSION_DELIVERABLES_FOLDER, // 1.3.7 row 30 (BC-15): "11_deliverables", the one constant in store/mission/deliverable-path.ts
 ] as const
 
 /** The four files under docs/<mission>/ (§9), keyed by the `files` argument of studio_mission_export. 1.2.7 row 28: numbered folders. */

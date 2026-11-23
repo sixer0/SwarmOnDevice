@@ -81,8 +81,8 @@ export const DIAGRAM_ALIASES: Readonly<Record<string, Readonly<Record<string, st
   node: { type: "shape", kind: "shape", name: "label", text: "label", title: "label" },
   // Swarm 1.2.6 row 48 (T-11, N-110, 01e §3.2): `direction` is a spec field (row 45), so it leaves this list; the
   // reading-direction aliases (incl. Indonesian `arah`) name it. `layout` still means the family.
+  // Swarm 1.3.7 row 31 (SF 6.1): `title` is a DiagramSpecV2 field now, so it leaves this list; `name` still means the caption.
   spec: {
-    title: "caption",
     name: "caption",
     dir: "direction",
     rankdir: "direction",
@@ -205,7 +205,8 @@ export function additionalPropertyHint(schemaPath: string, field: string): strin
   }
   const alias = kind !== null ? DIAGRAM_ALIASES[kind]?.[field] : undefined;
   if (alias !== undefined) {
-    if (alias === "caption") parts.push(`"${field}" is not a diagram field: the title is the block's caption`);
+    // Swarm 1.3.7 row 31 (SF 6.1): the short name is the caption; the conclusion sentence is the spec field `title`.
+    if (alias === "caption") parts.push(`"${field}" is not a diagram field: the short figure name is the block's caption, the one-sentence conclusion goes in "title"`);
     else parts.push(`for "${field}" use "${alias}"${enumText(resolve((node?.properties as S)[alias], root))}`);
     if (alias === "direction") parts.push(DIRECTION_ALIAS_CLAUSE);
     if (field === "orientation" && allowed.includes("lane_orientation")) parts.push(LANE_ORIENTATION_CLAUSE);

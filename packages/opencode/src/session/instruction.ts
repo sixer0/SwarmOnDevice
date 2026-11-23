@@ -51,6 +51,25 @@ function inLibrary(file: string) {
   return FSUtil.contains(library.root, file) || FSUtil.contains(library.root, Reach.real(file) ?? file)
 }
 
+/**
+ * 1.3.7 C1c (row 136): appended to the "Instructions from:" header of a file that lies outside the project, so an agent
+ * does not take that file's folder for the project root (C1: a swarm.jsonc `instructions` entry in another folder).
+ */
+export const OUTSIDE_SUFFIX = " (a file outside this project; its folder is not your working directory)"
+
+/**
+ * 1.3.7 C1c: true when `file` is in none of `roots` (the project directory, the worktree unless it is "/", the global
+ * config folder). Both the path as written and its real path are checked against each root as written and as real, so
+ * a symlinked project folder or a link inside the project to a file elsewhere does not count as outside.
+ */
+export function outsideProject(file: string, roots: string[]) {
+  const files = [file, Reach.real(file)].filter((item): item is string => !!item)
+  return !roots.some((root) => {
+    const bases = [root, Reach.real(root)].filter((item): item is string => !!item)
+    return bases.some((base) => files.some((item) => FSUtil.contains(base, item)))
+  })
+}
+
 export interface Interface {
   readonly clear: (messageID: MessageID) => Effect.Effect<void>
   readonly systemPaths: () => Effect.Effect<Set<string>, FSUtil.Error>
@@ -195,10 +214,16 @@ const layer: Layer.Layer<
 
       const files = yield* Effect.forEach(Array.from(paths), read, { concurrency: 8 })
       const remote = yield* Effect.forEach(urls, fetch, { concurrency: 4 })
+      // 1.3.7 C1c: the project, its worktree (not "/", a non-git project) and the global config folder are not marked.
+      const ctx = yield* InstanceState.context
+      const roots = [ctx.directory, ...(ctx.worktree !== "/" ? [ctx.worktree] : []), global.config]
+      const suffix = (item: string) => (outsideProject(item, roots) ? OUTSIDE_SUFFIX : "")
 
       return [
         PROMPT_SWARM_RULES,
-        ...Array.from(paths).flatMap((item, i) => (files[i] ? [`Instructions from: ${item}\n${files[i]}`] : [])),
+        ...Array.from(paths).flatMap((item, i) =>
+          files[i] ? [`Instructions from: ${item}${suffix(item)}\n${files[i]}`] : [],
+        ),
         ...urls.flatMap((item, i) => (remote[i] ? [`Instructions from: ${item}\n${remote[i]}`] : [])),
       ]
     })

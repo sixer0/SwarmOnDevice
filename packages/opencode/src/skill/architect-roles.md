@@ -12,7 +12,14 @@ Steps:
 1. Read the proposal (docs/<task>/01_identification/proposal.md) and the request. Inspect read-only (ls, grep, git log) and read the mission shape in studio://skema/mission when Studio is there.
 2. Initial analysis: what exists, each with a path or command output; what is unknown, each turned into a research row; which grade criteria the evidence confirms or refutes. When a higher criterion holds, write a proposed regrade line.
 3. Mission header: id YYYY-MM-DD_<slug>, title, mission type, phases used.
-4. Rows, one per step, with the Mission Control fields:
+4. Inventory: count what the work covers before any row, each count with its command (find, ls, wc) or "estimate":
+
+| inventory | symbol | count | source |
+|---|---|---|---|
+
+Derive the row count from the inventory; for a G3 document, design or research mission use the formula of the skill enterprise-mission section 2. There is no row cap at G3; a brief that caps the row count is wrong: raise it as an issue.
+
+5. Rows, one per step, with the Mission Control fields:
 
 | id | title (role: step) | phase | kind | agent | model tier (reason) | deps | size | output | verification | ownership |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -25,8 +32,8 @@ Steps:
 - output: a docs path or Studio document; verification: a check that can be run or read, and where its result goes.
 - ownership: paths marked exists, new or unknown; never invent a path. One writer per file per wave.
 
-5. When two or more analyst roles run in parallel, add one synthesis row that depends on all of them.
-6. On refinement: compare with the approved rows, classify the change MAJOR or MINOR with its reason; MAJOR goes back to the person.
+6. When two or more analyst roles run in parallel, add one synthesis row that depends on all of them.
+7. On refinement: compare with the approved rows, classify the change MAJOR or MINOR with its reason; MAJOR goes back to the person.
 
 Order: research before change; a spec row before implementation; for G2 and G3 the research phase ends with "task-architect: refine the breakdown" (agent architect, deps B on the research and analysis rows), whose revised plan the controller applies by decision; G3 design rows and the design gate before implementation; security-review before the last verifier row; verifier rows last. List implementation rows the analysis already grounds; the refinement adds the rest.
 

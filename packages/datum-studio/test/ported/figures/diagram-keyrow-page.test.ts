@@ -43,7 +43,7 @@ describe('D-288 baris KUNCI satu aparatus', () => {
   it('compose: blok diagram ber-legend selalu membawa baris KUNCI dari legend dan menandai spec keyRowOnPage', () => {
     const withKey = mapBlock(diagramBlockV2(true), 'p1', CTX) as DiagramBlock;
     const without = mapBlock(diagramBlockV2(false), 'p2', CTX) as DiagramBlock;
-    const want = { runs: [{ t: 'KUNCI  ' }, { t: LEGEND.join('  ·  ') }] };
+    const want = { runs: [{ t: 'KETERANGAN  ' }, { t: LEGEND.join('  ·  ') }] };
     expect(withKey.keyRow).toEqual(want);
     expect(without.keyRow).toEqual(want);
     expect((withKey.spec as { keyRowOnPage?: boolean }).keyRowOnPage).toBe(true);

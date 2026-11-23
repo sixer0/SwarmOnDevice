@@ -6,14 +6,17 @@
  * link at `deliverables/` or `deliverables/<mission>/`. The store may not import mcp-host, so the rule sits here and
  * mcp-host imports it.
  *
- * - Folder: `<project>/deliverables/<mission id>/` (register section 5).
+ * - Folder (1.3.7 row 30, B9, spec D 3.1): `<mission.project_dir>/docs/<mission id>/11_deliverables/<name>`. The 1.3.6
+ *   folder `<project>/deliverables/<mission id>/` (register section 5) stays valid wherever a stored path is read; new
+ *   copies never go there.
  * - File name: `<doc number with / as -> Rev <letter>.<NNN>.<ext>` (1.3.5 RV-2, register section 14.1; before 1.3.5
  *   `Rev<letter> rev<N>`, and that form is still built for a stored letter outside `^[A-Z]{1,2}$`; copies made earlier
  *   keep their stored paths and stay valid). The copier also checks the name against the vendored DATUM name rule and
  *   refuses a document number for which the two would differ.
  * - Row `deliverables` JSON: one parser.
- * - Containment: a stored path is `deliverables/<mission id>/<name...>` of plain segments, and every segment below the
- *   project folder is looked at with lstat: a symbolic link at any of them, or a parent that is not a folder, is refused.
+ * - Containment: a stored path is `docs/<mission id>/11_deliverables/<name...>` or the legacy
+ *   `deliverables/<mission id>/<name...>`, of plain segments (no `.`, `..`, empty segment, backslash or control
+ *   character), and every segment below the project folder is looked at with lstat: a symbolic link at any of them, or a parent that is not a folder, is refused.
  *   The project folder itself may be reached through a link (row 68 resolves it).
  * - M1: a mission's project folder is the calling session's folder or a folder inside it, judged on real paths (the
  *   deepest existing ancestor is resolved, so a link inside the session folder pointing out is outside).
@@ -25,8 +28,31 @@ import path from "node:path"
 import { formatRevisionLabel, isRevisionLetter } from "../../../vendor/src/lib/studio/contract/revision-label.ts"
 import type { RowDeliverable } from "./types.ts"
 
-/** Register section 5: one folder per project for all missions. */
+/** Legacy, read only (before 1.3.7): register section 5's one folder per project for all missions. Never written again. */
 export const PROJECT_DELIVERABLES_DIR = "deliverables"
+
+/** 1.3.7 row 30 (B9): the first segment of a new deliverable path, the project's `docs/` folder. */
+export const MISSION_DOCS_DIR = "docs"
+
+/** 1.3.7 row 30 (B9): the mission's final-files folder, `docs/<mission>/11_deliverables/` (export/render.ts imports it). */
+export const MISSION_DELIVERABLES_FOLDER = "11_deliverables"
+
+/** C0 controls and DEL: never part of a stored or built deliverable path (security review 3.9, p14). */
+const CONTROL_CHAR = /[\u0000-\u001f\u007f]/
+
+/** One plain path segment: not empty, not `.` or `..`, no `/`, no `\`, no control character. */
+function isPlainSegment(s: unknown): s is string {
+  return typeof s === "string" && s !== "" && s !== "." && s !== ".." && !s.includes("/") && !s.includes("\\") && !CONTROL_CHAR.test(s)
+}
+
+/**
+ * 1.3.7 row 30 (security review 3.9, p13/p14): true when `name` can be the last segment of a new deliverable path
+ * (one plain segment). The DATUM name comes from document metadata; a format or number that would smuggle a separator,
+ * a `..` or a control character into it is refused here before any path is built.
+ */
+export function isSafeDeliverableName(name: string): boolean {
+  return isPlainSegment(name)
+}
 
 /**
  * Register section 14.1 (1.3.5 RV-2, U14, C53): `<doc number> Rev <letter>.<NNN>.<ext>` from stored document metadata
@@ -43,9 +69,30 @@ export function deliverableFileName(docNumber: string, docRev: string, revisionN
   return `${num} Rev${String(docRev ?? "").trim().replace(/^rev\s*/i, "")} rev${revisionNo}.${ext}`
 }
 
-/** The project-relative path a copy is stored under: `deliverables/<mission id>/<name>`. */
+/** Legacy form (before 1.3.7): `deliverables/<mission id>/<name>`. New copies use `missionDeliverableRelPath`. */
 export function deliverableRelPath(mission: string, name: string): string {
   return `${PROJECT_DELIVERABLES_DIR}/${mission}/${name}`
+}
+
+/**
+ * 1.3.7 row 30 (B9): the project-relative path every new copy is stored under, and every path the gate expects:
+ * `docs/<mission id>/11_deliverables/<name>`. Throws when the mission id or the name is not one plain segment
+ * (p13/p14), so an unsafe path is never built.
+ */
+export function missionDeliverableRelPath(mission: string, name: string): string {
+  if (!isPlainSegment(mission)) throw new Error("the mission id is not one plain path segment")
+  if (!isSafeDeliverableName(name)) throw new Error("the deliverable file name is not one plain path segment (no /, \\, .., or control character)")
+  return `${MISSION_DOCS_DIR}/${mission}/${MISSION_DELIVERABLES_FOLDER}/${name}`
+}
+
+/**
+ * 1.3.7 row 30 (B9): the one prefix test for a stored deliverable path of `mission` — true when `rel` starts with
+ * `docs/<mission>/11_deliverables/` or the legacy `deliverables/<mission>/`. A prefix test only; containment is
+ * `deliverablePath`'s job.
+ */
+export function isMissionDeliverablePath(mission: string, rel: string): boolean {
+  if (typeof mission !== "string" || typeof rel !== "string") return false
+  return rel.startsWith(`${MISSION_DOCS_DIR}/${mission}/${MISSION_DELIVERABLES_FOLDER}/`) || rel.startsWith(`${PROJECT_DELIVERABLES_DIR}/${mission}/`)
 }
 
 /** A row's stored `deliverables` JSON as items (anything unreadable, or an item without a path, is left out). */
@@ -63,7 +110,8 @@ export function parseRowDeliverables(raw: string | null | undefined): RowDeliver
  * Where a stored deliverable path is on disk.
  * - `ok: true, present: true`: a regular file, reached through real folders only.
  * - `ok: true, present: false`: inside the folder but not there (or a segment could not be read).
- * - `ok: false`: `outside` (not a plain `deliverables/<mission>/...` path), `link` (a symbolic link at `at`, a
+ * - `ok: false`: `outside` (not a plain `docs/<mission>/11_deliverables/...` or legacy `deliverables/<mission>/...`
+ *   path), `link` (a symbolic link at `at`, a
  *   project-relative path) or `not-file` (a parent that is not a folder, or a final entry that is not a regular file;
  *   still inside the folder, so `abs` is given).
  */
@@ -72,7 +120,10 @@ type DeliverablePath = { ok: true; abs: string; present: boolean } | { ok: false
 export function deliverablePath(projectDir: string, mission: string, rel: string): DeliverablePath {
   const parts = rel.split("/")
   if (!path.isAbsolute(projectDir) || rel.includes("\\") || rel.includes("\u0000") || parts.length < 3) return { ok: false, reason: "outside" }
-  if (parts[0] !== PROJECT_DELIVERABLES_DIR || parts[1] !== mission || parts.some((p) => p === "" || p === "." || p === "..")) return { ok: false, reason: "outside" }
+  // 1.3.7 row 30 (spec D 3.2): the new shape `docs/<m>/11_deliverables/<name...>` or the legacy `deliverables/<m>/<name...>`.
+  const legacy = parts[0] === PROJECT_DELIVERABLES_DIR && parts[1] === mission && parts.length >= 3
+  const current = parts[0] === MISSION_DOCS_DIR && parts[1] === mission && parts[2] === MISSION_DELIVERABLES_FOLDER && parts.length >= 4
+  if ((!legacy && !current) || !parts.every(isPlainSegment)) return { ok: false, reason: "outside" }
   const abs = path.join(projectDir, ...parts)
   for (const i of parts.keys()) {
     const st = lstatOf(path.join(projectDir, ...parts.slice(0, i + 1)))

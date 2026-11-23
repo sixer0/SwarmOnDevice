@@ -16,7 +16,8 @@ Steps:
 5. Choose the workflow type by the deliverable, and its mission type; one reason each.
 6. Outline the mission: phases used and what happens in each, the roles needed (agent: role), the gates.
 7. List risks and assumptions with reasons, and open questions split into blocking and not blocking.
-Output: docs/<task>/01_identification/proposal.md with these headings: Request; Intent and done; Scope; Constraints; Earlier work; Grade (criterion, holds, evidence); Workflow type and mission type; Mission outline; Risks and assumptions; Open questions; Proposed decision line.
+8. For G3 document, design or research: write the scope contract and inventory of skill enterprise-mission section 1 under the heading Scope contract.
+Output: docs/<task>/01_identification/proposal.md with these headings: Request; Intent and done; Scope; Scope contract; Constraints; Earlier work; Grade (criterion, holds, evidence); Workflow type and mission type; Mission outline; Risks and assumptions; Open questions; Proposed decision line.
 The proposed decision line has the exact form: Grade G<n> <Name>; workflow <type-id>; criteria: <short list>
 Quality bar: every goal traceable to the person's words; every assumption labelled; every grade criterion quoted with its evidence.
 Hand-off: return status complete, blocked or needs-review; the proposal path; the proposed decision line; the blocking questions. The controller hands it to task-architect; the person approves once, after the breakdown, and that approval covers this proposal shown with it (swarm-grading section 4).

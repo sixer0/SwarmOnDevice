@@ -246,7 +246,7 @@ describe("CP-35 figure key in the document language (ID p.13, p.67 Tabel 10.4)",
   test("ID: KUNCI and the edge kinds by line pattern; the author's meanings unchanged", async () => {
     const r = await renderHtml();
     const key = textOf(/<p class="st-key"[\s\S]*?<\/p>/.exec(r.html)?.[0] ?? "");
-    expect(key.startsWith("KUNCI")).toBe(true);
+    expect(key.startsWith("KETERANGAN")).toBe(true);
     expect(key).toContain("PENUH = ALIRAN DATA SENSOR · PUTUS-PUTUS = CATU DAYA · TITIK-TITIK = PEREKAMAN");
     expect(key).not.toMatch(/\b(KEY|CONTROL|SYNC)\b/);
   });
@@ -258,7 +258,7 @@ describe("CP-35 figure key in the document language (ID p.13, p.67 Tabel 10.4)",
     expect(key).toContain("KEY  DATA = ALIRAN DATA SENSOR · CONTROL = CATU DAYA");
   });
   test("helper: row starts only; words inside a meaning stay", () => {
-    expect(texts.keyLineText("KEY  DATA = ALIRAN DATA SENSOR · SYNC = PEREKAMAN DATA", "ID")).toBe("KUNCI  PENUH = ALIRAN DATA SENSOR · TITIK-TITIK = PEREKAMAN DATA");
+    expect(texts.keyLineText("KEY  DATA = ALIRAN DATA SENSOR · SYNC = PEREKAMAN DATA", "ID")).toBe("KETERANGAN  PENUH = ALIRAN DATA SENSOR · TITIK-TITIK = PEREKAMAN DATA");
     expect(texts.keyLineText("KEY  DATA = X", "EN")).toBe("KEY  DATA = X");
   });
 });

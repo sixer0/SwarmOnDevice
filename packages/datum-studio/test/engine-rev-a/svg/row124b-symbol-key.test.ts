@@ -90,7 +90,7 @@ describe("CP-35 in-SVG key label from the figure caller", () => {
   test("an ID document's in-SVG key reads KUNCI with the edge kinds by line pattern", () => {
     const lines = keyLines(svgIn("ID"));
     expect(lines.length).toBeGreaterThan(0);
-    expect(lines[0].startsWith("KUNCI  ")).toBe(true);
+    expect(lines[0].startsWith("KETERANGAN  ")).toBe(true);
     const key = lines.join("  ·  ");
     expect(key).not.toMatch(/\bKEY\b/);
     expect(key).toContain("PENUH = aliran data sensor"); // Swarm 1.3.3 row 43 (ST-3.4): the key prints legend rows as written; edge-kind words are the engine's

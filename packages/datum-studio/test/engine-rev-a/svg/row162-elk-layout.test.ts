@@ -169,7 +169,7 @@ describe("selection rule R1/R2: existing outputs do not churn", () => {
     const { r } = await auto(clone(CASE04), opts);
     expect(r.svg).toBe(build.buildDiagramSvg(clone(CASE04), opts).svg);
     expect(r.svg).toContain('<tspan font-weight="600">GAMBAR 4.1</tspan>');
-    expect(r.svg).toContain("KUNCI  ");
+    expect(r.svg).toContain("KETERANGAN  ");
   });
 
   test("a stack figure is never laid out by ELK (R1)", async () => {

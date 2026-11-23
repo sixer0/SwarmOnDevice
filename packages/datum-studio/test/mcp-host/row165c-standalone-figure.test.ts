@@ -75,7 +75,7 @@ describe("F56-3: stand-alone render of a document diagram block", () => {
     // Row 165P consequence edit (C205, CP-28/48): SUMBER ends with the PROVENANS part of the block's marks.
     // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-13): only the printed mark; TERUKUR stays data.
     expect(t).toContain("SUMBER  Kajian Teknis 012/GSP/KT/XI/2026 §4.1 · register ruang Rev A    PROVENANS  ◇\u00a0PEMASOK");
-    expect(t.some((x) => x.startsWith("KUNCI  PENUH = aliran data sensor"))).toBe(true); // Swarm 1.3.3 row 43 (ST-3.4): the key prints legend rows as written
+    expect(t.some((x) => x.startsWith("KETERANGAN  PENUH = aliran data sensor"))).toBe(true); // Swarm 1.3.3 row 43 (ST-3.4): the key prints legend rows as written
     expect(r.standalone).toEqual({
       id: "4.1",
       title: "Arsitektur sistem pemantauan iklim ruang simpan arsip.",
@@ -91,9 +91,9 @@ describe("F56-3: stand-alone render of a document diagram block", () => {
     const b = structuredClone(CASE04);
     b.keyRow = { text: "data = aliran data sensor" };
     const page = await fig.renderFigure(composed(b), TPL, { inline: false, withSvg: true, lang: "ID" });
-    expect(textsOf(page.svg).some((x) => x.startsWith("KUNCI"))).toBe(false);
+    expect(textsOf(page.svg).some((x) => x.startsWith("KETERANGAN"))).toBe(false);
     const solo = await fig.renderFigure(composed(b), TPL, { inline: false, withSvg: true, lang: "ID", standalone: true });
-    expect(textsOf(solo.svg).some((x) => x.startsWith("KUNCI"))).toBe(true);
+    expect(textsOf(solo.svg).some((x) => x.startsWith("KETERANGAN"))).toBe(true);
   });
 
   test("standalone on a chart -> BLOCK_TYPE_NOT_ADMITTED (engine refusal, reported as rendered:false by the route)", async () => {

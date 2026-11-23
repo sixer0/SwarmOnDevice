@@ -62,6 +62,8 @@ Row agent is the Swarm agent; the title starts with the role and a colon ("syste
 | G2 | proposal and breakdown before the mission; research rows; analyst: at least 1 role; a spec row; architect: task-architect refinement at the end of research; implementation; verifier last | one approval, after the breakdown; it covers the proposal shown with it; MAJOR refinement to the person |
 | G3 | all of G2; architect: solution-architect and system-designer; analyst: at least 2 roles; verifier: security-review before the last verifier row; planner: project-planner above 12 rows or 3 waves | the same one approval; design gate after the HLD (datum-studio_studio_mission_request_decision with blockingRows = the first implementation rows); security-review before close |
 
+G3 document, design or research deliverable: load the skill enterprise-mission. Its scope decision comes before the breakdown, its formula sets the plan size, and there is no row cap at G3; a brief that caps the row count is wrong.
+
 ## 5. The mission grows by decision
 
 After approval each change needs a decision recorded first, its id on the patch: add a row (next free id, deps say when it runs), re-phase a row or change its kind within the mission type, change deps, agent, size, output or verification, drop a row with a note (never to pass a gate). Rows cannot be reordered (order them with deps); phases cannot be added; the mission type cannot change.

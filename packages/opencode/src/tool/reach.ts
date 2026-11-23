@@ -756,6 +756,88 @@ export class VaultInboxRefused extends Error {
   }
 }
 
+/**
+ * 1.3.7 row 65 (B9, SD-10): a mission id, the name of a mission folder under `docs/`. A copy of datum-studio's
+ * `MISSION_ID_PATTERN` (`DS/src/mcp-host/mission/schemas.ts`); OC does not import DS, and
+ * `test/tool/rel137-b9-mission-root-write.test.ts` keeps the two strings equal.
+ */
+export const MISSION_ID_PATTERN = "^\\d{4}-\\d{2}-\\d{2}[_-][a-z0-9][a-z0-9_-]{0,80}$"
+const MISSION_ID = new RegExp(MISSION_ID_PATTERN)
+// The files a mission folder holds directly (spec D 3.12 W-01); everything else goes into a phase folder.
+const MISSION_ROOT_FILES = new Set(["README.md", "status_tasks.md", "delegation_progress_report.md"].map(fold))
+// Final files reach this folder only through datum-studio_studio_render's verified copy (DS MISSION_DELIVERABLES_FOLDER).
+const MISSION_DELIVERABLES = "11_deliverables"
+
+type MissionRootHit = { kind: "root" | "deliverables"; mission: string; name: string }
+
+function missionRootHitIn(file: string): MissionRootHit | undefined {
+  const names = file.split(/[\\/]/)
+  let found: MissionRootHit | undefined
+  for (let at = 0; at + 2 < names.length; at++) {
+    if (fold(names[at]) !== "docs" || !MISSION_ID.test(fold(names[at + 1]))) continue
+    const rest = names.slice(at + 2).filter((name) => name !== "")
+    if (rest.length === 0) continue
+    const mission = names[at + 1]
+    if (fold(rest[0]) === MISSION_DELIVERABLES) return { kind: "deliverables", mission, name: rest.at(-1)! }
+    if (rest.length === 1 && !MISSION_ROOT_FILES.has(fold(rest[0]))) found ??= { kind: "root", mission, name: rest[0] }
+  }
+  return found
+}
+
+/** Row 65: the first refusal for `file`, by the name as given or where it really lands; `deliverables` wins over `root`. */
+function missionRootHit(file: string, instance: InstanceContext): MissionRootHit | undefined {
+  const given = path.resolve(instance.directory, file)
+  const target = real(given) ?? given
+  const hits = [given, target].map(missionRootHitIn)
+  return hits.find((hit) => hit?.kind === "deliverables") ?? hits.find((hit) => hit !== undefined)
+}
+
+/**
+ * 1.3.7 row 65 (B9, SD-10, spec D 3.12 W-01..W-06): a tool write here would put a file directly into a mission folder
+ * `<dir>/docs/<mission-id>/` (`root`; README.md, status_tasks.md and delegation_progress_report.md excepted) or anywhere
+ * under `docs/<mission-id>/11_deliverables/` (`deliverables`), by the name as given or where it really lands, the same
+ * way `vaultInbox` judges. Phase folders are not judged; a `docs/<name>` that is not a mission id is not judged; a task
+ * folder of the manual workflow has the same shape and gets the same rule. Shell writes are not covered here (the skill
+ * text covers them), as for the vault inbox.
+ */
+export function missionRootWrite(file: string, instance: InstanceContext): "root" | "deliverables" | undefined {
+  return missionRootHit(file, instance)?.kind
+}
+
+/**
+ * Row 65: an edit tool's write refused by `missionRootWrite`, before anything is asked, in every mode. `code` is the
+ * stable refusal code; the text names the fix.
+ */
+export class MissionRootWriteRefused extends Error {
+  readonly editClass = "mission_root" as const
+  readonly code = "MISSION_ROOT_WRITE" as const
+  constructor(hit: MissionRootHit) {
+    super(
+      hit.kind === "deliverables"
+        ? `MISSION_ROOT_WRITE: this write is not allowed. Final files reach ${MISSION_DELIVERABLES}/ only through datum-studio_studio_render.`
+        : `MISSION_ROOT_WRITE: this write is not allowed. The mission folder docs/${hit.mission}/ holds only README.md, status_tasks.md and delegation_progress_report.md. Write it in the phase folder, e.g. docs/${hit.mission}/03_masterplan/${hit.name}`,
+    )
+    this.name = "MissionRootWriteRefused"
+  }
+}
+
+/**
+ * Row 65: the refusal for a tool call that writes `written` and takes away `removed` (an apply_patch delete, or the source
+ * of a move), or undefined. Taking a stray file out of a mission folder's root is the fix, so only 11_deliverables/ is
+ * judged for `removed`.
+ */
+export function missionRootRefusal(written: readonly string[], instance: InstanceContext, removed: readonly string[] = []) {
+  for (const file of written) {
+    const hit = missionRootHit(file, instance)
+    if (hit) return new MissionRootWriteRefused(hit)
+  }
+  for (const file of removed) {
+    const hit = missionRootHit(file, instance)
+    if (hit?.kind === "deliverables") return new MissionRootWriteRefused(hit)
+  }
+  return undefined
+}
+
 /** What to tell the permission layer about an edit to these files. */
 export const editTrust = Effect.fn("Reach.editTrust")(function* (
   ctx: { trust?: { canUndo: boolean } },

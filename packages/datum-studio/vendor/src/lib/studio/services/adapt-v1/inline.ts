@@ -128,7 +128,9 @@ export type ApparatusField = "source" | "keyRow";
 
 const APPARATUS_LABEL_RE: Record<ApparatusField, RegExp> = {
   source: new RegExp(`^\\s*${FIGURE_LABELS.source}\\s*:?\\s*$`),
-  keyRow: new RegExp(`^\\s*${FIGURE_LABELS.key}\\s*:?\\s*$`),
+  // Swarm 1.3.7 row 31b (for row 142): FIGURE_LABELS.key is now KETERANGAN; v1 content authored with the legacy
+  // "KUNCI" label run is still stripped, so it never prints "KETERANGAN  KUNCI ...".
+  keyRow: new RegExp(`^\\s*(?:${FIGURE_LABELS.key}|KUNCI)\\s*:?\\s*$`),
 };
 
 const WHITESPACE_ONLY = /^\s*$/;

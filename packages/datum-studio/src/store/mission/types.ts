@@ -121,7 +121,10 @@ type RowDeliverableFormat = (typeof ROW_DELIVERABLE_FORMATS)[number]
 
 /** 1.3.3 row 5: one file of a row in the project folder `deliverables/<mission-id>/` (MC-8). */
 export interface RowDeliverable {
-  /** Project-relative, `/` separators, starts with `deliverables/<mission-id>/`. */
+  /**
+   * Project-relative, `/` separators. Starts with `docs/<mission-id>/11_deliverables/` (1.3.7 B9, spec D S-03) or, for
+   * items stored by 1.3.6 and earlier, `deliverables/<mission-id>/` (still valid, read only; RC-9 schema pattern).
+   */
   path: string
   format: RowDeliverableFormat
   /** Revision letter; required with `documentId`. */
@@ -195,7 +198,19 @@ export interface MissionDecision {
   supersedes?: string[]
   /** Row 188 (L47, L19): a controller decision taken in autonomous mode; only with by: controller. */
   autonomous?: true
+  /**
+   * 1.3.7 row 145 (SEC R-01, migration 0012 `mission_decision.provenance`): `"chat"` = a `by: user` decision recorded
+   * from the person's verified chat words (B8 chat answer or B3 reopen), not from an attested session. Absent = an
+   * attested person, the controller, or a decision stored before 1.3.7. Host-set only: the store writes it from the
+   * private `insertDecision` source, never from caller input; `approve` refuses it (APPROVAL_NEEDS_USER_DECISION,
+   * reason `unattested`).
+   */
+  provenance?: DecisionProvenance
 }
+
+/** 1.3.7 row 145 (SEC R-01): the only stored decision provenance value (NULL in SQLite = attested, controller or legacy). */
+export const DECISION_PROVENANCES = ["chat"] as const
+export type DecisionProvenance = (typeof DECISION_PROVENANCES)[number]
 
 /** Row 188: who approved the mission; `label` is what Mission Control shows. */
 export interface MissionApproval {
@@ -248,6 +263,63 @@ export interface MissionDoc {
   decisions?: MissionDecision[]
   findings?: MissionFinding[]
   locks?: MissionLockRecord[]
+  /** 1.3.7 B3 (spec B2 3.1, `mission.parent_id`): the mission this one follows up; set once at create. */
+  parent?: string
+  /** 1.3.7 B10 (spec B2 4.4, `mission.target_rev`): the revision letter the close guard waits for. Host field. */
+  targetRev?: string
+  /** 1.3.7 B3 (spec B2 3.2, `mission_extension`): every reopen of this mission, oldest first. Host field. */
+  extensions?: MissionExtensionRecord[]
+  /** 1.3.7 B4 (spec B1 5, `mission_open_item`): the mission's open-item register, open and closed. Host field. */
+  openItems?: MissionOpenItem[]
+}
+
+/** 1.3.7 B3 (spec B2 3.1): why a done mission was reopened to draft. */
+export const EXTEND_KINDS = ["revise", "extend", "heal"] as const
+export type ExtendKind = (typeof EXTEND_KINDS)[number]
+
+/** 1.3.7 B3 (spec B2 7 DDL): one row of `mission_extension` as read back (the `prev_*` restore columns stay host-only). */
+export interface MissionExtensionRecord {
+  /** 1, 2, ... per mission */
+  seq: number
+  kind: ExtendKind
+  /** the person's U<n> decision that opened the extension */
+  decision: string
+  /** 1-1000 characters */
+  reason: string
+  /** one letter `[A-Z]` */
+  targetRev?: string
+  /** the chat message id of a chat-proved reopen (SEC R-07); absent for an attested reopen */
+  message?: string
+  outcome: "open" | "closed" | "abandoned"
+  openedAt: string
+  /** present exactly when `outcome` is not `open` */
+  closedAt?: string
+}
+
+/** 1.3.7 B4 (spec B1 5.1): who owes an open item: a row of the mission, or the person (owner to-do). */
+export type OpenItemOwner = "row" | "owner"
+
+/** 1.3.7 B4 (spec B1 8.1 DDL `mission_open_item`): one item of the open-item register. */
+export interface MissionOpenItem {
+  /** `I-<n>`, assigned by the host */
+  id: string
+  /** 1-1000 characters */
+  text: string
+  owner: OpenItemOwner
+  /** required when `owner` is `row` */
+  row?: string
+  /** the finding the item was carried from (`carryFindings`) */
+  finding?: string
+  status: "open" | "closed"
+  /** close note, 1-4000 characters */
+  note?: string
+  /** the decision that closed it */
+  decision?: string
+  /** `<parent mission>/<item id>` when copied from a parent at create (spec B2 3.1); 3-140 characters */
+  carriedFrom?: string
+  createdAt: string
+  /** present exactly when `status` is `closed` */
+  closedAt?: string
 }
 
 /** Input of `create` (§8.3 studio_mission_create): a draft MissionDoc without host fields. */
@@ -265,6 +337,8 @@ export interface NewMission {
   rows?: MissionRowInput[]
   decisions?: MissionDecision[]
   findings?: MissionFinding[]
+  /** 1.3.7 B3 (spec B2 3.1): `create.mission.parent`; must exist, differ from `id` and not be cancelled. */
+  parent?: string
 }
 
 export type ReportStatus = "draft" | "complete" | "partial" | "blocked" | "needs-review"
@@ -305,6 +379,62 @@ export interface MissionDerived {
   approval?: MissionApproval
   /** 1.2.6 row 87 (MC-09, N-066): rows added and dropped after approval, with the justifying decision ids. */
   drift: MissionDrift
+  /** 1.3.7 D2 (spec B1 4.4, heartbeat.ts row 61, wired by row 92). Optional until the wiring lands; never refuses. */
+  flags?: MissionFlags
+  /**
+   * 1.3.7 D2 (spec B1 10, RC-7): mission `draft`, `approved` or `running`, no row `running`, and an open decision request
+   * or a row with an uncleared `awaitingHumanCheck`. The app's status line adds its own display condition (spec D I-03).
+   */
+  waitingForPerson?: boolean
+  /** 1.3.7 D2 (spec B1 10): last activity per `running` row (UTC instant). */
+  rowActivity?: Record<string, string>
+  /** 1.3.7 A4 (spec B1 7): child counts per fan-out row (rows with at least one child). */
+  children?: Record<string, RowChildCounts>
+}
+
+/** 1.3.7 D2 (spec B1 4.4): row ids per signal; empty arrays when none. */
+export interface MissionFlags {
+  /** rows done less than FAST_CLOSE_MS after they started */
+  fastClose: string[]
+  /** running rows with no activity for more than STUCK_RUNNING_MS */
+  stuckRunning: string[]
+  /** rows closed with OUTPUT_UNRESOLVED (row-status done event `detail.unproven: true`) */
+  unproven: string[]
+}
+
+/** 1.3.7 A4 (spec B1 7): `derived.children[row]`. */
+export interface RowChildCounts {
+  total: number
+  done: number
+  dropped: number
+  running: number
+}
+
+/** 1.3.7 A4 (spec B1 8.1 `mission_row_child.status`, RC-5). */
+export const ROW_CHILD_STATUSES = ["pending", "running", "done", "dropped"] as const
+export type RowChildStatus = (typeof ROW_CHILD_STATUSES)[number]
+
+/** 1.3.7 A4 (spec B1 7, RC-5): one child of a fan-out row as read back (`get` with include `children`). */
+export interface MissionRowChild {
+  /** `CHILD_ID_RE`, stored as given, unique per row without regard to case */
+  id: string
+  label?: string
+  status: RowChildStatus
+  output?: string
+  note?: string
+  createdAt: string
+  updatedAt: string
+  startedAt?: string
+  finishedAt?: string
+}
+
+/** 1.3.7 A4 (RC-5): one child patch of `rowPatch.children`; a new id inserts `pending`, `status` moves it. */
+export interface RowChildPatch {
+  id: string
+  label?: string
+  status?: RowChildStatus
+  output?: string
+  note?: string
 }
 
 /**
@@ -316,7 +446,8 @@ export interface MissionDerived {
  */
 export interface MissionDrift {
   count: number
-  rows: Array<{ row: string; timeCreated: string; decision: string | null }>
+  /** 1.3.7 B5 (spec B1 6): `replaces` = the row this one replaces (`row-add` event `detail.replaces`). */
+  rows: Array<{ row: string; timeCreated: string; decision: string | null; replaces?: string }>
   dropped: Array<{ row: string; timeDropped: string; decision: string | null }>
   changed: MissionDriftChange[]
 }
@@ -380,6 +511,8 @@ export interface NewDecisionRequest {
   topic?: DecisionTopic
   /** 1.2.8 row 45 (N8-148): `project-tidy` only, 1-200 items */
   proposal?: TidyProposalItem[]
+  /** 1.3.7 B8 (spec B2 2.2): 1-8 unique open `D-<n>` requests this one replaces; they are withdrawn in the same write. */
+  supersedes?: string[]
 }
 
 export interface DecisionRequest extends NewDecisionRequest {
@@ -391,7 +524,17 @@ export interface DecisionRequest extends NewDecisionRequest {
    * 1.2.8 row 45b (SR8-05, N8-461): `via` = the answering MCP session's agent id; `attested` = that session presented the
    * per-launch Mission Control key. Both absent for answers recorded before 1.2.8 or by store code without a session.
    */
-  answer?: { option: string; by: "user" | "controller"; decision: string; via?: string; attested?: boolean }
+  answer?: {
+    option: string
+    by: "user" | "controller"
+    decision: string
+    via?: string
+    attested?: boolean
+    /** 1.3.7 B8 (spec B2 2.2 rule 5): the chat message id of a chat answer (`chat_message_id`); `via` is then `chat`. */
+    message?: string
+  }
+  /** 1.3.7 B8 (spec B2 2.2 rule 5): the request that superseded this withdrawn one. */
+  supersededBy?: string
 }
 
 export interface DecisionAnswer {
@@ -459,6 +602,27 @@ export interface MissionWriteOptions {
    * refused SESSION_NOT_ATTESTED at the one decision sink (`insertDecision`).
    */
   attested?: boolean
+  /**
+   * 1.3.7 row 145 (spec B1 3.1, CP contract; SEC R-01..R-04): the parent session id of the calling Swarm session, read by
+   * the host from `_meta["studio/callerParent"]` (CALLER_PARENT_META, row 135), never from tool arguments. Set = the
+   * caller is a subagent (approve refuses APPROVE_BY_SUBAGENT; chat answers and reopen refuse reason `subagent`; the B6
+   * holder rule treats it as the holder's child). `undefined` = a root session or trusted code (store tests, migrations).
+   */
+  callerParent?: string
+  /**
+   * 1.3.7 row 145 (spec B1 2.1 rule 6): the rows whose `output` the MCP layer filled with OUTPUT_DEFAULT (`fillRow`), so
+   * the plan rules and the B2 done gate know the output was not sent. `undefined` = every row's output counts as sent.
+   */
+  planDefaults?: { outputs: string[] }
+}
+
+/**
+ * 1.3.7 row 145 (spec B1 4.4, A3): the optional clock of `MissionStoreHost` (mission-store.ts). The store reads
+ * `host.now?.() ?? Date.now()` for derived flags and lease staleness; tests pass their clock. Absent = the wall clock.
+ * Kept here because types.ts has one writer; `MissionStoreHost` takes it by `extends` (file_requests row 145).
+ */
+export interface MissionStoreClock {
+  now?(): number
 }
 
 export interface RowPatch {
@@ -475,6 +639,8 @@ export interface RowPatch {
   knowledgeReason?: string
   /** Row 81 (1.2.6, MC-03): this patch's decision; overrides the call-level decision of updateRows for this patch only. */
   decision?: string
+  /** 1.3.7 B5 (spec B1 6): with `add`, the existing row of this mission the new row replaces (`row-add` `detail.replaces`). */
+  replaces?: string
 }
 
 export interface MissionListFilter {
@@ -508,6 +674,8 @@ export interface MissionListItem {
   updatedAt: string
   /** when `q` was given: the best mission_fts snippet */
   snippet?: string
+  /** 1.3.7 D2 (spec B1 10, RC-7): same rule as `derived.waitingForPerson`; absent when false. */
+  waitingForPerson?: true
 }
 
 export interface MissionSearchHit {

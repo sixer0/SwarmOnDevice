@@ -111,6 +111,18 @@ export const ApplyPatchTool = Tool.define(
       if (targets.some((file) => Reach.vaultMirror(file, instance))) return yield* Effect.fail(new Reach.VaultMirrorRefused())
       // 1.3.0 row 147 (AC-S6-INBOX): the vault inbox likewise; notes go through swarm-web_vault_inbox.
       if (targets.some((file) => Reach.vaultInbox(file, instance))) return yield* Effect.fail(new Reach.VaultInboxRefused())
+      // 1.3.7 row 65 (B9, SD-10): a mission folder's root and its 11_deliverables/ likewise. What a hunk writes is judged
+      // in full; what it takes away (a delete, a move's source) only for 11_deliverables/, so a stray file can be moved out.
+      const missionRoot = Reach.missionRootRefusal(
+        hunks.flatMap((hunk) =>
+          hunk.type === "delete" ? [] : [path.resolve(instance.directory, hunk.type === "update" && hunk.move_path ? hunk.move_path : hunk.path)],
+        ),
+        instance,
+        hunks.flatMap((hunk) =>
+          hunk.type === "delete" || (hunk.type === "update" && hunk.move_path) ? [path.resolve(instance.directory, hunk.path)] : [],
+        ),
+      )
+      if (missionRoot) return yield* Effect.fail(missionRoot)
       const outside: Parameters<Tool.Context["ask"]>[0][] = []
       const scout: Tool.Context = { ...ctx, ask: (request) => Effect.sync(() => void outside.push(request)) }
       for (const target of targets) yield* assertExternalDirectoryEffect(scout, target)

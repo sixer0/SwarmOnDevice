@@ -615,6 +615,8 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
       entry.source?.server === DatumStudioMcp.DATUM_STUDIO_MCP && entry.source.origin === "global"
         ? async (args) => ({
             ...McpCatalog.callerSessionMeta(input.session.id),
+            // 1.3.7 row 134 (CP): a child session names its parent, so the host can refuse a subagent approve (R0).
+            ...(input.session.parentID ? { [McpCatalog.CALLER_PARENT_META]: input.session.parentID } : {}),
             ...((await run.promise(autonomousOn)) ? { [McpCatalog.AUTONOMOUS_META]: true } : {}),
             ...(await run.promise(memoryIndexMeta(entry.def.name, args))),
           })

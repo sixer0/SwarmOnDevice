@@ -130,6 +130,6 @@ docs/YYYY-MM-DD_<slug>/
   <NN_phase>/NN_<what>.md          row outputs, in the folder of their phase
 ```
 
-Phase folders run 01_identification, 02_research, 03_masterplan .. 08_verification, 09_decisions, 10_report, made only when they get a file. Final files (PDF, DOCX, HTML) are not kept here: datum-studio_studio_render copies them to deliverables/<mission-id>/ in the project. A task folder with unnumbered folders keeps them; never rename or move them.
+Phase folders run 01_identification .. 10_report, 11_deliverables, made only when they get a file. datum-studio_studio_render puts final files (PDF, DOCX, HTML) in 11_deliverables/; never write them there. The final report lists them by absolute path (finalFiles of datum-studio_studio_mission_get). Unnumbered folders stay; never rename or move them.
 
 Nothing else is required. Studio documents live in Studio, linked from the row; task records go only in docs/.

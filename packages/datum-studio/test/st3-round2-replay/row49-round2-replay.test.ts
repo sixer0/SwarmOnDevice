@@ -86,7 +86,7 @@ beforeAll(async () => {
         r.hatch.push(...onHatch(x.svg).map((h) => `${at}: ${h}`))
         r.border.push(...edgeLabelsOnBorder(x.svg).map((b) => `${at}: "${b}"`))
         r.defects.push(...x.defects.map((d) => `${at}: ${d}`))
-        const c = caseMismatches(block.spec, x.svg, product.lang === "EN" ? "KEY" : "KUNCI", wording)
+        const c = caseMismatches(block.spec, x.svg, product.lang === "EN" ? "KEY" : "KETERANGAN", wording)
         r.labels += c.labels
         r.keyRows += c.keyRows
         r.caseOff.push(...c.mismatches.map((m) => `${at}: ${m}`))

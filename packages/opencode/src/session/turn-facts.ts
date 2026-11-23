@@ -20,6 +20,11 @@ export const METADATA_KEY = "turnFacts"
 export interface Volatile {
   /** `new Date().toDateString()` */
   date: string
+  /**
+   * Row 35 (C1a): the session directory, stated as `Project folder: <dir>` so relative paths have a known start.
+   * Optional so a caller without a folder (and the pure tests of row 112) keeps its block; never stated as gone.
+   */
+  folder?: string
   /** routing lines that depend on a connected MCP server (the researcher line, spec 161 F3) */
   routing?: string
   /** `<installed_tools>` block (system.ts installedTools), filtered by the MCP servers connected now */
@@ -31,9 +36,9 @@ export type Key = keyof Volatile
 /** @internal test seam */
 export type Emitted = Partial<Record<Key, string | null>>
 
-const ORDER: readonly Key[] = ["date", "routing", "tools", "mcp"]
+const ORDER: readonly Key[] = ["date", "folder", "routing", "tools", "mcp"]
 
-const GONE: Record<Exclude<Key, "date">, string> = {
+const GONE: Record<Exclude<Key, "date" | "folder">, string> = {
   routing: "<agent_routing_update>\n- researcher: not available now.\n</agent_routing_update>",
   tools: "<installed_tools>\n  none now\n</installed_tools>",
   mcp: "<mcp_instructions>\n  none now\n</mcp_instructions>",
@@ -41,6 +46,7 @@ const GONE: Record<Exclude<Key, "date">, string> = {
 
 const write = (key: Key, value: string) => {
   if (key === "date") return `Today's date: ${value}`
+  if (key === "folder") return `Project folder: ${value}`
   if (key === "routing") return `<agent_routing_update>\n${value}\n</agent_routing_update>`
   return value
 }
@@ -106,7 +112,8 @@ export function render(input: { seen: Emitted; now: Volatile; line: string }) {
     const before = input.seen[key]
     if (value === undefined) {
       // Never stated, or already stated as gone: nothing to say. Stated before and gone now: say so.
-      if (before === undefined || before === null || key === "date") continue
+      // The date and the folder always have a value when known; an absent one is not news (row 35).
+      if (before === undefined || before === null || key === "date" || key === "folder") continue
       emitted[key] = null
       lines.push(GONE[key])
       continue

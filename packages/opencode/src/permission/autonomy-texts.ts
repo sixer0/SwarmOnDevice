@@ -290,8 +290,56 @@ export function mainAgentDeclined(reason: string) {
   return `This call did not run. The main agent declined it: ${reason} Carry on without it, and list it in your final message.`
 }
 
-/** 1.1.1 (S0.3): the main agent could not decide on a subagent's call; nothing is held, the call is refused. */
-export const MAIN_AGENT_UNAVAILABLE_TEXT =
-  "This call did not run. The main agent could not be reached to decide on it in time. Carry on without it, and list it in your final message."
+/**
+ * 1.3.7 row 39 (C3a): the named result of a subagent's escalation the main agent did not answer, or answered in a form
+ * that could not be used. The text starts with this code and the reason in brackets, so the subagent, the agent that
+ * started it and the person can tell a timeout from an unreadable answer.
+ */
+export const ESCALATION_NO_ANSWER = "ESCALATION_NO_ANSWER"
+
+/** The decider's hold reasons (`autonomy-decider.ts` `HoldReason`), plus `unknown` for anything else. */
+export const ESCALATION_REASONS = [
+  "timeout",
+  "invalid_output",
+  "model_error",
+  "circuit_open",
+  "queue_full",
+  "limit",
+  "spend_stopped",
+  "no_model",
+  "unknown",
+] as const
+export type EscalationReason = (typeof ESCALATION_REASONS)[number]
+
+// The numbers are the decider's defaults (`autonomy-decider.ts` DEFAULTS: 30 s a try, DECIDER_TIMEOUT_RETRIES 3, open
+// 5 min); `rel137-c3-escalation.test.ts` holds the two together. Not imported: this file is a leaf.
+const ESCALATION_WHY: Record<EscalationReason, string> = {
+  timeout: "The main agent was asked to decide on it and did not answer within 30 seconds, 4 tries.",
+  invalid_output: "The main agent answered, but not in the required form, so the answer could not be used.",
+  model_error: "The model call that decides it failed.",
+  circuit_open: "Decisions are paused for up to 5 minutes after repeated failures.",
+  queue_full: "Too many decisions are waiting.",
+  limit: "This run has used its decision budget.",
+  spend_stopped: "The spend limit was reached.",
+  no_model: "No model is available to decide.",
+  unknown: "The main agent could not decide on it.",
+}
+
+/** A reason from the closed list, or `unknown`: a reason read back from anywhere else is never shown as it is. */
+export function escalationReason(reason: string | undefined): EscalationReason {
+  return (ESCALATION_REASONS as readonly string[]).includes(reason ?? "") ? (reason as EscalationReason) : "unknown"
+}
+
+/** 1.3.7 row 39 (C3a): what a subagent reads when the main agent could not decide on its call. */
+export function escalationNoAnswerText(reason: string | undefined) {
+  const r = escalationReason(reason)
+  return `${ESCALATION_NO_ANSWER} (${r}): This call did not run. ${ESCALATION_WHY[r]} Do not repeat it now. Carry on without it, and list the exact call in your final message so the agent that started you, or the person, can run it.`
+}
+
+/**
+ * 1.1.1 (S0.3): the main agent could not decide on a subagent's call; nothing is held, the call is refused. Since 1.3.7
+ * (row 39) the gate sends `escalationNoAnswerText(reason)`; this is its `unknown` form, kept for old imports.
+ */
+export const MAIN_AGENT_UNAVAILABLE_TEXT = escalationNoAnswerText("unknown")
 
 export * as AutonomyTexts from "./autonomy-texts"

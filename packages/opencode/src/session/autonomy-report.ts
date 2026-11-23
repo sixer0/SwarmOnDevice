@@ -627,7 +627,8 @@ export function render(facts: Facts) {
     ...outcomes.filter((line) => line.outcome === "failed").map((line) => `${texts.failed}: ${hide(line.requestID)}`),
     ...decisions
       .filter((line) => line.decidedBy === "system:main_agent_unavailable")
-      .map((line) => `${texts.unavailable}: ${call(line)}`),
+      // 1.3.7 row 39 (C3a): why, from the closed list only (a reason read back from the audit file is never shown as is).
+      .map((line) => `${texts.unavailable} (${AutonomyTexts.escalationReason(line.reason)}): ${call(line)}`),
     ...decisions
       .filter((line) => line.category === "queue_full" || line.decidedBy === "system:queue_full")
       .map((line) => `${texts.queueFull}: ${call(line)}`),

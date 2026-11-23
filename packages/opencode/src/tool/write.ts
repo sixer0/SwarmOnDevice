@@ -57,6 +57,9 @@ export const WriteTool = Tool.define(
           if ([filepath, target.landing].some((file) => Reach.vaultMirror(file, instance))) throw new Reach.VaultMirrorRefused()
           // 1.3.0 row 147 (AC-S6-INBOX): the vault inbox likewise; notes go through swarm-web_vault_inbox.
           if ([filepath, target.landing].some((file) => Reach.vaultInbox(file, instance))) throw new Reach.VaultInboxRefused()
+          // 1.3.7 row 65 (B9, SD-10): a mission folder's root and its 11_deliverables/ likewise, before any prompt.
+          const missionRoot = Reach.missionRootRefusal([filepath, target.landing], instance)
+          if (missionRoot) throw missionRoot
           yield* assertExternalDirectoryEffect(followedByEdit(ctx, [label]), filepath)
           if (target.landing !== filepath) yield* assertExternalDirectoryEffect(followedByEdit(ctx, [label]), target.landing)
 

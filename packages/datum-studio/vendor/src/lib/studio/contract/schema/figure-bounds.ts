@@ -32,8 +32,11 @@ export const FIGURE_BOUNDS = {
   /** Panel komposit dan total butir berlabel semua panel. */
   panels: 24,
   panelItemsTotal: 600,
-  /** Simpul / tepi diagram (juga bentuk `steps`). */
-  diagramNodes: 24,
+  /**
+   * Simpul / tepi diagram (juga bentuk `steps`). Swarm 1.3.7 row 31 (BC-16, register 1.6 "Density"): 24 -> 25 =
+   * the manual's hard limit (GD-04-19: at most 20 per sheet in practice, hard 25; Lampiran C `nodes maxItems 25`).
+   */
+  diagramNodes: 25,
   diagramEdges: 48,
   /** Zona diagram, anggota per zona, total anggota semua zona. */
   diagramZones: 24,
@@ -43,6 +46,17 @@ export const FIGURE_BOUNDS = {
   diagramLegend: 24,
   diagramNotes: 24,
   diagramSources: 12,
+  /** Swarm 1.3.7 row 31 (SF 4): characters of `legend[].symbol` in the `{ symbol, label }` form (an id, like `nodes[].symbol`). */
+  diagramLegendSymbol: 64,
+  /** Swarm 1.3.7 row 31 (SF 10): characters of `tiers[].note` (= node `sub` guide limit, GD-04-13). */
+  diagramTierNote: 32,
+  /**
+   * Swarm 1.3.7 row 31 (SF 11, F9; OQ-6, OQ-7): framed-sheet title block and register panel. `judul` <= 25 characters
+   * (manual p.102, ISO 7200); register at most 6 columns x 20 rows (overflow beyond the panel is the engine's
+   * `DATUM-37-lembar`, row 99).
+   */
+  sheetTitleBlock: { judul: 25, field: 64 },
+  sheetRegister: { columns: 6, rows: 20, cell: 120 },
   /**
    * Swarm 1.2.8 row 52 (VIS-0a, F-VISIO 01f §2.1, §3.1; register N8-473 = N8-253, N8-259): swimlane phases and pools
    * per diagram, bend points (`via`) per edge. The engine aliases them in `core/tokens.ts` LIMITS (max_phases,

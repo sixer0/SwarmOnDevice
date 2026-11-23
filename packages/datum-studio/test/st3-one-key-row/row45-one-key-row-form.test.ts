@@ -73,15 +73,15 @@ describe("row 45: one producer of the key row text (core/sheet.ts)", () => {
 
   test("keyLineTexts: a key that fits is the label plus keyRowTextOf (the line the SVG draws)", () => {
     const s = specWith(SHORT)
-    expect(core.keyLineTexts(s, s.width_mm, "KUNCI", ID.keyRowText)).toEqual([`KUNCI  ${core.keyRowTextOf(s, ID.keyRowText)}`])
+    expect(core.keyLineTexts(s, s.width_mm, "KETERANGAN", ID.keyRowText)).toEqual([`KETERANGAN  ${core.keyRowTextOf(s, ID.keyRowText)}`])
     expect(core.keyLineTexts(s, s.width_mm)).toEqual([`KEY  ${core.keyRowTextOf(s)}`])
   })
 
   test("keyLineTexts: a key that wraps at row boundaries is the same text, rows on separate lines", () => {
     const s = specWith(undefined === BLOCK.spec.legend ? SHORT : BLOCK.spec.legend)
-    const lines = core.keyLineTexts(s, s.width_mm, "KUNCI", ID.keyRowText)
+    const lines = core.keyLineTexts(s, s.width_mm, "KETERANGAN", ID.keyRowText)
     expect(lines.length).toBeGreaterThan(1)
-    expect(lines.join(core.KEY_ROW_SEP)).toBe(`KUNCI  ${core.keyRowTextOf(s, ID.keyRowText)}`)
+    expect(lines.join(core.KEY_ROW_SEP)).toBe(`KETERANGAN  ${core.keyRowTextOf(s, ID.keyRowText)}`)
   })
 
   test("mapKeyRowText words a joined text exactly as the rows are worded one by one", () => {
@@ -110,16 +110,16 @@ describe("row 45: the same spec gives the same key row text in the SVG, on the p
     test(name, async () => {
       const s = specWith([...legend])
       const ctx = await pageCtx()
-      const want = `KUNCI  ${core.keyRowTextOf(s, ID.keyRowText)}`
+      const want = `KETERANGAN  ${core.keyRowTextOf(s, ID.keyRowText)}`
 
       // block: the field compose carries (label run + the producer's text, unworded: wording is a print step)
       const field = blockField(core.blockKeyRow(s, BLOCK.keyRow.text).text)
-      expect(plain(field)).toBe(`KUNCI  ${core.keyRowTextOf(s)}`)
+      expect(plain(field)).toBe(`KETERANGAN  ${core.keyRowTextOf(s)}`)
 
       // SVG (stand-alone or a document figure whose page prints no key): label + worded rows. The role
       // `table_header` still draws capitals (ST-3.4, row 43, owns letter case), so letters are compared folded.
       const svg = build.buildDiagramSvg(s, { ...ID }).svg
-      const lines = svgKeyLines(svg, "KUNCI")
+      const lines = svgKeyLines(svg, "KETERANGAN")
       expect(lines.length).toBeGreaterThan(0)
       expect(lines.join(core.KEY_ROW_SEP).toUpperCase()).toBe(want.toUpperCase())
 
@@ -128,7 +128,7 @@ describe("row 45: the same spec gives the same key row text in the SVG, on the p
       expect(docxText(docxFig.keyRowXml(field, ctx))).toBe(want)
 
       // and with the page printing the row, the SVG draws none (one row, not two forms)
-      expect(svgKeyLines(build.buildDiagramSvg({ ...s, keyRowOnPage: true }, { ...ID }).svg, "KUNCI")).toEqual([])
+      expect(svgKeyLines(build.buildDiagramSvg({ ...s, keyRowOnPage: true }, { ...ID }).svg, "KETERANGAN")).toEqual([])
     })
   }
 
@@ -149,8 +149,8 @@ describe("row 45: compose and render carry the one key row (document path)", () 
 
   test("legend only: block.keyRow = label run + keyRowTextOf(spec); spec marked keyRowOnPage", () => {
     const c = map(NO_KEY)
-    expect(c.keyRow).toEqual({ runs: [{ t: "KUNCI  " }, { t: (LEGEND as string[]).join(core.KEY_ROW_SEP) }] })
-    expect(plain(c.keyRow)).toBe(`KUNCI  ${core.keyRowTextOf(c.spec)}`)
+    expect(c.keyRow).toEqual({ runs: [{ t: "KETERANGAN  " }, { t: (LEGEND as string[]).join(core.KEY_ROW_SEP) }] })
+    expect(plain(c.keyRow)).toBe(`KETERANGAN  ${core.keyRowTextOf(c.spec)}`)
     expect(c.spec.keyRowOnPage).toBe(true)
     expect(c.spec.legend).toEqual(LEGEND) // DATUM-34 still reads the legend
   })
@@ -163,7 +163,7 @@ describe("row 45: compose and render carry the one key row (document path)", () 
 
   test("authored keyRow without legend: printed as written (unchanged); neither: no key row, no signal", () => {
     const authored = map({ ...BLOCK, spec: SPEC_NO_LEGEND })
-    expect(authored.keyRow).toEqual({ runs: [{ t: "KUNCI  " }, { t: AUTHORED.text }] })
+    expect(authored.keyRow).toEqual({ runs: [{ t: "KETERANGAN  " }, { t: AUTHORED.text }] })
     expect(authored.spec.keyRowOnPage).toBe(true)
     const none = map({ ...NO_KEY, spec: SPEC_NO_LEGEND })
     expect(none.keyRow).toBeUndefined()
@@ -174,33 +174,33 @@ describe("row 45: compose and render carry the one key row (document path)", () 
     const c = map(NO_KEY)
     const ctx = await pageCtx()
     const docSpec = { ...c.spec, apparatus: "page", labels_verified: true }
-    const want = `KUNCI  ${core.keyRowTextOf(docSpec, ID.keyRowText)}`
+    const want = `KETERANGAN  ${core.keyRowTextOf(docSpec, ID.keyRowText)}`
     expect(htmlText(htmlApp.keyRowHtml(c.keyRow, ctx))).toBe(want)
     expect(docxText(docxFig.keyRowXml(c.keyRow, ctx))).toBe(want)
-    expect(svgKeyLines(build.buildDiagramSvg(docSpec, { ...ID }).svg, "KUNCI")).toEqual([])
+    expect(svgKeyLines(build.buildDiagramSvg(docSpec, { ...ID }).svg, "KETERANGAN")).toEqual([])
     const { keyRowOnPage: _p, ...solo } = docSpec
-    expect(svgKeyLines(build.buildDiagramSvg(solo, { ...ID }).svg, "KUNCI").join(core.KEY_ROW_SEP).toUpperCase()).toBe(want.toUpperCase())
+    expect(svgKeyLines(build.buildDiagramSvg(solo, { ...ID }).svg, "KETERANGAN").join(core.KEY_ROW_SEP).toUpperCase()).toBe(want.toUpperCase())
   })
 
   test("artefact reference: the artefact's rows become the block key row of the build; spec copy marked, artefact untouched", () => {
     const art = specWith([...SHORT])
     const content: Record<string, unknown> = { spec: { artifactId: "art-1" } }
-    expect(figs.artifactBlockKeyRow(art, content)).toEqual({ runs: [{ t: "KUNCI  " }, { t: core.keyRowTextOf(art) }] })
+    expect(figs.artifactBlockKeyRow(art, content)).toEqual({ runs: [{ t: "KETERANGAN  " }, { t: core.keyRowTextOf(art) }] })
     const built = figs.diagramSpecForBlock(art, content)
     expect(built.keyRowOnPage).toBe(true)
     expect(art.keyRowOnPage).toBeUndefined()
-    expect(content.keyRow).toEqual({ runs: [{ t: "KUNCI  " }, { t: core.keyRowTextOf(art) }] })
+    expect(content.keyRow).toEqual({ runs: [{ t: "KETERANGAN  " }, { t: core.keyRowTextOf(art) }] })
     // an authored keyRow on the reference is superseded by the artefact's rows; a second call changes nothing
-    const both: Record<string, unknown> = { spec: { artifactId: "art-1" }, keyRow: { runs: [{ t: "KUNCI  " }, { t: "kalimat penulis" }] } }
+    const both: Record<string, unknown> = { spec: { artifactId: "art-1" }, keyRow: { runs: [{ t: "KETERANGAN  " }, { t: "kalimat penulis" }] } }
     figs.diagramSpecForBlock(art, both)
     expect(both.keyRow).toEqual(content.keyRow)
     figs.diagramSpecForBlock(art, both)
     expect(both.keyRow).toEqual(content.keyRow)
     // artefact without rows: an authored keyRow stays; no keyRow, no signal
     const bare = specWith(undefined)
-    const kept: Record<string, unknown> = { spec: { artifactId: "art-1" }, keyRow: { runs: [{ t: "KUNCI  " }, { t: "kalimat penulis" }] } }
+    const kept: Record<string, unknown> = { spec: { artifactId: "art-1" }, keyRow: { runs: [{ t: "KETERANGAN  " }, { t: "kalimat penulis" }] } }
     expect(figs.diagramSpecForBlock(bare, kept).keyRowOnPage).toBe(true)
-    expect(kept.keyRow).toEqual({ runs: [{ t: "KUNCI  " }, { t: "kalimat penulis" }] })
+    expect(kept.keyRow).toEqual({ runs: [{ t: "KETERANGAN  " }, { t: "kalimat penulis" }] })
     expect(figs.diagramSpecForBlock(bare, { spec: { artifactId: "art-1" } })).toBe(bare)
     // content that cannot be written: earlier behaviour, the key stays in the SVG
     expect(figs.diagramSpecForBlock(art, Object.freeze({ spec: { artifactId: "art-1" } }))).toBe(art)

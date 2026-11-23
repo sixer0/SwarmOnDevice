@@ -907,7 +907,7 @@ export function defaultPartLabelText(partId: string, lang: WrapperLang): string 
 export const APPARATUS_TEXT = {
   source: { ID: "Sumber", EN: "Source" },
   provenance: { ID: "Provenans", EN: "Provenance" },
-  key: { ID: "Kunci", EN: "Key" },
+  key: { ID: "Keterangan", EN: "Key" }, // Swarm 1.3.7 row 142 (RC-19, OQ-1/U7): ID label KETERANGAN, as the owner's corpus and 003-GSP-STD; was "Kunci"
   derivation: { ID: "Turunan", EN: "Derivation" },
   table: { ID: "Tabel", EN: "Table" },
   figure: { ID: "Gambar", EN: "Figure" },

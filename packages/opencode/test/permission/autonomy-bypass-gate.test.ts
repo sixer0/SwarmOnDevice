@@ -22,7 +22,7 @@ import {
   ADMIN_RIGHTS_TEXT,
   CONSENT_CONTINUE_SUFFIX,
   IRREVERSIBLE_ARCHIVE_TEXT,
-  MAIN_AGENT_UNAVAILABLE_TEXT,
+  escalationNoAnswerText,
   mainAgentDeclined,
 } from "../../src/permission/autonomy-texts"
 import { AutonomyTable } from "../../src/permission/autonomy-table"
@@ -269,11 +269,12 @@ it.instance("a main agent that cannot answer refuses with the unavailable text, 
       [() => Effect.succeed({ decision: "defer", decidedBy: "system:decider_unavailable", reason: "queue_full" }), "queue_full"],
       [() => Effect.die(new Error("boom")), "model_error"],
     ]
-    for (const [answer] of cases) {
+    for (const [answer, reason] of cases) {
       stub.answer = answer
       const failure = failureOf(yield* settled(yield* openedCall(child.id)))
       expect(failure).toBeInstanceOf(Permission.MainAgentRefusedError)
-      expect((failure as Error).message).toBe(MAIN_AGENT_UNAVAILABLE_TEXT)
+      // 1.3.7 row 39 (C3a): ESCALATION_NO_ANSWER with its reason (was MAIN_AGENT_UNAVAILABLE_TEXT for every reason).
+      expect((failure as Error).message).toBe(escalationNoAnswerText(reason))
     }
     expect(yield* pending).toEqual([])
     expect((yield* decisions(root.id)).map((line) => [line.decision, line.decidedBy, line.reason, line.via])).toEqual(
