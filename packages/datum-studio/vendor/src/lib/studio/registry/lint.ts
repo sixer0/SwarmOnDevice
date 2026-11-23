@@ -8,6 +8,7 @@
  * dan OFFPAGE_UNPAIRED (row 137) -> 109, D 29 (dihitung dari registri; A 39, B 4, C 21, D 29, H 16).
  * Swarm 1.3.5 CS-7a: C-38 panjang kalimat (GROUP_C_135) -> 110, C 22; C-30 dan C-33 berpemindai ("lapor").
  * Swarm 1.3.5 CS-7b: C-A4 dan C-16.6 berpemindai ("lapor"); butir bahasa NOT_RUN 8 -> 6.
+ * Swarm 1.3.7 row 89: DATUM-40 label kunci ("lapor") -> 111, A 40; row 97 menambah DATUM-41 -> 112, A 41.
  * pemeriksaan manusia (H01-H16).
  * Sumber isi: research/01_manual_parameter_catalog.md §5 (tier), §6.1-§6.3
  * (butir, batas, tahap, mode HQ). Acuan perilaku (read-only): datum_lint.py
@@ -128,6 +129,12 @@ const ROWS_A: readonly RowA[] = [
     "naming.underscore.allowed",
   ],
   [39, "Residu rentang token tertelan (kode saja)", "0", "file", ["X"], "SK140, SK321-342, LT74", "scan", false],
+  // Swarm 1.3.7 row 89 (spec F 3.5, OQ-5): key labels, a notice. blocksIngest false (spec row said true): a true value
+  // makes the default enforcement "block" (structure/enforcement.ts:50), which OQ-5 rules out; "lapor" -> report.
+  [40, "Makna gambar tanpa label kunci", "lapor", "build", ["S"], "GD-06-22", "structure", false],
+  // Swarm 1.3.7 row 97 (spec F 6.3, OQ-5): the figure title is not a conclusion or only repeats the caption, a notice.
+  // blocksIngest false for the same reason as DATUM-40 (spec row said true; OQ-5 = notice, never "block").
+  [41, "Judul gambar bukan simpulan atau mengulang caption", "lapor", "build", ["S"], "GD-02-01", "structure", false],
 ];
 
 function defA(row: RowA): LintDef {

@@ -16,12 +16,11 @@
  */
 import type { AnyNormSnapshot, BlockV2, NormBlock, ResolvedTemplate, StudioChartV1, StudioDiagramV1, SvgResult } from "@/lib/studio/contract";
 import { StudioEngineError } from "@/lib/studio/contract/errors";
-import { isPrintedMark } from "@/lib/studio/contract/enums"
 import { applyChartIntent, orientationTarget } from "@/lib/studio/engine/chart/core";
 import { figureGrid } from "@/lib/studio/engine/chart/core/guards";
 import type { ChartLang } from "@/lib/studio/engine/chart/core/lang";
 import { buildDiagramSvgAuto } from "@/lib/studio/engine/diagram/elk";
-import { placeDiagram, type DiagramBuildOptions, type DiagramBuildReport } from "@/lib/studio/engine/diagram/build";
+import { placeDiagram, type DiagramBuildReport } from "@/lib/studio/engine/diagram/build";
 import { routeLattice, viaFamily, type RouteLattice } from "@/lib/studio/engine/diagram/build/route";
 import { isCapacityReject } from "@/lib/studio/engine/diagram/build/capacity";
 import { reorderPlaced } from "@/lib/studio/engine/diagram/build/order";
@@ -29,13 +28,13 @@ import { diagramFitActive, withDiagramFit, type DiagramFitState } from "@/lib/st
 import { Sheet } from "@/lib/studio/engine/diagram/core";
 import { resolveDiagramGrid } from "@/lib/studio/engine/diagram/core/grid";
 import { DIAGRAM_LAYOUTS } from "@/lib/studio/contract/dispatch";
-import { APPARATUS_TEXT, provenanceMarkLabelText } from "@/lib/studio/engine/front/texts";
 import { glyphSet, mapBlock, storedComposeContext, type ComposeWarning } from "@/lib/studio/services/compose";
 import { templateForDoc } from "@/lib/studio/services/render/common";
-import { ArtifactSpecReader, LABELS_UNCHECKED_TEXT, LABELS_VERIFIED_CHECK, LABELS_VERIFIED_HUMAN_CHECK, chartSvg, diagramApparatusOptions, diagramLabelsUnchecked, diagramSpecForBlock } from "@/lib/studio/services/render/figures";
+import { ArtifactSpecReader, LABELS_UNCHECKED_TEXT, LABELS_VERIFIED_CHECK, LABELS_VERIFIED_HUMAN_CHECK, chartSvg, diagramApparatusOptions, diagramCaptionOption, diagramLabelsUnchecked, diagramSpecForBlock } from "@/lib/studio/services/render/figures";
 import { capacityMessage, figureBytesIssues, figureCapacityIssuesFor, type CapacityIssue } from "@/lib/studio/services/render/figure-limits";
 import { renderVegaFigure, vegaCodeOf } from "@/lib/studio/services/render/vega-figure";
-import { figureFileName, inlineText } from "@/lib/studio/services/render/naming";
+import { figureFileName } from "@/lib/studio/services/render/naming";
+import { figureNumberOf, standaloneDiagramSpec, standaloneProvenance } from "@/lib/studio/services/render/standalone";
 import { rasterizeSvg } from "@/lib/studio/engine/browser";
 import { previewLintParity, type PreviewNotRun } from "./figure-preview-parity";
 
@@ -115,6 +114,12 @@ export const PREVIEW_ISSUE_CLASS: Readonly<Record<string, "notice" | "defect">> 
   // Swarm 1.3.3 row 141 (E5 of row 36): the fit re-routed rack connectors on lanes right of the rack body ("saran: tidak
   // ada"); an adaptation like EDGE_LANES. A crossing or overlap the re-route leaves is its own GEOM_* line (a defect).
   RACK_ROUTE: "notice",
+  // Swarm 1.3.7 row 71 (spec F section 7 item 6; owner Q3 "notices"): the key used columns or wrap (U5 band escape
+  // order), a meaning without an author key label (DATUM-40, F1) and a title that is not a conclusion (DATUM-41, F4)
+  // are reported, never blocking the machine gate; the enterprise-mission figure gate enforces DATUM-40/41 absent.
+  KEY_LAYOUT: "notice",
+  "DATUM-40": "notice",
+  "DATUM-41": "notice",
   CAPTION_WRAP: "defect",
   CAPTION_TRUNCATED: "defect",
   LABEL_DROPPED: "defect",
@@ -400,52 +405,10 @@ function renderedSummary(spec: StudioChartV1, tpl: ResolvedTemplate, svg: string
   return { code, orientation: orientationOf(code), ...d };
 }
 
-/** Row 165C (F56-3): figure number of a block label (`Gambar 4.1` / `Figure 4.1` -> `4.1`), null when it has none. */
-export function figureNumberOf(label: string | null | undefined): string | null {
-  const m = typeof label === "string" ? /(\d+(?:\.\d+)+)\s*$/.exec(label.trim()) : null;
-  return m ? m[1] : null;
-}
-
-/**
- * Swarm patch (row 165C, F56-3; decision C189): the stand-alone figure of the original Studio (case 04:
- * `studio.diagram/v1` with `apparatus: "figure"`, render_cli). A document diagram block is drawn with apparatus
- * "page" (its page prints caption, KUNCI and SUMBER); stand-alone, the SVG carries them itself (engine figure branch,
- * build/svg.ts): `apparatus: "figure"`, `id` = the figure number (the engine adds the GAMBAR/FIGURE word), `title` =
- * the block caption, the key drawn in the SVG (`keyRowOnPage` dropped). The v2 block schema still forbids
- * `apparatus`/`id`/`title` in a block (forbidden.ts DF-37): they are derived here, never sent by the agent.
- */
-export function standaloneDiagramSpec(spec: StudioDiagramV1, block: NormBlock & { pid?: string }): StudioDiagramV1 {
-  const c = isRec(block.content) ? block.content : {};
-  const id = figureNumberOf(block.artifactLabel) ?? figureNumberOf(typeof spec.id === "string" ? spec.id : null);
-  if (id === null) fail("SCHEMA_INVALID", "Gambar mandiri butuh nomor gambar (blok tanpa label Gambar n.m)", [{ pointer: "/standalone", keyword: "required", message: "figure number" }]);
-  const cap = inlineText(c.caption as Parameters<typeof inlineText>[0]).trim();
-  const title = cap || (typeof spec.title === "string" ? spec.title.trim() : "");
-  const out: StudioDiagramV1 & { keyRowOnPage?: boolean } = { ...spec, apparatus: "figure", id: id as string, title: /[.!?]$/.test(title) ? title : `${title}.` };
-  delete out.keyRowOnPage;
-  return out;
-}
-
-// Swarm 1.3.5 (U16, spec 04 §2.2): PUSTAKA appended last, as in PROVENANCE_MARKS.
-const PROVENANCE_MARK_ORDER = ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI", "PUSTAKA"] as const
-
-/**
- * Swarm row 165P (C205, CP-28/48; research/14 CP-48 "SOURCE with provenance, node marks rendered with glyph and label"):
- * the marks of the stand-alone figure's PROVENANS part. The block's own SUMBER marks (`source.provenance`, what the page
- * apparatus prints, html/tables/apparatus.ts `sourceInner`) when it has any, else the marks its nodes carry, in the
- * Table 7.1 order. Labels in the document language (`provenanceMarkLabelText`); none = undefined (SUMBER as before).
- */
-export function standaloneProvenance(spec: StudioDiagramV1, block: NormBlock, lang: ChartLang | undefined): DiagramBuildOptions["provenance"] {
-  const c = isRec(block.content) ? block.content : {}
-  const src = isRec(c.source) && Array.isArray(c.source.provenance) ? c.source.provenance : []
-  const nodeMarks = (Array.isArray(spec.nodes) ? spec.nodes : []).map((n) => (isRec(n) ? n.mark : undefined))
-  const given = (src.length > 0 ? src : nodeMarks).filter((m): m is (typeof PROVENANCE_MARK_ORDER)[number] => PROVENANCE_MARK_ORDER.includes(m as never))
-  // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-13): only PEMASOK and PUSTAKA are printed in the PROVENANS part;
-  // none left = SUMBER as before (no key), as the page apparatus does (html/tables/apparatus.ts `sourceInner`).
-  const marks = PROVENANCE_MARK_ORDER.filter((m) => given.includes(m) && isPrintedMark(m))
-  if (marks.length === 0) return undefined
-  const wl = lang === "EN" ? "EN" : "ID"
-  return { label: APPARATUS_TEXT.provenance[wl].toUpperCase(), marks: marks.map((mark) => ({ mark, text: provenanceMarkLabelText(mark, wl) })) }
-}
+// Swarm 1.3.7 row 71 (spec F section 7, F5): `figureNumberOf`, `standaloneDiagramSpec` and `standaloneProvenance`
+// moved to the vendor (services/render/standalone.ts) so the figure preview and the exported figure files of a document
+// render use ONE stand-alone builder. Re-exported here for the existing importers of this route.
+export { figureNumberOf, standaloneDiagramSpec, standaloneProvenance };
 
 /** Render figur terselesaikan (sinkron, CPU); galat mesin (StudioEngineError) diteruskan ke pemanggil. */
 export async function renderResolved(
@@ -478,7 +441,10 @@ export async function renderResolved(
     // I-2 (C74): the in-SVG key in the document language (ID: KUNCI, PENUH / PUTUS-PUTUS / ...), as buildFigures does.
     // Swarm row 165P (C205, CP-28/48): a stand-alone figure prints SUMBER with its PROVENANS part, as the page does.
     const provenance = solo ? standaloneProvenance(solo, f.block, o.lang) : undefined;
-    r = await buildDiagramSvgAuto(solo ?? f.spec, { release: false, grid: figureGrid(tpl.params), ...(o.lang ? diagramApparatusOptions(o.lang) : {}), ...(provenance ? { provenance } : {}) });
+    // Swarm 1.3.7 IP-4 (C49, request row 97 line 74): the page figure gets the block caption, as buildFigures, so DATUM-41
+    // runs in the engine report; the stand-alone figure prints a derived title and gets none.
+    const caption = solo ? {} : diagramCaptionOption(isRec(block.content) ? block.content : {});
+    r = await buildDiagramSvgAuto(solo ?? f.spec, { release: false, grid: figureGrid(tpl.params), ...(o.lang ? diagramApparatusOptions(o.lang) : {}), ...(provenance ? { provenance } : {}), ...caption });
     code = typeof f.spec.family === "string" ? f.spec.family : null;
     lattice = figureLattice(solo ?? f.spec, tpl, r);
   }
@@ -490,8 +456,11 @@ export async function renderResolved(
   for (const w of INLINE_WARNINGS.get(block) ?? []) lint.push({ checkId: w.code, status: "REPORT", detail: w.message.slice(0, DETAIL_MAX), suggest: null, suggestSource: null, info: true });
   const own = issuesOf(r);
   const engine = splitPreviewIssues(own);
-  const issues = [...own, ...lint];
-  const split = { notices: [...engine.notices, ...lint.filter((i) => i.info)], defects: [...engine.defects, ...lint.filter((i) => !i.info)] };
+  // IP-4 (C49): DATUM-41 from the engine (with its suggest text) and from the lint parity judge the same title and
+  // caption; the reply names it once, the engine's.
+  const rest = own.some((i) => i.checkId === "DATUM-41") ? lint.filter((i) => i.checkId !== "DATUM-41") : lint;
+  const issues = [...own, ...rest];
+  const split = { notices: [...engine.notices, ...rest.filter((i) => i.info)], defects: [...engine.defects, ...rest.filter((i) => !i.info)] };
   return {
     type: block.type as FigurePreview["type"],
     code,

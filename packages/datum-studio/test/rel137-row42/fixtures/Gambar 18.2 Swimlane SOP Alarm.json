@@ -1,0 +1,131 @@
+{
+ "family": "swimlane",
+ "id": "18.2",
+ "lang": "id",
+ "width_mm": 166,
+ "apparatus": "figure",
+ "title": "Alarm perimeter selalu dinilai lewat kamera sebelum tim respons dikirim.",
+ "source": "Contoh ilustrasi GSP, data rekaan untuk pengajaran (SOP rekaan, tingkat deskriptif)",
+ "lanes": [
+  {
+   "id": "op",
+   "label": "OPERATOR"
+  },
+  {
+   "id": "sp",
+   "label": "SUPERVISOR"
+  },
+  {
+   "id": "tr",
+   "label": "TIM RESPONS"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "s",
+   "label": "Alarm Zona Masuk",
+   "lane": "op",
+   "col": 0,
+   "shape": "stadium"
+  },
+  {
+   "id": "a",
+   "label": "Nilai Lewat Kamera",
+   "lane": "op",
+   "col": 1
+  },
+  {
+   "id": "g",
+   "label": "Ancaman Nyata?",
+   "lane": "op",
+   "col": 2,
+   "shape": "diamond"
+  },
+  {
+   "id": "c",
+   "label": "Catat Alarm Palsu",
+   "lane": "op",
+   "col": 3
+  },
+  {
+   "id": "e1",
+   "label": "Selesai",
+   "lane": "op",
+   "col": 4,
+   "shape": "stadium"
+  },
+  {
+   "id": "b",
+   "label": "Setujui Respons",
+   "lane": "sp",
+   "col": 3
+  },
+  {
+   "id": "d",
+   "label": "Tindak di Lokasi",
+   "lane": "tr",
+   "col": 3
+  },
+  {
+   "id": "f",
+   "label": "Laporkan Hasil",
+   "lane": "tr",
+   "col": 4,
+   "shape": "stadium"
+  }
+ ],
+ "edges": [
+  {
+   "from": "s",
+   "to": "a",
+   "label": "zona",
+   "kind": "data"
+  },
+  {
+   "from": "a",
+   "to": "g",
+   "label": "klip",
+   "kind": "data"
+  },
+  {
+   "from": "g",
+   "to": "c",
+   "label": "tidak",
+   "kind": "data"
+  },
+  {
+   "from": "c",
+   "to": "e1",
+   "label": "log",
+   "kind": "data"
+  },
+  {
+   "from": "g",
+   "to": "b",
+   "label": "ya",
+   "kind": "alert"
+  },
+  {
+   "from": "b",
+   "to": "d",
+   "label": "perintah",
+   "kind": "data"
+  },
+  {
+   "from": "d",
+   "to": "f",
+   "label": "laporan",
+   "kind": "data"
+  }
+ ],
+ "legend": [
+  {
+   "symbol": "data",
+   "label": "sequence flow"
+  },
+  {
+   "symbol": "alert",
+   "label": "cabang ancaman"
+  }
+ ]
+}

@@ -631,8 +631,9 @@ Perbaikannya: persingkat lewat `studio_figure_revise { patch: { caption } }`.
 <satuan> pada 128 mm, M pada 166 mm; pilih width "full" atau pecah menjadi 2 diagram"). Bila 166 mm tidak
 cukup atau sudah dipakai, pesan menulis `width "full" tidak cukup` atau `width "full" sudah dipakai` dan hanya
 menawarkan pecah. Tanpa `width`, pembantu kapasitas menghitung pada 128 mm. Sebagai contoh, melintang lembar
-`layered`, `topology`, `stack`, dan `sld` memuat 3 simpul per tingkat atau cabang pada 128 mm dan 4 pada 166 mm
-(pita label `tiers` mengurangi satu), `sequence` memuat 6 garis hidup pada 128 mm dan 8 pada 166 mm, dan batas
+`layered` dan `topology` memuat 4 simpul per tingkat pada 128 mm dan 5 pada 166 mm (tingkat di atas 3 atau 4
+simpul digambar dengan simpul selebar 2 kolom dan label dibungkus; pita label `tiers` dua kolom mengurangi
+satu), `stack` dan `sld` memuat 3 simpul per tingkat atau cabang pada 128 mm dan 4 pada 166 mm, `sequence` memuat 6 garis hidup pada 128 mm dan 8 pada 166 mm, dan batas
 tinggi sama pada kedua lebar (blok teks 247 mm). Pada `sld` semua simpul bukan rel pada satu rel digantung dalam
 satu baris; `class.tier` tidak menambah baris.
 

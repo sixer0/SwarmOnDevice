@@ -249,7 +249,7 @@ export interface ChartDef {
 // ── Registri lint (§5.4, S10) ────────────────────────────────────────────
 
 export interface LintDef {
-  /** "DATUM-01".."DATUM-39" | "G1","G2","G3","N1" | "C-14".. | "D01".."D21" | "H01".."H16". */
+  /** "DATUM-01".."DATUM-41" (40: row 89, 41: row 97, Swarm 1.3.7) | "G1","G2","G3","N1" | "C-14".. | "D01".."D21" | "H01".."H16". */
   id: string;
   group: LintGroup;
   title: string;

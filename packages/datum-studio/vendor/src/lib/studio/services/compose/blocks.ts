@@ -65,7 +65,8 @@ import type {
 import { TABLE_BLOCK_TYPES } from "../../contract";
 import { chartSpecFromDraft, type StudioChartDraft } from "../../engine/chart/core/custom";
 import { chartIntentOf } from "../../engine/chart/core/intent";
-import { blockKeyRow, keyRowNotice, type DiagramPageKeySignal } from "../../engine/diagram/core/sheet";
+import { defect } from "../../engine/chart/core/guards";
+import { blockKeyEntries, blockKeyRow, keyRowNotice, type BlockKeyEntry, type DiagramPageKeySignal } from "../../engine/diagram/core/sheet";
 import { PARAMS_BY_KEY } from "../../params";
 import { composeFail } from "./errors";
 import { apparatusInline, inlineV2Plain, mapInline, mapRuns, type InlineCtx } from "./inline";
@@ -96,6 +97,11 @@ export interface BlockCtx extends InlineCtx {
    * (`snapshot.ts`) pushes it to `ComposeResult.warnings`; a caller that passes none drops it (as before).
    */
   warn?: (w: ComposeWarning) => void;
+  /**
+   * Swarm 1.3.7 IP-3a (C38/C87-2): document language of the automatic key's default labels on composed diagram blocks
+   * (`keyEntries`). Absent = "ID". The document compose (`snapshot.ts`) passes `wrapperLangOf(meta)` (request IP-3a).
+   */
+  lang?: "ID" | "EN";
 }
 
 function param(params: ParamMap, key: string): unknown {
@@ -322,6 +328,31 @@ export interface DiagramComposeSignals {
  */
 export const UNNUMBERED_FIGURE_ID = "0.0-tanpa-nomor";
 
+/**
+ * Swarm 1.3.7 row 88 (SF 8, F6; C23/C24): the refusal of an unnumbered figure in a DOCUMENT render. Keyed on the
+ * internal `unnumbered` signal only, never on the id text, so an authored id that happens to look like the
+ * placeholder is not refused and the placeholder never reaches the message. The render (`services/render/figures.ts`
+ * `buildFigures`, diagram branch) calls it with the block's `content.spec` before drawing; the throw becomes the
+ * figure's job error and FIGURE_PREPARE_FAILED marker, as for any other figure refusal. The figure preview route
+ * does not call it: a preview of an unnumbered block still draws (C24).
+ */
+export const UNNUMBERED_FIGURE_REASON =
+  "gambar tanpa nomor: beri gambar nomor/label dengan menulis caption pada blok di dalam bab atau lampiran bernomor";
+
+export function assertNumberedFigure(spec: unknown): void {
+  if (isUnnumberedFigure(spec)) throw defect("DATUM-30", UNNUMBERED_FIGURE_REASON);
+}
+
+/** The name a report text uses for a composed diagram: "diagram tanpa nomor" when unnumbered, else "diagram <id>". */
+export function diagramReportName(spec: unknown): string {
+  if (isUnnumberedFigure(spec)) return "diagram tanpa nomor";
+  return `diagram ${String((spec as { id?: unknown }).id)}`;
+}
+
+function isUnnumberedFigure(spec: unknown): boolean {
+  return typeof spec === "object" && spec !== null && (spec as DiagramComposeSignals).unnumbered === true;
+}
+
 /** Spec diagram v2 -> `studio.diagram/v1` (ukuran, judul, sumber dari dokumen/templat). */
 export function diagramSpec(spec: DiagramSpecV2, title: string, sourceText: string, widthMm: number, ctx: BlockCtx): StudioDiagramV1 {
   // SF 8 (row 88) + C23 (row 72b): no "Gambar 0.0" fallback. Unnumbered -> the P1-valid internal placeholder plus the
@@ -546,13 +577,21 @@ function diagram(b: DiagramV2, pid: string, ctx: BlockCtx): DiagramBlock {
   // text as `keyRow`, the page prints it, and the SVG draws no second key in another form. The block's
   // authored `keyRow` is the key only when the spec has no row. A block that refers to an artefact is
   // resolved at build time (`services/render/figures.ts` `artifactBlockKeyRow`).
-  const key = "artifactId" in spec ? undefined : blockKeyRow(spec, b.keyRow ? inlineV2Plain(b.keyRow) : undefined);
+  const authored = b.keyRow ? inlineV2Plain(b.keyRow) : undefined;
+  // IP-4 (C49): the page key text in the document language too (default labels), as `keyEntries` below.
+  const key = "artifactId" in spec ? undefined : blockKeyRow(spec, authored, ctx.lang ? { lang: ctx.lang } : undefined);
   // Row 56 (row 53 request): the authored keyRow that legend[] supersedes is named in the compose warnings, not dropped silently.
   const notice = key ? keyRowNotice(key) : undefined;
   if (notice) ctx.warn?.({ ...notice, message: `diagram ${ctx.artifactLabel ?? pid}: ${notice.message}` });
   if (key?.source === "legend") {
     out.keyRow = apparatusInline({ text: key.text }, "key", ctx);
     (spec as DiagramPageKeySignal).keyRowOnPage = true;
+    // Swarm 1.3.7 IP-3a (C27, request rows 84/87; spec F 5.1): the key entries with their samples travel on the block
+    // as the internal field `keyEntries` (never agent input), so the HTML and DOCX key rows draw the samples. Same
+    // entries as `blockKeyRow` printed (C87-1: [] when the author's sentence stays the key), default labels in the
+    // document language (`ctx.lang`, C38).
+    const entries = blockKeyEntries(spec as StudioDiagramV1, { ...(authored !== undefined ? { authored } : {}), ...(ctx.lang ? { lang: ctx.lang } : {}) });
+    if (entries.length > 0) (out as DiagramBlock & { keyEntries?: BlockKeyEntry[] }).keyEntries = entries;
   } else if (b.keyRow) {
     out.keyRow = apparatusInline(b.keyRow, "key", ctx);
     // D-288 (satu aparatus, D-145/RQ-10): halaman mencetak baris KUNCI, jadi mesin

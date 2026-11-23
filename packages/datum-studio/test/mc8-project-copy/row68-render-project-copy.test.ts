@@ -1,5 +1,5 @@
 // 1.3.3 row 68 (MC-8 items 1-2, 4, 6-7; U16): a verified studio_render copies DOCX, PDF and HTML into
-// <project>/deliverables/<mission id>/ and lists them on the mission row, through the REAL host server
+// <project>/docs/<mission id>/11_deliverables/ (1.3.7 row 62; deliverables/<mission id>/ before) and lists them on the mission row, through the REAL host server
 // (startStudioHostServer, streamable HTTP on 127.0.0.1, MCP SDK client) over a temp store opened with
 // missionGuard: true, as desktop does. Harness of test/verify-render/row154-render-verify.test.ts.
 // The render bridge is a transport stub (`setRenderBridgeTransport`, as rows
@@ -204,7 +204,7 @@ async function render(documentId: string, formats: string[], extra: Record<strin
 
 
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex")
-const DEST = path.join(PROJECT, "deliverables", M)
+const DEST = path.join(PROJECT, "docs", M, "11_deliverables")
 const listDest = () => (existsSync(DEST) ? readdirSync(DEST).sort() : [])
 async function meta(documentId: string): Promise<{ docNumber: string; docRev: string; revisionNo: number }> {
   return store.transaction(async (tx: S) => {
@@ -259,6 +259,7 @@ describe("row 68: project copy after a verified render", () => {
     expect((r.verification as S).overall).toBe("unverified")
     expect(r.projectCopy).toMatchObject({ ok: false, skipped: true, reason: "not-verified" })
     expect(r._text).toContain("project copy: none (not-verified")
+    expect(existsSync(DEST)).toBe(false)
     expect(existsSync(path.join(PROJECT, "deliverables"))).toBe(false)
     expect(rowDeliverables()).toEqual([])
   })
@@ -274,13 +275,15 @@ describe("row 68: project copy after a verified render", () => {
     expect(listDest()).toEqual(["docx", "html", "pdf"].map((e) => nameOf(first, e)))
     for (const o of r.outputs as S[]) {
       const f = (copy.files as S[]).find((x) => x.format === o.format)!
-      expect(f).toMatchObject({ path: `deliverables/${M}/${nameOf(first, String(o.format).toLowerCase())}`, sha256: o.sha256, docRev: first.docRev, revisionNo: first.revisionNo, latest: true, documentId: doc })
+      expect(f).toMatchObject({ path: `docs/${M}/11_deliverables/${nameOf(first, String(o.format).toLowerCase())}`, sha256: o.sha256, docRev: first.docRev, revisionNo: first.revisionNo, latest: true, documentId: doc })
       expect(sha(readFileSync(path.join(PROJECT, f.path)))).toBe(o.sha256)
       // the Studio store file is the same bytes
       expect(sha(await store.readOutputVerified(o.id))).toBe(o.sha256)
     }
     expect(rowDeliverables()).toEqual(copy.files)
-    expect(r._text).toContain(`project copy: OK 3 files in deliverables/${M}/ (row 1 deliverables updated)`)
+    expect(r._text).toContain(`project copy: OK 3 files in docs/${M}/11_deliverables/ (row 1 deliverables updated)`)
+    expect(r._text).toContain(`  mission: ${M} row 1`)
+    expect(existsSync(path.join(PROJECT, "deliverables"))).toBe(false)
     for (const name of listDest()) expect(name).not.toMatch(/[0-9a-f]{8}\.|\d{4}-\d{2}-\d{2}T|Kajian/)
   })
 
@@ -362,6 +365,7 @@ describe("row 68: project copy after a verified render", () => {
     expect(r._text).toContain("project copy: none (no-mission")
     expect(listDest()).toEqual(before)
     expect(existsSync(path.join(HOME, "deliverables"))).toBe(false)
+    expect(existsSync(path.join(HOME, "docs"))).toBe(false)
   })
 
   test("tool input cannot move the copy: extra arguments are refused or ignored, nothing lands outside the folder", async () => {
@@ -371,5 +375,6 @@ describe("row 68: project copy after a verified render", () => {
     quote("extra args", { ok: r.ok, code: r.code, projectCopy: r.projectCopy })
     expect(existsSync(path.join(WORK, "elsewhere"))).toBe(false)
     expect(existsSync(path.join(WORK, "deliverables"))).toBe(false)
+    expect(existsSync(path.join(WORK, "docs"))).toBe(false)
   })
 })

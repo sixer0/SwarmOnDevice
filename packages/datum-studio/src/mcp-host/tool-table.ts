@@ -86,6 +86,15 @@ export interface HostToolSession {
    */
   memoryIndex?: { missionId: string; present: boolean }
   /**
+   * 1.3.7 row 107 (spec B2 2.3, DS host side; SEC R-01, F-0): Swarm's proof that the quote of a chat-linked decision
+   * answer is the person's own words, from this call's `params._meta["studio/userQuote"]` only (OC row 109b,
+   * `chatQuoteMeta`): the person's message id, its creation time (ms) and the sha256 of the normalised quote. Read only
+   * from agent id `swarm` and only when well-formed; anything else is absent, never refused. Never taken from initialize
+   * and never kept from an earlier call. It verifies words, it never attests: `writeOptions` does not carry it, and the
+   * answer it proves is stored unattested (provenance chat).
+   */
+  userQuote?: { messageID: string; time: number; sha256: string }
+  /**
    * 1.2.8 row 45b (SR8-05, AC-SEC05): `true` only when this MCP session's initialize carried the per-launch Mission
    * Control key (`x-swarm-mission-control-key`, N8-459) and it matched (timing-safe). Set once per session by the host
    * endpoint, never from a call's `_meta` or arguments. Person-only host tools (`studio_mission_place`) refuse a session
@@ -146,22 +155,45 @@ function memoryIndexOf(agentId: string, raw: unknown): HostToolSession["memoryIn
 }
 
 /**
+ * 1.3.7 row 107 (spec B2 2.3): `_meta` key of a chat-linked decision answer, valued `{messageID, time, sha256}`.
+ * Equal to OC `src/mcp/catalog.ts` USER_QUOTE_META (row 109b pins both).
+ */
+export const USER_QUOTE_META = "studio/userQuote"
+const USER_QUOTE_MESSAGE_RE = /^[A-Za-z0-9_]{1,128}$/
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/
+
+/** Row 107: a well-formed `studio/userQuote` value; undefined otherwise (ignored, never refused). */
+function userQuoteOf(agentId: string, raw: unknown): HostToolSession["userQuote"] {
+  // SEC F-0 / R-01: only Swarm's own OC side checks the person's messages; another client's meta is never a proof.
+  if (agentId !== "swarm") return undefined
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined
+  const { messageID, time, sha256 } = raw as Record<string, unknown>
+  if (typeof messageID !== "string" || !USER_QUOTE_MESSAGE_RE.test(messageID)) return undefined
+  if (typeof time !== "number" || !Number.isSafeInteger(time) || time <= 0) return undefined
+  if (typeof sha256 !== "string" || !SHA256_HEX_RE.test(sha256)) return undefined
+  return { messageID, time, sha256 }
+}
+
+/**
  * The session of one call: a well-formed `_meta` caller session wins over the one given at initialize. The autonomous
  * mark comes from this call's `_meta` only (exactly `true`); a base session never carries it into another call. The
  * memory index lookup (row 39) is per call too.
  */
 export function sessionForCall(base: HostToolSession, meta: unknown): HostToolSession {
   const m = meta !== null && typeof meta === "object" ? (meta as Record<string, unknown>) : {}
-  const { autonomousMode: _drop, memoryIndex: _dropIndex, callerParent: _dropParent, ...rest } = base
+  // Row 107: a userQuote is per call like the others; one on the base (initialize, or an earlier call) never carries over.
+  const { autonomousMode: _drop, memoryIndex: _dropIndex, callerParent: _dropParent, userQuote: _dropQuote, ...rest } = base
   const raw = m[CALLER_SESSION_META]
   const memoryIndex = memoryIndexOf(base.agentId, m[MEMORY_INDEX_META])
   const callerParent = callerParentOf(base.agentId, m[CALLER_PARENT_META])
+  const userQuote = userQuoteOf(base.agentId, m[USER_QUOTE_META])
   return {
     ...rest,
     ...(typeof raw === "string" && CALLER_SESSION_RE.test(raw) ? { callerSession: raw } : {}),
     ...(m[AUTONOMOUS_META] === true ? { autonomousMode: true as const } : {}),
     ...(memoryIndex ? { memoryIndex } : {}),
     ...(callerParent ? { callerParent } : {}),
+    ...(userQuote ? { userQuote } : {}),
   }
 }
 

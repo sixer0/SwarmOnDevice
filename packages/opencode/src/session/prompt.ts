@@ -64,6 +64,7 @@ import { detectTextCall, type TextCallTool } from "./text-call"
 import { MissionBinding } from "./mission-binding"
 import { OfficeProfile } from "./office-profile"
 import { TurnFacts } from "./turn-facts"
+import { MissionFacts } from "./mission-facts"
 import { LLMEvent } from "@opencode-ai/llm"
 
 // @ts-ignore
@@ -1444,11 +1445,53 @@ const layer = Layer.effect(
           // one-line prefix (SD-1) and get no block.
           const newestUser = msgs.findLast((item) => item.info.id === lastUser.id)
           if (newestUser && !OfficeProfile.isOfficeSession(session) && !TurnFacts.has(newestUser)) {
-            const [routing, tools, mcpText] = yield* Effect.all([
-              routingNow(agent),
-              sys.installed(),
-              sys.mcp(agent, session.permission),
-            ])
+            const [routing, tools, mcpText, openRequests, revAsk] = yield* Effect.all(
+              [
+                routingNow(agent),
+                sys.installed(),
+                sys.mcp(agent, session.permission),
+                // Row 109 (SB2 2.5, B8): root sessions only, one Studio list call over the root and its children
+                // (STUDIO_FACTS_TIMEOUT_MS); a failure or timeout gives no line. Ids only, no agent-written text.
+                session.parentID
+                  ? Effect.succeed(undefined)
+                  : Effect.gen(function* () {
+                      const children = yield* sessions.children(session.id)
+                      return yield* MissionFacts.openDecisionsFact({
+                        rootID: session.id,
+                        childIDs: children.map((child) => child.id),
+                        call: (name, args) =>
+                          MissionFacts.studioCall(name, args).pipe(
+                            Effect.provideService(MCP.Service, mcp),
+                            Effect.provideService(Config.Service, config),
+                          ),
+                      })
+                    }),
+                // Row 110 (SB2 4.1, B10): the person's newest message asks for Rev B/C -> the host files ONE
+                // issue-letter request through request.docRevIssue (DS builds it; a repeat reuses it; the person still
+                // answers it on the card). Root sessions only, the person's own non-synthetic text only.
+                session.parentID
+                  ? Effect.succeed(undefined)
+                  : Effect.gen(function* () {
+                      const text = MissionFacts.personTextOf(newestUser)
+                      if (!text || !MissionFacts.revAskOf(text)) return undefined
+                      const children = yield* sessions.children(session.id)
+                      return yield* MissionFacts.revAskFact({
+                        text,
+                        rootID: session.id,
+                        childIDs: children.map((child) => child.id),
+                        boundMission: MissionBinding.get(session.id)?.missionID,
+                        call: (name, args, meta, timeoutMs) =>
+                          MissionFacts.studioCall(name, args, meta, timeoutMs).pipe(
+                            Effect.provideService(MCP.Service, mcp),
+                            Effect.provideService(Config.Service, config),
+                          ),
+                      })
+                    }),
+              ],
+              { concurrency: "unbounded" },
+            )
+            // Per-message lines after the context line: open requests (row 109), then the rev-ask outcome (row 110).
+            const decisions = [openRequests, revAsk].filter((line): line is string => !!line).join("\n")
             const facts = TurnFacts.render({
               seen: TurnFacts.seen(msgs),
               // Row 35 (C1a): the session directory, the same value memory uses below.
@@ -1463,6 +1506,7 @@ const layer = Layer.effect(
                   priceTargetOff,
                 }),
               ),
+              extra: decisions ? [decisions] : undefined,
             })
             const part = yield* sessions.updatePart({
               id: PartID.ascending(),

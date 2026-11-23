@@ -22,38 +22,12 @@
           {
             "width": "text",
             "widthMm": 128,
-            "limit": 3,
-            "renderLimit": 3,
-            "capped": false,
-            "atLimit": {
-              "result": "pass",
-              "widthMm": 128,
-              "heightMm": 71.438,
-              "defects": [],
-              "notices": [
-                "P1-labels_verified"
-              ]
-            },
-            "aboveSize": 4,
-            "above": {
-              "result": "refused",
-              "code": "FIGURE_OVER_CAPACITY",
-              "checkId": "DATUM-37-sheet",
-              "message": "DATUM-37-sheet: tingkat 0 memuat 4 simpul, maks 3 simpul per tingkat pada 128 mm (P8); batas: simpul per tingkat maks 3 simpul, terukur 4 simpul; saran: tingkat 0 memuat 4 simpul; muat 3 simpul per tingkat pada 128 mm, 4 pada 166 mm; pilih width \"full\" (width_mm 166) atau pecah menjadi 2 diagram",
-              "split": false
-            },
-            "alsoPass": [],
-            "scannedTo": 7
-          },
-          {
-            "width": "full",
-            "widthMm": 166,
             "limit": 4,
             "renderLimit": 4,
             "capped": false,
             "atLimit": {
               "result": "pass",
-              "widthMm": 166,
+              "widthMm": 128,
               "heightMm": 71.438,
               "defects": [],
               "notices": [
@@ -65,11 +39,37 @@
               "result": "refused",
               "code": "FIGURE_OVER_CAPACITY",
               "checkId": "DATUM-37-sheet",
-              "message": "DATUM-37-sheet: tingkat 0 memuat 5 simpul, maks 4 simpul per tingkat pada 166 mm (P8); batas: simpul per tingkat maks 4 simpul, terukur 5 simpul; saran: tingkat 0 memuat 5 simpul; muat 3 simpul per tingkat pada 128 mm, 4 pada 166 mm; width \"full\" sudah dipakai: pecah menjadi 2 diagram; kerangka pecahan tidak ditawarkan: pada potongan terbaik (sumbu class.tier) bagian 1 (10 simpul) tetap ditolak DATUM-37-sheet: simpul per tingkat maks 4 simpul, terukur 5 simpul; bagian 2 (10 simpul) tetap ditolak DATUM-37-sheet: simpul per tingkat maks 4 simpul, terukur 5 simpul; paling banyak 2 bagian, jadi ba",
+              "message": "DATUM-37-sheet: tingkat 0 memuat 5 simpul, maks 4 simpul per tingkat pada 128 mm (P8); batas: simpul per tingkat maks 4 simpul, terukur 5 simpul; saran: tingkat 0 memuat 5 simpul; muat 4 simpul per tingkat pada 128 mm, 5 pada 166 mm; pilih width \"full\" (width_mm 166) atau pecah menjadi 2 diagram",
               "split": false
             },
             "alsoPass": [],
             "scannedTo": 8
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 5,
+            "renderLimit": 5,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 71.438,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 6,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-37-sheet",
+              "message": "DATUM-37-sheet: tingkat 0 memuat 6 simpul, maks 5 simpul per tingkat pada 166 mm (P8); batas: simpul per tingkat maks 5 simpul, terukur 6 simpul; saran: tingkat 0 memuat 6 simpul; muat 4 simpul per tingkat pada 128 mm, 5 pada 166 mm; width \"full\" sudah dipakai: pecah menjadi 2 diagram; kerangka pecahan tidak ditawarkan: pada potongan terbaik (sumbu class.tier) bagian 1 (12 simpul) tetap ditolak DATUM-37-sheet: simpul per tingkat maks 5 simpul, terukur 6 simpul; bagian 2 (12 simpul) tetap ditolak DATUM-37-sheet: simpul per tingkat maks 5 simpul, terukur 6 simpul; paling banyak 2 bagian, jadi ba",
+              "split": false
+            },
+            "alsoPass": [],
+            "scannedTo": 9
           }
         ]
       },
@@ -146,40 +146,12 @@
           {
             "width": "text",
             "widthMm": 128,
-            "limit": 3,
-            "renderLimit": 3,
-            "capped": false,
-            "atLimit": {
-              "result": "pass",
-              "widthMm": 128,
-              "heightMm": 71.438,
-              "defects": [],
-              "notices": [
-                "AUTO_FIT",
-                "P1-labels_verified",
-                "ZONE_LABEL_CLAMP"
-              ]
-            },
-            "aboveSize": 4,
-            "above": {
-              "result": "refused",
-              "code": "FIGURE_OVER_CAPACITY",
-              "checkId": "DATUM-37-sheet",
-              "message": "DATUM-37-sheet: tingkat 0 memuat 4 simpul, maks 3 simpul per tingkat pada 128 mm (P8); batas: simpul per tingkat maks 3 simpul, terukur 4 simpul; saran: tingkat 0 memuat 4 simpul; muat 3 simpul per tingkat pada 128 mm, 4 pada 166 mm; pilih width \"full\" (width_mm 166) atau pecah menjadi 2 diagram",
-              "split": false
-            },
-            "alsoPass": [],
-            "scannedTo": 7
-          },
-          {
-            "width": "full",
-            "widthMm": 166,
             "limit": 4,
             "renderLimit": 4,
             "capped": false,
             "atLimit": {
               "result": "pass",
-              "widthMm": 166,
+              "widthMm": 128,
               "heightMm": 71.438,
               "defects": [],
               "notices": [
@@ -193,11 +165,39 @@
               "result": "refused",
               "code": "FIGURE_OVER_CAPACITY",
               "checkId": "DATUM-37-sheet",
-              "message": "DATUM-37-sheet: tingkat 0 memuat 5 simpul, maks 4 simpul per tingkat pada 166 mm (P8); batas: simpul per tingkat maks 4 simpul, terukur 5 simpul; saran: tingkat 0 memuat 5 simpul; muat 3 simpul per tingkat pada 128 mm, 4 pada 166 mm; width \"full\" sudah dipakai: pecah menjadi 2 diagram",
+              "message": "DATUM-37-sheet: tingkat 0 memuat 5 simpul, maks 4 simpul per tingkat pada 128 mm (P8); batas: simpul per tingkat maks 4 simpul, terukur 5 simpul; saran: tingkat 0 memuat 5 simpul; muat 4 simpul per tingkat pada 128 mm, 5 pada 166 mm; pilih width \"full\" (width_mm 166) atau pecah menjadi 2 diagram",
               "split": false
             },
             "alsoPass": [],
             "scannedTo": 8
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 5,
+            "renderLimit": 5,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 71.438,
+              "defects": [],
+              "notices": [
+                "AUTO_FIT",
+                "P1-labels_verified",
+                "ZONE_LABEL_CLAMP"
+              ]
+            },
+            "aboveSize": 6,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-37-sheet",
+              "message": "DATUM-37-sheet: tingkat 0 memuat 6 simpul, maks 5 simpul per tingkat pada 166 mm (P8); batas: simpul per tingkat maks 5 simpul, terukur 6 simpul; saran: tingkat 0 memuat 6 simpul; muat 4 simpul per tingkat pada 128 mm, 5 pada 166 mm; width \"full\" sudah dipakai: pecah menjadi 2 diagram",
+              "split": false
+            },
+            "alsoPass": [],
+            "scannedTo": 9
           }
         ]
       },
@@ -212,38 +212,12 @@
           {
             "width": "text",
             "widthMm": 128,
-            "limit": 3,
-            "renderLimit": 3,
-            "capped": false,
-            "atLimit": {
-              "result": "pass",
-              "widthMm": 128,
-              "heightMm": 57.15,
-              "defects": [],
-              "notices": [
-                "P1-labels_verified"
-              ]
-            },
-            "aboveSize": 4,
-            "above": {
-              "result": "refused",
-              "code": "FIGURE_OVER_CAPACITY",
-              "checkId": "DATUM-37-sheet",
-              "message": "DATUM-37-sheet: tingkat 0 memuat 4 simpul, maks 3 simpul per tingkat pada 128 mm (P8); batas: simpul per tingkat maks 3 simpul, terukur 4 simpul; saran: tingkat 0 memuat 4 simpul; muat 3 simpul per tingkat pada 128 mm, 4 pada 166 mm; pilih width \"full\" (width_mm 166) atau pecah menjadi 2 diagram",
-              "split": false
-            },
-            "alsoPass": [],
-            "scannedTo": 7
-          },
-          {
-            "width": "full",
-            "widthMm": 166,
             "limit": 4,
             "renderLimit": 4,
             "capped": false,
             "atLimit": {
               "result": "pass",
-              "widthMm": 166,
+              "widthMm": 128,
               "heightMm": 57.15,
               "defects": [],
               "notices": [
@@ -255,11 +229,37 @@
               "result": "refused",
               "code": "FIGURE_OVER_CAPACITY",
               "checkId": "DATUM-37-sheet",
-              "message": "DATUM-37-sheet: tingkat 0 memuat 5 simpul, maks 4 simpul per tingkat pada 166 mm (P8); batas: simpul per tingkat maks 4 simpul, terukur 5 simpul; saran: tingkat 0 memuat 5 simpul; muat 3 simpul per tingkat pada 128 mm, 4 pada 166 mm; width \"full\" sudah dipakai: pecah menjadi 2 diagram; kerangka pecahan tidak ditawarkan: pada potongan terbaik (sumbu class.tier) bagian 1 (10 simpul) tetap ditolak DATUM-37-sheet: simpul per tingkat maks 4 simpul, terukur 5 simpul; bagian 2 (10 simpul) tetap ditolak DATUM-37-sheet: simpul per tingkat maks 4 simpul, terukur 5 simpul; paling banyak 2 bagian, jadi ba",
+              "message": "DATUM-37-sheet: tingkat 0 memuat 5 simpul, maks 4 simpul per tingkat pada 128 mm (P8); batas: simpul per tingkat maks 4 simpul, terukur 5 simpul; saran: tingkat 0 memuat 5 simpul; muat 4 simpul per tingkat pada 128 mm, 5 pada 166 mm; pilih width \"full\" (width_mm 166) atau pecah menjadi 2 diagram",
               "split": false
             },
             "alsoPass": [],
             "scannedTo": 8
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 5,
+            "renderLimit": 5,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 57.15,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 6,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-37-sheet",
+              "message": "DATUM-37-sheet: tingkat 0 memuat 6 simpul, maks 5 simpul per tingkat pada 166 mm (P8); batas: simpul per tingkat maks 5 simpul, terukur 6 simpul; saran: tingkat 0 memuat 6 simpul; muat 4 simpul per tingkat pada 128 mm, 5 pada 166 mm; width \"full\" sudah dipakai: pecah menjadi 2 diagram; kerangka pecahan tidak ditawarkan: pada potongan terbaik (sumbu class.tier) bagian 1 (12 simpul) tetap ditolak DATUM-37-sheet: simpul per tingkat maks 5 simpul, terukur 6 simpul; bagian 2 (12 simpul) tetap ditolak DATUM-37-sheet: simpul per tingkat maks 5 simpul, terukur 6 simpul; paling banyak 2 bagian, jadi ba",
+              "split": false
+            },
+            "alsoPass": [],
+            "scannedTo": 9
           }
         ]
       },
@@ -336,40 +336,12 @@
           {
             "width": "text",
             "widthMm": 128,
-            "limit": 3,
-            "renderLimit": 3,
-            "capped": false,
-            "atLimit": {
-              "result": "pass",
-              "widthMm": 128,
-              "heightMm": 57.15,
-              "defects": [],
-              "notices": [
-                "AUTO_FIT",
-                "P1-labels_verified",
-                "ZONE_LABEL_CLAMP"
-              ]
-            },
-            "aboveSize": 4,
-            "above": {
-              "result": "refused",
-              "code": "FIGURE_OVER_CAPACITY",
-              "checkId": "DATUM-37-sheet",
-              "message": "DATUM-37-sheet: tingkat 0 memuat 4 simpul, maks 3 simpul per tingkat pada 128 mm (P8); batas: simpul per tingkat maks 3 simpul, terukur 4 simpul; saran: tingkat 0 memuat 4 simpul; muat 3 simpul per tingkat pada 128 mm, 4 pada 166 mm; pilih width \"full\" (width_mm 166) atau pecah menjadi 2 diagram",
-              "split": false
-            },
-            "alsoPass": [],
-            "scannedTo": 7
-          },
-          {
-            "width": "full",
-            "widthMm": 166,
             "limit": 4,
             "renderLimit": 4,
             "capped": false,
             "atLimit": {
               "result": "pass",
-              "widthMm": 166,
+              "widthMm": 128,
               "heightMm": 57.15,
               "defects": [],
               "notices": [
@@ -383,11 +355,39 @@
               "result": "refused",
               "code": "FIGURE_OVER_CAPACITY",
               "checkId": "DATUM-37-sheet",
-              "message": "DATUM-37-sheet: tingkat 0 memuat 5 simpul, maks 4 simpul per tingkat pada 166 mm (P8); batas: simpul per tingkat maks 4 simpul, terukur 5 simpul; saran: tingkat 0 memuat 5 simpul; muat 3 simpul per tingkat pada 128 mm, 4 pada 166 mm; width \"full\" sudah dipakai: pecah menjadi 2 diagram",
+              "message": "DATUM-37-sheet: tingkat 0 memuat 5 simpul, maks 4 simpul per tingkat pada 128 mm (P8); batas: simpul per tingkat maks 4 simpul, terukur 5 simpul; saran: tingkat 0 memuat 5 simpul; muat 4 simpul per tingkat pada 128 mm, 5 pada 166 mm; pilih width \"full\" (width_mm 166) atau pecah menjadi 2 diagram",
               "split": false
             },
             "alsoPass": [],
             "scannedTo": 8
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 5,
+            "renderLimit": 5,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 57.15,
+              "defects": [],
+              "notices": [
+                "AUTO_FIT",
+                "P1-labels_verified",
+                "ZONE_LABEL_CLAMP"
+              ]
+            },
+            "aboveSize": 6,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-37-sheet",
+              "message": "DATUM-37-sheet: tingkat 0 memuat 6 simpul, maks 5 simpul per tingkat pada 166 mm (P8); batas: simpul per tingkat maks 5 simpul, terukur 6 simpul; saran: tingkat 0 memuat 6 simpul; muat 4 simpul per tingkat pada 128 mm, 5 pada 166 mm; width \"full\" sudah dipakai: pecah menjadi 2 diagram",
+              "split": false
+            },
+            "alsoPass": [],
+            "scannedTo": 9
           }
         ]
       },

@@ -280,14 +280,16 @@ describe("row 56: the band counts toward the figure width (capacity)", () => {
   };
   for (const family of ["layered", "topology"]) {
     test(`${family}: nodes per tier with a band of 2 or 3 columns: 128 mm 3 -> 2, 166 mm 4 -> 3; a 1-column band keeps 3 at 128 mm`, () => {
-      expect(passes(row(family, 128, 3))).toBe(true);
-      expect(passes(row(family, 128, 3, "A"))).toBe(true); // 1-column band (label <= ~5 mm)
-      expect(passes(row(family, 128, 3, "Tier 2"))).toBe(false);
-      expect(passes(row(family, 128, 2, "Tier 2 · Polda"))).toBe(true);
-      expect(passes(row(family, 166, 4))).toBe(true);
-      expect(passes(row(family, 166, 4, "A"))).toBe(false);
-      expect(passes(row(family, 166, 3, "Tier 2 · Polda"))).toBe(true);
-      const e = refusal(row(family, 128, 3, "Tier 2 · Polda"));
+      // Swarm 1.3.7 row 42b (C39, pins moved by delta +1 node): a tier above the 3-column capacity compacts to 2-column
+      // nodes, so every limit is one node higher (128 mm 4, band 3; 166 mm 5, band 4). The band still takes one node.
+      expect(passes(row(family, 128, 4))).toBe(true);
+      expect(passes(row(family, 128, 4, "A"))).toBe(true); // 1-column band (label <= ~5 mm)
+      expect(passes(row(family, 128, 4, "Tier 2"))).toBe(false);
+      expect(passes(row(family, 128, 3, "Tier 2 · Polda"))).toBe(true);
+      expect(passes(row(family, 166, 5))).toBe(true);
+      expect(passes(row(family, 166, 6, "A"))).toBe(false);
+      expect(passes(row(family, 166, 4, "Tier 2 · Polda"))).toBe(true);
+      const e = refusal(row(family, 128, 4, "Tier 2 · Polda"));
       expect(e.checkId ?? e.details?.checkId).toBe("DATUM-37-sheet");
     });
   }

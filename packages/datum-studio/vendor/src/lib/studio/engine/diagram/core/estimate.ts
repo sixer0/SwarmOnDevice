@@ -14,8 +14,17 @@ import { DiagramDefect } from "./defect";
 import { DiagramOverCapacity } from "../../figure-capacity";
 import { pyFixed, pyRound0 } from "./pyfmt";
 import { colourBudgetDetail, diagramColourBudget, diagramColourSources, diagramColourValues } from "./colour"; // INT-1 (row 62 twin); row 57
-import { measure, wrap } from "../../chart/core/textfit";
-import { Sheet, footReserveMm } from "./sheet";
+import {
+  assertBandsFit,
+  BAND_DEFAULT_LABELS,
+  type BandOptions,
+  type BandProvenance,
+  keySampleFallbackEntries,
+  keySampleTextOnlyNote,
+  reserveBands,
+} from "./bands"; // Swarm 1.3.7 row 69 (U5); IP-3a (C41) text-only key fallback
+import type { KeyEntry } from "./key";
+import { Sheet } from "./sheet";
 import { assertValidSpec } from "./spec";
 import { baselineStepMm } from "./geometry";
 import { type DiagramGrid, resolveDiagramGrid } from "./grid";
@@ -36,6 +45,8 @@ export interface DiagramEstimate {
   apparatus: "page" | "figure";
   family: StudioDiagramV1["family"];
   checksRun: string[];
+  /** IP-3a (C41): present only when the key fell back to text (KEY_SAMPLE_TEXT_ONLY), as in the build report. */
+  notices?: Array<{ checkId: string; status: "REPORT"; detail: string; suggest: string }>;
 }
 
 /** Ordinat pesan sequence (penjumlahan berulang seperti Python). */
@@ -78,7 +89,40 @@ export function tokenFloorChecks(): ["DATUM-28", "DATUM-27"] {
  * letak keluarga spek (wajib; mis. `DIAGRAM_LAYOUTS[spec.family]`). Melempar
  * `DiagramDefect` untuk cacat yang juga dilempar Python sebelum rute.
  */
-export function estimate(s: StudioDiagramV1, layout?: LayoutFn, opts: { grid?: DiagramGrid } = {}): DiagramEstimate {
+export function estimate(s: StudioDiagramV1, layout?: LayoutFn, opts: { grid?: DiagramGrid; apparatus?: EstimateApparatusWords } = {}): DiagramEstimate {
+  try {
+    return estimateWith(s, layout, opts);
+  } catch (e) {
+    // Swarm 1.3.7 IP-3a (C41): the build's text-only key fallback (build/svg.ts `buildOnce`), so estimate == build.
+    const textOnly = keySampleFallbackEntries(s, bandOptionsOf(s, opts), e);
+    if (!textOnly || !(e instanceof DiagramOverCapacity)) throw e;
+    return { ...estimateWith(s, layout, opts, textOnly), notices: [keySampleTextOnlyNote(e)] };
+  }
+}
+
+/** Row 69 / IP-3a: the band options the estimate reserves with (the build's `bandOptionsOf`, build/svg.ts). */
+function bandOptionsOf(s: StudioDiagramV1, opts: { grid?: DiagramGrid; apparatus?: EstimateApparatusWords }, keyEntries?: readonly KeyEntry[]): BandOptions {
+  const words = opts.apparatus ?? {};
+  return {
+    ...(keyEntries !== undefined ? { keyEntries } : {}),
+    ...(words.keyLang !== undefined ? { keyLang: words.keyLang } : {}),
+    apparatus: s.apparatus ?? "page",
+    widthMm: Number(s.width_mm),
+    maxHeightMm: resolveDiagramGrid(opts.grid).maxHeightMm,
+    figureLabel: words.figureLabel ?? BAND_DEFAULT_LABELS.figure,
+    keyLabel: words.keyLabel ?? BAND_DEFAULT_LABELS.key,
+    noteLabel: words.noteLabel ?? BAND_DEFAULT_LABELS.note,
+    ...(words.keyRowText ? { keyRowText: words.keyRowText } : {}),
+    ...(words.provenance ? { provenance: words.provenance } : {}),
+  };
+}
+
+function estimateWith(
+  s: StudioDiagramV1,
+  layout: LayoutFn | undefined,
+  opts: { grid?: DiagramGrid; apparatus?: EstimateApparatusWords },
+  keyEntries?: readonly KeyEntry[],
+): DiagramEstimate {
   const grid = resolveDiagramGrid(opts.grid);
   const ran = assertValidSpec(s, opts.grid ? { grid: opts.grid } : {});
   if (!layout) {
@@ -87,6 +131,9 @@ export function estimate(s: StudioDiagramV1, layout?: LayoutFn, opts: { grid?: D
       { checkId: "P2-layout" },
     );
   }
+  // Swarm 1.3.7 row 69 (U5, spec F 2.3): the same band reservation as build/svg.ts, before placement, with the build's
+  // default words unless the caller passes the document's (`opts.apparatus`), so preview and build measure one text.
+  const bands = reserveBands(s, bandOptionsOf(s, opts, keyEntries));
   const sheet = new Sheet(Number(s.width_mm), undefined, grid.latticeXMm);
   const res = layout(s, sheet);
   if (res) sheet.applyLayout(res, s);
@@ -100,12 +147,12 @@ export function estimate(s: StudioDiagramV1, layout?: LayoutFn, opts: { grid?: D
   }
   ran.push(...tokenFloorChecks());
 
-  sheet.foot = footReserveMm(s, sheet.widthMm); // row 124 (CP-46): a wrapped key counts every line
-  // Swarm 1.3.3 row 57 (request of row 40): the foot as build/svg.ts reserves it: key and SUMBER (`footReserveMm`), the
-  // author's note rows (row 54), then row 40's drop of the foot below zone frames, lifelines, lanes and pools.
-  sheet.foot += noteLineCount(s, sheet.widthMm) * LATTICE_Y;
+  // Row 69: the foot is the reserved bands (title, notes, key, source; the caption/SUMBER wrap rows that the 1.3.6
+  // estimate missed are in them), then row 40's drop of the foot below zone frames, lifelines, lanes and pools.
+  sheet.foot = bands.topMm + bands.footMm;
   const H0 = sheet.height();
   const H = H0 + (sheet.foot > 0 ? footDropMm(H0 - LATTICE_Y * 2 - sheet.foot, footBottoms(s, sheet, res)) : 0);
+  assertBandsFit(bands, H - bands.topMm - bands.footMm, { maxHeightMm: grid.maxHeightMm, family: String(s.family) }); // row 69: as the build
   if (H > grid.maxHeightMm + 1e-6) {
     // Swarm patch (row 158, U24 B): over-capacity refusal with the measured height and the limit.
     throw new DiagramOverCapacity(`DATUM-33: tinggi gambar ${pyFixed(H, 2)} mm melewati blok teks ${pyFixed(grid.maxHeightMm, 1)} mm (P8)`, {
@@ -145,27 +192,19 @@ export function estimate(s: StudioDiagramV1, layout?: LayoutFn, opts: { grid?: D
 }
 
 /**
- * Swarm 1.3.3 row 57: printed lines of the author's `notes[]`, as build/svg.ts `specNoteLines` (row 54) counts them with
- * the default label `CATATAN`: one line per non-blank entry, more when the entry is wider than the sheet and the wrap
- * keeps every character. A caller of the build that passes another `noteLabel` can wrap differently.
+ * Swarm 1.3.7 row 69: the words the build prints in the apparatus (build options of the same names). Absent = the
+ * build defaults (`BAND_DEFAULT_LABELS`). Row 57's `noteLineCount` is replaced by the notes band (`noteBandLines`).
  */
-function noteLineCount(s: Pick<StudioDiagramV1, "notes">, W: number, label = "CATATAN"): number {
-  const pt = role("source_line").size;
-  const maxW = W - 0.5 - measure(" ", pt);
-  const squash = (t: string): string => t.replace(/\s+/g, "");
-  return (s.notes ?? [])
-    .filter((e): e is string => typeof e === "string" && e.trim() !== "")
-    .map((entry) => {
-      const one = `${label}  ${entry}`;
-      if (measure(one, pt) <= W - 0.5) return 1;
-      const r = wrap(`${label} ${entry}`, maxW, NOTE_MAX_LINES, { pt });
-      return r.lines.length > 1 && r.lines[0].startsWith(`${label} `) && squash(r.lines.join("")) === squash(one) ? r.lines.length : 1;
-    })
-    .reduce((a, b) => a + b, 0);
+export interface EstimateApparatusWords {
+  figureLabel?: string;
+  keyLabel?: string;
+  noteLabel?: string;
+  keyRowText?: (row: string) => string;
+  provenance?: BandProvenance;
+  /** IP-3a (C38): language of the automatic key's default labels (build option `keyLang`). */
+  keyLang?: "ID" | "EN";
 }
 
-/** Row 57: build/svg.ts `NOTE_MAX_LINES` (row 54). */
-const NOTE_MAX_LINES = 40;
 /** Row 57: build/svg.ts `FOOT_ROW_RISE_EM` (row 40). */
 const FOOT_ROW_RISE_EM = 0.75;
 

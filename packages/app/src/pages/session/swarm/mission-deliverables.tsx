@@ -13,6 +13,8 @@
 // the path again) and Preview (PDF or HTML in the existing file tab). Each link names its revision (letter and Studio
 // number); the latest is marked, older revisions sit in a closed <details>. `MissionDeliverableLinks` (props only) and
 // `MissionDeliverableLinksFor` (app contexts) are the pieces row 73 mounts on the decision card and the row view.
+// 1.3.7 row 79 (B9, A-04): new copies are in <project>/docs/<mission>/11_deliverables/; the 1.3.3-1.3.6 copies in
+// <project>/deliverables/<mission>/ show and open the same way. `MissionFinalFileLine` is the header's final-file line.
 import { useFile } from "@/context/file"
 import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
@@ -30,6 +32,7 @@ import {
   linkActions,
   linkGroups,
   missionDeliverableLinks,
+  missionFinalFile,
   runDeliverableLink,
   type DeliverableLine,
   type DeliverableLink,
@@ -57,6 +60,7 @@ export type MissionDeliverablesKey =
   | "session.header.reveal.finder"
   | "session.header.reveal.fileExplorer"
   | "session.header.reveal.containingFolder"
+  | "session.mission.head.finalFile"
 
 export type MissionDeliverablesTranslate = (key: MissionDeliverablesKey, params?: Record<string, string | number>) => string
 
@@ -361,7 +365,8 @@ export function MissionDeliverables(props: MissionDeliverablesProps) {
 
 /**
  * 1.3.3 row 72: what the app contexts give a deliverable link. Open goes to the desktop's `open-deliverable` channel
- * (main refuses anything that is not `<a folder this window listed>/deliverables/<mission>/<document>`); a refusal or
+ * (main refuses anything that is not `<a folder this window listed>/docs/<mission>/11_deliverables/<document>` or the
+ * legacy `<a folder this window listed>/deliverables/<mission>/<document>`, desktop row 81); a refusal or
  * a failure shows the generic request-failed toast and is logged by the desktop, never retried here. Outside the
  * providers (render tests) and on the web there is no Open.
  */
@@ -385,6 +390,98 @@ function useDeliverableLinkContext() {
       : undefined,
     register: (path: string) => registerStudioOutputs(sdk?.().directory, [path]),
   }
+}
+
+type MissionFinalFileLineProps = {
+  mission: MissionVM | null | undefined
+  /** the mission's project folder when it is not the session's (mission-control `deliverablesFolder`) */
+  directory?: string
+  /** `(abs) => platform.revealPath(abs)`; absent = the platform's own (desktop) or no Reveal */
+  revealFile?: (absPath: string) => void
+}
+
+/**
+ * 1.3.7 row 79 (B9, SD 3.9 A-05): one line in the Mission Control header, "Final file: <name> (Rev A.110)", for the
+ * latest revision of the newest final deliverable (`missionFinalFile`). The text opens the file through the desktop's
+ * `open-deliverable` channel (absolute path, checked again there); a small button reveals it. No line without one.
+ * Props only, so it renders in a test; `MissionFinalFileLine` below supplies the app contexts.
+ */
+/** @internal test seam */
+export function MissionFinalFileLineView(
+  props: MissionFinalFileLineProps & {
+    t: MissionDeliverablesTranslate
+    sessionDirectory?: string
+    openSystem?: (absPath: string) => void
+    os?: FileManagerOS
+  },
+) {
+  const final = createMemo(() =>
+    missionFinalFile(props.mission, props.directory, props.sessionDirectory ?? props.directory),
+  )
+  const actions = (): DeliverableLinkActions => ({ openSystem: props.openSystem })
+  const revealLabel = () => props.t(fileManagerApp(props.os ?? "unknown").actionLabel)
+  return (
+    <Show when={final()}>
+      {(file) => {
+        const text = () => props.t("session.mission.head.finalFile", { name: file().name, revision: file().revision })
+        const canOpen = () => linkActions(file().link, actions()).includes("open")
+        return (
+          <p
+            data-mission-final-file={file().link.path}
+            data-format={file().link.format}
+            class="flex min-w-0 shrink-0 items-center gap-1 text-12-regular text-v2-text-text-faint [font-weight:440]"
+          >
+            <Show when={canOpen()} fallback={<span class="min-w-0 truncate">{text()}</span>}>
+              <button
+                type="button"
+                data-mission-final-file-open
+                title={props.t("session.mission.deliverable.openSystem")}
+                class="min-w-0 truncate rounded-sm text-left underline decoration-v2-border-border-base underline-offset-2 hover:bg-v2-overlay-simple-overlay-hover"
+                onClick={() => runDeliverableLink(file().link, "open", actions())}
+              >
+                {text()}
+              </button>
+            </Show>
+            <Show when={props.revealFile && file().link.openAbsPath}>
+              {(abs) => (
+                <button
+                  type="button"
+                  data-mission-final-file-reveal
+                  aria-label={revealLabel()}
+                  title={revealLabel()}
+                  class="flex size-5 shrink-0 items-center justify-center rounded-md text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base"
+                  onClick={() => props.revealFile?.(abs())}
+                >
+                  <IconV2 name="folder" size="small" />
+                </button>
+              )}
+            </Show>
+          </p>
+        )
+      }}
+    </Show>
+  )
+}
+
+/** Row 79's mount in the Mission Control header (mission-control.tsx). */
+export function MissionFinalFileLine(props: MissionFinalFileLineProps) {
+  const language = useLanguage()
+  const platform = optional(usePlatform)
+  const sdk = optional(useSDK)
+  const context = useDeliverableLinkContext()
+  const revealFile = (abs: string) => void platform?.revealPath?.(abs).catch(() => false)
+  const directory = () => props.directory ?? sdk?.().directory
+  return (
+    <MissionFinalFileLineView
+      mission={props.mission}
+      directory={directory()}
+      sessionDirectory={context.sessionDirectory ?? directory()}
+      openSystem={context.openSystem}
+      revealFile={props.revealFile ?? (platform?.revealPath ? revealFile : undefined)}
+      os={platform?.os ?? "unknown"}
+      t={(key, params) => language.t(key, params)}
+    />
+  )
 }
 
 type MissionDeliverableLinksForProps = {

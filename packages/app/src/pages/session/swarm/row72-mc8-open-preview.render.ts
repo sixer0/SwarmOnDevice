@@ -125,12 +125,13 @@ describe("1.3.3 row 72 deliverable links (DOM)", () => {
     const gone = ui.item("doc-gone")
     expect(gone.querySelectorAll("[data-deliverable-links] button").length).toBe(0)
     expect(gone.querySelector("[data-deliverable-link-absent]")!.textContent).toBe(
-      `PDF Not in this project yet. Swarm saves it to deliverables/${M72}.`,
+      // 1.3.7 row 34 (SD T-11) moved the folder to docs/<m>/11_deliverables; row 79 updates this text expectation.
+      `PDF Not in this project yet. Swarm saves it to docs/${M72}/11_deliverables.`,
     )
     expect(gone.querySelector("[data-deliverable-reveal]")).toBeNull()
     // a deliverable with no project copy keeps the existing line-level text
     expect(ui.item("doc-none").querySelector("[data-mission-deliverable-absent]")!.textContent).toBe(
-      `Not in this project yet. Swarm saves it to deliverables/${M72}.`,
+      `Not in this project yet. Swarm saves it to docs/${M72}/11_deliverables.`,
     )
   })
 

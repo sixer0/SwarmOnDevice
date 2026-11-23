@@ -81,17 +81,17 @@ type RoleDefaults = (tpl: ResolvedTemplate) => RoleFormat;
 const ROLE_DEFAULTS: Readonly<Partial<Record<RoleKey, RoleDefaults>>> = {
   // K-29: sp[b120 a48 l220x]; keepNext. RS19 label Cond 7 pt tebal kapital ink900 spc16; RS20 teks Cond 7,5 pt ink700.
   caption: (t) => ({
-    para: { spacingBeforeTw: 120, spacingAfterTw: 48, lineTw: 220, lineRule: "exact", keepNext: true },
+    para: { spacingBeforeTw: 120, spacingAfterTw: 48, lineTw: 220, lineRule: "exact", keepNext: true, keepLines: true },
     labelRun: { faceRole: "condensed", b: true, caps: true, color: tokenColor(t, "ink900"), szHalfPt: 14, spacingTw: 16 },
     run: { faceRole: "condensed", b: false, color: tokenColor(t, "ink700"), szHalfPt: 15 },
   }),
   // K-32: sp[b0 a48 l240auto]; keepNext. Spasi baris "auto" melepas spasi tepat badan (P9-51) agar gambar tidak terpotong.
   "figure.paragraph": () => ({
-    para: { spacingBeforeTw: 0, spacingAfterTw: 48, lineTw: 240, lineRule: "auto", keepNext: true },
+    para: { spacingBeforeTw: 0, spacingAfterTw: 48, lineTw: 240, lineRule: "auto", keepNext: true, keepLines: true },
   }),
   // K-33: sp[b0 a20 l180x]; keepNext. RS23 label Cond 6,5 pt tebal ink400 spc12; RS24 teks Cond 6,5 pt ink400.
   "figure.keyRow": (t) => ({
-    para: { spacingBeforeTw: 0, spacingAfterTw: 20, lineTw: 180, lineRule: "exact", keepNext: true },
+    para: { spacingBeforeTw: 0, spacingAfterTw: 20, lineTw: 180, lineRule: "exact", keepNext: true, keepLines: true },
     labelRun: { faceRole: "condensed", b: true, color: tokenColor(t, "ink400"), szHalfPt: 13, spacingTw: 12 },
     run: { faceRole: "condensed", b: false, color: tokenColor(t, "ink400"), szHalfPt: 13 },
   }),
@@ -102,6 +102,7 @@ const ROLE_DEFAULTS: Readonly<Partial<Record<RoleKey, RoleDefaults>>> = {
       spacingAfterTw: 0,
       lineTw: 180,
       lineRule: "exact",
+      keepLines: true,
       borders: { top: { val: "single", sz: 5, space: 1, color: tokenColor(t, "ink200") } },
     },
     labelRun: { faceRole: "condensed", b: true, color: tokenColor(t, "ink400"), szHalfPt: 13, spacingTw: 12 },
@@ -128,6 +129,17 @@ const ROLE_DEFAULTS: Readonly<Partial<Record<RoleKey, RoleDefaults>>> = {
     run: { faceRole: "mono", b: false, color: tokenColor(t, "ink900"), szHalfPt: 14 },
   }),
 };
+
+/**
+ * Swarm 1.3.7 row 43 (spec F F10b, OQ-2/U7): the figure keep chain caption -> picture(s) -> KUNCI -> SUMBER stays on
+ * one page so the source line is never orphaned from its figure. Every paragraph but the last gets keepNext +
+ * keepLines; the SUMBER line (last) gets keepLines only, so the chain never binds the following body text. Applied by
+ * `figure.ts` after the template/block format and the apparatus adjust, so a template `para` written whole (S11) or
+ * a block format cannot break the chain. Figure blocks only: table captions keep their own rule (tables/render.ts).
+ */
+export function keepFigureChain(para: ParaFormat | undefined, last: boolean): ParaFormat {
+  return last ? { ...para, keepLines: true } : { ...para, keepNext: true, keepLines: true };
+}
 
 /** Glif DejaVu bawaan baris turunan dan baris sumber (RS55). */
 export function defaultGlyphRun(tpl: ResolvedTemplate): RunProps {

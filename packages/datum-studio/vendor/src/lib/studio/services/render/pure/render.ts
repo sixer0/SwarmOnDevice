@@ -376,7 +376,8 @@ async function runPure(
     for (const f of fmts) failed.add(f);
   } else {
     try {
-      figures = await buildFigures({ snapshot, tpl, tier, job, reader: offpage.reader });
+      // Row 71 (F5): requested figure files get the stand-alone figure (title, notes, key, SUMBER) of each diagram.
+      figures = await buildFigures({ snapshot, tpl, tier, job, reader: offpage.reader, figureFiles: { svg: want.has("SVG"), png: want.has("PNG") } });
     } catch (err) {
       job.addError(errorCodeOf(err, "RENDER_FAILED"), `figure assembly failed: ${errorMessageOf(err)}`, undefined, err);
       for (const f of fmts) failed.add(f);
@@ -498,8 +499,14 @@ async function runPure(
   if (figures && (want.has("SVG") || want.has("PNG"))) collectFigureFiles(job, snapshot, figures, want, files);
 }
 
-/** Figur per blok (urutan dokumen) -> berkas SVG/PNG ber-nama DATUM. */
-function collectFigureFiles(
+/**
+ * Figur per blok (urutan dokumen) -> berkas SVG/PNG ber-nama DATUM.
+ * Swarm 1.3.7 row 71 (spec F section 7 item 3, F5): a diagram's stand-alone figure (`exportSvg`/`exportPng`) is the
+ * file when present; a refused stand-alone figure (`exportRefused`, already a job error) writes no file. Charts, images
+ * and symbol sheets are unchanged. The bytes are the ones written, so the file sha256 stays consistent.
+ * @internal test seam (exported for the row 71 test)
+ */
+export function collectFigureFiles(
   job: RenderJobHandle,
   snapshot: NormDocSnapshot,
   figures: FigureBuild,
@@ -507,6 +514,8 @@ function collectFigureFiles(
   files: PureRenderFile[],
 ): void {
   let count = 0;
+  // Row 71: the prepared entries carry the export fields (the contract `FigureStore.get` type does not).
+  const entries = new Map(figures.store.entries());
   for (const block of snapshot.blocks) {
     if (!FIGURE_BLOCK_TYPES.has(block.type)) continue;
     const key = figureStoreKeys(block, snapshot.numbering)[0];
@@ -515,14 +524,17 @@ function collectFigureFiles(
     const caption = isRecord(c.caption) ? c.caption : {};
     const title = inlineText(caption.inline as Inline | undefined);
     for (let n = 1; ; n++) {
-      const e = figures.store.get(sheetKey(key, n));
+      const e = entries.get(sheetKey(key, n));
       if (!e) break;
       count++;
-      if (want.has("SVG") && e.svg) {
-        files.push({ format: "SVG", role: "FIGURE", fileName: figureFileName(key, title, n, "svg"), mime: FORMAT_MIME.SVG, data: e.svg, bytes: byteLength(e.svg), figureLabel: key, sheet: n });
+      if (e.exportRefused !== undefined) continue;
+      const svg = e.exportSvg ?? e.svg;
+      const png = e.exportSvg !== undefined ? e.exportPng : e.png;
+      if (want.has("SVG") && svg) {
+        files.push({ format: "SVG", role: "FIGURE", fileName: figureFileName(key, title, n, "svg"), mime: FORMAT_MIME.SVG, data: svg, bytes: byteLength(svg), figureLabel: key, sheet: n });
       }
-      if (want.has("PNG") && e.png && e.png.length > 0) {
-        files.push({ format: "PNG", role: "FIGURE", fileName: figureFileName(key, title, n, "png"), mime: FORMAT_MIME.PNG, data: e.png, bytes: e.png.length, figureLabel: key, sheet: n });
+      if (want.has("PNG") && png && png.length > 0) {
+        files.push({ format: "PNG", role: "FIGURE", fileName: figureFileName(key, title, n, "png"), mime: FORMAT_MIME.PNG, data: png, bytes: png.length, figureLabel: key, sheet: n });
       }
     }
   }

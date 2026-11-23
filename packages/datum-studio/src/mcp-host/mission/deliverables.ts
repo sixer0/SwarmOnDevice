@@ -182,6 +182,54 @@ export function readProjectCopies(q: MissionReader, mission: string, exists?: (p
 }
 
 /**
+ * 1.3.7 row 66 (B9 / D1, spec D SD-9, 3.7): one final file of a mission. `absolutePath` is always set (an item without
+ * one is not a final file); `path` is the stored project-relative path (new `docs/<m>/11_deliverables/` or legacy).
+ */
+export type FinalFileWire = {
+  documentId: string
+  docNumber: string
+  format: "PDF" | "DOCX" | "HTML"
+  docRev: string
+  revisionNo: number
+  path: string
+  absolutePath: string
+}
+
+const FINAL_FORMATS: ReadonlyArray<FinalFileWire["format"]> = ["PDF", "DOCX", "HTML"]
+
+/**
+ * 1.3.7 row 66 (spec D 3.7): the final files of a deliverables list, in its document order: the copies with
+ * `latest === true`, `present === true` and an `absolutePath`; one per (documentId, format); PDF, DOCX, HTML. Older
+ * revisions are never named. A copy without its own docRev / revisionNo (never written by the copier) takes the
+ * document's current ones.
+ */
+export function finalFilesOf(list: readonly DeliverableWire[]): FinalFileWire[] {
+  return list.flatMap((d) =>
+    FINAL_FORMATS.flatMap((format): FinalFileWire[] => {
+      const f = (d.projectFiles ?? []).find((p) => p.format === format && p.latest && p.present && typeof p.absolutePath === "string")
+      if (!f?.absolutePath) return []
+      return [{ documentId: d.documentId, docNumber: d.docNumber, format, docRev: f.docRev ?? d.docRev, revisionNo: f.revisionNo ?? d.revisionNo, path: f.path, absolutePath: f.absolutePath }]
+    }),
+  )
+}
+
+/** 1.3.7 row 66 (spec D 3.7): `finalFilesOf` over `readDeliverables` (no row link and no done verdict are needed here). */
+export function readFinalFiles(q: MissionReader, mission: string): FinalFileWire[] {
+  return finalFilesOf(readDeliverables(q, mission, new Set(), { closeRefusal: () => null }))
+}
+
+/**
+ * 1.3.7 row 66 (spec D 3.9): a path printed in a reply text or linked from a README only when every character is in this
+ * set (the same filter as project-copy.ts `projectCopyLines`); no line break, no `<`, `>`, `[`, `]`, backtick or `|`.
+ */
+export const FINAL_FILE_SAFE_PATH = /^[A-Za-z0-9 _.,()@:/\\-]{1,512}$/
+
+/** 1.3.7 row 66 (spec D 3.9): one `final file: <absolute path>` text line per final file with a safe path. */
+export function finalFileLines(files: readonly FinalFileWire[]): string[] {
+  return files.filter((f) => FINAL_FILE_SAFE_PATH.test(f.absolutePath)).map((f) => `  final file: ${f.absolutePath}`)
+}
+
+/**
  * G1: deliverables of one mission (rowIds = the mission's row ids, for the row link). Synchronous over the reader:
  * the output set and every verified/final value come from `revisionOutputState` (row 136b).
  */

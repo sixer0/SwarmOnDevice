@@ -107,6 +107,33 @@ export const AUTONOMOUS_META = "studio/autonomous"
 export const MEMORY_INDEX_META = "studio/memoryIndex"
 
 /**
+ * 1.3.7 row 139 (B8 109b, spec SB2 2.3, SEC R-05..R-08): the `_meta` key that proves a chat answer (or a reopen) quotes
+ * the person's own words, as `{messageID, time, sha256}` of the root session's latest real person message. Only Swarm's
+ * code sets it (session/tools.ts `chatQuoteMeta`); the DS host reads it from agent `swarm` only (row 107). An
+ * honest-client signal: the record it allows stays unattested and never approves.
+ */
+export const USER_QUOTE_META = "studio/userQuote"
+/** How many of the session's newest messages are read to find the latest real person message. */
+export const CHAT_QUOTE_SCAN_MESSAGES = 50
+/** Shortest quote (normalised characters). */
+export const CHAT_QUOTE_MIN_CHARS = 2
+/** A quote shorter than this must equal the whole normalised person message; a longer one may be a part of it. */
+export const CHAT_QUOTE_SHORT_CHARS = 12
+/** Longest quote (normalised characters), as the DS `quote` schema (1-500). */
+export const CHAT_QUOTE_MAX_CHARS = 500
+/**
+ * The app's own Mission Control answer prompt (`session.mission.prompt.answer` in app i18n en.ts and id.ts, up to the
+ * request id): a user message that starts with one is app-authored and never a person message. Pinned by
+ * test/session/rel137-b8-chat-quote.test.ts. A deny-list until app prompts carry an origin flag (SEC R-08).
+ */
+export const MC_ANSWER_PROMPT_PREFIXES: readonly string[] = ["Mission control: D-", "Kendali misi: D-"]
+/**
+ * SEC R-07: the text-part metadata key a compaction replay writes on each text part it copies from the person's
+ * message, as `{messageID, time}` of the original. The quote proof uses those, never the replay's new id and time.
+ */
+export const CHAT_QUOTE_REPLAY_OF = "swarmReplayOf"
+
+/**
  * The `_meta` of one call: fixed, or read when the call is made (so a mode switched off holds from the next call). The
  * function gets the call's arguments (MEM-e); callers that ignore them are unchanged.
  */

@@ -11,7 +11,8 @@ import { createEffect, createSignal, For, Match, on, onCleanup, Show, Switch } f
 import { dockItems, missionEyebrow, missionLayoutOf, showSelector } from "./mission-control-layout"
 import { MissionCommand } from "./mission-command"
 import type { MissionWriter } from "./mission-command-model"
-import { MissionDeliverables } from "./mission-deliverables"
+import type { SharedMissionCommand } from "./mission-decision-card"
+import { MissionDeliverables, MissionFinalFileLine } from "./mission-deliverables"
 import { MissionHQ } from "./mission-hq"
 import { missionDriftLine, missionStatusLine } from "./mission-model"
 import type { createMissionControl } from "./mission-poll"
@@ -20,6 +21,8 @@ const STATUS_LINE_KEY = {
   notStarted: "session.mission.line.notStarted",
   approvedNotStarted: "session.mission.line.approvedNotStarted",
   paused: "session.mission.line.paused",
+  // 1.3.7 row 95 (SD I-03, D2): a running mission with no running row that waits on the person.
+  waitingForYou: "session.mission.status.waitingForYou",
 } as const
 
 export type MissionControlHandle = ReturnType<typeof createMissionControl>
@@ -45,6 +48,12 @@ export type MissionControlMount = {
    * (stage >= 540 px) and the sidebar (>= 761 px) can show. `wide` is the remembered choice; absent = no toggle.
    */
   expand?: { wide: () => boolean; toggle: () => void }
+  /**
+   * 1.3.7 IP-3c (C46, row 151 request): the session page's one decision controller, also used by the chat card above
+   * the question dock, so an answer on either surface locks the request on both. Absent = MissionCommand makes its own
+   * (1.3.6 behaviour). MissionCommand reads it once, at mount.
+   */
+  shared?: SharedMissionCommand
 }
 
 // Row 133b (C175): the widened Activity pane, as session-map-view.tsx sets it in a container of 900 px or more:
@@ -288,6 +297,14 @@ export function MissionControl(props: MissionControlMount & { width?: number }) 
             )}
           </Show>
 
+          {/* 1.3.7 row 79 (B9, SD 3.9 A-05): one line, not a panel: the latest revision of the newest final file, opened
+              by its absolute path through the desktop's open-deliverable check. No line without one. */}
+          <Show when={state.mission}>
+            {(mission) => (
+              <MissionFinalFileLine mission={mission()} directory={folder()} revealFile={props.revealFile} />
+            )}
+          </Show>
+
           {/* Row 197 (S194-03): the agent approved its own mission in autonomous mode; the person should see that. */}
           <Show when={state.mission?.selfApproved}>
             <p data-mission-self-approved role="status" class="shrink-0 text-12-regular text-v2-state-fg-warning">
@@ -378,6 +395,7 @@ export function MissionControl(props: MissionControlMount & { width?: number }) 
                         selected={row()}
                         sessionBusy={props.sessionBusy}
                         directory={folder()}
+                        shared={props.shared}
                       />
                     )}
                   </Show>

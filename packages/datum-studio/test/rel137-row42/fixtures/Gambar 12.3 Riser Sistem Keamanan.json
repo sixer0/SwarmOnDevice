@@ -1,0 +1,206 @@
+{
+ "family": "layered",
+ "id": "12.3",
+ "lang": "id",
+ "width_mm": 166,
+ "apparatus": "figure",
+ "title": "Riser sistem keamanan menunjukkan jalur dari perangkat lapangan ke ruang kendali beserta jumlah kabel di setiap tautan, sehingga jumlah port dan jadwal kabel bisa dicocokkan.",
+ "source": "Contoh ilustrasi GSP, data rekaan untuk pengajaran. Isi riser mengikuti UFC 4-021-02 (2025) jumlah kabel pada tautan riser.",
+ "provenance": "jumlah perangkat [ASUMSI] · jumlah kabel [DITURUNKAN dari jadwal kamera dan jadwal zona]",
+ "tiers": [
+  {
+   "id": "t1",
+   "label": "1 · LAPANGAN",
+   "note": "perangkat ujung"
+  },
+  {
+   "id": "t2",
+   "label": "2 · LEMARI LAPANGAN",
+   "note": "akses dan I/O"
+  },
+  {
+   "id": "t3",
+   "label": "3 · JARINGAN INTI",
+   "note": "ruang peralatan"
+  },
+  {
+   "id": "t4",
+   "label": "4 · SERVER",
+   "note": "rekam dan kelola"
+  },
+  {
+   "id": "t5",
+   "label": "5 · RUANG KENDALI",
+   "note": "operator"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "camp",
+   "label": "Kamera Perimeter",
+   "sub": "16 unit",
+   "tier": "t1"
+  },
+  {
+   "id": "camb",
+   "label": "Kamera Gedung",
+   "sub": "6 unit",
+   "tier": "t1"
+  },
+  {
+   "id": "pids",
+   "label": "Sensor PIDS",
+   "sub": "16 zona",
+   "tier": "t1"
+  },
+  {
+   "id": "door",
+   "label": "Pintu Terkendali",
+   "sub": "8 pintu",
+   "tier": "t1"
+  },
+  {
+   "id": "fsw",
+   "label": "Switch PoE",
+   "sub": "4 lemari",
+   "tier": "t2"
+  },
+  {
+   "id": "pidc",
+   "label": "Kontroler PIDS",
+   "sub": "16 input",
+   "tier": "t2"
+  },
+  {
+   "id": "acc",
+   "label": "Kontroler Akses",
+   "sub": "8 pintu",
+   "tier": "t2"
+  },
+  {
+   "id": "core",
+   "label": "Switch Inti",
+   "sub": "redundan",
+   "tier": "t3",
+   "accent": true
+  },
+  {
+   "id": "ups",
+   "label": "UPS Keamanan",
+   "sub": "30 menit",
+   "tier": "t3"
+  },
+  {
+   "id": "vms",
+   "label": "Server VMS",
+   "sub": "integrasi alarm",
+   "tier": "t4"
+  },
+  {
+   "id": "nvr",
+   "label": "Server Rekam",
+   "sub": "retensi 30 hari",
+   "tier": "t4"
+  },
+  {
+   "id": "wall",
+   "label": "Video Wall",
+   "sub": "3 × 2 layar",
+   "tier": "t5"
+  },
+  {
+   "id": "ops",
+   "label": "Konsol Operator",
+   "sub": "3 posisi",
+   "tier": "t5"
+  }
+ ],
+ "edges": [
+  {
+   "from": "camp",
+   "to": "fsw",
+   "label": "Cat6 × 16",
+   "kind": "data"
+  },
+  {
+   "from": "camb",
+   "to": "fsw",
+   "label": "Cat6 × 6",
+   "kind": "data"
+  },
+  {
+   "from": "pids",
+   "to": "pidc",
+   "label": "koaksial × 16",
+   "kind": "control"
+  },
+  {
+   "from": "door",
+   "to": "acc",
+   "label": "kabel komposit × 8",
+   "kind": "control"
+  },
+  {
+   "from": "fsw",
+   "to": "core",
+   "label": "FO SM 2 inti × 4",
+   "kind": "data"
+  },
+  {
+   "from": "pidc",
+   "to": "core",
+   "label": "Cat6 × 1",
+   "kind": "control"
+  },
+  {
+   "from": "acc",
+   "to": "core",
+   "label": "Cat6 × 1",
+   "kind": "control"
+  },
+  {
+   "from": "ups",
+   "to": "core",
+   "label": "catu 230 V",
+   "kind": "sync"
+  },
+  {
+   "from": "core",
+   "to": "nvr",
+   "label": "10G × 2",
+   "kind": "data"
+  },
+  {
+   "from": "core",
+   "to": "vms",
+   "label": "10G × 2",
+   "kind": "data"
+  },
+  {
+   "from": "vms",
+   "to": "ops",
+   "label": "1G × 3",
+   "kind": "data"
+  },
+  {
+   "from": "vms",
+   "to": "wall",
+   "label": "1G × 1",
+   "kind": "data"
+  }
+ ],
+ "legend": [
+  {
+   "symbol": "data",
+   "label": "video dan data IP"
+  },
+  {
+   "symbol": "control",
+   "label": "sinyal alarm dan kendali"
+  },
+  {
+   "symbol": "sync",
+   "label": "catu daya"
+  }
+ ]
+}

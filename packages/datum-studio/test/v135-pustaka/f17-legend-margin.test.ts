@@ -46,14 +46,22 @@ describe("F-17 DATUM-34 spec validator: legend row only for printed marks", () =
     expect(d34(spec(["TERUKUR", "DITURUNKAN", "ASUMSI"], ["solid data"]))).toEqual([])
   })
 
-  it("a printed mark without a key row still fails, and the message names only the printed mark", () => {
-    const f = d34(spec(["PEMASOK", "TERUKUR", "ASUMSI"], ["solid data"]))
-    expect(f).toHaveLength(1)
-    expect(f[0]!.detail).toContain("glif rumah PEMASOK dipakai tanpa baris kunci terbit")
-    expect(JSON.stringify(f[0])).not.toMatch(/TERUKUR|ASUMSI/)
-    const p = d34(spec(["PUSTAKA"], ["solid data"]))
-    expect(p).toHaveLength(1)
-    expect(JSON.stringify(p[0])).toContain("PUSTAKA")
+  // Swarm 1.3.7 row 89 (spec F 3.5, INTENT): the automatic key (core/key.ts) prints every printed mark with its glyph,
+  // so a printed mark without an author key row no longer FAILs DATUM-34 (was: one FAIL naming the mark). Where two or
+  // more drawn meanings keep the default label, DATUM-40 REPORTs it instead; here `solid data` labels the data line,
+  // so only the mark keeps its default label and DATUM-40 stays silent.
+  it("a printed mark without a key row passes (the auto key prints it); DATUM-40 reports two default labels", () => {
+    expect(d34(spec(["PEMASOK", "TERUKUR", "ASUMSI"], ["solid data"]))).toEqual([])
+    expect(d34(spec(["PUSTAKA"], ["solid data"]))).toEqual([])
+    const all = validateSpec(spec(["PEMASOK", "TERUKUR", "ASUMSI"], ["solid data"]))
+    expect(all.filter((x) => x.checkId === "DATUM-34").map((x) => x.status)).toEqual(["PASS"])
+    expect(all.filter((x) => x.checkId === "DATUM-40")).toEqual([])
+    const bare = validateSpec(spec(["PEMASOK", "TERUKUR", "ASUMSI"], []))
+    expect(bare.filter((x) => x.checkId === "DATUM-34").map((x) => x.status)).toEqual(["PASS"])
+    const d40 = bare.filter((x) => x.checkId === "DATUM-40")
+    expect(d40.map((x) => x.status)).toEqual(["REPORT"])
+    expect(d40[0]!.detail).toContain("data, PEMASOK")
+    expect(JSON.stringify(d40[0])).not.toMatch(/TERUKUR|ASUMSI/)
   })
 
   it("a key row for each printed mark passes even when internal marks have none", () => {

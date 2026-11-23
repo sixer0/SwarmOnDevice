@@ -69,11 +69,36 @@ export function tierWidthMm(m: number, W: number, lat: Pick<Lattice, "x">, lone?
  * Swarm 1.3.3 row 139 (ST-1, E3 of row 36): the most nodes one tier holds on `W` mm (the sheet width, or the width right
  * of a tier label band): m nodes of the 3-column floor of `tierWidthMm` plus m - 1 one-column gaps. At 128 mm 3, at
  * 166 mm 4; a band takes one node at either width (row 56). `layoutLayered` refuses a fuller tier before it places a
- * node, so the plain placement never anchors a node on (or past) the right edge.
+ * node, so the plain placement never anchors a node on (or past) the right edge. Row 42b: that refusal is now the
+ * stack family's only; layered/topology compact a fuller tier to 2-column nodes (`tierCompactCapacity`).
  */
 /** @internal test seam */
 export function tierCapacity(W: number, latX: number): number {
   return Math.max(1, Math.floor((W / latX + 1 + 1e-9) / 4));
+}
+
+/**
+ * Swarm 1.3.7 row 42b (F10a, C21, controller decision C39): node width, in lattice columns, of a tier that holds more
+ * nodes than `tierCapacity` (the 3-column floor). Such a tier is no longer refused: its nodes narrow to 2 columns (the
+ * width the corpus draws samples 12.3 and 20.4 with) and their labels wrap (at most 3 lines, the row grows). A tier
+ * within `tierCapacity` is placed exactly as before, so every figure that built in 1.3.6 keeps its bytes.
+ */
+/** @internal test seam */
+export const TIER_COMPACT_COLS = 2;
+
+/**
+ * Row 42b: the most nodes one tier of `layered` or `topology` holds on `W` mm: m nodes of `TIER_COMPACT_COLS` columns
+ * plus m - 1 one-column gaps. At 128 mm 4, at 166 mm 5; right of the 32 mm tier band of 12.3 (134 mm) 4. `stack` keeps
+ * `tierCapacity` (a stack layer is a band, never compacted).
+ */
+/** @internal test seam */
+export function tierCompactCapacity(W: number, latX: number): number {
+  return Math.max(1, Math.floor((W / latX + 1 + 1e-9) / (TIER_COMPACT_COLS + 1)));
+}
+
+/** Row 42b: nodes per tier `layoutLayered` places for family `family` on `W` mm (the refusal limit). */
+function tierLimit(family: unknown, W: number, latX: number): number {
+  return family === "stack" ? tierCapacity(W, latX) : tierCompactCapacity(W, latX);
 }
 
 /** Row 139: families `layoutLayered` places (contract dispatch DIAGRAM_LAYOUTS). */
@@ -87,7 +112,9 @@ export function tierLoad(s: StudioDiagramV1, widthMm: number, latX: number): { t
   const per = new Map<string, number>();
   for (const n of s.nodes ?? []) per.set(tierKey(n), (per.get(tierKey(n)) ?? 0) + 1);
   const [tier, count] = [...per].reduce((a, b) => (b[1] > a[1] ? b : a), ["", 0] as [string, number]);
-  return { tier, count, perTier: tierCapacity(widthMm - (tierLabelBand(s, latX)?.widthMm ?? 0), latX) };
+  // Row 42b: the limit `layoutLayered` refuses at (compact capacity; stack: the 3-column capacity), so the capacity
+  // message and its two-width advice (build/capacity.ts) state the real limit.
+  return { tier, count, perTier: tierLimit(s.family, widthMm - (tierLabelBand(s, latX)?.widthMm ?? 0), latX) };
 }
 
 /**
@@ -426,7 +453,11 @@ export function layoutLayered(s: StudioDiagramV1, sheet: DiagramSheet, tierNumbe
   // Swarm 1.3.3 row 139 (ST-1, E3): capacity before placement. A tier fuller than the width holds is refused here as a
   // capacity refusal (DATUM-37-sheet, measured in nodes per tier by build/capacity.ts), never placed with its last node
   // on the right edge. A tier within capacity is placed exactly as before.
-  const cap = tierCapacity(W, lat.x);
+  // Row 42b (C39): layered/topology refuse only above the 2-column capacity; a tier above `plainCap` is compacted in
+  // `tierRow` below. Stack keeps the 3-column capacity (`compact` false = the 1.3.6 rule).
+  const plainCap = tierCapacity(W, lat.x);
+  const compact = s.family !== "stack";
+  const cap = tierLimit(s.family, W, lat.x);
   const axis = s.family === "stack" ? "lapis" : "tingkat";
   const full = tiers.findIndex((t) => t.length > cap);
   if (full >= 0) {
@@ -453,9 +484,14 @@ export function layoutLayered(s: StudioDiagramV1, sheet: DiagramSheet, tierNumbe
     const m = group.length;
     const gap = lat.x;
     let w = tierWidthMm(m, W, lat, lone ? group[0] : undefined);
+    // Row 42b (C39): a tier above the 3-column capacity takes the widest whole-column width that fits m nodes and m - 1
+    // gaps, never below TIER_COMPACT_COLS; its floor below is then 2 columns. Every other tier: unchanged.
+    const squeeze = compact && m > plainCap;
+    if (squeeze) w = Math.max(lat.x * TIER_COMPACT_COLS, Math.floor((W - (m - 1) * gap) / m / lat.x + 1e-9) * lat.x);
+    const floorCols = squeeze ? TIER_COMPACT_COLS : 3;
     // Row 56: right of a label band the shared width (rounded to the lattice) may overshoot the width left; narrow it
     // one lattice column at a time, down to the 3-column floor (a tier that still does not fit is refused below).
-    if (bandMm > 0) while (m * w + (m - 1) * gap > W + 1e-6 && w - lat.x >= lat.x * 3 - 1e-6) w = snap(w - lat.x, lat.x);
+    if (bandMm > 0) while (m * w + (m - 1) * gap > W + 1e-6 && w - lat.x >= lat.x * floorCols - 1e-6) w = snap(w - lat.x, lat.x);
     let hmax = -Infinity;
     for (const n of group) {
       const [, h] = nodeSize(n, lat, group);
@@ -463,7 +499,8 @@ export function layoutLayered(s: StudioDiagramV1, sheet: DiagramSheet, tierNumbe
     }
     if (diagramFitActive()) {
       // FIG-02b P1-10: lebar berbasis label (bungkus <= 3 baris), tinggi tumbuh per baris.
-      const wMax = Math.max(w, Math.floor((W - (m - 1) * gap) / m / lat.x + 1e-9) * lat.x);
+      // Row 42b: a compacted tier is already at its widest width that fits (labels wrap, the row grows).
+      const wMax = squeeze ? w : Math.max(w, Math.floor((W - (m - 1) * gap) / m / lat.x + 1e-9) * lat.x);
       w = fitTierWidth(group, w, wMax, lat.x, hmax).w;
     }
     // Swarm 1.2.9 row 29 (AC-A06): a tier holding a zone member narrows (before the text plan below sees its width).

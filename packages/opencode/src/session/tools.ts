@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { Agent } from "@/agent/agent"
 import type { Config } from "@/config/config"
 import { KNOWLEDGE_LIBRARY_SKILL_NAME, Skill } from "@/skill"
@@ -87,6 +88,94 @@ function vaultInboxRefusal(args: Record<string, unknown>): string | undefined {
     vaultClassificationWord(name) ?? vaultClassificationWord(slugify(name)) ?? vaultClassificationWord(content)
   return word === undefined ? undefined : VAULT_CLASSIFIED_TEXT(word)
 }
+/**
+ * 1.3.7 row 139 (B8 109b): a copy of DS `normaliseQuote` (datum-studio store/mission/decision-sync.ts): NFC, every
+ * whitespace run to one space, trimmed, case kept. test/session/rel137-b8-chat-quote.test.ts pins the two equal.
+ * @internal test seam
+ */
+export function normaliseQuote(s: string): string {
+  return s.normalize("NFC").replace(/\s+/gu, " ").trim()
+}
+
+/** The `studio/userQuote` value: the person message the quote comes from, and the hash of the normalised quote. */
+export interface ChatQuoteProof {
+  messageID: string
+  time: number
+  sha256: string
+}
+
+/** The DS host's well-formed rule for `userQuote.messageID` (tool-table.ts `userQuoteOf`). */
+const QUOTE_MESSAGE_ID = /^[A-Za-z0-9_]{1,128}$/
+
+const quoteOrigin = (value: unknown): { messageID: string; time: number } | undefined => {
+  if (!isRecord(value)) return undefined
+  const { messageID, time } = value
+  if (typeof messageID !== "string" || !QUOTE_MESSAGE_ID.test(messageID)) return undefined
+  return typeof time === "number" && Number.isSafeInteger(time) && time > 0 ? { messageID, time } : undefined
+}
+
+/**
+ * The person's own words in one message, with the message they were first written in, or undefined when the message
+ * holds none. Only a user message's text parts that are not synthetic (turn facts, file reads, auto-continue) and not
+ * ignored count; tool output, files and assistant text never do. A compaction replay (SEC R-07) counts only through
+ * the parts that carry `CHAT_QUOTE_REPLAY_OF`, as the original's id and time; a replay whose marks are malformed or
+ * disagree is skipped. A message that starts with the app's answer prompt is app-authored and skipped.
+ */
+function personWords(msg: SessionV1.WithParts): { text: string; messageID: string; time: number } | undefined {
+  if (msg.info.role !== "user") return undefined
+  const own = msg.parts.filter(
+    (part): part is SessionV1.TextPart => part.type === "text" && part.synthetic !== true && part.ignored !== true,
+  )
+  const marked = own.filter((part) => part.metadata !== undefined && McpCatalog.CHAT_QUOTE_REPLAY_OF in part.metadata)
+  let origin = quoteOrigin({ messageID: msg.info.id, time: msg.info.time.created })
+  let parts = own
+  if (marked.length > 0) {
+    const origins = marked.map((part) => quoteOrigin(part.metadata?.[McpCatalog.CHAT_QUOTE_REPLAY_OF]))
+    const first = origins[0]
+    if (!first || origins.some((o) => o?.messageID !== first.messageID || o?.time !== first.time)) return undefined
+    origin = first
+    parts = marked
+  }
+  if (!origin || parts.length === 0) return undefined
+  const text = normaliseQuote(parts.map((part) => part.text).join("\n"))
+  if (text === "" || McpCatalog.MC_ANSWER_PROMPT_PREFIXES.some((prefix) => text.startsWith(prefix))) return undefined
+  return { text, ...origin }
+}
+
+/**
+ * 1.3.7 row 139 (B8 109b, spec SB2 2.3, SEC R-05..R-08): the proof for a quote, or undefined. `messages` is one session's
+ * newest messages, oldest first. Only the latest real person message is matched: the newest user message with person
+ * words (above). A replay made before 1.3.7 carries no mark; it is the user message right after a compaction summary
+ * whose words equal an earlier person message's, and it is skipped, so the original (older id and time) is matched.
+ * A quote of `CHAT_QUOTE_MIN_CHARS`..`CHAT_QUOTE_MAX_CHARS` normalised characters must equal the whole message when it
+ * is shorter than `CHAT_QUOTE_SHORT_CHARS`, else be a part of it. Case is kept.
+ * @internal test seam
+ */
+export function chatQuoteProof(messages: readonly SessionV1.WithParts[], quote: string): ChatQuoteProof | undefined {
+  const q = normaliseQuote(quote)
+  const length = Array.from(q).length
+  if (length < McpCatalog.CHAT_QUOTE_MIN_CHARS || length > McpCatalog.CHAT_QUOTE_MAX_CHARS) return undefined
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const words = personWords(messages[i]!)
+    if (!words) continue
+    const before = messages[i - 1]?.info
+    const unmarkedReplay =
+      words.messageID === messages[i]!.info.id &&
+      before?.role === "assistant" &&
+      before.summary === true &&
+      messages.slice(0, i - 1).some((m) => personWords(m)?.text === words.text)
+    if (unmarkedReplay) continue
+    const match = length < McpCatalog.CHAT_QUOTE_SHORT_CHARS ? words.text === q : words.text.includes(q)
+    if (!match) return undefined
+    return {
+      messageID: words.messageID,
+      time: words.time,
+      sha256: createHash("sha256").update(q, "utf8").digest("hex"),
+    }
+  }
+  return undefined
+}
+
 const SUPPORTED_MCP_RESOURCE_ATTACHMENT_MIMES = new Set([
   "application/pdf",
   "image/gif",
@@ -581,6 +670,33 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     )
   }
 
+  // 1.3.7 row 139 (B8 109b, spec SB2 2.3): on a chat answer (`studio_mission_answer_decision {via: "chat", quote}`) or a
+  // reopen (`studio_mission_set_status {extend, quote}`) from a root session, the proof that the quote is the person's
+  // own words in their latest real message (`chatQuoteProof`). A subagent session gets none (DS refuses `subagent` from
+  // studio/callerParent). Read from the session store, never from the arguments; the model cannot set `_meta`. No
+  // match or a failed read gives no key (DS refuses quote-not-verified); the log names ids only, never the quote.
+  const chatQuoteMeta = (name: string, args: Record<string, unknown>): Effect.Effect<Record<string, unknown>> => {
+    const scoped =
+      (name === "studio_mission_answer_decision" && args.via === "chat") ||
+      (name === "studio_mission_set_status" && isRecord(args.extend))
+    const quote = args.quote
+    if (!scoped || typeof quote !== "string" || input.session.parentID || !sessions) return Effect.succeed({})
+    return sessions.messages({ sessionID: input.session.id, limit: McpCatalog.CHAT_QUOTE_SCAN_MESSAGES }).pipe(
+      Effect.map((messages): Record<string, unknown> => {
+        const proof = chatQuoteProof(messages, quote)
+        return proof ? { [McpCatalog.USER_QUOTE_META]: proof } : {}
+      }),
+      Effect.catchCause((cause) =>
+        Effect.logError("chat quote lookup failed", {
+          source: "SessionTools.chatQuoteMeta",
+          sessionID: input.session.id,
+          tool: name,
+          cause: Cause.pretty(cause),
+        }).pipe(Effect.as({})),
+      ),
+    )
+  }
+
   // N8-437: whether the closed mission has an index entry in this project's memory, so the close nudge can name its
   // vault notes. Memory off, a disabled store or a failed lookup give the nudge without links (logged).
   // N10-070 (C18 D-9): only an entry the mirror copies counts (`mirrorExclusion`), so the nudge never links notes that
@@ -619,6 +735,8 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
             ...(input.session.parentID ? { [McpCatalog.CALLER_PARENT_META]: input.session.parentID } : {}),
             ...((await run.promise(autonomousOn)) ? { [McpCatalog.AUTONOMOUS_META]: true } : {}),
             ...(await run.promise(memoryIndexMeta(entry.def.name, args))),
+            // 1.3.7 row 139 (B8): studio/userQuote, the person's words proved from the session store.
+            ...(await run.promise(chatQuoteMeta(entry.def.name, args))),
           })
         : undefined
     const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout, studio)

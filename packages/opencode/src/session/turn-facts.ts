@@ -103,8 +103,12 @@ export function seen(messages: readonly SessionV1.WithParts[]): Emitted {
   return out
 }
 
-/** The block for this turn: every fact whose value differs from what is in view, then the fact line. */
-export function render(input: { seen: Emitted; now: Volatile; line: string }) {
+/**
+ * The block for this turn: every fact whose value differs from what is in view, then the fact line, then `extra`.
+ * Row 109 (SB2 2.5): `extra` holds per-message lines (the open decision requests line), written every turn they apply
+ * after the context line. They are not `Volatile`: nothing is remembered in the metadata, so no "gone" text exists.
+ */
+export function render(input: { seen: Emitted; now: Volatile; line: string; extra?: readonly string[] }) {
   const emitted: Emitted = {}
   const lines: string[] = []
   for (const key of ORDER) {
@@ -122,7 +126,7 @@ export function render(input: { seen: Emitted; now: Volatile; line: string }) {
     emitted[key] = value
     lines.push(write(key, value))
   }
-  return { text: [`<${TAG}>`, ...lines, input.line, `</${TAG}>`].join("\n"), emitted }
+  return { text: [`<${TAG}>`, ...lines, input.line, ...(input.extra ?? []), `</${TAG}>`].join("\n"), emitted }
 }
 
 export * as TurnFacts from "./turn-facts"

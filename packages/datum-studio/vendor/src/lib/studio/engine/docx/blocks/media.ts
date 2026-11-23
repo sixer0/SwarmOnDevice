@@ -40,7 +40,8 @@ export const DECORATIVE_EXT_URI = "{C183D7F6-B498-43B3-948B-1728B52AA6E4}";
 export const NS_ADEC = "http://schemas.microsoft.com/office/drawing/2017/decorative";
 
 /** Jenis aparatus gambar; menentukan nama objek `wp:docPr`. */
-export type DecorativeKind = "logo" | "datumRule" | "chapterDatumRule" | "ornament";
+// Swarm 1.3.7 row 85 (spec F 5, F3): `keySample` = the 6 x 3 mm line/box sample in front of a key entry label.
+export type DecorativeKind = "logo" | "datumRule" | "chapterDatumRule" | "ornament" | "keySample";
 
 const DECORATIVE_NAMES: Readonly<Record<"ID" | "EN", Readonly<Record<DecorativeKind, string>>>> = {
   ID: {
@@ -48,12 +49,14 @@ const DECORATIVE_NAMES: Readonly<Record<"ID" | "EN", Readonly<Record<DecorativeK
     datumRule: "Datum Rule (dekoratif)",
     chapterDatumRule: "Datum Rule bab (dekoratif)",
     ornament: "Ornamen aparatus (dekoratif)",
+    keySample: "Contoh garis kunci (dekoratif)",
   },
   EN: {
     logo: "Cover logo (decorative)",
     datumRule: "Datum Rule (decorative)",
     chapterDatumRule: "Chapter Datum Rule (decorative)",
     ornament: "Apparatus ornament (decorative)",
+    keySample: "Key sample (decorative)",
   },
 };
 
@@ -174,6 +177,40 @@ export function inlineDrawingRun(env: BlockEnv, img: LoadedImage, widthMm: numbe
     `<pic:pic xmlns:pic="${NS_PIC}">` +
     `<pic:nvPicPr><pic:cNvPr id="0" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr>` +
     `<pic:blipFill><a:blip xmlns:r="${NS_R}" r:embed="${escapeXml(mediaRelPlaceholder(img.name))}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
+    `</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`
+  );
+}
+
+/**
+ * Swarm 1.3.7 row 85 (spec F 5, F3): the same decorative `wp:inline` run as `inlineDrawingRun`, for a renderer that
+ * has no `BlockEnv` (the DOCX figure apparatus, `figures/figure.ts`). The caller has already registered the media
+ * part and passes its relation id (`figureMediaRelId`, content-addressed `fig-<sha>`), so equal pictures share one
+ * part. `rPr` = run properties XML (e.g. a vertical position), "" = none.
+ */
+export function decorativeInlineRunXml(d: {
+  relId: string;
+  docPrId: number;
+  kind: DecorativeKind;
+  lang: "ID" | "EN";
+  fileName: string;
+  widthMm: number;
+  heightMm: number;
+  rPr?: string;
+}): string {
+  const cx = int(d.widthMm * EMU_PER_MM);
+  const cy = int(d.heightMm * EMU_PER_MM);
+  return (
+    `<w:r>${d.rPr ?? ""}<w:drawing>` +
+    `<wp:inline xmlns:wp="${NS_WP}" distT="0" distB="0" distL="0" distR="0">` +
+    `<wp:extent cx="${cx}" cy="${cy}"/>` +
+    `<wp:effectExtent l="0" t="0" r="0" b="0"/>` +
+    decorativeDocPrXml(d.docPrId, d.kind, d.lang) +
+    `<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="${NS_A}" noChangeAspect="1"/></wp:cNvGraphicFramePr>` +
+    `<a:graphic xmlns:a="${NS_A}"><a:graphicData uri="${NS_PIC}">` +
+    `<pic:pic xmlns:pic="${NS_PIC}">` +
+    `<pic:nvPicPr><pic:cNvPr id="0" name="${escapeXml(d.fileName)}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip xmlns:r="${NS_R}" r:embed="${escapeXml(d.relId)}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
     `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
     `</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`
   );

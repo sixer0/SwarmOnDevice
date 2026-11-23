@@ -634,7 +634,9 @@ const P10: readonly ParamDef[] = [
     "sheet.titleBlock.fields",
     "Isi blok judul lembar gambar",
     "list",
-    ["judul satu kalimat", "nomor gambar", "revisi", "tanggal", "skala atau tanpa skala", "pembuat", "pemeriksa", "klasifikasi"],
+    // Swarm 1.3.7 IP-3b (C26, OQ-6, manual p.102, ISO 7200): the title-block title is a noun phrase of at most
+    // 25 characters, not a sentence; the first word stays "judul" (title-block.ts maps entries by their first word).
+    ["judul frasa benda maks. 25 karakter", "nomor gambar", "revisi", "tanggal", "skala atau tanpa skala", "pembuat", "pemeriksa", "klasifikasi"],
     "K",
     "SM-08",
     "L2639-2640",

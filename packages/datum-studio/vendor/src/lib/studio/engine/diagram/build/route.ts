@@ -131,13 +131,65 @@ function routePlacedEdges(s: StudioDiagramV1, sheet: Sheet): RoutedEdge[] {
     diagramFitNote("RACK_ROUTE", "konektor rak dirute pada jalur di sisi kanan badan rak", "tidak ada");
     return routeRackSide(s, sheet);
   }
+  const first = routeCleanEnds(s, sheet, new Map());
+  const facing = tierFacingSides(s, sheet, first);
+  if (!facing) return first;
+  // the final pass runs last, so the first-render record and the fit notes are those of the routes drawn
+  clearFirstRender();
+  return routeCleanEnds(s, sheet, facing);
+}
+
+/**
+ * Swarm 1.3.7 row 42d (C45): in layered / topology an edge between two tiers whose centres lie more sideways than down
+ * takes left/right sides (`sideOf`) and can cross the drops of its neighbours (12.3: `acc -> core` crossed
+ * `pidc -> core` twice). Only when the first routing has crossings, each such edge in edge order is given the facing
+ * pair (bottom of the upper node -> top of the lower node, as row 136) and kept when the crossings strictly drop, the
+ * collinear runs do not rise and no route runs through its own ends. Figures without a crossing never enter this and
+ * keep their bytes. Returns the side overrides to use, or undefined when none was kept.
+ */
+function tierFacingSides(s: StudioDiagramV1, sheet: Sheet, first: RoutedEdge[]): Map<number, SidePair> | undefined {
+  if (!LONE_NODE_FAMILIES.has(String(s.family))) return undefined;
+  const edges = s.edges ?? [];
+  const score = (r: readonly RoutedEdge[]) => edgeConflicts(r.map((x) => x.points as Pt[]));
+  const through = (r: readonly RoutedEdge[]) => r.filter((x, j) => throughEnds(x.points as Pt[], nodeOf(sheet, edges[j].from), nodeOf(sheet, edges[j].to))).length;
+  const throughFirst = through(first);
+  let best = score(first);
+  if (best.cross === 0) return undefined;
+  const pre = new Map<number, SidePair>();
+  edges.forEach((e, i) => {
+    if (best.cross === 0 || edgeRouteOf(e) || glued(e) || slotField(e, "from") !== undefined || slotField(e, "to") !== undefined) return;
+    const a = nodeOf(sheet, e.from);
+    const b = nodeOf(sheet, e.to);
+    if (a.spec.shape === "bus" || b.spec.shape === "bus") return;
+    const sa = sideOf(a, b);
+    if (sa === "top" || sa === "bottom") return;
+    const down = b.y >= a.y + a.h - 1e-9;
+    if (!down && b.y + b.h > a.y + 1e-9) return; // same tier band: no facing pair
+    const trialOver = new Map(pre).set(i, annotationSides(belowSides(down ? ["bottom", "top"] : ["top", "bottom"], a, b), a, b));
+    let trial: RoutedEdge[];
+    try {
+      trial = routeCleanEnds(s, sheet, trialOver);
+    } catch {
+      return; // a detour fails (DATUM-32) with this pair: keep the original sides
+    }
+    const t = score(trial);
+    if (t.cross >= best.cross || t.collinear > best.collinear) return;
+    if (through(trial) > throughFirst) return;
+    pre.set(i, trialOver.get(i)!);
+    best = t;
+  });
+  return pre.size ? pre : undefined;
+}
+
+/** Row 124 loop over `routeWithSides`; `pre` = side pairs fixed before it (row 42d), never rerouted by the loop. */
+function routeCleanEnds(s: StudioDiagramV1, sheet: Sheet, pre: ReadonlyMap<number, SidePair>): RoutedEdge[] {
   const edges = s.edges ?? [];
   // Row 124 (CP-41): route as the original; an edge that runs through one of its own boxes is given
   // the first other side pair whose route is clean (no box crossed, own boxes included). Edges that
   // were clean keep their sides, so a figure without the defect is byte-identical to the original.
   // An edge with no clean alternative keeps its original route (never worse than the original;
   // the Rev A conformance check CP-41 then reports it).
-  const over = new Map<number, SidePair>();
+  const over = new Map<number, SidePair>(pre);
   const kept = new Set<number>();
   for (let round = 0; round < edges.length; round++) {
     const out = routeWithSides(s, sheet, over);

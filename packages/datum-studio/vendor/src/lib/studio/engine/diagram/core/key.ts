@@ -139,6 +139,30 @@ function namesMeaning(row: string, symbol: string): boolean {
   return new RegExp(`(^|[^\\w-])${escapeRegExp(symbol)}([^\\w-]|$)`, "i").test(row);
 }
 
+/**
+ * Swarm 1.3.7 IP-3a (decision C38, request row 87 -> row 70): line-pattern words that also name a line meaning in a
+ * legacy row, beside the kind id word, so an authored prose row ("garis utuh: video", "dashed validasi") labels its
+ * meaning and the default is not printed beside it. ID words as the house key prints them (`KEY_EDGE_KIND_TEXT_ID`,
+ * front/texts.ts: PENUH, PUTUS-PUTUS, TITIK-TITIK, PENUH TEBAL, PUTUS PANJANG, TITIK-GARIS) plus the short forms authors
+ * write (utuh, putus, titik, aksen, amber, tebal); EN: solid, dashed, dotted, thick, long-dash, dash-dot. Matched whole
+ * word, case-insensitive; when several kinds match one row the longest word wins ("putus panjang" is alert, not control).
+ */
+export const KEY_LINE_PATTERN_WORDS: Readonly<Record<DiagramEdgeKind, readonly string[]>> = Object.freeze({
+  data: Object.freeze(["utuh", "penuh", "garis utuh", "garis penuh", "solid"]),
+  control: Object.freeze(["putus", "putus-putus", "garis putus", "garis putus-putus", "dashed"]),
+  sync: Object.freeze(["titik", "titik-titik", "garis titik", "garis titik-titik", "dotted"]),
+  accent: Object.freeze(["aksen", "amber", "tebal", "penuh tebal", "garis tebal", "garis penuh tebal", "thick"]),
+  alert: Object.freeze(["putus panjang", "garis putus panjang", "long-dash", "long dash"]),
+  verify: Object.freeze(["titik-garis", "garis titik-garis", "dash-dot"]),
+} as Record<DiagramEdgeKind, readonly string[]>);
+
+/** C38: length of the longest pattern word of `m` the row names (0 = none; only line meanings have pattern words). */
+function patternMatchLength(row: string, m: Meaning): number {
+  if (m.group !== "lines") return 0;
+  const words = KEY_LINE_PATTERN_WORDS[m.symbol as DiagramEdgeKind] ?? [];
+  return words.reduce((best, w) => (w.length > best && namesMeaning(row, w) ? w.length : best), 0);
+}
+
 interface Meaning {
   symbol: string;
   group: KeyGroup;
@@ -243,7 +267,15 @@ export function autoKeyEntries(spec: KeySpec, opts: AutoKeyOptions = {}): KeyEnt
     if (typeof item !== "string") continue;
     if (seenRows.has(item)) continue; // identical repeat
     seenRows.add(item);
-    const m = meanings.find((x) => !authored.has(x.symbol) && (namesMeaning(item, x.symbol) || (x.alias !== undefined && item.includes(x.alias))));
+    const open = meanings.filter((x) => !authored.has(x.symbol));
+    // C38: the kind id word (or mark glyph) first, as before; else the line meaning whose pattern word the row names
+    // (longest word wins, then printed order).
+    const m =
+      open.find((x) => namesMeaning(item, x.symbol) || (x.alias !== undefined && item.includes(x.alias))) ??
+      open.reduce<{ m?: Meaning; n: number }>((best, x) => {
+        const n = patternMatchLength(item, x);
+        return n > best.n ? { m: x, n } : best;
+      }, { n: 0 }).m;
     if (m) authored.set(m.symbol, item);
     else looseRows.push(item);
   }

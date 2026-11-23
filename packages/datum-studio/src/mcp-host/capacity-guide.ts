@@ -86,7 +86,8 @@ export function renderCapacityTable(data: CapacityData): string {
     "",
     "Reading notes:",
     "- A wider sheet (width full) helps only across the sheet: nodes per tier, per rank, per lane, columns, containers, lifelines. Tiers, layers, rows, messages and rack units (the height) have the same limit at both widths.",
-    "- Labelled tiers (tiers[] with labels, layered and topology) take a band at the left and cost one node per tier: 2 at 128 mm (a label of up to 3 letters keeps 3), 3 at 166 mm.",
+    "- Layered and topology hold 4 nodes per tier at 128 mm and 5 at 166 mm: a tier above 3 (128 mm) or 4 (166 mm) nodes draws its nodes 2 columns wide and wraps the labels.",
+    "- Labelled tiers (tiers[] with labels, layered and topology) take a band at the left; a two-column band costs one node per tier: 3 at 128 mm (a one-column band keeps 4), 4 at 166 mm.",
     "",
   )
   return lines.join("\n")

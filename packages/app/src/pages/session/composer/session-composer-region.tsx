@@ -11,6 +11,7 @@ import { SessionRepeatDock } from "@/pages/session/composer/session-repeat-dock"
 import { SessionRevertDock } from "@/pages/session/composer/session-revert-dock"
 import { SessionTodoDock } from "@/pages/session/composer/session-todo-dock"
 import { SessionTrustDock } from "@/pages/session/composer/session-trust-dock"
+import { MissionDecisionCard } from "@/pages/session/swarm/mission-decision-card"
 import type { SessionComposerRegionController } from "./session-composer-region-controller"
 
 export function SessionComposerRegion(props: {
@@ -43,6 +44,23 @@ export function SessionComposerRegion(props: {
         }}
       >
         <SessionTrustDock />
+
+        {/* 1.3.7 row 151 (B8, SB2 2.6): a Mission Control request waiting on the person, as the same card the panel
+            shows (compact, no new panel). An answered or superseded request leaves on the next poll. */}
+        <Show when={controller.missions?.decision()}>
+          {(open) => (
+            <div data-session-mission-decision class="pb-2">
+              <MissionDecisionCard
+                decision={open().decision}
+                model={open().model}
+                writer={controller.missions!.writer}
+                shared={controller.missions!.shared}
+                sessionBusy={controller.missions!.sessionBusy}
+                compact
+              />
+            </div>
+          )}
+        </Show>
 
         <Show when={controller.state.questionRequest()} keyed>
           {(request) => (

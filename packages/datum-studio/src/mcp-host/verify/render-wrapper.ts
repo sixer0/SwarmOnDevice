@@ -18,23 +18,53 @@
  * Verification never turns a successful render into `isError`.
  *
  * 1.3.3 row 68 (MC-8, U16): after the records are written, a verified whole-document render that is not a draft is
- * copied into `<project>/deliverables/<mission id>/` and listed on the mission row (project-copy.ts). The result is
+ * copied into the mission's deliverables folder (project-copy.ts path rule; 1.3.7 B9: `docs/<mission id>/11_deliverables/`
+ * of the working mission, row 137 resolves which mission) and listed on the mission row (project-copy.ts). The result is
  * `structuredContent.projectCopy` plus `project copy:` text lines. A copy that is refused never changes the render
  * result: the Studio store files stay reported as they are.
  *
  * 1.3.3 row 114 (ST-8): when the request has `figures`, the reply also carries `structuredContent.figures` (one item
  * per figure file: label, blockId, format, outputId, absolute store path, sha256) and `figures:` text lines.
  *
+ * 1.3.7 row 137 (B9 62a, spec D 3.4, SD-3..SD-5): two optional wrapper-only arguments, `mission` and `row`, name the
+ * WORKING mission (and row) the copy is recorded on. They are listed on this wrapper's schema as bare patterned strings
+ * and removed (RENDER_WRAPPER_ONLY_ARGS, one list, row 91 adds its own) before the vendored tool sees the arguments:
+ * the vendored studio_render validates with additionalProperties: false. The resolver (project-copy.ts) honours a
+ * named mission only when it runs and is linked to the calling session or its parent session (`callerParent`, row 135);
+ * without arguments it prefers a running linked mission that owns or links the document, else the owner (1.3.6).
+ * The arguments never choose a folder: the destination is still the resolved mission's stored project folder.
+ *
+ * 1.3.7 row 91 (C4b, spec C 5.2, SEC 3.14): two more wrapper-only arguments. `wait: false` starts `renderAndVerify`
+ * (the whole path above, unchanged) in this wrapper's in-memory job table and answers at once with `jobId`
+ * (`rj_` + 128 random bits) bound to the session's file root; `jobId` polls it: a bounded wait (RENDER_POLL_WAIT_MS),
+ * then `running`, or the finished reply exactly as the sync call gives it plus `structuredContent.jobId`, read once.
+ * An unknown id, an id of another file root, a dropped or malformed id all read `RENDER_JOB_UNKNOWN` (no existence
+ * oracle). At most RENDER_JOBS_MAX jobs run per host (`RENDER_JOB_LIMIT`); a second start for a document whose job
+ * runs in the same file root returns that job. The table is lost on host restart (the unknown text says so).
+ * Without `wait` (or `wait: true`) the call is the 1.3.6 sync path, reply unchanged.
+ *
+ * 1.3.7 row 40 (C4 40a, spec C 5.3, SEC ruling d, owner consent OQ-3): after a whole-document render that is not a
+ * draft, whose records were stored and whose report is verified, and after the project copy (so the row deliverable
+ * entry it writes is already a reference), the wrapper asks the store's markRevisionsForRetention, at most once per
+ * RETENTION_MARK_MIN_INTERVAL_MS per wrapper (one wrapper per host). The mark is SOFT (table revision_prune): nothing
+ * is deleted, and the keep rule protects every rendered revision, every row deliverable and every referenced revision.
+ * It runs in its own store transaction, so a failing mark never rolls back the render records; the error goes to the
+ * host log (`studio_render.retention`) and the reply is then exactly the reply without a mark. A mark that ran adds one
+ * `retention:` text line. This wrapper never purges: the purge stays an operator request (40b is not built).
+ *
  * The fault seam of §9 exists only through `renderVerifyWrapper(store, { seam })` in tests; the production list
  * (`missionHostExtension`) never passes it, and the returned extension says so in `faultSeam`.
  */
+import { randomBytes } from "node:crypto"
 import { statSync } from "node:fs"
 import path from "node:path"
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { TOOLS } from "../../../vendor/scripts/studio/mcp/tools"
+import { McpError, type CallToolResult } from "@modelcontextprotocol/sdk/types.js"
+import { renderTimeoutHint, TOOLS } from "../../../vendor/scripts/studio/mcp/tools"
 import { neutralizeDeep } from "../../../vendor/scripts/studio/mcp/tool-kit"
+import { McpToolError } from "../../../vendor/scripts/studio/mcp/safety"
 import { renderLintLimitsFor } from "../../../vendor/src/lib/studio/services/render/lint"
 import type { StoreTx } from "../../store/index.ts"
+import { RETENTION_SOFT_WINDOW_DAYS, type MarkResult } from "../../store/revision-retention.ts"
 import type { MissionLog } from "../mission/tool-result.ts"
 import type { HostToolExtension, HostToolNext, HostToolSession } from "../tool-table.ts"
 import type { VerifyFormat } from "./static-checks.ts"
@@ -42,13 +72,17 @@ import type { OutputVerificationReport, VerifiedOutput } from "./types.ts"
 import { clientEntries, clientFindingsBlock } from "./client-findings.ts"
 import { fidelityExpectationFromSnapshot, figureBlockFor } from "./fidelity.ts"
 import { overlapCoverageText } from "./overlap-clip.ts"
-import { projectCopyAfterRender, projectCopyLines, projectCopySkipped, type ProjectCopyReply, type ProjectCopyStore } from "./project-copy.ts"
+import { projectCopyAfterRender, projectCopyLines, projectCopySkipped, WORKING_ROW_PATTERN, type ProjectCopyCaller, type ProjectCopyReply, type ProjectCopyStore, type ProjectCopyTarget } from "./project-copy.ts"
+import { MISSION_ID_PATTERN } from "../mission/schemas.ts"
 import { allUnknownOutput, isVerifyFormat, outputState, verifyOutputs, type VerifyOptions, type VerifyOutputFile } from "./verify-outputs.ts"
 
 export const RENDER_VERIFY_TOOL = "studio_render"
 // 1.2.7 row 35 for row 41 (T-18, N7-074, K7-08): the D22 figure-quota sentence lives here, not in the byte-pinned V tools.ts.
 export const RENDER_VERIFY_DESCRIPTION_SUFFIX =
   "Returns a verification report; each output is verified or unverified (U24). Read it before you report the work. Kuota gambar: cek D22; pengecualian: admin, agen tanya orang (figure.quota.exceptionReason, REPORT)."
+// 1.3.7 row 91: spec C 5.1's " Render at gates; wait:false returns a jobId to poll." is NOT appended: the host description
+// would be 502 characters, over the 450 cap of rel129-a13 (HOST_DESCRIPTION_MAX). The sentence lives in the mission guide
+// (row 94) and the enterprise-mission skill (row 28); the wait:false reply itself says how to poll.
 const SAFE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/
 const SHA256 = /^[0-9a-f]{64}$/
 /** 1.2.7 row 35 (N-4, N7-064): why an added format is in the outputs. */
@@ -96,17 +130,93 @@ export interface RenderVerifyStore {
   revisionVerification(documentId: string, revisionNo: number | "latest"): Promise<{ outputs: Array<{ format: string; role: string; state: string }> }>
   /** 1.3.3 row 68: the mission store (row 5 setters) of the installed store; absent in narrow test stores, then the copy is not recorded on a row. */
   readonly missions?: ProjectCopyStore["missions"]
+  /** 1.3.7 row 40: the soft retention mark (SqliteStudioStore); absent in narrow test stores, then nothing is marked. */
+  markRevisionsForRetention?(): Promise<MarkResult>
 }
 
 export interface RenderVerifyOptions {
   log: MissionLog
   /** TEST ONLY (§9): the fault seam and bridge stubs of `verifyOutputs`, and B13's "do not add html". Never set in production. */
   seam?: VerifyOptions & { addFormats?: false }
+  /** TEST ONLY (row 91): shorter job limits. Production uses RENDER_JOBS_MAX, RENDER_POLL_WAIT_MS, RENDER_JOB_KEEP_MS. */
+  jobLimits?: { max?: number; pollWaitMs?: number; keepMs?: number }
+  /** TEST ONLY (row 40): the clock of the retention-mark throttle. Production uses Date.now. */
+  retentionClock?: () => number
 }
+
+/** 1.3.7 row 40 (C4 40a): the shortest time between two retention marks of one wrapper (one per host). */
+export const RETENTION_MARK_MIN_INTERVAL_MS = 600_000
+
+/**
+ * 1.3.7 row 40 (C4 40a): the throttled soft mark after a verified render. Returns the reply line, or null when the store
+ * has no mark, the last attempt is younger than RETENTION_MARK_MIN_INTERVAL_MS, or the mark failed (logged, never thrown).
+ * The throttle counts attempts, so a failing store is not asked again on every render.
+ */
+/** @internal test seam */
+export function retentionMarker(store: Pick<RenderVerifyStore, "markRevisionsForRetention">, log: MissionLog, clock: () => number = Date.now): () => Promise<string | null> {
+  let last: number | null = null
+  return async () => {
+    if (typeof store.markRevisionsForRetention !== "function") return null
+    const now = clock()
+    if (last !== null && now - last < RETENTION_MARK_MIN_INTERVAL_MS) return null
+    last = now
+    try {
+      const r = await store.markRevisionsForRetention()
+      log("info", "studio_render.retention", "superseded revisions marked (soft; nothing deleted)", { newlyMarked: r.newlyMarked, unmarked: r.unmarked, marked: r.marked, kept: r.kept, ruleVersion: r.ruleVersion })
+      return `retention: ${r.newlyMarked} revision(s) marked, ${r.unmarked} unmarked; nothing deleted (purge only by an operator, after ${RETENTION_SOFT_WINDOW_DAYS} days)`
+    } catch (e) {
+      const err = e instanceof Error ? e : new Error(String(e))
+      log("error", "studio_render.retention", "retention mark failed; render result unchanged, nothing marked", { message: err.message, stack_trace: err.stack })
+      return null
+    }
+  }
+}
+
+/** 1.3.7 row 91 (C4b): background renders per host, the longest wait of one poll call (inside the 600 s MCP ceiling), and how long an unread finished job is kept. */
+export const RENDER_JOBS_MAX = 4
+export const RENDER_POLL_WAIT_MS = 120_000
+export const RENDER_JOB_KEEP_MS = 1_800_000
+export const RENDER_JOB_ID_PATTERN = "^rj_[0-9a-f]{32}$"
+const JOB_ID_RE = new RegExp(RENDER_JOB_ID_PATTERN)
 
 type Sc = Record<string, unknown>
 const isRec = (v: unknown): v is Sc => typeof v === "object" && v !== null && !Array.isArray(v)
 const strList = (v: unknown): string[] | null => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : null)
+
+/**
+ * 1.3.7 row 137 (B9 62a; row 91 appends `wait`, `jobId`): arguments of the wrapper only. Stripped in one place
+ * (`stripWrapperOnlyArgs`) before `next`, because the vendored studio_render refuses unknown properties.
+ */
+export const RENDER_WRAPPER_ONLY_ARGS: readonly string[] = ["mission", "row", "wait", "jobId"]
+
+/** The wrapper's schema: the vendored one plus the wrapper-only properties, bare (no description: tools/list bytes). */
+function wrapperInputSchema(vendored: Record<string, unknown>): Record<string, unknown> {
+  const s = structuredClone(vendored)
+  const props = isRec(s.properties) ? s.properties : {}
+  s.properties = {
+    ...props,
+    mission: { type: "string", pattern: MISSION_ID_PATTERN },
+    row: { type: "string", pattern: WORKING_ROW_PATTERN },
+    wait: { type: "boolean", default: true }, // row 91
+    jobId: { type: "string", pattern: RENDER_JOB_ID_PATTERN }, // row 91
+  }
+  return s
+}
+
+/** A copy of `args` without the wrapper-only keys (the caller's object is not changed). */
+export function stripWrapperOnlyArgs(args: Sc): Sc {
+  const a: Sc = { ...(args ?? {}) }
+  for (const k of RENDER_WRAPPER_ONLY_ARGS) delete a[k]
+  return a
+}
+
+/** Row 137: the named working mission/row as given (the resolver judges shape and authority), and who calls. */
+function workingTarget(args: Sc): ProjectCopyTarget {
+  return { ...(args?.mission !== undefined ? { mission: args.mission } : {}), ...(args?.row !== undefined ? { row: args.row } : {}) } as ProjectCopyTarget
+}
+function callerOf(s: HostToolSession): ProjectCopyCaller {
+  return { client: s.agentId, ...(typeof s.callerSession === "string" ? { session: s.callerSession } : {}), ...(typeof s.callerParent === "string" ? { parent: s.callerParent } : {}) }
+}
 
 /** §6.1 before `next`: add html / svg when the measured source is missing from an explicit list. */
 export function addMeasuredSources(args: Sc): { args: Sc; formatsAdded: Array<"html" | "svg"> } {
@@ -200,18 +310,14 @@ export function renderVerifyWrapper(store: RenderVerifyStore, opts: RenderVerify
   if (!def) throw new Error("vendored MCP tool studio_render is missing")
   const seam = opts.seam
   const log = opts.log
-  return {
-    name: RENDER_VERIFY_TOOL,
-    title: def.annotations && typeof def.annotations.title === "string" ? def.annotations.title : RENDER_VERIFY_TOOL,
-    description: `${def.description} ${RENDER_VERIFY_DESCRIPTION_SUFFIX}`,
-    inputSchema: def.inputSchema as Record<string, unknown>,
-    ...(def.annotations ? { annotations: def.annotations as unknown as Record<string, unknown> } : {}),
-    toolsets: def.toolsets,
-    wraps: true,
-    faultSeam: seam?.fault !== undefined,
-    async call(args: Record<string, unknown>, session: HostToolSession, next?: HostToolNext): Promise<CallToolResult> {
-      if (!next) throw new Error("studio_render: wrapper called without the vendored tool")
-      const pre = seam?.addFormats === false ? { args: structuredClone(args ?? {}), formatsAdded: [] as Array<"html" | "svg"> } : addMeasuredSources(args)
+  const jobs = renderJobTable(log, opts.jobLimits)
+  const markRetention = retentionMarker(store, log, opts.retentionClock) // row 40
+  /** The sync studio_render path (1.3.6 body, unchanged; row 91 names it so a job can run it in the background). */
+  const renderAndVerify = async (args: Record<string, unknown>, session: HostToolSession, next: HostToolNext): Promise<CallToolResult> => {
+      // Row 137: the wrapper-only arguments are read here and never reach the vendored tool.
+      const target = workingTarget(args)
+      const vendorArgs = stripWrapperOnlyArgs(args)
+      const pre = seam?.addFormats === false ? { args: structuredClone(vendorArgs), formatsAdded: [] as Array<"html" | "svg"> } : addMeasuredSources(vendorArgs)
       const out = await next(pre.args)
       const sc = out.structuredContent as Sc | undefined
       const listed = isRec(sc) && Array.isArray(sc.outputs) ? sc.outputs.filter(isRec) : []
@@ -308,7 +414,9 @@ export function renderVerifyWrapper(store: RenderVerifyStore, opts: RenderVerify
           ? projectCopySkipped("draft", "only a whole-document render that is not a draft is copied to the project")
           : !recorded || report.overall !== "verified"
             ? projectCopySkipped("not-verified", "only a verified render is copied to the project")
-            : await projectCopyAfterRender(store, { documentId, revisionNo: base.revisionNo, outputs: files }, log, session.fileRoot) // row 147 (M1)
+            : await projectCopyAfterRender(store, { documentId, revisionNo: base.revisionNo, outputs: files }, log, session.fileRoot, target, callerOf(session)) // row 147 (M1); row 137 working mission
+      // 1.3.7 row 40 (C4 40a): soft retention mark, after the copy, only for a verified whole-document non-draft render.
+      const retention = scope === "DOCUMENT" && !base.draft && recorded && report.overall === "verified" ? await markRetention() : null
       // 1.3.3 row 114 (ST-8): only when the request asked for figure files; otherwise the reply is as before.
       const figures = (strList(args?.figures) ?? []).length > 0 ? figureFiles(files.length > 0 ? files : listedFiles(listed), snapshot) : null
       const untrusted = Array.isArray(sc.untrustedFields) ? [...(sc.untrustedFields as string[])] : []
@@ -321,6 +429,7 @@ export function renderVerifyWrapper(store: RenderVerifyStore, opts: RenderVerify
           { type: "text", text: verificationLines(report, pageImages).join("\n") },
           { type: "text", text: projectCopyLines(projectCopy).join("\n") },
           ...(figures ? [{ type: "text" as const, text: figureLines(figures).join("\n") }] : []),
+          ...(retention ? [{ type: "text" as const, text: retention }] : []),
         ],
         structuredContent: {
           ...sc,
@@ -330,8 +439,118 @@ export function renderVerifyWrapper(store: RenderVerifyStore, opts: RenderVerify
           untrustedFields: untrusted,
         },
       }
+  }
+  return {
+    name: RENDER_VERIFY_TOOL,
+    title: def.annotations && typeof def.annotations.title === "string" ? def.annotations.title : RENDER_VERIFY_TOOL,
+    description: `${def.description} ${RENDER_VERIFY_DESCRIPTION_SUFFIX}`,
+    inputSchema: wrapperInputSchema(def.inputSchema as Record<string, unknown>), // row 137: + mission, row; row 91: + wait, jobId
+    ...(def.annotations ? { annotations: def.annotations as unknown as Record<string, unknown> } : {}),
+    toolsets: def.toolsets,
+    wraps: true,
+    faultSeam: seam?.fault !== undefined,
+    async call(args: Record<string, unknown>, session: HostToolSession, next?: HostToolNext): Promise<CallToolResult> {
+      if (!next) throw new Error("studio_render: wrapper called without the vendored tool")
+      // Row 91 (C4b): a poll never renders; `wait: false` starts a job; otherwise the sync path, reply unchanged.
+      if (args?.jobId !== undefined) return jobs.poll(args.jobId, session)
+      if (args?.wait === false) return jobs.start(typeof args.documentId === "string" ? args.documentId : "", session, () => renderAndVerify(args, session, next))
+      return renderAndVerify(args, session, next)
     },
   }
+}
+
+interface RenderJob {
+  documentId: string
+  fileRoot: string
+  startedAt: number
+  /** Set when the render finished (result or error result); `doneAt` starts the keep time. */
+  result: CallToolResult | null
+  doneAt: number
+  /** Settles (never rejects) when the job is done. */
+  settled: Promise<void>
+}
+
+/**
+ * Row 91 (C4b): the in-memory job table of one wrapper (one per host). Jobs are bound to the file root that started
+ * them; every reply that would tell a caller of another file root anything about a job reads as unknown.
+ */
+function renderJobTable(log: MissionLog, limits: RenderVerifyOptions["jobLimits"] = {}) {
+  const max = limits.max ?? RENDER_JOBS_MAX
+  const pollWaitMs = limits.pollWaitMs ?? RENDER_POLL_WAIT_MS
+  const keepMs = limits.keepMs ?? RENDER_JOB_KEEP_MS
+  const jobs = new Map<string, RenderJob>()
+  const docTok = (d: string) => (SAFE.test(d) ? d : "?")
+  const drop = () => {
+    const now = Date.now()
+    for (const [id, j] of jobs) if (j.result && now - j.doneAt > keepMs) jobs.delete(id)
+  }
+  const running = (jobId: string, j: RenderJob, text: string, extra: Sc = {}): CallToolResult => ({
+    content: [{ type: "text", text }],
+    structuredContent: { jobId, state: "running", documentId: SAFE.test(j.documentId) ? j.documentId : null, ...extra },
+  })
+  const unknown = (jobId: string | null): CallToolResult => ({
+    isError: true,
+    content: [{ type: "text", text: `RENDER_JOB_UNKNOWN: job ${jobId ?? "?"} is not known here (unknown, another project, or lost when Studio restarted). Check studio_document_status, then studio_file_verify; do not render again blind.` }],
+    structuredContent: { code: "RENDER_JOB_UNKNOWN", jobId },
+  })
+
+  return {
+    start(documentId: string, session: HostToolSession, run: () => Promise<CallToolResult>): CallToolResult {
+      drop()
+      const live = [...jobs.entries()].filter(([, j]) => j.result === null)
+      // One document renders once at a time (the vendor would refuse RENDER_IN_PROGRESS); only within the same file root.
+      const same = live.find(([, j]) => j.documentId === documentId && j.fileRoot === session.fileRoot)
+      if (same) return running(same[0], same[1], `render ${docTok(documentId)} is already rendering as job ${same[0]}; poll with jobId after about 30 s.`, { pollAfterS: 30 })
+      if (live.length >= max)
+        return {
+          isError: true,
+          content: [{ type: "text", text: `RENDER_JOB_LIMIT: ${max} renders are already running on this Studio host. Poll one of yours with jobId, or render later; do not start the same render again.` }],
+          structuredContent: { code: "RENDER_JOB_LIMIT", max },
+        }
+      const jobId = `rj_${randomBytes(16).toString("hex")}`
+      const job: RenderJob = { documentId, fileRoot: session.fileRoot, startedAt: Date.now(), result: null, doneAt: 0, settled: Promise.resolve() }
+      job.settled = run()
+        .catch((e: unknown) => jobErrorResult(e, documentId, log))
+        .then((r) => {
+          job.result = r
+          job.doneAt = Date.now()
+          log(r.isError === true ? "warn" : "info", "studio_render.job", `render job finished${r.isError === true ? " with an error" : ""}`, { jobId, documentId: docTok(documentId), ms: job.doneAt - job.startedAt })
+        })
+      jobs.set(jobId, job)
+      log("info", "studio_render.job", "render job started", { jobId, documentId: docTok(documentId) })
+      return running(jobId, job, `render ${docTok(documentId)} started as job ${jobId}; poll with studio_render {documentId, jobId} after about 30 s.`, { pollAfterS: 30 })
+    },
+
+    async poll(raw: unknown, session: HostToolSession): Promise<CallToolResult> {
+      drop()
+      const jobId = typeof raw === "string" && JOB_ID_RE.test(raw) ? raw : null
+      const job = jobId ? jobs.get(jobId) : undefined
+      if (!jobId || !job || job.fileRoot !== session.fileRoot) return unknown(jobId) // SEC 3.14: same reply as an unknown id
+      if (!job.result) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([job.settled, new Promise<void>((r) => (timer = setTimeout(r, pollWaitMs)))])
+        clearTimeout(timer)
+      }
+      // A second poll may have read it while this one waited.
+      if (jobs.get(jobId) !== job) return unknown(jobId)
+      if (!job.result) return running(jobId, job, `render job ${jobId}: still rendering; poll again with jobId.`, { elapsedS: Math.round((Date.now() - job.startedAt) / 1000) })
+      jobs.delete(jobId) // read once
+      const sc = isRec(job.result.structuredContent) ? job.result.structuredContent : {}
+      return { ...job.result, structuredContent: { ...sc, jobId } }
+    },
+  }
+}
+
+/**
+ * Row 91: a job whose render threw. The text is what the sync path would have shown: a vendored tool error (with the
+ * 540 s timeout hint of tools.ts) or the host's McpError message; anything else is "galat internal" and is logged.
+ */
+function jobErrorResult(e: unknown, documentId: string, log: MissionLog): CallToolResult {
+  const hinted = renderTimeoutHint(e, documentId)
+  const known = hinted instanceof McpToolError || hinted instanceof McpError
+  const err = e instanceof Error ? e : new Error(String(e))
+  log("error", "studio_render.job", "render job failed", { documentId: SAFE.test(documentId) ? documentId : "?", message: err.message, stack_trace: err.stack })
+  return { isError: true, content: [{ type: "text", text: known ? (hinted as Error).message : "galat internal" }] }
 }
 
 /** ONE transaction: one record per output (§6.1). Throws on any refusal, which rolls all of them back. */

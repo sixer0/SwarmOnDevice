@@ -14,20 +14,39 @@ import { createHash } from "node:crypto"
 import path from "node:path"
 import { BACKUP_DIR_NAME, prepareDownloadDir, REAL_NODE_FS, McpToolError, writeFileGuarded, type NodeFs } from "../../../vendor/scripts/studio/mcp/safety"
 import { StoreError, type MissionStore, type StoreTx } from "../../store/index.ts"
-import type { MissionDoc, MissionWriteOptions, NewDecisionRequest, NewMissionMessage, RowPatch, SessionLink } from "../../store/mission/types.ts"
-import { mergeRowKnowledge, nativeProjectDir, ROW_RUNNING_DONE_RULE, storeProjectDir, type RowPatchJobResult } from "../../store/mission/mission-store.ts"
+import type { MissionDoc, MissionRowChild, MissionWriteOptions, NewDecisionRequest, NewMissionMessage, RowChildPatch, RowPatch, SessionLink } from "../../store/mission/types.ts"
+import type { ChildChange } from "../../store/mission/row-children.ts"
+import { planWarningLines } from "../../store/mission/plan-validate.ts"
+import { reuseText } from "../../store/mission/lease.ts"
+import { mergeRowKnowledge, nativeProjectDir, ROW_RUNNING_DONE_RULE, ROW_TRANSITIONS, storeProjectDir, WORK_REPORT_CONTRACT_KIND, type RowPatchJobResult, type RowPatchResult } from "../../store/mission/mission-store.ts"
 import { projectDirOutsideRoot } from "../../store/mission/deliverable-path.ts"
-import type { HostToolExtension, HostToolSession } from "../tool-table.ts"
+import { ROW_DELIVERABLE_KEY } from "../../store/mission/output-gate.ts"
+import { parseRowOutput } from "../../store/mission/output-target.ts"
+import { docRevAuthority, resolveMissionDocKey } from "../../store/mission/doc-authority.ts"
+import { chapterIncompleteError, mergeCheck, mergeCheckTrigger } from "../verify/merge-check.ts"
+import { callerParentOption, type HostToolExtension, type HostToolSession } from "../tool-table.ts"
 import { ACTOR_PATTERN, EXPORT_FILES, MISSION_TOOL_NAMES, MISSION_TOOL_SCHEMAS, type ExportFile, type GetInclude } from "./schemas.ts"
 import { errorResult, MissionToolError, okResult, type MissionLog } from "./tool-result.ts"
-import { checkLabelsRequest, labelsCheckText, withLabelsCheck } from "./labels-check.ts"
-import { checkDocRevIssueRequest, docRevIssueText, withDocRevIssue } from "./doc-rev-issue.ts"
+import { decisionTools } from "./decision-tools.ts"
 import { checkMissionSchema, describeAjvError, groupNameOk } from "../../store/mission/validate.ts"
 import { MISSION_GUIDE_URI } from "./mission-guide.ts"
-import { patchCorrection } from "./next-call.ts"
+import { nextCall, patchCorrection } from "./next-call.ts"
+import { computeRegister, type RegisterResult } from "./register-delta.ts"
+import { openItemsLine } from "../../store/mission/open-items.ts"
+import { isApprovalRequestContext } from "../../store/mission/approve-guard.ts"
+import type { ExtendArgs } from "../../store/mission/mission-extend.ts"
+import type { MissionOpenItem } from "../../store/mission/types.ts"
+
+/**
+ * 1.3.7 row 101 (spec B1 4.2, 4.3, 6; SA 4.5): the per-patch refusals of an accepted update_row call that carry their
+ * next-call hint (`results[i].next` and one text line), because no `corrected`/`fields` can be built for them: the fix
+ * is another call later (DONE_WITHOUT_START), work on the output (OUTPUT_MISSING / OUTPUT_STALE), a re-plan
+ * (ROW_REWRITE_REFUSED) or a document repair (CHAPTER_INCOMPLETE). Older codes keep their 1.3.6 result shape.
+ */
+export const PATCH_HINT_CODES: ReadonlySet<string> = new Set(["DONE_WITHOUT_START", "OUTPUT_MISSING", "OUTPUT_STALE", "ROW_REWRITE_REFUSED", "CHAPTER_INCOMPLETE"])
 import { fillMissionDefaults, phaseCollapse, withDefaultsNamed, withPhaseCollapseNamed, type MissionTypeLookup } from "./row-defaults.ts"
-import { readActivityAt, readDeliverables, readMessagesTail, type OutputVerificationSource } from "./deliverables.ts"
-import { EXPORT_PATHS, LEGACY_EXPORT_PATHS, type ExportFileKey } from "./export/render.ts"
+import { finalFileLines, finalFilesOf, readActivityAt, readDeliverables, readFinalFiles, readMessagesTail, type OutputVerificationSource } from "./deliverables.ts"
+import { EXPORT_PATHS, LEGACY_EXPORT_PATHS, README_MARKER, type ExportFileKey } from "./export/render.ts"
 import { knowledgeLines, rowKnowledgeMatcher } from "./knowledge-on-row.ts"
 
 /** The part of SqliteStudioStore the mission tools use (row 126/155: + the G4 source, row 149's listOutputVerifications, see deliverables.ts). */
@@ -40,7 +59,8 @@ export interface MissionHostStore extends OutputVerificationSource {
  * Row 120 seam: renders the §9 files of one mission. Paths are relative to `docs/<mission>/`
  * (e.g. `identification/02_structured_rows.md`). Without it `studio_mission_export` refuses EXPORT_NOT_AVAILABLE.
  */
-export type MissionExporter = (input: { mission: string; files: readonly ExportFile[]; store: MissionHostStore }) => Promise<Array<{ path: string; markdown: string }>>
+/** 1.3.7 row 66: `records` = the export paths of the folder layout in use (README.md links them relatively). */
+export type MissionExporter = (input: { mission: string; files: readonly ExportFile[]; store: MissionHostStore; records?: Readonly<Record<ExportFileKey, string>> }) => Promise<Array<{ path: string; markdown: string }>>
 
 export interface MissionToolOptions {
   log: MissionLog
@@ -148,6 +168,40 @@ function assertProjectDirInSession(mission: unknown, fileRoot: string): void {
   if (typeof dir !== "string") return
   const outside = projectDirOutsideRoot(nativeProjectDir(dir), fileRoot)
   if (outside !== null) throw new MissionToolError("PATH_OUTSIDE_ROOT", `project.dir is refused: ${outside}. Send no project.dir (the session folder is used) or a folder inside the session folder`, { projectDir: dir, sessionFolder: fileRoot })
+}
+
+/**
+ * 1.3.7 row 66 (spec D SD-7, X-03; SEC x08): the export folder of a mission. `<project>/docs/<m>/` when the project
+ * folder passes M1 against this call's file root and no older export sits only under `<fileRoot>/docs/<m>/`; otherwise
+ * `<fileRoot>/docs/<m>/` as before 1.3.7 (equal for missions without project.dir). The write guard's root stays fileRoot.
+ */
+function exportBase(projectDir: string | undefined, fileRoot: string, mission: string, nfs: NodeFs): string {
+  const session = path.join(fileRoot, "docs", mission)
+  if (typeof projectDir !== "string") return session
+  const dir = nativeProjectDir(projectDir)
+  if (projectDirOutsideRoot(dir, fileRoot) !== null) return session
+  const project = path.join(dir, "docs", mission)
+  if (path.resolve(project) !== path.resolve(session) && nfs.exists(session) && !nfs.exists(project)) return session
+  return project
+}
+
+/**
+ * 1.3.7 row 66 (spec D X-06): true when README.md exists and is the person's: not a plain file (a link or a folder) or
+ * a file whose first line is not README_MARKER. A missing file is not hand-written (the export writes it).
+ */
+function handWrittenReadme(abs: string, nfs: NodeFs): boolean {
+  if (nfs.lstat) {
+    const st = (() => {
+      try {
+        return nfs.lstat!(abs)
+      } catch {
+        return undefined // missing
+      }
+    })()
+    if (!st) return false
+    if (st.isSymbolicLink || !st.isFile) return true
+  } else if (!nfs.exists(abs)) return false
+  return nfs.readFile(abs).toString("utf8").split("\n", 1)[0] !== README_MARKER
 }
 
 /** Declared actor (L2): the argument, else the session's agent. */
@@ -274,7 +328,95 @@ export function writeOptions(args: Record<string, unknown>, s: HostToolSession):
   const actor = actorOf(args, s)
   const session = sessionOf(args, s)
   // 1.2.9 row 50 (S9-06): the request's attestation (per request, S9-01) goes to the store's decision sink.
-  return { ...(actor ? { actor } : {}), ...(session ? { session } : {}), autonomousMode: autonomousModeOf(s), ...(s.memoryIndex ? { memoryIndex: s.memoryIndex } : {}), attested: s.attested === true }
+  // 1.3.7 row 146 (row 135 request, spec B1 3.1 "Write options"): the direct parent session of a Swarm subagent, from this
+  // call's `_meta["studio/callerParent"]` only (sessionForCall); absent for a root session and for every other client.
+  return { ...(actor ? { actor } : {}), ...(session ? { session } : {}), autonomousMode: autonomousModeOf(s), ...(s.memoryIndex ? { memoryIndex: s.memoryIndex } : {}), attested: s.attested === true, ...callerParentOption(s) }
+}
+
+/**
+ * 1.3.7 row 104 (spec B1 2.1 rule 6; row 100 request, decision C40): the rows whose `output` the defaults normaliser
+ * filled in this call (fillMissionDefaults, keyed by the argument object like sessionNotes). Every create and update_row
+ * declares them as `planDefaults`, `outputs: []` when none was filled, so the store judges every other output as sent
+ * (PV-09 refuses prose); without the declaration the store treats the caller as trusted code (D100-1: PV-09 warns).
+ */
+const plannedDefaults = new WeakMap<object, string[]>()
+export function notePlanDefaults(args: object, filled: { rows: ReadonlyArray<{ row: string; fields: readonly string[] }> }): void {
+  plannedDefaults.set(args, filled.rows.filter((r) => r.fields.includes("output")).map((r) => r.row))
+}
+export function planWriteOptions(args: Record<string, unknown>, s: HostToolSession): MissionWriteOptions {
+  return { ...writeOptions(args, s), planDefaults: { outputs: plannedDefaults.get(args) ?? [] } }
+}
+
+/** 1.3.7 row 104 (spec B1 7): one reply line per row whose children changed (`new` = declared in this call). */
+function childLines(children: ReadonlyArray<{ row: string; changes: readonly ChildChange[] }>): string[] {
+  return children.map((c) => `children (row ${c.row}): ${c.changes.map((x) => `${x.child} ${x.from ?? "new"} -> ${x.to}${x.fields ? ` (${x.fields.join(", ")})` : ""}`).join(", ")}`)
+}
+
+/**
+ * 1.3.7 row 146 (spec A 4.3 as amended by RC-6, gap G-1): the merge check (row 44) at the done gate. The store cannot
+ * import mcp-host (SB1 2.1 layering), so the check runs here, in the same write transaction, just before
+ * `M.updateRows`. `update_row` is the only path that moves a mission row to `done` (a work report moves a row at most
+ * to needs-review, `applyReport`; children close their own status only), so this is the hook.
+ *
+ * Applies to a patch with `status: "done"` whose row may go done now (running or needs-review; other moves are left to
+ * the store's STATUS_TRANSITION) and whose `checks` (the patch's `set.checks` when given, else the stored field) hold the
+ * token `merge-check`. The documents checked are those bound to the row: docKey `row-<R>-<name>` of this mission
+ * (output-gate.ts §7.1) and the F2/F3 document targets of its `output` that resolve under this mission's authority;
+ * each at its current revision snapshot (`{doc, numbering}`; a v2 snapshot carries the composed v1 `doc`). A row
+ * with no bound document is not checked. Returns the refusal per patch (CHAPTER_INCOMPLETE, details.chapters).
+ */
+export function mergeCheckRefusals(tx: StoreTx, M: MissionStore, mission: string, patches: readonly RowPatch[]): Map<RowPatch, StoreError> {
+  const out = new Map<RowPatch, StoreError>()
+  const done = patches.filter((p) => p?.status === "done")
+  if (done.length === 0) return out
+  const got = M.get(mission, tx)
+  if (!got) return out
+  for (const p of done) {
+    const row = (got.mission.rows ?? []).find((r) => r.id === p.id)
+    if (!row || !ROW_TRANSITIONS[row.status].includes("done")) continue
+    const set = (p.set ?? {}) as { checks?: string; output?: string }
+    const trigger = mergeCheckTrigger(set.checks ?? row.checks)
+    if (!trigger.mergeCheck) continue
+    for (const snapshot of rowDocumentSnapshots(tx, mission, row.id, set.output ?? row.output)) {
+      const r = mergeCheck(snapshot, { closingChapters: trigger.closingChapters })
+      if (r.ok) continue
+      out.set(p, chapterIncompleteError(r.chapters))
+      break
+    }
+  }
+  return out
+}
+
+/** Row 146: a merge-check refusal inside an accepted call, shaped as a store patch refusal plus its `details`. */
+function mergeRefusalResult(p: RowPatch, e: StoreError): RowPatchResult & { details?: Record<string, unknown> } {
+  return { id: p.id, ok: false, code: e.code, message: e.message.slice(e.code.length + 2), ...(e.details ? { details: e.details } : {}) }
+}
+
+/** Current revision snapshots of the documents bound to a row (row 146), parsed; an unreadable snapshot is skipped. */
+function rowDocumentSnapshots(tx: StoreTx, mission: string, rowId: string, output: string | undefined): unknown[] {
+  const ids = tx
+    .all<{ id: string; mission_doc_key: string }>(
+      "SELECT id, mission_doc_key FROM document WHERE mission_folder = ? AND archived = 0 AND (contract_kind IS NULL OR contract_kind <> ?) AND mission_doc_key LIKE 'row-%' ORDER BY mission_doc_key, id",
+      [mission, WORK_REPORT_CONTRACT_KIND],
+    )
+    .filter((d) => ROW_DELIVERABLE_KEY.exec(d.mission_doc_key)?.[1] === rowId)
+    .map((d) => d.id)
+  // Paths (F1) are not documents, so the absolute-path form (projectDir) is not needed here.
+  const targets = typeof output === "string" ? parseRowOutput(output, mission, rowId) : []
+  for (const t of targets) {
+    if (t.kind !== "document") continue
+    const id = typeof t.docKey === "string" ? resolveMissionDocKey(tx, mission, t.docKey)?.documentId : typeof t.documentId === "string" && docRevAuthority(tx, mission, t.documentId) !== null ? t.documentId : undefined
+    if (id !== undefined && !ids.includes(id)) ids.push(id)
+  }
+  return ids.flatMap((id) => {
+    const rev = tx.get<{ snapshot: string }>("SELECT r.snapshot FROM document d JOIN revision r ON r.document_id = d.id AND r.revision_no = d.current_revision_no WHERE d.id = ?", [id])
+    if (!rev) return []
+    try {
+      return [JSON.parse(rev.snapshot) as unknown]
+    } catch {
+      return []
+    }
+  })
 }
 
 /** 1.2.8 row 39 (N8-014): text of the warning on a done close Swarm's memory did not check. */
@@ -309,8 +451,27 @@ function str(a: Record<string, unknown>, k: string): string | undefined {
   return typeof a[k] === "string" ? (a[k] as string) : undefined
 }
 
-function pick<T extends Record<string, unknown>>(o: T, keys: readonly string[]): Partial<T> {
-  return Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k))) as Partial<T>
+/** 1.3.7 row 106: a SCHEMA_INVALID of an argument pairing the JSON schema cannot express, shaped like validateArgs' issues. */
+function argumentIssue(tool: string, pointer: string, keyword: string, message: string): MissionToolError {
+  return new MissionToolError("SCHEMA_INVALID", `${pointer.slice(1)}: ${message}`, { def: `${tool} input`, issues: [{ pointer, keyword, message }] })
+}
+
+/** 1.3.7 row 106 (A6, RC-14): one text line for the register reply; counts and reasons only, never a path list or a hash. */
+function registerLine(g: RegisterResult): string {
+  if (g.register === null) return `register: not read (${g.registerReason})`
+  const r = g.register
+  return `register ${r.path}: changed ${r.changed.length}, missing ${r.missing.length}, new ${r.new.length}, unchanged ${r.unchanged}${r.notFile.length > 0 ? `, not files ${r.notFile.length}` : ""}${r.outside.length > 0 ? `, outside ${r.outside.length}` : ""}${r.malformed.length > 0 ? `, malformed lines ${r.malformed.length}` : ""}${r.truncated ? ", truncated" : ""}`
+}
+
+/** 1.3.7 row 106 (spec B2 3.1): the carried findings of a reopen or a parent-linked create, ids and titles only. */
+function carriedFindingsLine(findings: ReadonlyArray<{ id: string; severity: string; status: string }>): string {
+  return findings.length === 0 ? "no open findings" : `carried findings: ${findings.map((f) => `${f.id} (${f.severity}, ${f.status})`).join(", ")}`
+}
+
+/** 1.3.7 row 106 (spec B1 5.2): `owner to-do: N` on a done close, counting the person's own open items. */
+function ownerTodo(items: readonly MissionOpenItem[] | undefined): string {
+  const n = (items ?? []).filter((i) => i.owner === "owner").length
+  return n > 0 ? `; owner to-do: ${n}` : ""
 }
 
 export function missionTools(store: MissionHostStore, opts: MissionToolOptions): HostToolExtension[] {
@@ -373,6 +534,7 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
         // 1.3.3 row 16 (MC-4): absent mission and row fields get their defaults before validation; the reply names them.
         const types: MissionTypeLookup = { type: (id, version) => M.getType(id, version), typeOfMission: (id) => ((m) => (m ? M.getType(m.type, m.typeVersion) : null))(M.get(id)?.mission) }
         const defaulted = fillMissionDefaults(name, a, types)
+        notePlanDefaults(a, defaulted)
         // 1.3.5 row 19 (T-02): judged on the filled args, before run; shown only when the create succeeds (dryRun too).
         const collapsed = name === "studio_mission_create" ? phaseCollapse(a, defaulted, types) : undefined
         validateArgs(name, a)
@@ -403,6 +565,78 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
     throw new MissionToolError("SESSION_NOT_ATTESTED", message ?? "only the person answers as the person, from Mission Control in the Swarm app (this request is not attested)", { mission, ...(request !== undefined ? { request } : {}), agent: s.agentId })
   }
 
+  /**
+   * 1.3.7 row 106 (controller request l.39 on row 56's open point; SEC re-review row 121): one person message opens at most
+   * one extension of a mission. An abandon restores `prev_time_closed`, so the message that opened the abandoned extension
+   * is still "after the close" for mission-extend.ts; it is refused here, inside the reopen's own write job, like
+   * decision-sync's `quote-reused` (same message id, any fragment of it). Only a chat reopen of a done mission is checked:
+   * an attested reopen carries no quote, and a subagent or a closed status is refused by the store with its own reason.
+   */
+  function refuseReusedQuote(tx: StoreTx, mission: string, s: HostToolSession): void {
+    if (s.attested === true || s.callerParent !== undefined || !s.userQuote) return
+    if (tx.get<{ status: string }>("SELECT status FROM mission WHERE id = ?", [mission])?.status !== "done") return
+    const used = tx.get<{ seq: number }>("SELECT seq FROM mission_extension WHERE mission_id = ? AND chat_message_id = ? ORDER BY seq LIMIT 1", [mission, s.userQuote.messageID])
+    if (!used) return
+    opts.log("warn", "datum-studio-host.mission.studio_mission_set_status", "EXTEND_NEEDS_USER_DECISION: quote-reused", { mission, extension: Number(used.seq), agent: s.agentId })
+    throw new StoreError("EXTEND_NEEDS_USER_DECISION", "this chat message already reopened the mission once; only a new request of the person reopens it again", { reason: "quote-reused", mission, extension: Number(used.seq) })
+  }
+
+  /**
+   * 1.3.7 row 106 (A6, RC-14, SEC R-14): the source-register delta of the mission's project, read AFTER the write job has
+   * committed (never inside a store transaction) and judged against this call's file root (M1 in computeRegister).
+   */
+  async function registerFor(mission: string, s: HostToolSession): Promise<RegisterResult> {
+    const dir = M.get(mission)?.mission.project?.dir
+    const g: RegisterResult = typeof dir === "string" ? await computeRegister({ projectDir: nativeProjectDir(dir), fileRoot: s.fileRoot }) : { register: null, registerReason: "project-outside-root" }
+    if (g.register === null && g.registerReason !== "register-absent") opts.log("info", "datum-studio-host.mission.register", `register not read: ${g.registerReason}`, { mission, agent: s.agentId })
+    return g
+  }
+
+  /**
+   * 1.3.7 row 106 (spec B1 5.2, row 107's tool kept as is): a request that opens an approval request (draft mission, no
+   * topic, not a doc_rev_issue / labels_verified carrier) lists the open items, so the question can name them.
+   */
+  function withApprovalOpenItems(t: HostToolExtension): HostToolExtension {
+    return {
+      ...t,
+      async call(args, session) {
+        const r = await t.call(args, session)
+        const sc = r.structuredContent as { request?: { topic?: string | null; context?: string | null } } | undefined
+        const mission = typeof args?.mission === "string" ? args.mission : undefined
+        if (r.isError || !sc?.request || mission === undefined || (sc.request.topic ?? null) !== null || !isApprovalRequestContext(sc.request.context)) return r
+        if (M.get(mission)?.mission.status !== "draft") return r
+        const items = M.listOpenItems(mission, { status: "open" })
+        if (items.length === 0) return r
+        const content = r.content.map((c, i) => (i === 0 && c.type === "text" ? { ...c, text: `${c.text}\n${openItemsLine(items)}` } : c))
+        return { ...r, content, structuredContent: { ...sc, openItems: items } }
+      },
+    }
+  }
+
+  /**
+   * 1.3.7 row 106 (spec B1 5.3): `studio_mission_record_finding {item}` opens `{text, owner, row?, finding?}` or closes
+   * `{id, status: closed, note, decision?}` a B4 open item. The store rules apply (open-items.ts row 57): an open mission
+   * for an open, SEC R-03 for closing an owner item (attested from this request only, never an argument).
+   */
+  async function recordOpenItem(a: Record<string, unknown>, s: HostToolSession): Promise<{ text: string; data: Record<string, unknown> }> {
+    const tool = "studio_mission_record_finding"
+    const mission = a.mission as string
+    const item = a.item as Record<string, unknown>
+    const closing = item.id !== undefined
+    const allowed = closing ? ["id", "status", "note", "decision"] : ["text", "owner", "row", "finding"]
+    const extra = Object.keys(item).find((k) => !allowed.includes(k))
+    if (extra !== undefined) throw argumentIssue(tool, `/item/${extra}`, "additionalProperties", closing ? "a close sends {id, status: closed, note, decision?} only" : "an open sends {text, owner, row?, finding?} only (no id)")
+    const missing = (closing ? ["status", "note"] : ["text", "owner"]).find((k) => item[k] === undefined)
+    if (missing !== undefined) throw argumentIssue(tool, `/item/${missing}`, "required", closing ? "a close needs status: closed and a note" : "an open needs text and owner (row or owner)")
+    const r = await write(dry(a), (tx) =>
+      closing
+        ? M.closeOpenItem(tx, mission, item.id as string, { note: item.note as string, ...(typeof item.decision === "string" ? { decision: item.decision } : {}) }, writeOptions(a, s))
+        : M.addOpenItem(tx, mission, { text: item.text as string, owner: item.owner as MissionOpenItem["owner"], ...(typeof item.row === "string" ? { row: item.row } : {}), ...(typeof item.finding === "string" ? { finding: item.finding } : {}) }, writeOptions(a, s)),
+    )
+    const text = closing ? `open item ${r.id} closed in ${mission}${dryNote(a)}` : `open item ${r.id} opened (${r.owner === "owner" ? "owner" : `row ${r.row ?? "?"}`}) in ${mission}${dryNote(a)}`
+    return { text, data: { item: r, dryRun: dry(a) } }
+  }
+
   return [
     tool(
       "studio_mission_create",
@@ -426,7 +660,9 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
         const unavailable = libraryUnavailable("studio_mission_create", input.id, match("").reason)
         const missionHits = unavailable === undefined ? match(input.title ?? "").domains : []
         const r = await write(dry(a), (tx) => {
-          const out = M.create(tx, input, writeOptions(a, s))
+          const out = M.create(tx, input, planWriteOptions(a, s))
+          // 1.3.7 row 104 (B6, spec B1 9): a reuse wrote nothing, so no knowledge is matched into the existing mission.
+          if (out.reused) return { ...out, knowledge: undefined }
           const rows = unavailable !== undefined ? [] : (input.rows ?? []).filter((row) => row.status !== "dropped").flatMap((row) => {
             const hits = match(row.title).domains
             const knowledge = mergeRowKnowledge(undefined, hits)
@@ -436,8 +672,17 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
           })
           return { ...out, knowledge: { rows, mission: missionHits, ...(unavailable !== undefined ? { unavailable } : {}) } }
         })
-        const lines = knowledgeLines(r.knowledge, r.id)
-        return { text: `mission ${r.id} created as ${r.status}: ${r.rows} rows, ${r.waves.length} waves${dryNote(a)}${lines.length > 0 ? `\n${lines.join("\n")}` : ""}`, data: { ...r, issues: [], dryRun: dry(a) } }
+        if (r.reused) {
+          const { knowledge: _k, ...reused } = r
+          return { text: `${reuseText(r.id, r.status)}${dryNote(a)}`, data: { ...reused, issues: [], dryRun: dry(a) } }
+        }
+        // 1.3.7 row 104 (spec B1 2.1): A5 warnings, one line each (cap 6, then "N more"); data.planWarnings from the store.
+        // 1.3.7 row 106 (spec B2 3.1, RC-14): a follow-up names its parent's carried findings and items; the project register
+        // is read after the create job committed (not on dryRun: nothing was committed).
+        const reg = r.carried && !dry(a) ? await registerFor(r.id, s) : undefined
+        const carried = r.carried ? [`parent ${r.carried.parent}: ${carriedFindingsLine(r.carried.findings)}`, ...(r.carried.openItems.length > 0 ? [openItemsLine(r.carried.openItems)] : []), ...(reg ? [registerLine(reg)] : [])] : []
+        const lines = [...(r.knowledge ? knowledgeLines(r.knowledge, r.id) : []), ...planWarningLines(r.planWarnings ?? []), ...carried]
+        return { text: `mission ${r.id} created as ${r.status}: ${r.rows} rows, ${r.waves.length} waves${dryNote(a)}${lines.length > 0 ? `\n${lines.join("\n")}` : ""}`, data: { ...r, ...(reg ?? {}), issues: [], dryRun: dry(a) } }
       },
     ),
     tool(
@@ -467,6 +712,14 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
         if (include?.includes("requests")) extra.requests = M.listDecisionRequests(id)
         if (include?.includes("checkpoints")) extra.checkpoints = M.listCheckpoints(id)
         if (include?.includes("messages")) extra.messages = M.listMessages(id)
+        // 1.3.7 row 104 (spec B1 7): the full children per row that has any; derived.children carries the counts.
+        if (include?.includes("children"))
+          extra.children = Object.fromEntries(
+            (got.mission.rows ?? []).flatMap((r): Array<[string, MissionRowChild[]]> => {
+              const kids = M.listRowChildren(id, r.id)
+              return kids.length > 0 ? [[r.id, kids]] : []
+            }),
+          )
         // Row 126 (spec mission control §8 G1, G3).
         const tail = typeof a.messagesTail === "number" ? a.messagesTail : undefined
         // 1.2.8 row 31 (H-MC08): the deliverables are read for every get, so the text prints their full sha256; the
@@ -478,6 +731,10 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
           deliverables = readDeliverables(q, id, rowIds, M) // row 136b: sync, the store's one rule; row 147: mayClose = M.closeRefusal
         })
         if (include?.includes("deliverables")) extra.deliverables = deliverables
+        // 1.3.7 row 66 (B9 / D1, spec D SD-9, 3.9): finalFiles (latest revision, present, absolute) with any include that
+        // has deliverables (no include = all); the key and the text lines only when there is one.
+        const finals = has("deliverables") ? finalFilesOf(deliverables) : []
+        if (finals.length > 0) extra.finalFiles = finals
         const detail = a.detail === true
         const d = got.derived
         const text = [
@@ -502,6 +759,7 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
             : []),
           // 1.2.8 row 31 (H-MC08): one line per deliverable output, full sha256, no truncation.
           ...deliverables.flatMap((dl) => dl.outputs.map((o) => `  deliverable ${o.finalFileName ?? o.fileName ?? o.fileId} sha256 ${o.sha256}${o.verified ? "" : " (unverified)"}`)),
+          ...finalFileLines(finals),
         ].join("\n")
         return { text, data: { mission, derived: d, ...extra } }
       },
@@ -535,62 +793,108 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
     tool(
       "studio_mission_approve",
       "Approve a mission",
-      "draft -> approved with a decision recorded by: user (§2.3), or, only while Swarm's autonomous mode setting is on (the person turns it on), by: controller with autonomous: true (shown as self-approved (autonomous); refused AUTONOMOUS_MODE_OFF otherwise); other controller decisions are refused (APPROVAL_NEEDS_USER_DECISION), as is a mission without rows (MISSION_EMPTY). Writes a status snapshot.",
+      // 1.3.7 row 101 (spec B1 3.4): the refusal list now names the RC-1 rules R0-R4 (store: approve-guard.ts, row 92), within the 450 cap.
+      "draft -> approved under the person's approve (by: user, §2.3); only while Swarm's autonomous mode is on (else AUTONOMOUS_MODE_OFF) under a by: controller decision with autonomous: true. Refused: other controller decisions, any once the person was asked (APPROVAL_NEEDS_USER_DECISION); a subagent (APPROVE_BY_SUBAGENT); an open approval request (APPROVAL_REQUEST_OPEN); a non-approve answer (APPROVAL_ANSWER_NOT_APPROVE); no rows (MISSION_EMPTY).",
       false,
       async (a, s) => {
         const r = await write(dry(a), (tx) => {
           const out = M.approve(tx, a.mission as string, a.decision as string, writeOptions(a, s))
-          return { ...out, approval: M.get(a.mission as string, tx)?.derived.approval }
+          // 1.3.7 row 106 (spec B1 5.2): the open items at the approval, only when there are any (1.3.6 reply otherwise).
+          const items = M.listOpenItems(a.mission as string, { status: "open" }, tx)
+          return { ...out, approval: M.get(a.mission as string, tx)?.derived.approval, ...(items.length > 0 ? { openItems: items } : {}) }
         })
         const how = r.approval?.autonomous ? " (self-approved (autonomous), decision by controller)" : ""
-        return { text: `mission ${r.id} approved under ${String(a.decision)} at ${r.approvedAt}${how}${dryNote(a)}`, data: { ...r, dryRun: dry(a) } }
+        return { text: `mission ${r.id} approved under ${String(a.decision)} at ${r.approvedAt}${how}${dryNote(a)}${r.openItems ? `\n${openItemsLine(r.openItems)}` : ""}`, data: { ...r, dryRun: dry(a) } }
       },
     ),
     tool(
       "studio_mission_set_status",
       "Change mission status",
-      "Mission status (§2.2): running, paused, done (all rows done or dropped) or cancelled (needs decision). done and cancelled are terminal; closing releases locks and withdraws open requests. done returns the decision register decisions {count, ids}; closing is not refused for a missing export. A Swarm close is refused MEMORY_INDEX_MISSING until the project memory holds the mission's index entry; other callers get warning MEMORY_INDEX_UNCHECKED.",
+      // 1.3.7 row 106 (spec B2 3.2 text, 414 chars): + the reopen of a done mission for the person's revision.
+      "Mission status (§2.2): running, paused, done (all rows done or dropped) or cancelled (needs decision). Closing releases locks and withdraws open requests; done returns decisions {count, ids}. A Swarm close may be refused MEMORY_INDEX_MISSING or DOC_REV_TARGET_OPEN. Reopen a done mission for the person's revision: to draft, extend {kind, reason, targetRev?}, quote (their exact chat words); same id and documents.",
       false,
       async (a, s) => {
+        const mission = a.mission as string
+        const extend = a.extend as ExtendArgs | undefined
+        const reopening = a.to === "draft"
+        // 1.3.7 row 106 (spec B2 3.2, RC-8): to draft and extend come together; quote only with them. Checked before the
+        // write job, so nothing is read or written for a malformed call.
+        if (reopening !== (extend !== undefined)) throw argumentIssue("studio_mission_set_status", "/extend", reopening ? "required" : "dependentRequired", reopening ? "to: draft reopens a done mission and needs extend {kind, reason, targetRev?}" : "extend is sent only with to: draft (reopen a done mission)")
+        if (a.quote !== undefined && !reopening) throw argumentIssue("studio_mission_set_status", "/quote", "dependentRequired", "quote is sent only with to: draft and extend (the person's words that ask for the reopen)")
         const r = await write(dry(a), (tx) => {
+          if (reopening) refuseReusedQuote(tx, mission, s)
           const out = M.setStatus(
             tx,
-            a.mission as string,
+            mission,
             a.to as never,
-            { ...(str(a, "decision") ? { decision: str(a, "decision") } : {}), ...(str(a, "supersededBy") ? { supersededBy: str(a, "supersededBy") } : {}), ...(str(a, "note") ? { note: str(a, "note") } : {}) },
+            {
+              ...(str(a, "decision") ? { decision: str(a, "decision") } : {}),
+              ...(str(a, "supersededBy") ? { supersededBy: str(a, "supersededBy") } : {}),
+              ...(str(a, "note") ? { note: str(a, "note") } : {}),
+              ...(extend ? { extend } : {}),
+              ...(str(a, "quote") ? { quote: str(a, "quote") } : {}),
+            },
             writeOptions(a, s),
+            // Host-read facts of a chat reopen (row 103 D103-1): this call's `_meta` userQuote and the session's file root.
+            reopening ? { ...(s.userQuote ? { userQuote: s.userQuote } : {}), fileRoot: s.fileRoot } : {},
           )
+          // 1.3.7 row 106: a reopen lists the open items with their rows (the carried list names the owner only).
+          if (reopening) return { ...out, items: M.listOpenItems(mission, { status: "open" }, tx) }
           // 1.2.6 row 89 (W-16 option A, N-068): done returns the store's decision register; no new refusal path.
           if (out.to !== "done") return out
-          const ids = (M.get(a.mission as string, tx)?.mission.decisions ?? []).map((d) => d.id)
+          const ids = (M.get(mission, tx)?.mission.decisions ?? []).map((d) => d.id)
           return { ...out, decisions: { count: ids.length, ids } }
         })
+        if ("items" in r) {
+          // 1.3.7 row 106 (A6, RC-14): the register is read after the reopen job committed (not on dryRun).
+          const { items, ...out } = r
+          const reg = dry(a) ? undefined : await registerFor(mission, s)
+          const lines = [
+            `mission ${out.id}: done -> draft (reopened: extension ${out.extension}, ${extend!.kind}, decision ${out.decision} ${out.proof === "chat" ? "from chat" : "attested"})${out.targetRev ? `; target Rev ${out.targetRev}` : ""}${dryNote(a)}`,
+            carriedFindingsLine(out.carried?.findings ?? []),
+            ...(items.length > 0 ? [openItemsLine(items)] : []),
+            ...(reg ? [registerLine(reg)] : []),
+            "next: add or change rows in draft, then the person approves the extended plan",
+          ]
+          return { text: lines.join("\n"), data: { ...out, ...(reg ?? {}), dryRun: dry(a) } }
+        }
         const reg = "decisions" in r && r.decisions ? `; decisions ${r.decisions.count}: ${r.decisions.ids.join(", ") || "-"}` : ""
+        // 1.3.7 row 106 (spec B1 5.2, B2 3.1): an extension closed or abandoned says so; a done close names the owner's to-dos.
+        const ext = r.outcome === "abandoned" ? ` (extension ${r.extension} abandoned: the earlier approval and close are restored)` : r.outcome === "closed" ? ` (extension ${r.extension} closed)` : ""
+        const todo = r.to === "done" ? ownerTodo(r.openItems) : ""
+        const itemLine = r.to === "done" && r.openItems ? `\n${openItemsLine(r.openItems)}` : ""
+        // 1.3.7 row 66 (B9 / D1, spec D SD-9, 3.9): a done reply names the final files by absolute path (read after the
+        // job committed); key and lines only when there is one.
+        const finals = r.to === "done" ? await read((q) => readFinalFiles(q, mission)) : []
+        const fin = finals.length > 0 ? { finalFiles: finals } : {}
+        const finLines = finalFileLines(finals).map((l) => `\n${l}`).join("")
         if (r.unchanged) {
           // 1.2.6 FX-7 (M3 N2): a no-op move writes nothing, so a note / decision / supersededBy given with it is not
           // recorded; say so instead of dropping it silently.
           const dropped = (["note", "decision", "supersededBy"] as const).filter((k) => str(a, k))
           const lost = dropped.length > 0 ? `; ${dropped.join(", ")} not recorded (use studio_mission_update_row note or studio_mission_record_decision)` : ""
-          return { text: `mission ${r.id}: already ${r.to}, unchanged (no event, no snapshot)${lost}${reg}${dryNote(a)}`, data: { ...r, dryRun: dry(a) } }
+          return { text: `mission ${r.id}: already ${r.to}, unchanged (no event, no snapshot)${lost}${reg}${dryNote(a)}${finLines}`, data: { ...r, ...fin, dryRun: dry(a) } }
         }
         // 1.2.8 row 39 (MEM-e, D-M2): a done close without a usable Swarm memory lookup for this mission succeeds with a warning.
         if (r.to === "done" && s.memoryIndex?.missionId !== r.id) {
           const warning = { code: "MEMORY_INDEX_UNCHECKED", message: MEMORY_INDEX_UNCHECKED_TEXT }
-          return { text: `mission ${r.id}: ${r.from} -> ${r.to}${reg}; warning MEMORY_INDEX_UNCHECKED: ${MEMORY_INDEX_UNCHECKED_TEXT}${dryNote(a)}`, data: { ...r, dryRun: dry(a), warning } }
+          return { text: `mission ${r.id}: ${r.from} -> ${r.to}${ext}${reg}${todo}; warning MEMORY_INDEX_UNCHECKED: ${MEMORY_INDEX_UNCHECKED_TEXT}${dryNote(a)}${itemLine}${finLines}`, data: { ...r, ...fin, dryRun: dry(a), warning } }
         }
-        return { text: `mission ${r.id}: ${r.from} -> ${r.to}${reg}${dryNote(a)}`, data: { ...r, dryRun: dry(a) } }
+        return { text: `mission ${r.id}: ${r.from} -> ${r.to}${ext}${reg}${todo}${dryNote(a)}${itemLine}${finLines}`, data: { ...r, ...fin, dryRun: dry(a) } }
       },
     ),
     tool(
       "studio_mission_update_row",
       "Update mission rows",
       // 1.3.3 row 147 (S4): names every done gate within the 450-character cap (acquire?/release? stay in the input schema).
-      `Patches {id, status?, note?, decision?, set?, add?, retire?, checkpoint?} (results[] each). ${ROW_RUNNING_DONE_RULE}; blocked/dropped need a note; done still passes the output gate (OUTPUT_UNVERIFIED), DELIVERABLE_NOT_IN_PROJECT (needs-review too), KNOWLEDGE_NOT_CONSULTED (or knowledgeReason); labels awaiting a person close with a marker. Owner instruction in messages[] is never executed.`,
+      // 1.3.7 row 101 (B5): + replaces?; two clauses shortened to stay within the cap.
+      `Patches {id, status?, note?, decision?, set?, add?, replaces?, retire?, checkpoint?} (results[]). ${ROW_RUNNING_DONE_RULE}; blocked/dropped: note; done still passes the output gate (OUTPUT_UNVERIFIED), DELIVERABLE_NOT_IN_PROJECT (needs-review too), KNOWLEDGE_NOT_CONSULTED (or knowledgeReason); labels awaiting a person close with a marker. Owner instruction in messages[] is never executed.`,
       false,
       async (a, s) => {
         const mission = a.mission as string
-        const o = writeOptions(a, s)
-        const patches = (Array.isArray(a.rows) ? a.rows : []) as Array<RowPatch & { checkpoint?: { n: number; m: number; label?: string } }>
+        // 1.3.7 row 104 (C40): planDefaults on every update_row, so an add or a draft set of a prose output refuses PV-09.
+        const o = planWriteOptions(a, s)
+        const patches = (Array.isArray(a.rows) ? a.rows : []) as Array<RowPatch & { checkpoint?: { n: number; m: number; label?: string }; children?: RowChildPatch[] }>
         const messages = (Array.isArray(a.messages) ? a.messages : []) as NewMissionMessage[]
         if (messages.some((m) => m.from === "owner")) refuseUnattested("studio_mission_update_row", s, mission, undefined, "only the person writes an owner message, from Mission Control in the Swarm app (this request is not attested)")
         // 1.3.3 row 101 (KL-2 item 1): the store matches a starting row again (setKnowledgeMatcher above); the reply lists
@@ -599,12 +903,29 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
         const unavailable = starts ? libraryUnavailable("studio_mission_update_row", mission, rowKnowledgeMatcher(opts)("").reason) : undefined
         const r = await write(dry(a), (tx) => {
           let out: RowPatchJobResult = { changed: [], results: [], waves: [], ready: [] }
-          const stripped = patches.map(({ checkpoint: _c, ...p }) => p)
+          // 1.3.7 row 104 (spec B1 7): `children` is stripped like `checkpoint` and applied after the row patch.
+          const stripped = patches.map(({ checkpoint: _c, children: _k, ...p }) => p)
           const rowPatches = stripped.filter((p) => Object.keys(p).length > 1)
-          if (rowPatches.length > 0) out = M.updateRows(tx, mission, rowPatches, str(a, "decision") ? { decision: str(a, "decision") } : {}, o)
+          // 1.3.7 row 146: a done patch refused by the merge check is not sent to the store and is reported like a store
+          // refusal (row 85: results stay aligned with rowPatches). A call in which every row patch is refused throws the
+          // first refusal unchanged, as updateRows does, so CHAPTER_INCOMPLETE reaches the reply with details.chapters.
+          const merge = mergeCheckRefusals(tx, M, mission, rowPatches)
+          const toStore = rowPatches.filter((p) => !merge.has(p))
+          if (merge.size > 0 && toStore.length === 0) throw merge.get(rowPatches.find((p) => merge.has(p))!)!
+          if (toStore.length > 0) out = M.updateRows(tx, mission, toStore, str(a, "decision") ? { decision: str(a, "decision") } : {}, o)
+          if (merge.size > 0) {
+            const stored = [...out.results]
+            out = { ...out, results: rowPatches.map((p): RowPatchResult => (merge.has(p) ? mergeRefusalResult(p, merge.get(p)!) : stored.shift()!)) }
+          }
           // Row 85 (MC-07): a refused patch's checkpoint is not recorded (results align with rowPatches by index).
           const refusedPatch = new Set(rowPatches.filter((_p, i) => out.results[i]?.ok === false))
           const checkpoints = patches.filter((p, i) => p.checkpoint && !refusedPatch.has(stripped[i])).map((p) => ({ row: p.id, ...M.recordCheckpoint(tx, mission, p.id, p.checkpoint!, o) }))
+          // 1.3.7 row 104 (spec B1 7, RC-5): children of a refused row patch are not applied (as checkpoints); a children
+          // refusal (cap per row, move, ROW_CLOSED, DONE_WITHOUT_START, child evidence) refuses the whole call.
+          const children = patches
+            .filter((p, i) => Array.isArray(p.children) && p.children.length > 0 && !refusedPatch.has(stripped[i]))
+            .map((p) => ({ row: p.id, changes: M.applyChildren(tx, mission, p.id, p.children!, o) }))
+            .filter((c) => c.changes.length > 0)
           const posted = messages.map((m) =>
             m.from === "owner" && m.to === "controller" && m.kind === "instruction" ? M.ownerInstruction(tx, mission, m.text, m.row ? { row: m.row } : {}, o) : M.postMessage(tx, mission, { ...m, ...(o.actor ? { actor: o.actor } : {}) }, o),
           )
@@ -615,26 +936,32 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
           const started = rowPatches.flatMap((p, i) =>
             p.status === "running" && out.results[i]?.ok ? [{ row: p.id, domains: (M.rowContract(mission, p.id, tx).knowledge?.domains ?? []).map((d) => ({ domain: d.domain, firstFile: d.firstFile })) }] : [],
           )
-          return { ...out, checkpoints, messages: posted, started }
+          return { ...out, checkpoints, messages: posted, started, children }
         })
         const refused = r.results.filter((x) => !x.ok).map((x) => `${x.id} ${x.code}${x.noteSaved ? " (note saved)" : ""}`)
         // 1.3.3 row 17 (MC-4, ruling 3): a patch refused inside an accepted call gets the same `corrected` or `fields`
         // as a refused call, for a call that holds that patch alone (the applied patches are not sent again).
-        const sent = patches.filter((p) => Object.keys(p).some((k) => k !== "id" && k !== "checkpoint"))
+        // 1.3.7 row 104: `children` is not a row-patch field either (a children-only patch has no result).
+        const sent = patches.filter((p) => Object.keys(p).some((k) => k !== "id" && k !== "checkpoint" && k !== "children"))
         const fixes: string[] = []
         const results = r.results.map((x, i) => {
           const fix = x.ok || !sent[i] ? {} : patchCorrection(mission, str(a, "decision"), sent[i] as unknown as Record<string, unknown>, x.code ?? "", x.message ?? "")
           if (fix.corrected) fixes.push(`corrected (row ${x.id}, a call of its own): ${JSON.stringify(fix.corrected)}`)
           else if (fix.fields) fixes.push(`fields (row ${x.id}, in a call of its own): ${JSON.stringify(fix.fields)}`)
-          return { ...x, ...(fix.corrected ? { corrected: fix.corrected } : {}), ...(fix.fields ? { fields: fix.fields } : {}) }
+          // 1.3.7 row 101: the hint of a 1.3.7 patch refusal (PATCH_HINT_CODES), with its details clause when the result
+          // carries details (row 146's merge refusal does; store patch refusals carry none yet).
+          const hint = !x.ok && !fix.corrected && !fix.fields && PATCH_HINT_CODES.has(x.code ?? "") ? nextCall(x.code!, "studio_mission_update_row", (x as { details?: Record<string, unknown> }).details) : undefined
+          if (hint !== undefined) fixes.push(`next (row ${x.id}): ${hint}`)
+          return { ...x, ...(fix.corrected ? { corrected: fix.corrected } : {}), ...(fix.fields ? { fields: fix.fields } : {}), ...(hint !== undefined ? { next: hint } : {}) }
         })
         // 1.3.3 row 101 (row 66 request, ruling C25): a row closed with the awaiting-human marker says so on the text line too.
         const marks = r.results.flatMap((x) => (x.ok && x.message ? [x.message] : []))
         const started = r.started.length > 0 ? { rows: r.started, ...(unavailable !== undefined ? { unavailable } : {}) } : undefined
-        const extra = [...fixes, ...marks, ...(started ? knowledgeLines(started, mission) : [])]
+        // 1.3.7 row 104: A5 warnings of the rows added or set (data.planWarnings from the store) and the children moves.
+        const extra = [...fixes, ...marks, ...(started ? knowledgeLines(started, mission) : []), ...planWarningLines(r.planWarnings ?? []), ...childLines(r.children)]
         const text = `mission ${mission}: rows changed ${r.changed.join(", ") || "-"}${refused.length > 0 ? `; refused ${refused.join(", ")}` : ""}; checkpoints ${r.checkpoints.length}; messages ${r.messages.length}; ready ${r.ready.join(", ") || "-"}${dryNote(a)}${extra.length > 0 ? `\n${extra.join("\n")}` : ""}`
-        const { started: _started, ...rest } = r
-        return { text, data: { ...rest, results, dryRun: dry(a), ...(started ? { knowledge: started } : {}) } }
+        const { started: _started, children: kids, ...rest } = r
+        return { text, data: { ...rest, results, dryRun: dry(a), ...(started ? { knowledge: started } : {}), ...(kids.length > 0 ? { children: kids } : {}) } }
       },
     ),
     tool(
@@ -652,9 +979,10 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
     tool(
       "studio_mission_record_finding",
       "Record a finding",
-      "Upsert a finding by id {id, severity, title, sourceRow, ownerRow?, status, decision?, evidence?} (§5.3): open needs ownerRow; accepted and deferred need a decision.",
+      "Upsert a finding by id {id, severity, title, sourceRow, ownerRow?, status, decision?, evidence?} (§5.3): open needs ownerRow; accepted and deferred need a decision. Or item (B4 open item, not with finding): open {text, owner: row|owner, row?, finding?}, close {id, status: closed, note, decision?}; the person closes an owner item.",
       false,
       async (a, s) => {
+        if (a.item !== undefined) return recordOpenItem(a, s)
         const r = await write(dry(a), (tx) => M.recordFinding(tx, a.mission as string, a.finding as never, writeOptions(a, s)))
         return { text: `finding ${r.id} is ${r.status}${dryNote(a)}`, data: { ...r, dryRun: dry(a) } }
       },
@@ -662,15 +990,16 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
     tool(
       "studio_mission_export",
       "Export a mission to /docs",
-      `Render the §9 Markdown files of a mission (blueprint, status, decisions, delegation trail). write: true writes under <session root>/docs/<mission>/ only, in numbered folders (01_identification .. 11_deliverables); a folder holding an older unnumbered export keeps it (folderLayout: legacy), nothing moved. An existing file is FILE_EXISTS unless overwrite (backup first in that folder's ${BACKUP_DIR_NAME}/; backupResidue counts them).`,
+      `Render the §9 Markdown files of a mission (blueprint, status, decisions, delegation trail, README of final files). write: true writes under <project>/docs/<mission>/ only, in numbered folders (01_identification .. 11_deliverables); a folder holding an older unnumbered export keeps it (folderLayout: legacy), nothing moved. An existing file is FILE_EXISTS unless overwrite (backup first in that folder's ${BACKUP_DIR_NAME}/; backupResidue counts them).`,
       false,
       async (a, s) => {
         const mission = a.mission as string
         requireMission(mission)
         if (!opts.exporter) throw new MissionToolError("EXPORT_NOT_AVAILABLE", "the /docs export renderer is not installed in this build (row 120)", { mission })
         const files = (Array.isArray(a.files) ? a.files : [...EXPORT_FILES]) as ExportFile[]
-        const rendered = await opts.exporter({ mission, files, store })
-        const base = path.join(s.fileRoot, "docs", mission)
+        // 1.3.7 row 66 (spec D SD-7, X-03; SEC x08): the mission's project folder when it is the session folder or inside
+        // it (M1) and no older export sits only under the session folder; otherwise <session root>/docs/<mission>/.
+        const base = exportBase(M.get(mission)?.mission.project?.dir, s.fileRoot, mission, nfs)
         // 1.2.7 row 28 (U-6, U1/Q3): new exports use the numbered folders; a folder that already holds a 1.2.6 export
         // (identification/02_structured_rows.md or decisions/decisions.md) and no 01_identification/ or 09_decisions/
         // keeps the legacy paths. Nothing is renamed, moved or deleted; the path guards below are unchanged.
@@ -678,16 +1007,22 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
         const numberedDirs = [path.dirname(EXPORT_PATHS.blueprint), path.dirname(EXPORT_PATHS.decisions)]
         const folderLayout: "numbered" | "legacy" =
           legacyFiles.some((p) => nfs.exists(path.join(base, p))) && !numberedDirs.some((d) => nfs.exists(path.join(base, d))) ? "legacy" : "numbered"
+        const rendered = await opts.exporter({ mission, files, store, records: folderLayout === "legacy" ? LEGACY_EXPORT_PATHS : EXPORT_PATHS })
         const keyOf = new Map((Object.keys(EXPORT_PATHS) as ExportFileKey[]).map((k) => [EXPORT_PATHS[k] as string, k]))
-        const out = rendered.map((f0) => {
+        const all = rendered.map((f0) => {
           const k = keyOf.get(f0.path)
           const f = folderLayout === "legacy" && k ? { ...f0, path: LEGACY_EXPORT_PATHS[k] } : f0
           const rel = path.normalize(f.path)
           if (path.isAbsolute(rel) || rel.startsWith("..")) throw new MissionToolError("PATH_OUTSIDE_ROOT", "export path leaves docs/<mission>/", { path: f.path })
           const bytes = Buffer.from(f.markdown, "utf8")
           const sha256 = createHash("sha256").update(bytes).digest("hex")
-          return { path: path.join("docs", mission, rel), abs: path.join(base, rel), bytes: bytes.length, sha256, markdown: f.markdown, data: bytes }
+          const abs = path.join(base, rel)
+          return { key: k, path: path.relative(s.fileRoot, abs).split(path.sep).join("/"), abs, bytes: bytes.length, sha256, markdown: f.markdown, data: bytes }
         })
+        // 1.3.7 row 66 (spec D X-06): a README.md without the marker line (or not a plain file) is the person's: skipped,
+        // never written or backed up. A marked one is an export file like the others (FILE_EXISTS / .bak, SEC x09).
+        const skipped = all.filter((f) => f.key === "readme" && handWrittenReadme(f.abs, nfs)).map((f) => EXPORT_PATHS.readme)
+        const out = skipped.length > 0 ? all.filter((f) => f.key !== "readme") : all
         // 1.2.9 row 38 (AC-A12b, N9-061): backupRemoved = old backups of the file that retention removed on this write.
         const backups = new Map<string, { backup: string | null; backupResidue: number; backupRemoved: number }>()
         if (a.write === true) {
@@ -707,54 +1042,30 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
         const residue = [...backups.values()].reduce((n, b) => n + b.backupResidue, 0)
         const removed = [...backups.values()].reduce((n, b) => n + b.backupRemoved, 0)
         const bakNote = a.write === true && a.overwrite === true ? `; backups in ${BACKUP_DIR_NAME}/, backupResidue ${residue}, backupRemoved ${removed}` : ""
-        return { text: `${listed.length} files${a.write === true ? ` written under ${base}` : " (not written)"} (folders: ${folderLayout}): ${listed.map((f) => f.path).join(", ")}${bakNote}`, data: { files: listed, written: a.write === true, folderLayout } }
-      },
-    ),
-    tool(
-      "studio_mission_request_decision",
-      "Request a decision",
-      "C57 (a): open a decision request {id D-<n>, question, context? (one line), options 2-8 {id, label, consequence}, recommended?, blockingRows?}. Blocking rows cannot go running while it is open (DECISION_PENDING); their status is not changed.",
-      false,
-      async (a, s) => {
-        const issues = placementGroupIssues(a.request as NewDecisionRequest, requireMission(a.mission as string).mission.project.dir, nfs)
-        if (issues.length > 0) throw new MissionToolError("SCHEMA_INVALID", "the placement groups do not match the mission's folder", { def: "studio_mission_request_decision input", issues })
-        // 1.3.3 row 62 (ST-9, U20): a label-check request the person could not answer is refused here (labels-check.ts).
-        const labels = await checkLabelsRequest({ store }, a.mission as string, a.request as never)
-        if (labels.issues.length > 0) throw new MissionToolError("SCHEMA_INVALID", "the label-check request cannot be answered as sent", { def: "studio_mission_request_decision input", issues: labels.issues })
-        // 1.3.5 row RV-4 (spec 04 §1.6.3, U17): an issue-letter request is checked here (doc-rev-issue.ts).
-        await checkDocRevIssueRequest({ store }, a.mission as string, a.request as never)
-        const r = await write(dry(a), (tx) => M.requestDecision(tx, a.mission as string, a.request as never, writeOptions(a, s)))
-        return { text: `decision request ${r.id} open: ${r.question} (blocks ${(r.blockingRows ?? []).join(", ") || "-"})${dryNote(a)}${labels.note}`, data: { request: r, dryRun: dry(a) } }
-      },
-    ),
-    tool(
-      "studio_mission_answer_decision",
-      "Answer a decision request",
-      "C57 (a): answer an open request once {request, option, by user|controller, decisionId U<n>|C<n>, date?, text?}: records the decision and releases the blocking rows (returned in released). withdraw: true withdraws it instead.",
-      false,
-      async (a, s) => {
-        const mission = a.mission as string
-        const request = a.request as string
-        const o = writeOptions(a, s)
-        if (a.withdraw === true) {
-          const extra = ["option", "by", "decisionId", "date", "text"].filter((k) => a[k] !== undefined)
-          if (extra.length > 0) throw new MissionToolError("SCHEMA_INVALID", "withdraw takes no answer fields", { def: "studio_mission_answer_decision input", fields: extra })
-          const r = await write(dry(a), (tx) => M.withdrawDecision(tx, mission, request, o))
-          return { text: `decision request ${r.id} withdrawn${dryNote(a)}`, data: { request: r, released: [], dryRun: dry(a) } }
+        const skipNote = skipped.length > 0 ? `; ${EXPORT_PATHS.readme} is hand-written; final files are listed in status_tasks.md` : ""
+        return {
+          text: `${listed.length} files${a.write === true ? ` written under ${base}` : ` (not written; base ${base})`} (folders: ${folderLayout}): ${listed.map((f) => f.path).join(", ")}${bakNote}${skipNote}`,
+          data: { files: listed, written: a.write === true, folderLayout, ...(skipped.length > 0 ? { skipped } : {}) },
         }
-        const missing = ["option", "by", "decisionId"].filter((k) => a[k] === undefined)
-        if (missing.length > 0) throw new MissionToolError("SCHEMA_INVALID", "an answer needs option, by and decisionId", { def: "studio_mission_answer_decision input", missing })
-        // 1.2.9 row 50 (AC-C01 case a): an unattested by: user answer is refused (1.2.8 recorded it with the N8-462 label).
-        if (a.by === "user") refuseUnattested("studio_mission_answer_decision", s, mission, request)
-        // 1.2.8 row 45b (SR8-05, N8-461): provenance from the session, never from the arguments.
-        const answer = { ...pick(a, ["option", "by", "decisionId", "date", "text"]), via: s.agentId, attested: s.attested === true } as never
-        // 1.3.3 row 62 (ST-9, U20): a label check is answered by the person only; the user's approval raises labels_verified.
-        // 1.3.5 row RV-4 (U17): an issue-letter request is answered by the person only; the approval writes the next letter.
-        const call = { mission, request, by: a.by, session: s, dryRun: dry(a) }
-        const r = await withDocRevIssue({ store, log: opts.log }, call, () => withLabelsCheck({ store, log: opts.log, now }, call, () => write(dry(a), (tx) => M.answerDecision(tx, mission, request, answer, o))))
-        return { text: `decision request ${request} answered ${String(a.option)} -> ${r.decision.id}; released ${r.released.join(", ") || "-"}${dryNote(a)}${labelsCheckText(r.labelsCheck)}${docRevIssueText(r.docRevIssue)}`, data: { ...r, dryRun: dry(a) } }
       },
     ),
+    // 1.3.7 row 107 (spec B2 2.4, REC A-4): request_decision and answer_decision live in decision-tools.ts, spread at
+    // their slots so MISSION_TOOL_NAMES order holds and studio_mission_place stays last.
+    ...decisionTools({
+      store,
+      M,
+      opts,
+      nfs,
+      now,
+      tool,
+      write,
+      dry,
+      dryNote,
+      refuseUnattested,
+      requireMission,
+      writeOptions,
+      placementIssues: (request, projectDir) => placementGroupIssues(request, projectDir, nfs),
+    }).map((t) => (t.name === "studio_mission_request_decision" ? withApprovalOpenItems(t) : t)),
     // 1.2.8 row 45 (PROJ-b, N8-142/N8-143). Row 45b (SR8-05): only an attested Mission Control session places a
     // mission; any other session is refused SESSION_NOT_ATTESTED (N8-460) before the store is read.
     tool(

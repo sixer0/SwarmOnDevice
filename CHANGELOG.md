@@ -1,11 +1,12 @@
-# Changelog Swarm 1.1.0 sampai 1.3.6
+# Changelog Swarm 1.1.0 sampai 1.3.7
 
-Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3, 1.3.4 dan 1.3.5 2026-11-18, bagian 1.3.5 dilengkapi 2026-11-19, bagian 1.3.6 2026-11-20) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
+Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3, 1.3.4 dan 1.3.5 2026-11-18, bagian 1.3.5 dilengkapi 2026-11-19, bagian 1.3.6 2026-11-20, bagian 1.3.7 2026-11-23) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
 
 Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); nomor rilis Swarm dibaca dari `SwarmRelease`. Mulai 1.2.0 versi app ikut nomor rilis Swarm.
 
 | Versi | Tanggal | Cara rilis | Fokus |
 |---|---|---|---|
+| 1.3.7 | 2026-11-23 | Patch menu dari 1.2.0 (satu berkas, `migration=forward`: Undo di menu ditolak sesudah dipasang; belum dibangun) | Alur misi enterprise, keutuhan Mission Control, keputusan tersinkron dengan chat, folder 11_deliverables, huruf revisi, hasil researcher tersimpan, judul, kunci dan catatan diagram di pita yang dicadangkan |
 | 1.3.6 | 2026-11-20 | Patch menu dari 1.2.0 (satu berkas; belum dibangun) | Tingkat permintaan G0-G3, agen analyst dan architect, enam skill bawaan, protokol tim, tipe misi design |
 | 1.3.5 | 2026-11-18 | Patch menu dari 1.2.0 (satu berkas; belum dibangun) | Add-in Office membaca seluruh dokumen dan mengubahnya di tempat (Word tracked changes, Excel langsung dengan Undo dan Revert), backlog T-02 sampai T-16, skill komunikasi dan lint bahasa Studio |
 | 1.3.4 | 2026-11-18 | Patch menu | Kebocoran memori render, render yang terputus, Restart dan buka ulang memori melanjutkan kerja agen, brief whats-new untuk 1.3.2 sampai 1.3.4 |
@@ -28,6 +29,67 @@ Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); 
 | 1.1.2 | 2026-11-05 | Patch menu (pertama) | Menu "Update from File…" |
 | 1.1.1 | 2026-11-04 | Installer | Mode otonom dengan persetujuan |
 | 1.1.0 | 2026-11-03 | Installer | Knowledge Library, pemasang tools, CLI `swarm` |
+
+---
+
+## 1.3.7 (2026-11-23)
+
+Rilis cara kerja misi besar, dibangun di branch `release/1.3.7` dari `320726ebaa` (kepala `release/1.3.6`). Pemilik melihat misi dokumen, desain, dan riset yang besar berjalan tanpa pegangan: baris ditutup dalam hitungan detik tanpa hasil, persetujuan datang dari subagen, jawaban di chat tidak tercatat di misi, berkas final tercecer, dan kunci diagram menimpa gambar. Jawabannya ada di lima kelompok yang disetujui pemilik (U1): alur misi enterprise, keutuhan Mission Control, keputusan yang tersinkron dengan chat, berkas final dan revisi, serta judul, kunci, dan catatan diagram. Basis data Mission Control mendapat satu migrasi baru (0012), sehingga patch ini dipasang sebagai `migration=forward` dan Undo di menu ditolak sesudah dipasang (lihat Batasan). Sampai catatan ini ditulis, kode sedang dikerjakan dan diuji per gelombang; aplikasi belum dibangun, belum dipasang, dan belum diuji langsung.
+
+**Alur misi enterprise**
+1. Skill bawaan baru `enterprise-mission` memandu pekerjaan dokumen, desain, dan riset tingkat G3 dari inventaris awal sampai revisi dan berkas final, dalam sebelas langkah (S0 sampai S10). Skill ini menggantikan bagian 8 dari draf skill `gsp-workflow-norms` (U3), dan jumlah skill bawaan naik dari 16 menjadi 17.
+2. Misi G3 tidak lagi dibatasi jumlah barisnya. Brief yang membatasi jumlah baris dianggap salah dan diangkat sebagai isu. Skill `swarm-grading` menunjuk ke skill baru ini, dan `swarm-workflow` mendapat satu baris penunjuk.
+3. Kartu architect mendapat tabel inventaris dengan rumus jumlah baris dan daftar periksa mandiri SR-1 sampai SR-8; kartu request-translator mendapat bagian kontrak cakupan.
+4. Rencana misi kini diperiksa saat dibuat dan saat baris ditambah (PV-01 sampai PV-10). Empat kesalahan ditolak dengan `PLAN_INVALID`: ketergantungan kontrak sintesis pada baris yang bukan spesifikasi, baris gerbang yang tidak dipegang controller, agen thinker di tingkat pekerja, dan output yang tidak menyebut berkas atau dokumen. Temuan lain hanya peringatan. Baris gerbang kini otomatis dipegang controller.
+
+**Keutuhan Mission Control**
+5. Hanya orang yang menyetujui misi, dan hanya lewat opsi yang berarti setuju. Persetujuan oleh subagen ditolak (`APPROVE_BY_SUBAGENT`), begitu pula persetujuan selagi permintaan keputusan masih terbuka (`APPROVAL_REQUEST_OPEN`) atau dengan jawaban yang bukan persetujuan (`APPROVAL_ANSWER_NOT_APPROVE`).
+6. Baris hanya boleh selesai dengan hasil nyata. Baris harus dijalankan dulu lalu ditutup di panggilan berikutnya (`DONE_WITHOUT_START`), dan output yang dinyatakan harus ada serta lebih baru dari saat baris dimulai (`OUTPUT_MISSING`, `OUTPUT_STALE`). Baris tanpa output yang dinyatakan ditandai belum terbukti. Bab dokumen yang belum lengkap ditolak saat digabung (`CHAPTER_INCOMPLETE`).
+7. Satu baris boleh dipecah menjadi paling banyak 40 anak, dan baris tidak bisa selesai selama ada anak yang masih terbuka (`CHILDREN_OPEN`).
+8. Hal terbuka dicatat sebagai temuan dengan item, dibawa ke misi lanjutan, dan hal milik pemilik hanya bisa ditutup oleh pemilik dengan keputusan yang tercatat sah.
+9. Sesudah persetujuan, rencana diubah dengan memensiunkan baris dan menambah baris pengganti. Menulis ulang agen, judul, output, fase, atau jenis baris di tempat ditolak (`ROW_REWRITE_REFUSED`).
+10. Satu id misi dipegang satu sesi (`MISSION_ID_TAKEN`). Pegangan yang lebih tua dari 6 jam ditampilkan sebagai basi, dan agen bertanya kepada orang sebelum mengambil alih.
+11. Panel Mission Control menunjukkan umur detak setiap baris, baris yang ditutup terlalu cepat atau macet, serta status "Idle, waiting for you" bila misi menunggu orang. Aplikasi memberi pemberitahuan saat misi selesai, menunggu orang, atau dibuka kembali.
+
+**Keputusan tersinkron dengan chat**
+12. Permintaan keputusan di misi dan jawaban di chat kini satu jalur: jawaban di salah satunya menutup keduanya. Agen mencatat jawaban chat dengan mengutip kata-kata orang persis, dan kutipan itu dicocokkan dengan pesan orang yang sebenarnya, bukan dengan pesan agen, ringkasan, atau hasil alat.
+13. Jawaban dari chat dicatat sebagai "User (chat, unattested)", tidak setara dengan jawaban di kartu. Jawaban chat tidak pernah menyetujui misi, tidak membuka gerbang, rilis, atau publikasi, dan tidak menutup hal milik pemilik. Kutipan pendek seperti "ok" hanya berlaku untuk opsi yang direkomendasikan atau opsi yang namanya disebut, dan satu kutipan tidak boleh dipakai untuk dua permintaan.
+14. Permintaan yang menggantikan permintaan lama menyebut yang lama, sehingga yang lama ditarik. Kartu keputusan muncul di dekat kolom ketik dengan label "Answered in chat" dan kutipannya ditampilkan sebagai teks biasa, dan kolom ketik menunjukkan berapa keputusan yang menunggu.
+15. Misi yang sudah selesai bisa dibuka kembali untuk revisi atau perluasan, tetapi hanya atas kata orang dan hanya ke draf, sehingga baris baru tetap perlu persetujuan orang. Pekerjaan lanjutan lain menjadi misi baru yang menunjuk misi induknya.
+
+**Berkas final dan huruf revisi**
+16. Berkas final kini disimpan di `docs/<misi>/11_deliverables/`, fase bernomor sesudah `10_report` (U2). Misi lama tetap memakai `deliverables/` dan tetap terbaca. Agen tidak boleh menulis sendiri ke folder itu atau ke akar folder misi lewat alat tulis (`MISSION_ROOT_WRITE`); hanya render yang menyalin ke sana.
+17. Render mengikuti misi dan baris yang sedang dikerjakan, dan bisa berjalan di latar dengan `wait` false lalu ditanya lewat `jobId`. Ekspor misi menulis `README.md` dan tidak menimpa folder berkas final. Kepala Mission Control dan panel deliverable menunjukkan berkas final terbaru, dan aplikasi desktop bisa membuka dan menunjukkannya di Finder.
+18. Revisi B atau C sebuah dokumen diminta lewat satu permintaan keputusan, dan orang menjawabnya di kartu. Bila orang meminta Rev B atau C di chat, agen mengajukan satu permintaan itu.
+19. Revisi Studio lama yang sudah digantikan hanya ditandai sesudah render seluruh dokumen yang terverifikasi; tidak ada yang dihapus (OQ-3).
+
+**Agen dan sesi**
+20. Jawaban akhir researcher kini disimpan otomatis ke `docs/<misi>/02_research/`.
+21. Setiap giliran dan setiap brief subagen dimulai dengan baris "Project folder:", sehingga agen tidak lagi mencari berkas proyek di Default Project. Berkas aturan yang dimuat dari luar proyek ditandai sebagai berkas di luar proyek.
+22. Eskalasi yang tidak dijawab atau jawabannya tidak sah kini menghasilkan `ESCALATION_NO_ANSWER` dengan alasannya; agen melanjutkan dan mencatat panggilan itu.
+
+**Diagram**
+23. Judul diagram menjadi bidang resmi dan berisi kesimpulan gambar; `notes` dicetak sebagai CATATAN; kunci dibuat otomatis dari simbol yang dipakai dengan label KETERANGAN (KEY dalam bahasa Inggris), dan `legend` bisa berupa pasangan simbol dan label. Contoh garis dan kotak kini tergambar di kunci, di SVG, PNG, HTML, dan DOCX.
+24. Judul, kunci, catatan, dan sumber mendapat pita yang dicadangkan sebelum simpul dan garis ditempatkan (U5). Kunci yang tidak muat dipecah ke lebih banyak kolom atau baris, tinggi gambar ditambah, atau ditolak dengan `DATUM-33-pita`, dan tidak pernah digambar di atas gambar.
+25. Gambar yang diekspor sendiri (SVG dan PNG) membawa judul, kunci, catatan, dan SUMBER. Lembar A3 dan A1 mendapat bingkai, kisi zona, dan blok judul. Pita tingkat diberi nomor bila muat. Kepadatan praktis naik menjadi 13 sampai 20 simpul pada lebar 166 mm dengan batas keras 25.
+26. Penomoran cadangan "Gambar 0.0" dihapus. Lint baru DATUM-40 dan DATUM-41 memberi pemberitahuan untuk kunci dan untuk judul yang hanya mengulang keterangan gambar. Halaman yang hampir kosong karena gambar kini dideteksi dan dilaporkan (`PAGE_NEAR_EMPTY`), belum dirapikan otomatis.
+
+**Versi**
+27. Versi rilis naik ke 1.3.7 di aplikasi desktop, Studio, dan lockfile, dan versi manifest add-in Office naik ke 1.0.0.6.
+
+**Batasan yang diketahui**
+- Undo di menu ditolak sesudah patch dipasang. Patch dari 1.2.0 ke 1.3.7 memakai `migration=forward` karena migrasi 0012 menambah tabel dan kolom di basis data Mission Control. Untuk kembali ke 1.3.6, langkah turun 0012 harus dijalankan dengan sengaja pada basis data yang sudah dicadangkan, lalu 1.3.6 dipasang. Bila sudah ada data baru, langkah turun itu perlu persetujuan kehilangan data dan membuang anak baris, hal terbuka, perluasan misi, asal keputusan, dan catatan berkas di `11_deliverables` (berkasnya sendiri tetap di disk).
+- Jawaban dari chat tidak terbukti berasal dari orang. Program lain milik pengguna yang sama di Mac ini, atau agen yang punya shell, masih bisa membuka sesi Swarm dan mengirim tanda yang dipalsukan, termasuk kutipan chat. Celah ini sudah ada di 1.3.6 untuk persetujuan mandiri mode otonom dan tidak dibuat oleh 1.3.7. Karena itu jawaban chat dibuat tanpa wewenang menyetujui, membuka gerbang, atau menutup hal milik pemilik. Penutupan celah ini (penjaga shell untuk jalur peluncur, atau kunci pemanggil per peluncuran) dijadwalkan untuk 1.3.8.
+- Sesi akar lain masih bisa menulis ke misi yang sedang dipegang sesi pertama; penolakannya kandidat 1.3.8.
+- Tidak ada penghapusan otomatis revisi Studio lama. Revisi hanya ditandai; penghapusan tetap tindakan operator (OQ-3).
+- Halaman yang hampir kosong hanya dideteksi dan dilaporkan; perapian otomatisnya pindah ke 1.3.8 (OQ-2).
+- Butir P3 pindah ke 1.3.8 (U4): transisi pending ke done dan kode error `update_row` (B7), penyelidikan cache prompt (C5), dan jenis diagram baru (F11). Kelompok E (HTML saksi dan penggantian gambar figur) tidak termasuk 1.3.7.
+- Penulisan ke `11_deliverables` lewat shell tidak dicegah; yang ditolak hanya alat tulis agen.
+- Pembacaan JSON dengan `python3` sebagai perintah baca tidak dibangun; perintah itu tetap ditolak.
+- Berkas aturan global Anda tercantum di `instructions` dalam `~/.config/swarm/swarm.jsonc` dan berada di `Documents/Default Project/docs/2026-11-09_gsp-workflow-adopsi-swarm/adopsi/install/gsp-core-rules.md`. Setiap sesi dan subagen membacanya, dan foldernya membuat agen mencari berkas proyek di Default Project. 1.3.7 menandainya sebagai berkas di luar proyek dan tidak mengubah konfigurasi Anda. Bila ingin, pindahkan berkas itu ke `~/.config/swarm/gsp-core-rules.md` dan ubah entrinya ke path itu.
+- Teks panduan tidak membuktikan perilaku. Alur misi enterprise, sinkron keputusan, dan pita diagram masih harus diuji langsung dengan misi sungguhan sesudah aplikasi dipasang.
+
+Sumber: `docs/2026-11-23_swarm_1_3_7_patch/` (identification/02_structured.md revisi 2, masterplan/01_specs_reconciliation.md, research/04_security_impact.md, masterplan/01_specs_c_runtime.md bagian 2.5, decisions/decisions.md, delegation_progress/rows/).
 
 ---
 

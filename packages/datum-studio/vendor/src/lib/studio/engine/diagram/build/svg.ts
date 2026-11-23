@@ -11,23 +11,21 @@
  * setelah atribut Python. Deterministik: tanpa jam, acak, atau I/O.
  */
 import type { DiagramFamily, LayoutFn, LintIssue, RoutedEdge, StudioDiagramV1, SvgResult } from "../../../contract";
+import { DiagramOverCapacity } from "../../figure-capacity"; // IP-3a (C41)
 import {
   APPARATUS_REQUIRED_COMMENT,
   captionSvg,
   checksRunOf,
-  keyLineTexts,
   nodeSymbolId,
   DASH_PATTERNS,
   DiagramDefect,
   diagramDefs,
   snapCeil,
-  drawsSvgKeyRow,
   EDGE_KINDS,
   edgeLabelSvg,
   edgePathSvg,
   escText,
   estTextMm,
-  footReserveMm,
   generatorComment,
   hopSvg,
   LATTICE_Y,
@@ -59,11 +57,24 @@ import {
   type ValidateSpecOptions,
 } from "../core";
 import { diagramFitActive, diagramFitNote, diagramFitRoute } from "../fit/state";
-import { footLines } from "./footwrap";
-import { measure, wrap } from "../../chart/core/textfit"; // row 54 (ST-5): note rows wrap to the sheet width
+// Swarm 1.3.7 row 69 (U5): bands reserved before placement; caption/SUMBER wrap (footwrap.ts rule) and note rows live there.
+import {
+  assertBandsClear,
+  assertBandsFit,
+  type BandEscape,
+  type BandOptions,
+  figureSourceText,
+  type FigureBands,
+  keyLayoutNote,
+  keySampleFallbackEntries,
+  keySampleTextOnlyNote,
+  noteBandLines,
+  reserveBands,
+} from "../core/bands";
+import type { KeyEntry } from "../core/key";
 import { routeSequenceMessages, type SequenceLayout } from "../layout-b";
 import { flowDirectionOf, flowSerialisedNote } from "../layout-a/flow";
-import { tierLabelSvgs, type TierLabelLayoutExtras } from "../layout-a/layered";
+import { tierLabelSvgs, tierNumberingNote, type TierLabelLayoutExtras } from "../layout-a/layered"; // row 69: 98b notice
 import { autoFitDiagram, type DiagramGeometryIssue } from "./autofit";
 import type { EdgeLabelPlan } from "../fit/labels";
 import { fitEdgeLabels, noteRows, planBands, shiftPlan, zoneClearOn, zoneGeom } from "./fitlabels";
@@ -72,7 +83,11 @@ import { poolFlowCrossesNotes, type SwimFrame, type SwimPool } from "../layout-b
 import { reorderPlaced } from "./order";
 import { capacityRetry, isCapacityReject, withAction } from "./capacity";
 import { crossingHops, routePlaced, routeStyleOfPath, type HoppedEdge } from "./route";
-import { canonicalSymbolId } from "../../symbols";
+import { canonicalSymbolId, symbolBody } from "../../symbols";
+// Swarm 1.3.7 row 96 (F3): key samples in the key band.
+import { BAND_DEFAULT_LABELS, type KeyCell, KEY_SAMPLE_GAP_MM, KEY_SAMPLE_MM } from "../core/bands";
+import { edgeDash, edgeStrokeWidth, escAttr, FACES, hatchLinesSvg } from "../core";
+import type { KeySample } from "../core/key";
 import { colourBudgetDetail, diagramColourSources, svgColourBudget } from "../core/colour"; // row 62 (T-06); 1.3.3 row 57 (ST-6)
 import { edgeArrowsOfPaths, edgeLineDash, nodeShadowSvg, type EdgeArrows } from "../core/svg"; // row 57 (VIS-7); row 57b: shared path-edge matching; row 57c: node shadow; 1.2.9 row 27: edgeLineDash
 import { labelAtBaseline, runOrder, spotClear } from "../fit/labels"; // row 57b (VIS-9); row 57c: runOrder, spotClear
@@ -110,7 +125,19 @@ export interface DiagramBuildReport {
    * KUNCI lines, SUMBER lines (after wrapping) and the furniture height in mm (caption, KUNCI, SUMBER).
    * Report only; the SVG bytes are unchanged.
    */
-  furniture?: { keyLines: number; sourceLines: number; heightMm: number; noteLines?: number };
+  furniture?: {
+    keyLines: number;
+    sourceLines: number;
+    heightMm: number;
+    noteLines?: number;
+    /** Swarm 1.3.7 row 69 (U5): lines of each reserved band; the key adds its columns and escape steps. */
+    bands?: {
+      title?: { lines: number };
+      notes?: { lines: number };
+      key?: { lines: number; columns: number; escape: BandEscape[] };
+      source?: { lines: number };
+    };
+  };
 }
 
 export interface DiagramSvgResult extends SvgResult {
@@ -156,14 +183,23 @@ export interface DiagramBuildOptions {
    * (`DEFAULT_NOTE_LABEL`), written like KUNCI and SUMBER; an English document can pass `NOTE`.
    */
   noteLabel?: string;
+  /**
+   * Swarm 1.3.7 row 86 (request row 97 -> render callers): the document block caption of this figure, passed to
+   * `validateSpec` so DATUM-41 (authored title vs caption, REPORT only) runs and travels in `report.geometry`. Absent =
+   * DATUM-41 does not run (direct diagram tools, raw v1 specs), so their reports are unchanged.
+   */
+  caption?: string;
+  /**
+   * Swarm 1.3.7 IP-3a (C38/C87-2): language of the automatic key's default labels ("data flow" in an English document,
+   * "aliran data" in an Indonesian one). Absent = "ID" (output unchanged).
+   */
+  keyLang?: "ID" | "EN";
 }
 
 /** Row 54 (ST-5): default label word of an author note row. */
 const DEFAULT_NOTE_LABEL = "CATATAN";
 /** Row 54: attribute on every line of an author note row; its value is the 1-based index of the entry in `notes[]`. */
 const NOTE_MARK_ATTR = "data-st-note";
-/** Row 54: a note is never cut; this only bounds the search of the wrap. Past it the last line holds the rest. */
-const NOTE_MAX_LINES = 40;
 
 /**
  * Swarm 1.3.3 row 54 (ST-5, gap matrix section 5 #5): the lines of the author's `notes[]`, top to bottom. One entry =
@@ -174,24 +210,9 @@ const NOTE_MAX_LINES = 40;
  * These are the AUTHOR's notes; the numbered edge-label notes the engine makes itself are `noteRows` (fitlabels.ts).
  */
 function specNoteLines(s: Pick<StudioDiagramV1, "notes">, W: number, label: string): Array<{ text: string; note: number }> {
-  const out: Array<{ text: string; note: number }> = [];
-  const pt = role("source_line").size;
-  const maxW = W - 0.5 - measure(" ", pt); // the label keeps its two spaces; the wrap counts one
-  (s.notes ?? []).forEach((entry, i) => {
-    if (typeof entry !== "string" || entry.trim() === "") return;
-    const one = `${label}  ${entry}`;
-    let lines = [one];
-    if (measure(one, pt) > W - 0.5) {
-      const r = wrap(`${label} ${entry}`, maxW, NOTE_MAX_LINES, { pt });
-      const squash = (t: string): string => t.replace(/\s+/g, "");
-      const head = `${label} `;
-      if (r.lines.length > 1 && r.lines[0].startsWith(head) && squash(r.lines.join("")) === squash(one)) {
-        lines = [`${label}  ${r.lines[0].slice(head.length)}`, ...r.lines.slice(1)];
-      }
-    }
-    for (const text of lines) out.push({ text, note: i + 1 });
-  });
-  return out;
+  // Swarm 1.3.7 row 69: the lines are made by core/bands.ts `noteBandLines` (moved there unchanged), so the notes band
+  // reserved before placement and the lines drawn here are the same function.
+  return noteBandLines(s, W, label);
 }
 
 /** Row 124 (CP-28/48): default caption label word (manual Rev A ID edition, DT-15). */
@@ -663,31 +684,40 @@ export function routeFor(s: StudioDiagramV1, p: Placement): { paths: RoutedEdge[
 }
 
 /**
- * Row 55 (ST-5): the engine prints the label "SUMBER" itself. When the author's first source text already starts with
- * that word (SUMBER, Sumber, sumber, Source; "Sources" too), strip the word and its separator so the label prints once;
- * the rest stays verbatim, in the author's case. With a colon or dash any case counts; without a separator only the
- * all-capitals word does, so "Sumber daya listrik ..." is not mistaken for a label. A text that merely contains the word
- * later is untouched.
+ * Row 55 (ST-5) `stripSourceLead` and the SUMBER line now live in core/bands.ts (row 69), so the estimate builds the
+ * same source band; re-exported here for the row 55 test seam.
  */
-/** @internal test seam */
-export function stripSourceLead(text: string): string {
-  const m = /^\s*(?:(?:sumber|sources?)\s*[:\u2013\u2014-]+\s*|(?:SUMBER|SOURCES?)(?=\s|$)\s*)/i.exec(text);
-  if (!m) return text;
-  const bare = !/[:\u2013\u2014-]/.test(m[0]);
-  if (bare && !/^\s*(?:SUMBER|SOURCES?)/.test(m[0])) return text;
-  return text.slice(m[0].length);
-}
+export { stripSourceLead } from "../core/bands";
 
-function sourcesOf(s: StudioDiagramV1): string[] {
-  if (Array.isArray(s.sources) && s.sources.length) return s.sources.map(String);
-  const src: unknown = s.source;
-  if (src === undefined || src === null) return [];
-  return Array.isArray(src) ? src.map(String) : [String(src)];
+/** Swarm 1.3.7 row 69: the band options of a build (same words as the drawing; core/estimate.ts passes the same). */
+function bandOptionsOf(s: StudioDiagramV1, opts: DiagramBuildOptions, grid: DiagramGrid, keyEntries?: readonly KeyEntry[]): BandOptions {
+  return {
+    ...(keyEntries !== undefined ? { keyEntries } : {}), // IP-3a (C41): the text-only fallback key
+    ...(opts.keyLang !== undefined ? { keyLang: opts.keyLang } : {}),
+    apparatus: s.apparatus ?? "page",
+    widthMm: Number(s.width_mm),
+    maxHeightMm: grid.maxHeightMm,
+    figureLabel: opts.figureLabel ?? DEFAULT_FIGURE_LABEL,
+    ...(opts.keyLabel !== undefined ? { keyLabel: opts.keyLabel } : {}),
+    noteLabel: opts.noteLabel ?? DEFAULT_NOTE_LABEL,
+    ...(opts.keyRowText ? { keyRowText: opts.keyRowText } : {}),
+    ...(opts.provenance ? { provenance: opts.provenance } : {}),
+  };
 }
 
 // ------------------------------------------------------------------ Swarm row 165P: figure apparatus order
 /** Swarm row 165P: attribute on each caption line of an `apparatus: "figure"` SVG (moved by `withCaptionAbove`). */
 export const CAPTION_MARK_ATTR = 'data-st-caption="1"';
+
+/**
+ * Swarm 1.3.7 row 86 (U5, spec F 2.3 step 6 / 2.8 register): the group that holds one band of a figure, or the drawing.
+ * The attribute carries no style, so a reader that ignores groups sees the same texts in the same order.
+ */
+export type BandGroup = "title" | "drawing" | "notes" | "key" | "source";
+export function bandOpen(kind: BandGroup): string {
+  return `<g data-band="${kind}">`;
+}
+const BAND_CLOSE = "</g>";
 
 /**
  * Swarm row 165P (C205, CP-29/CP-48): in a SUMBER line that ends with the PROVENANS part, the label is set SemiBold and
@@ -736,7 +766,8 @@ export function withCaptionAbove(r: DiagramSvgResult): DiagramSvgResult {
   const moved = caps.map((c, i) => c.replace(CAPTION_MARK_ATTR, "data-caption-above=\"1\"").replace(/ y="[^"]*"/, ` y="${pyNum((i + 0.8) * LATTICE_Y, 2)}"`));
   const head = body.slice(0, paperEnd + 2);
   const rest = body.slice(paperEnd + 2, close).replace(/^\n/, "");
-  const svg = `${head}\n${moved.join("\n")}\n<g transform="translate(0 ${pyNum(band, 3)})">\n${rest}</g>\n${body.slice(close)}`;
+  // Swarm 1.3.7 row 86 (U5): the moved lines are the title band (`data-band="title"`), above the translated drawing.
+  const svg = `${head}\n${bandOpen("title")}\n${moved.join("\n")}\n${BAND_CLOSE}\n<g transform="translate(0 ${pyNum(band, 3)})">\n${rest}</g>\n${body.slice(close)}`;
   return { ...r, svg };
 }
 
@@ -747,19 +778,34 @@ export function withCaptionAbove(r: DiagramSvgResult): DiagramSvgResult {
  * (`./autofit.ts`). Render lint-bersih dikembalikan byte-identik.
  */
 export function buildDiagramSvgWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramBuildDeps): DiagramSvgResult {
+  // Swarm 1.3.7 row 69: each render's own notices (KEY_LAYOUT, TIER_NUMBER_DROPPED) are kept by SVG, because the fit
+  // pass rebuilds `report.geometry`; `withRenderNotices` puts the chosen render's notices back.
+  const notices = new Map<string, DiagramGeometryIssue[]>();
+  const once = (): DiagramSvgResult => {
+    const r = buildOnce(s, opts, deps);
+    notices.set(r.svg, r.report.geometry ?? []);
+    return r;
+  };
   let first: DiagramSvgResult;
   try {
-    first = buildOnce(s, opts, deps);
+    first = once();
   } catch (e) {
     // FIG-02b2 P1-14: penolakan kapasitas -> coba tata letak adaptif; selain itu saran aksi konkret.
-    if (isCapacityReject(e, s)) return withPoolNotes(s, capacityRetry(s, e, () => buildOnce(s, opts, deps)));
+    if (isCapacityReject(e, s)) return withPoolNotes(s, withRenderNotices(capacityRetry(s, e, once), notices));
     throw withAction(e, s);
   }
-  const out = autoFitDiagram(first, () => buildOnce(s, opts, deps));
+  const out = withRenderNotices(autoFitDiagram(first, once), notices);
   // Swarm 1.2.6 row 47 (T-11, 01e §4.4, N-160): a legacy flow that serialises parallel branches
   // gets one FLOW_SERIALISED REPORT line; layout and SVG bytes unchanged (U3).
   const serial = flowSerialisedNote(s);
   return withPoolNotes(s, serial ? { ...out, report: { ...out.report, geometry: [...(out.report.geometry ?? []), serial] } } : out);
+}
+
+/** Row 69: append the chosen render's own notices to `report.geometry` when the fit pass dropped them (no duplicates). */
+function withRenderNotices(r: DiagramSvgResult, notices: ReadonlyMap<string, DiagramGeometryIssue[]>): DiagramSvgResult {
+  const have = r.report.geometry ?? [];
+  const add = (notices.get(r.svg) ?? []).filter((n) => !have.some((h) => h.checkId === n.checkId && h.detail === n.detail));
+  return add.length ? { ...r, report: { ...r.report, geometry: [...have, ...add] } } : r;
 }
 
 /**
@@ -771,11 +817,32 @@ function withPoolNotes(s: StudioDiagramV1, r: DiagramSvgResult): DiagramSvgResul
   return notes.length ? { ...r, report: { ...r.report, geometry: [...(r.report.geometry ?? []), ...notes] } } : r;
 }
 
+/**
+ * Swarm 1.3.7 IP-3a (decision C41): one render; when the sampled key makes the figure refuse (`DATUM-33-pita`) and the
+ * text-only key may fit, render once more with the text-only key and add the KEY_SAMPLE_TEXT_ONLY notice. A refusal of
+ * the retry (the text key does not fit either) is the figure's refusal. core/estimate.ts applies the same fallback.
+ */
 function buildOnce(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramBuildDeps): DiagramSvgResult {
+  try {
+    return buildOnceWith(s, opts, deps);
+  } catch (e) {
+    const grid = resolveDiagramGrid(opts.grid);
+    const textOnly = keySampleFallbackEntries(s, bandOptionsOf(s, opts, grid), e);
+    if (!textOnly || !(e instanceof DiagramOverCapacity)) throw e;
+    const r = buildOnceWith(s, opts, deps, textOnly);
+    return { ...r, report: { ...r.report, geometry: [...(r.report.geometry ?? []), keySampleTextOnlyNote(e)] } };
+  }
+}
+
+function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramBuildDeps, keyEntries?: readonly KeyEntry[]): DiagramSvgResult {
   // D-245: grid turunan templat (lebar sah, tinggi maks, kisi X); absen = A4.
   const grid = resolveDiagramGrid(opts.grid);
   // validate_spec + gerbang rilis (I16): pelanggaran pertama = cacat, seperti Python.
-  const vIssues = deps.validate(s, opts.grid ? { release: opts.release, grid: opts.grid } : { release: opts.release });
+  const vIssues = deps.validate(s, {
+    release: opts.release,
+    ...(opts.grid ? { grid: opts.grid } : {}),
+    ...(opts.caption !== undefined ? { caption: opts.caption } : {}), // row 86: DATUM-41 runs only with the caption
+  });
   const fail = vIssues.find((i) => i.status === "FAIL");
   if (fail) throw new DiagramDefect(fail.detail ?? fail.checkId, { checkId: fail.checkId, pointer: fail.pointer });
   const ran = checksRunOf(vIssues);
@@ -784,6 +851,12 @@ function buildOnce(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramB
   if (!opts.release && s.labels_verified !== true) {
     issues.push({ checkId: "P1-labels_verified", status: "NOT_RUN", detail: "draft: release=false, gerbang labels_verified tidak dijalankan" });
   }
+
+  // Swarm 1.3.7 row 69 (U5, spec F 2.3 step 1): title, notes, key and source bands are reserved from the spec alone,
+  // BEFORE any node is placed (core/estimate.ts calls the same function with the same options). A band that cannot be
+  // printed whole is refused here (DATUM-33-pita); nothing is cut or dropped.
+  const bandOpts = bandOptionsOf(s, opts, grid, keyEntries);
+  const bands = reserveBands(s, bandOpts);
 
   const sheet = new Sheet(Number(s.width_mm), undefined, grid.latticeXMm);
   const place = placeDiagram(s, sheet, deps.layouts);
@@ -842,28 +915,24 @@ function buildOnce(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramB
 
   ran.push(...tokenFloorChecks()); // DATUM-28, DATUM-27
 
-  sheet.foot = footReserveMm(s, W, opts.keyLabel, opts.keyRowText); // row 124 (CP-46): every line of a wrapped key is reserved; 124b: in the document language
-  // FIG-02b2 P2-15: caption/SUMBER berbungkus saat fit bila melewati lebar lembar (+1 kisi per baris).
+  // Swarm 1.3.7 row 69 (U5, spec F 2.3 step 2): the foot is the reserved bands, nothing else: title (drawn as the lowest
+  // foot line until `withCaptionAbove` moves it up, so its band sits in `sheet.foot` here), notes, key and source. This
+  // replaces row 124's `footReserveMm`, the CAPTION_WRAP extra rows and row 54's note rows (same lines, one function).
+  sheet.foot = bands.topMm + bands.footMm;
   // Row 124 (CP-28/48): the caption starts with the bold label "GAMBAR n.m" (DT-15 ID p.41).
   const capLabel = `${opts.figureLabel ?? DEFAULT_FIGURE_LABEL} ${s.id}`;
   const captionText = `${capLabel}  ${s.title}`;
   // Swarm row 165P (C205, CP-28/48): the figure's PROVENANS part after its SUMBER text (page apparatus form).
   const prov = (s.apparatus ?? "page") === "figure" && opts.provenance && opts.provenance.marks.length > 0 ? opts.provenance : undefined;
-  const provText = prov ? `    ${prov.label}  ${prov.marks.map((m) => `${MARKS[m.mark]} ${m.text}`).join(" · ")}` : "";
-  const sourceList = sourcesOf(s);
-  if (sourceList.length) sourceList[0] = stripSourceLead(sourceList[0]);
-  const sourceText = "SUMBER  " + sourceList.join("; ") + provText;
-  const capLines = (s.apparatus ?? "page") === "figure" ? footLines(captionText, "caption", W) : [captionText];
-  const srcLines = (s.apparatus ?? "page") === "figure" ? footLines(sourceText, "source_line", W) : [sourceText];
-  const footExtra = capLines.length - 1 + srcLines.length - 1;
-  if (footExtra > 0) {
-    sheet.foot += footExtra * LATTICE_Y;
+  // Row 69: title and SUMBER lines come from their bands (FIG-02b2 P2-15 wrap, fit pass only; the band holds the rows).
+  const capLines = bands.title?.texts ?? [captionText];
+  const srcLines = bands.source?.texts ?? [figureSourceText(s, prov)];
+  if (capLines.length + srcLines.length > 2) {
     diagramFitNote("CAPTION_WRAP", `caption ${capLines.length} baris, SUMBER ${srcLines.length} baris (dibungkus ke lebar ${W} mm)`, "persingkat judul gambar (maks ~100 karakter)");
   }
   // Swarm 1.3.3 row 54 (ST-5): the author's `notes[]` are foot rows, one lattice row per printed line, in both
-  // apparatus modes. Reserved here, before H (row 40's seam), so the clearance, DATUM-33 and the sheet height see them.
+  // apparatus modes. Row 69: reserved in the notes band before placement (same lines, `noteBandLines`).
   const noteLines = specNoteLines(s, W, opts.noteLabel ?? DEFAULT_NOTE_LABEL);
-  sheet.foot += noteLines.length * LATTICE_Y;
   // Swarm 1.2.6 row 67 (T-12, N-019): apparatus furniture (caption, CATATAN, KUNCI, SUMBER lines), before edge-label notes.
   const furnitureMm = sheet.foot;
   let H = fit ? fit.contentBottom + sheet.foot + fit.pad : sheet.height();
@@ -892,19 +961,22 @@ function buildOnce(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramB
   const contentBottom = fit ? fit.contentBottom : H - LATTICE_Y * 2 - sheet.foot;
   // A lifeline ends one lattice row below the content, where it ended on a sheet without foot rows.
   const lifelineEnd = contentBottom + LATTICE_Y;
-  const footDrop =
-    sheet.foot > 0
-      ? footDropMm(contentBottom, [
-          ...zoneGeoms.flatMap((g) => (g ? [g.y + g.h] : [])),
-          ...(sheet.lifelines.length ? [lifelineEnd] : []),
-          ...sheet.lanes.map((lane) => lane.y + lane.h),
-          ...frameBottoms(s, place),
-          ...hopped.flatMap((p) => p.points.map(([, y]) => y)),
-          ...labelBottoms(s, hopped, plan, origOf),
-        ])
-      : 0;
+  // Row 69: the same lower edges feed the U5 overlap guard (`assertBandsClear`) below.
+  const drawnBottoms = [
+    ...zoneGeoms.flatMap((g) => (g ? [g.y + g.h] : [])),
+    ...(sheet.lifelines.length ? [lifelineEnd] : []),
+    ...sheet.lanes.map((lane) => lane.y + lane.h),
+    ...frameBottoms(s, place),
+    ...hopped.flatMap((p) => p.points.map(([, y]) => y)),
+    ...labelBottoms(s, hopped, plan, origOf),
+  ];
+  const footDrop = sheet.foot > 0 ? footDropMm(contentBottom, drawnBottoms) : 0;
   H += footDrop;
   notesY0 += footDrop;
+  // Swarm 1.3.7 row 69 (U5, spec F 2.3 step 5): grow or refuse. The bands are already in H; when they push a drawing
+  // that fits on its own over the text block, the heaviest band is refused (DATUM-33-pita). A drawing that is too
+  // tall by itself keeps the plain DATUM-33 below.
+  assertBandsFit(bands, H - furnitureMm, { maxHeightMm: grid.maxHeightMm, family: String(s.family) });
   if (H > grid.maxHeightMm + 1e-6) {
     throw new DiagramDefect(`DATUM-33: tinggi gambar ${pyFixed(H, 2)} mm melewati blok teks ${pyFixed(grid.maxHeightMm, 1)} mm (kaki aparatus ${pyFixed(furnitureMm, 2)} mm) (P8)`, {
       checkId: "DATUM-33",
@@ -928,6 +1000,12 @@ function buildOnce(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramB
     }),
   );
   sheet.add(paperRectSvg(W, H));
+  // Swarm 1.3.7 row 86 (U5, spec F 2.3 step 6): when the SVG draws any band (title, notes, key, source), the drawing
+  // and each band are their own groups: `<g data-band="drawing">` (everything after the paper rect up to the numbered
+  // label notes), then `data-band="notes"`, `"key"`, `"source"`; `withCaptionAbove` puts the title lines in
+  // `data-band="title"`. A figure without bands (page apparatus, no notes, no SVG key) is drawn as before, byte for byte.
+  const banded = bands.title !== undefined || bands.notes !== undefined || bands.key !== undefined || bands.source !== undefined;
+  if (banded) sheet.add(bandOpen("drawing"));
 
   // lajur akuntabilitas + pemisah rambut (P2 swimlane), urutan kemunculan lajur (row 57c: built before the labels)
   sheet.addAll(laneDecor);
@@ -1035,27 +1113,32 @@ function buildOnce(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramB
 
   // apparatus figure: SVG memikul caption, baris KUNCI dan SUMBER sendiri (P6)
   // D-288: baris KEY tidak digambar bila halaman mencetak baris KUNCI figur ini (satu aparatus).
-  const hasLegend = drawsSvgKeyRow(s);
-  // Row 124 (CP-46, CP-45): key = legend rows plus symbol rows, wrapped to the sheet width; the
-  // lines are drawn top to bottom ending on the given baseline `y`.
-  const keyTexts = hasLegend ? keyLineTexts(s, W, opts.keyLabel, opts.keyRowText) : [];
+  // Swarm 1.3.7 row 69 (U5): the key lines are the reserved key band's lines (pack, columns, wrap), so the drawn key
+  // has exactly the rows reserved before placement. Row 86 draws the band's cells (samples, columns) in its own group.
+  const hasLegend = bands.key !== undefined;
+  // Row 124 (CP-46, CP-45): key = legend rows plus symbol rows; the lines are drawn top to bottom ending on `y`.
+  const keyTexts = bands.key?.texts ?? [];
+  const keyTextOpts = {
+    role: "table_header",
+    upper: false, // Swarm 1.3.3 row 43 request (ST-3.4), applied by row 54: the key prints `legend[]` as written; the label arrives in capitals
+    colourToken: "ink400",
+    anchor: "start",
+    track: TRACK.micro_label_wider,
+  } as const;
+  // Swarm 1.3.7 row 96 (F3): a key with at least one sample is drawn from the band's cells (the positions reserved
+  // before placement): the label, then per entry its sample (`data-key-sample`) and its label lines. A text-only key
+  // keeps the single-text lines of 1.3.6, byte for byte.
+  const keyCells = bands.key?.cells ?? [];
   const keyLine = (y: number): string =>
-    keyTexts
-      .map((t, i) =>
-        svgText(pyInt(0), y - (keyTexts.length - 1 - i) * LATTICE_Y, t, {
-          role: "table_header",
-          upper: false, // Swarm 1.3.3 row 43 request (ST-3.4), applied by row 54: the key prints `legend[]` as written; the label arrives in capitals
-          colourToken: "ink400",
-          anchor: "start",
-          track: TRACK.micro_label_wider,
-        }),
-      )
-      .join("");
+    keyCells.some((c) => c.entry.sample.kind !== "none")
+      ? keyCellsSvg(keyCells, opts.keyLabel ?? BAND_DEFAULT_LABELS.key, y - (keyTexts.length - 1) * LATTICE_Y, keyTextOpts)
+      : keyTexts.map((t, i) => svgText(pyInt(0), y - (keyTexts.length - 1 - i) * LATTICE_Y, t, keyTextOpts)).join("");
   // Baris kaki terbawah = tepi isi + cadangan kaki (= H - 2 kisi pada lembar Garis A).
   // Row 40: `footDrop` (already in H and notesY0) moves the whole foot block down past containers and lifelines. The
   // rows are drawn bottom-up from `foot`; a new kind of foot row adds its height to `sheet.foot` before H is computed
   // (as CAPTION_WRAP does) and takes its place in this chain. The clearance needs no change: it places the first row.
   if (notes) sheet.addAll(notes.svg(notesY0)); // FIG-02b: catatan label tepi bernomor
+  if (banded) sheet.add(BAND_CLOSE); // row 86: the numbered label notes are the last part of the drawing (spec F 2.3 step 6)
   let foot = fit ? fit.contentBottom + footDrop + sheet.foot : H - LATTICE_Y * 2;
   // Swarm 1.3.3 row 54 (ST-5): the author's note rows, above the key (gap matrix line 65: "a note line above the key
   // row") and below the engine-made label notes. Order top to bottom: numbered label notes, CATATAN, KUNCI, SUMBER
@@ -1064,10 +1147,12 @@ function buildOnce(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramB
   if (noteLines.length) {
     const below = (apparatus === "figure" ? capLines.length + srcLines.length : 0) + (hasLegend ? keyTexts.length : 0);
     const last = foot - below * LATTICE_Y; // baseline of the last note line
+    sheet.add(bandOpen("notes")); // row 86
     noteLines.forEach((line, i) => {
       const el = svgText(pyInt(0), last - (noteLines.length - 1 - i) * LATTICE_Y, line.text, { role: "source_line", upper: false, colourToken: "ink400", anchor: "start" }); // as written
       sheet.add(el.replace(/^<text /, `<text ${NOTE_MARK_ATTR}="${line.note}" `));
     });
+    sheet.add(BAND_CLOSE);
   }
   if (apparatus === "figure") {
     for (let i = capLines.length - 1; i >= 0; i--) {
@@ -1080,16 +1165,29 @@ function buildOnce(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramB
     // Swarm row 165P (C205, CP-28/48): the page apparatus order under the drawing, KUNCI then SUMBER/PROVENANS
     // (html/tables/figure.ts "Caption di atas, baris KUNCI lalu SUMBER/PROVENANS di bawah"): SUMBER is the lowest line
     // once the caption has moved above the drawing (`withCaptionAbove`); before, SUMBER sat above the key.
+    sheet.add(bandOpen("source")); // row 86
     srcLines.forEach((line, i) => {
       const el = svgText(pyInt(0), foot - (srcLines.length - 1 - i) * LATTICE_Y, line, { role: "source_line", colourToken: "ink400", anchor: "start" });
       sheet.add(prov ? provenanceTspans(el, prov) : el);
     });
+    sheet.add(BAND_CLOSE);
     foot -= LATTICE_Y * srcLines.length;
-    if (hasLegend) sheet.add(keyLine(foot));
+    if (hasLegend) sheet.addAll([bandOpen("key"), keyLine(foot), BAND_CLOSE]); // row 86: the key lines stay the last texts
   } else if (hasLegend) {
-    sheet.add(keyLine(foot));
+    sheet.addAll([bandOpen("key"), keyLine(foot), BAND_CLOSE]);
   }
   if (fit || footDrop > 0) sheet.fixHeight(H); // akar SVG memakai tinggi lembar pas (D-290); row 40: or the lowered foot
+  // Swarm 1.3.7 row 69 (U5, spec F 2.7): y-interval guard before the SVG is written. The first band row sits
+  // `furnitureMm / LY` rows above the lowest foot baseline; its text top is FOOT_ROW_RISE_EM above that baseline. The
+  // drawing (nodes, connectors, label bands, zones, lanes, frames, lifelines, numbered label notes) must end above it;
+  // in a figure the drawing starts at y >= 0 (the title band above it is added by `withCaptionAbove`).
+  if (furnitureMm > 0) {
+    const lowest = fit ? fit.contentBottom + footDrop + sheet.foot : H - LATTICE_Y * 2;
+    const footTopMm = lowest - (Math.round(furnitureMm / LATTICE_Y) - 1) * LATTICE_Y - FOOT_ROW_RISE_EM * pt2mm(role("table_header").size);
+    const ys = [...nodes.flatMap((n) => [n.y, n.y + n.h]), ...hopped.flatMap((p) => p.points.map(([, y]) => y))];
+    const yMax = Math.max(...ys, ...drawnBottoms, ...(notes && notes.rows > 0 ? [notesY0 + (notes.rows - 1) * LATTICE_Y] : []));
+    assertBandsClear({ footTopMm, ...(bands.title ? { titleBottomMm: 0 } : {}) }, yMax, ys.length ? Math.min(...ys) : 0);
+  }
   const svg = sheet.toSvg();
   if (fit) assertInsideSheet(svg, H, furnitureMm);
 
@@ -1139,10 +1237,114 @@ function buildOnce(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramB
       // Swarm 1.2.7 row 36b (T-12, N7-138): furniture counts for the stand-alone figure (feeds N7-068).
       // Row 54: `noteLines` only when the spec has printed notes, so a report without notes is unchanged.
       ...(apparatus === "figure"
-        ? { furniture: { keyLines: keyTexts.length, sourceLines: srcLines.length, heightMm: furnitureMm, ...(noteLines.length ? { noteLines: noteLines.length } : {}) } }
+        ? { furniture: { keyLines: keyTexts.length, sourceLines: srcLines.length, heightMm: furnitureMm, ...(noteLines.length ? { noteLines: noteLines.length } : {}), bands: furnitureBands(bands) } }
         : {}),
+      // Swarm 1.3.7 row 69: notices of this render (KEY_LAYOUT, TIER_NUMBER_DROPPED); `buildDiagramSvgWith` carries them
+      // past the fit pass into `report.geometry`.
+      // Row 86: plus validateSpec's DATUM-40/41 REPORT entries (C28).
+      ...(buildNotices(bands, place, vIssues).length ? { geometry: buildNotices(bands, place, vIssues) } : {}),
     },
   };
+}
+
+/** Row 96 (F3): sample box height (corpus 6 x 3 mm; html/tables/apparatus.ts `KEY_SAMPLE_H_MM`). */
+const KEY_SAMPLE_H_MM = 3.0;
+/** Row 96: a line sample sits 0.70 mm above the label baseline (corpus 12.3: label y 221.44, line y 220.74). */
+const KEY_SAMPLE_LINE_RISE_MM = 0.7;
+/** Row 96: box and glyph stroke token per box style, as `nodeStrokeToken` draws those nodes (and the HTML sample). */
+const KEY_BOX_TOKEN: Readonly<Record<"accent" | "secondary" | "external", string>> = { accent: "signal", secondary: "ink700", external: "ink400" };
+const KEY_BOX_HATCH: Readonly<Record<"accent" | "secondary" | "external", 45 | 135 | null>> = { accent: 45, secondary: 135, external: null };
+
+/**
+ * Swarm 1.3.7 row 96 (F3, spec F section 5): the key band drawn from its cells. `y0` = baseline of the first key line.
+ * The label (KETERANGAN / KEY) starts the first line; each cell prints its sample at `xMm` and its label lines
+ * `KEY_SAMPLE_MM + KEY_SAMPLE_GAP_MM` to the right (a text-only entry prints its label at `xMm`). Positions and widths
+ * are the ones `reserveBands` measured, so the entries cannot overlap each other or the sheet edge.
+ */
+function keyCellsSvg(cells: readonly KeyCell[], label: string, y0: number, textOpts: Parameters<typeof svgText>[3]): string {
+  const out = [svgText(pyInt(0), y0, label, textOpts)];
+  for (const c of cells) {
+    const sample = keySampleSvg(c.entry.sample, c.xMm, y0 + c.row * LATTICE_Y);
+    if (sample) out.push(`<g data-key-sample="${escAttr(c.entry.symbol)}">${sample}</g>`);
+    const lx = sample ? c.xMm + KEY_SAMPLE_MM + KEY_SAMPLE_GAP_MM : c.xMm;
+    c.lines.forEach((t, k) => out.push(svgText(lx, y0 + (c.row + k) * LATTICE_Y, t, textOpts)));
+  }
+  return out.join("");
+}
+
+/**
+ * Row 96 (F3): one 6 mm sample at `x`, on the key line with baseline `base`, in the colours the drawing already prints
+ * (connector kind colour and dash, node stroke token and hatch, mark colour, library symbol), so DATUM-25 is unchanged.
+ * A line sits 0.70 mm above the baseline, its dash pattern centred on the sample (row 85 / C29: the DOCX phase
+ * `d0 - (6 - (period - d0)) / 2`, so the 7.1 mm dashes of alert and verify still show a gap). A box or glyph is 3 mm high
+ * and starts at the key text's cap rise (`FOOT_ROW_RISE_EM` of the role), so it never reaches above the key line into
+ * the drawing (row 40 clearance; decision R96-2). "" = no sample (text-only entry, or an unknown symbol).
+ */
+function keySampleSvg(sample: KeySample, x: number, base: number): string {
+  const W = KEY_SAMPLE_MM;
+  const H = KEY_SAMPLE_H_MM;
+  const top = base - FOOT_ROW_RISE_EM * pt2mm(role("table_header").size);
+  if (sample.kind === "line") {
+    const dash = edgeDash(sample.edgeKind);
+    const d = (dash ?? "").split(",").filter((s) => s !== "").map(Number);
+    const period = d.reduce((a, b) => a + b, 0);
+    const phase = period > 0 ? (((d[0] - (W - (period - d[0])) / 2) % period) + period) % period : 0;
+    const y = pyNum(base - KEY_SAMPLE_LINE_RISE_MM, 2);
+    const dashAttr = dash ? ` stroke-dasharray="${dash}" stroke-dashoffset="${pyNum(phase, 2)}"` : "";
+    return `<line x1="${pyNum(x, 2)}" y1="${y}" x2="${pyNum(x + W, 2)}" y2="${y}" fill="none" stroke="${colourOf(EDGE_KINDS[sample.edgeKind].colour)}" stroke-width="${pyNum(edgeStrokeWidth(sample.edgeKind), 2)}"${dashAttr}/>`;
+  }
+  if (sample.kind === "box") {
+    const sw = STROKE_PRIMARY;
+    const angle = KEY_BOX_HATCH[sample.style];
+    const hatch = angle === null ? "" : hatchLinesSvg(x + sw, top + sw, W - 2 * sw, H - 2 * sw, angle);
+    return `${hatch}<rect x="${pyNum(x + sw / 2, 2)}" y="${pyNum(top + sw / 2, 2)}" width="${pyNum(W - sw, 2)}" height="${pyNum(H - sw, 2)}" fill="none" stroke="${colourOf(KEY_BOX_TOKEN[sample.style])}" stroke-width="${pyNum(sw, 2)}"/>`;
+  }
+  if (sample.kind !== "glyph") return "";
+  // A printed mark: the key carries the glyph itself ("◇"); the mark name is accepted too.
+  const mark = (Object.keys(MARKS) as Array<keyof typeof MARKS>).find((k) => k === sample.symbol || MARKS[k] === sample.symbol);
+  if (mark !== undefined) {
+    const size = Math.min(H * 0.8, pt2mm(role("register_block").size) * 1.2);
+    const fill = colourOf(MARK_COLOUR_TOKENS[mark as keyof typeof MARK_COLOUR_TOKENS] ?? "signal");
+    return `<text x="${pyNum(x + W / 2, 2)}" y="${pyNum(top + H / 2 + size * 0.35, 2)}" font-family="${escAttr(String(FACES.mono))}" font-size="${pyNum(size, 3)}" fill="${fill}" text-anchor="middle">${escText(String(MARKS[mark]))}</text>`;
+  }
+  // A library symbol (row 124): its cell scaled into an H x H square in the middle of the sample; stroke widths divided
+  // by the scale so every line keeps its library weight (as `nodeSymbolSvg`). The build refused unknown ids earlier.
+  const body = symbolBody(sample.symbol);
+  const sc = H / body.cellMm;
+  const markup = body.markup.replace(/stroke-width="([\d.]+)"/g, (_m, w: string) => `stroke-width="${pyNum(Number(w) / sc, 3)}"`);
+  return `<g transform="translate(${pyNum(x + (W - H) / 2, 2)} ${pyNum(top, 2)}) scale(${Math.round(sc * 10000) / 10000})">${markup}</g>`;
+}
+
+/** Swarm 1.3.7 row 69 (spec F 2.3 step 7): the band line counts in the furniture report (figure apparatus). */
+function furnitureBands(b: FigureBands): NonNullable<NonNullable<DiagramBuildReport["furniture"]>["bands"]> {
+  return {
+    ...(b.title ? { title: { lines: b.title.lines } } : {}),
+    ...(b.notes ? { notes: { lines: b.notes.lines } } : {}),
+    ...(b.key ? { key: { lines: b.key.lines, columns: b.key.columns ?? 0, escape: b.key.escape } } : {}),
+    ...(b.source ? { source: { lines: b.source.lines } } : {}),
+  };
+}
+
+/** Row 69: REPORT notices of one render: KEY_LAYOUT (key on more than one line) and row 98b's TIER_NUMBER_DROPPED. */
+function buildNotices(b: FigureBands, place: Placement, vIssues: readonly LintIssue[] = []): DiagramGeometryIssue[] {
+  return [keyLayoutNote(b.key), tierNumberingNote((place.layout as TierLabelLayoutExtras).tierBand)]
+    .flatMap((n): DiagramGeometryIssue[] => (n ? [n] : []))
+    .concat(specNotices(vIssues));
+}
+
+/**
+ * Swarm 1.3.7 row 86 (requests row 89 / C28 and row 97): validateSpec's DATUM-40 (key labels) and DATUM-41 (title)
+ * REPORT entries travel as notices in `report.geometry`, NOT in `issues` (the contract `issues == []` per fixture), so the
+ * preview shows them; the figure is drawn and its SVG bytes do not depend on them.
+ */
+const SPEC_NOTICE_SUGGEST: Readonly<Record<string, string>> = Object.freeze({
+  "DATUM-40": "isi legend[] dengan {symbol, label} untuk setiap makna yang dipakai gambar (GD-06-22)",
+  "DATUM-41": "tulis judul sebagai satu kalimat simpulan yang dibaca pembaca dari gambar (GD-02-01)",
+});
+function specNotices(vIssues: readonly LintIssue[]): DiagramGeometryIssue[] {
+  return vIssues
+    .filter((i) => i.status === "REPORT" && SPEC_NOTICE_SUGGEST[i.checkId] !== undefined)
+    .map((i) => ({ ...i, suggest: SPEC_NOTICE_SUGGEST[i.checkId] }));
 }
 
 /**

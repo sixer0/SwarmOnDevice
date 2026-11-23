@@ -9,6 +9,7 @@
 import type {
   Cell,
   ColumnSpec,
+  Inline,
   ParamValue,
   RegisterEntry,
   StudioChartV1,
@@ -18,6 +19,8 @@ import type {
 import { isPrintedMark, PROVENANCE_MARKS } from "../../../contract/enums";
 import { diagramLegendTexts } from "../../../contract/types/diagram";
 import { fmtFixed, numberConvention, numberPatternSources } from "../../bind/format";
+import { autoKeyEntries } from "../../diagram/core/key";
+import { keyLabelReports, titleCaptionReports } from "../../diagram/core/spec";
 import { derivedColorTokens, tintHex } from "../../tokens";
 import { findings, notRun, pBool, pRaw, type CheckOutcome, type Finding, type StructCtx } from "./context";
 import { hexesIn, scanProps, type PropScan } from "./props";
@@ -640,17 +643,59 @@ function a30(ctx: StructCtx): CheckOutcome {
 /**
  * DATUM-34 Tanda rumah (provenans) tanpa legenda. Swarm 1.3.5 F-17 (C65): hanya simpul bertanda yang DICETAK
  * (PEMASOK, PUSTAKA) dihitung; tanda internal tidak menggambar glif sehingga tidak butuh legenda.
+ * Swarm 1.3.7 IP-3b (C28, spec F 3.5, same rule as the spec-level DATUM-34 of row 89): a mark the automatic key
+ * prints with its glyph counts as keyed, so only a printed mark the key does not draw still needs a legend row.
  */
 function a34(ctx: StructCtx): CheckOutcome {
   const f: Finding[] = [];
   for (const { it, d } of diagrams(ctx)) {
-    const marked = d.nodes.filter((n) => isPrintedMark(n.mark)).length;
     // Swarm 1.3.7 row 31b (SF 4): a legend item may be `{ symbol, label }`; its printed text is the label.
-    if (marked > 0 && diagramLegendTexts(d.legend).filter((l) => l.trim() !== "").length === 0) {
+    if (diagramLegendTexts(d.legend).some((l) => l.trim() !== "")) continue;
+    const keyed = new Set(
+      autoKeyEntries(d as unknown as Parameters<typeof autoKeyEntries>[0])
+        .filter((e) => e.used && e.sample.kind !== "none")
+        .map((e) => e.symbol),
+    );
+    const marked = d.nodes.filter((n) => isPrintedMark(n.mark) && !keyed.has(n.mark)).length;
+    if (marked > 0) {
       f.push({ pointer: `${it.pointer}/spec/legend`, detail: `${label(it)}: ${marked} simpul bertanda rumah tanpa legenda (SM-03)` });
     }
   }
-  return findings(f, "setiap diagram bertanda rumah memuat legenda");
+  return findings(f, "setiap diagram bertanda rumah memuat legenda atau baris kunci otomatis");
+}
+
+/**
+ * DATUM-40 Makna gambar tanpa label kunci (lapor). Swarm 1.3.7 IP-3b (C28, row 89, spec F 3.5, OQ-5 notice):
+ * document form of the spec-level check; REPORT findings only, never FAIL (registry blocksIngest false).
+ */
+function a40(ctx: StructCtx): CheckOutcome {
+  const f: Finding[] = [];
+  const figs = diagrams(ctx);
+  for (const { it, d } of figs) {
+    for (const r of keyLabelReports(autoKeyEntries(d as unknown as Parameters<typeof autoKeyEntries>[0]))) {
+      f.push({ pointer: `${it.pointer}/spec/legend`, status: "REPORT", detail: `${label(it)}: ${r}` });
+    }
+  }
+  return findings(f, `${figs.length} diagram: setiap makna kunci berlabel penulis`);
+}
+
+/**
+ * DATUM-41 Judul gambar bukan simpulan atau mengulang caption (lapor). Swarm 1.3.7 IP-3b (C33, row 97, spec F 6.3,
+ * OQ-5 notice): an authored title is compared with the block caption; silent on a title compose took from the
+ * caption (`titleSource: "caption"`) and on a title equal to the caption verbatim (C15, inside titleCaptionReports).
+ */
+function a41(ctx: StructCtx): CheckOutcome {
+  const f: Finding[] = [];
+  for (const { it, d } of diagrams(ctx)) {
+    const spec = d as unknown as { title?: unknown; titleSource?: unknown };
+    const cap = it.block.caption as { inline?: Inline } | undefined;
+    // C-97b: silent without a caption (the figure-level check also runs only with the block caption).
+    if (typeof spec.title !== "string" || spec.titleSource === "caption" || !cap) continue;
+    for (const r of titleCaptionReports(spec.title, textOf(cap.inline))) {
+      f.push({ pointer: `${it.pointer}/spec/title`, status: "REPORT", detail: `${label(it)}: ${r}` });
+    }
+  }
+  return findings(f, "judul gambar penulis berupa simpulan dan tidak mengulang caption");
 }
 
 /** DATUM-35 Lebih dari satu dialek per gambar. */
@@ -702,5 +747,7 @@ export const STRUCTURE_A_CHECKS: Readonly<Record<string, (ctx: StructCtx) => Che
   "DATUM-34": a34,
   "DATUM-35": a35,
   "DATUM-36": a36,
+  "DATUM-40": a40,
+  "DATUM-41": a41,
 };
 

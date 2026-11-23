@@ -427,7 +427,10 @@ export function createMissionControlClient(opts: MissionControlClientOptions): M
     const r = await callTool("studio_mission_get", { mission: p.value.mission, include: [...MISSION_GET_INCLUDE], messagesTail: MISSION_MESSAGES_TAIL })
     if (!r.ok) return r
     const data = pick<MissionGetWire>(r.data, ["mission", "derived", "requests", "messages", "deliverables"])
-    return { ok: true, data: { ...data, requests: data.requests ?? [], messages: data.messages ?? [], deliverables: data.deliverables ?? [] } }
+    // 1.3.7 row 66 / 80b (IP-4, C50): the host's finalFiles (latest revision, absolute) pass through when present, so the
+    // renderer's done notice reads the host's own pick; absent = no key (the app then derives it from deliverables).
+    const finalFiles = Array.isArray(r.data.finalFiles) ? { finalFiles: r.data.finalFiles } : {}
+    return { ok: true, data: { ...data, requests: data.requests ?? [], messages: data.messages ?? [], deliverables: data.deliverables ?? [], ...finalFiles } }
   }
 
   /** §2: next free user decision id among the mission's decisions (ids are mission-local). */

@@ -8,6 +8,7 @@ import { createRequire } from "node:module"
 import { createComponent, render } from "solid-js/web"
 import { dict as en } from "@/i18n/en"
 import { fixture } from "./mission-deliverables.fixture"
+import { fixture79, fixture79Legacy, FINAL_PDF, LEGACY_PDF, M79, M79_LEGACY } from "./row79-mc-final-file.fixture"
 import type { MissionGetWire, MissionListItemWire } from "./mission-model"
 
 const viteSolid = createRequire(createRequire(import.meta.url).resolve("vite-plugin-solid"))
@@ -157,7 +158,20 @@ function droppedOnlyMission(): MissionGetWire {
     derived: { ...wire.derived, drift: { count: 0, rows: [], dropped: [{ row: "2", timeDropped: "4", decision: "U4" }] } },
   }
 }
+// 1.3.7 row 79 (D2, SD I-03): a running mission the host marks as waiting for the person, no open decision.
+function idleMission(): MissionGetWire {
+  const wire = fixture()
+  return {
+    ...wire,
+    mission: { ...wire.mission, id: "m-idle-11", title: "Idle kajian", status: "running" },
+    derived: { ...wire.derived, waitingForPerson: true },
+    requests: [],
+  }
+}
 const WIRES: Record<string, () => MissionGetWire> = {
+  "m-idle-11": idleMission,
+  [M79]: () => fixture79("/repo"),
+  [M79_LEGACY]: () => fixture79Legacy("/repo"),
   "m-drift-7": driftMission,
   "m-dropped-8": droppedOnlyMission,
   "m-approved-5": approvedMission,
@@ -446,6 +460,39 @@ describe("row 190 (L48): status line for a mission that is not moving", () => {
     select.value = "m-doc-1"
     select.dispatchEvent(new Event("change", { bubbles: true }))
     await until(() => q("[data-mission-status-line]") === null)
+  })
+})
+
+describe("1.3.7 row 79: idle line (D2) and final-file line (B9) in the header", () => {
+  test("running mission waiting for the person: the idle status line, one compact line", async () => {
+    await mount({ width: 1280, ids: ["m-idle-11"] })
+    await until(() => !!q("[data-mission-hq]"))
+    const line = q("[data-mission-status-line]")!
+    expect(line.dataset.missionStatusLine).toBe("waitingForYou")
+    expect(line.textContent).toBe(en["session.mission.status.waitingForYou"])
+    expect(line.tagName).toBe("P")
+  })
+  test("a mission with a final file in docs/<m>/11_deliverables: one line with the whole revision label", async () => {
+    await mount({ width: 1280, ids: [M79] })
+    await until(() => !!q("[data-mission-final-file]"))
+    const line = q("[data-mission-final-file]")!
+    expect(line.tagName).toBe("P")
+    expect(line.textContent).toBe(`Final file: ${FINAL_PDF} (Rev A.110)`)
+    expect(line.textContent).not.toContain("Rev Rev")
+    expect(document.querySelectorAll("[data-mission-final-file]").length).toBe(1)
+    // the line sits in the header area, above the stage (not inside the deliverables card)
+    expect(line.closest("[data-mission-side]")).toBeNull()
+  })
+  test("a 1.3.6 mission with a legacy deliverables/<m> copy: the same line", async () => {
+    await mount({ width: 420, ids: [M79_LEGACY] })
+    await until(() => !!q("[data-mission-final-file]"))
+    expect(q("[data-mission-final-file]")!.textContent).toBe(`Final file: ${LEGACY_PDF} (Rev B.020)`)
+  })
+  test("no final file: no line", async () => {
+    await mount({ width: 1280, ids: ["m-doc-1"] })
+    await until(() => !!q("[data-mission-hq]"))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(q("[data-mission-final-file]")).toBeNull()
   })
 })
 

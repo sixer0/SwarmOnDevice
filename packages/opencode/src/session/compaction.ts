@@ -26,6 +26,7 @@ import { LibraryRoot } from "@/skill/library-root"
 import { LIBRARY_SOURCE } from "@/tool/read"
 import { OfficeProfile } from "./office-profile"
 import { MissionBinding } from "./mission-binding"
+import { McpCatalog } from "@/mcp/catalog"
 
 export const Event = SessionCompactionEvent
 
@@ -590,6 +591,19 @@ const layer = Layer.effect(
                 : part
             yield* session.updatePart({
               ...replayPart,
+              // 1.3.7 row 139 (SEC R-07): a copied person text part names its original message (kept across replays),
+              // so a chat quote proof uses the original id and time, never the replay's.
+              ...(part.type === "text"
+                ? {
+                    metadata: {
+                      ...part.metadata,
+                      [McpCatalog.CHAT_QUOTE_REPLAY_OF]: part.metadata?.[McpCatalog.CHAT_QUOTE_REPLAY_OF] ?? {
+                        messageID: original.id,
+                        time: original.time.created,
+                      },
+                    },
+                  }
+                : {}),
               id: PartID.ascending(),
               messageID: replayMsg.id,
               sessionID: input.sessionID,

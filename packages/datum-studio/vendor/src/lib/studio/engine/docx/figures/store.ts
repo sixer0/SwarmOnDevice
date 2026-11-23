@@ -25,6 +25,14 @@ export interface FigureSvgSheet {
   svg: string;
   widthMm: number;
   heightMm: number;
+  /**
+   * Swarm 1.3.7 row 71 (spec F section 7, F5): the stand-alone figure (apparatus "figure": title band, notes, key,
+   * SUMBER) drawn for the EXPORTED figure files only; HTML/DOCX keep `svg` (apparatus "page"). Absent = the exported
+   * file is `svg` (charts, symbol sheets, or no figure files requested).
+   */
+  exportSvg?: { svg: string; widthMm: number; heightMm: number };
+  /** Row 71: the stand-alone figure was refused (reason already a job error); no figure file is written for it. */
+  exportRefused?: string;
 }
 
 export interface FigureStoreEntry {
@@ -34,6 +42,12 @@ export interface FigureStoreEntry {
   heightMm: number;
   /** T-15: ada = figur gagal disiapkan; svg/png tidak ada. */
   failed?: FigurePrepareFailure;
+  /** Row 71 (F5): stand-alone SVG of the exported figure file (preferred over `svg` by `collectFigureFiles`). */
+  exportSvg?: string;
+  /** Row 71 (F5): `exportSvg` rasterised at the same 300 dpi (preferred over `png` for the exported PNG file). */
+  exportPng?: Uint8Array;
+  /** Row 71 (F5): the stand-alone figure was refused; no figure file is written for this entry. */
+  exportRefused?: string;
 }
 
 export interface PrepareFigureStoreOptions {
@@ -59,6 +73,8 @@ export interface PrepareFigureStoreOptions {
   fixedDate?: string;
   /** Jenis blok yang dirasterisasi. Default chart, diagram, symbolSheet. */
   types?: readonly string[];
+  /** Row 71 (F5): false = `exportSvg` is kept but not rasterised (only SVG figure files requested). Default true. */
+  exportPng?: boolean;
 }
 
 export interface PreparedFigureStore extends FigureStore {
@@ -115,7 +131,18 @@ export async function prepareFigureStore(snapshot: NormDocSnapshot, opts: Prepar
         const widthMm = placedW ?? s.widthMm;
         const heightMm = (s.heightMm * widthMm) / s.widthMm;
         const png = await rasterize(s.svg, { widthMm, heightMm, dpi: 300, ...(opts.tpl ? { tpl: opts.tpl } : {}) });
-        map.set(sheetKey(key, i + 1), { svg: s.svg, png, widthMm, heightMm });
+        const entry: FigureStoreEntry = { svg: s.svg, png, widthMm, heightMm };
+        // Row 71 (F5): the exported file's stand-alone SVG, rasterised at the same 300 dpi and placed width.
+        if (s.exportSvg) {
+          entry.exportSvg = s.exportSvg.svg;
+          if (opts.exportPng !== false) {
+            const ew = placedW ?? s.exportSvg.widthMm;
+            const eh = (s.exportSvg.heightMm * ew) / s.exportSvg.widthMm;
+            entry.exportPng = await rasterize(s.exportSvg.svg, { widthMm: ew, heightMm: eh, dpi: 300, ...(opts.tpl ? { tpl: opts.tpl } : {}) });
+          }
+        }
+        if (s.exportRefused !== undefined) entry.exportRefused = s.exportRefused;
+        map.set(sheetKey(key, i + 1), entry);
         sheetsSet = i + 1;
       }
     } catch (e) {

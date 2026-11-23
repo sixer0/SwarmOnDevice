@@ -24,10 +24,11 @@ import { figureGrid } from "../../engine/chart/core/guards";
 import type { ChartLang } from "../../engine/chart/core/lang";
 import { APPARATUS_TEXT, keyLineText, wrapperLangOf, type WrapperLang } from "../../engine/front/texts";
 import { type DiagramBuildOptions } from "../../engine/diagram/build";
-import { blockKeyRow, keyRowNotice } from "../../engine/diagram/core/sheet";
+import { blockKeyEntries, blockKeyRow, keyRowNotice } from "../../engine/diagram/core/sheet";
 import { FIGURE_LABELS, FIGURE_LABEL_SPACING } from "../../engine/docx/figures/defaults";
 import { buildDiagramSvgAuto } from "../../engine/diagram/elk";
 import { diagramLabelsUnchecked, LABELS_UNCHECKED_TEXT } from "../../engine/lint/structure/checks-d";
+import { textOf } from "../../engine/lint/structure/walk";
 import { rasterizeSvg, StudioBrowserError } from "../../engine/browser";
 import { prepareFigureStore, type FigureSvgSheet, type PreparedFigureStore } from "../../engine/docx/figures";
 import { symbolSheetSvg, type SymbolSheetOptions } from "../../engine/symbols";
@@ -36,6 +37,8 @@ import { assertFigureCapacity, figureBytesIssues } from "./figure-limits";
 import type { RenderJobHandle } from "./job";
 import { pureChartSvg } from "./pure/chart";
 import { renderVegaFigure, vegaCodeOf } from "./vega-figure";
+import { standaloneDiagramSpec, standaloneProvenance } from "./standalone";
+import { assertNumberedFigure, diagramReportName } from "../compose/blocks";
 
 // D-156: tipe opsi lembar simbol milik mesin (IP-42a); diekspor ulang untuk pemanggil lama.
 export type { SymbolSheetOptions };
@@ -116,16 +119,24 @@ export class ArtifactSpecReader {
  * Sinyal dipasang pada salinan spec saat build (bukan medan spec artefak tersimpan, IP-80); artefak
  * mandiri (R09, `render/artifact.ts`) tidak punya baris KUNCI halaman sehingga tetap menggambar KEY.
  */
-export function diagramSpecForBlock(spec: StudioDiagramV1, content: Readonly<Record<string, unknown>>): StudioDiagramV1 {
+export function diagramSpecForBlock(spec: StudioDiagramV1, content: Readonly<Record<string, unknown>>, lang?: WrapperLang): StudioDiagramV1 {
   if (!isArtifactRef(content.spec) || spec.keyRowOnPage === true) return spec;
   // Swarm 1.3.3 row 45 (ST-3.6, one key row form): an artefact with key rows prints them as the page row of
   // this block (same rule and text as an inline spec in compose), so the block of this build gets the row.
   // Only the in-memory block content of the job is written, never the stored artefact or revision; content
   // that cannot be written keeps the earlier behaviour (key drawn inside the SVG, same text).
-  const key = artifactBlockKeyRow(spec, content);
+  // IP-3a (C38, request row 87): the authored keyRow is read BEFORE `content.keyRow` is overwritten below.
+  const authored = keyRowPlain(content.keyRow);
+  const key = artifactBlockKeyRow(spec, content, lang);
   if (key) {
     if (!Object.isExtensible(content) || Object.isFrozen(content)) return spec;
     (content as Record<string, unknown>).keyRow = key;
+    // Swarm 1.3.7 row 71 (request row 84, spec F 5.1): the key entries with their samples travel on the block, as
+    // compose writes them for an inline spec; the HTML page reads them (`keyEntriesOf`). Never written when present.
+    // IP-3a (C38): `blockKeyEntries` with the authored keyRow (C87-1: [] when the author's sentence stays the key) and
+    // the document language (EN documents get EN default labels).
+    const entries = blockKeyEntries(spec, { ...(authored !== undefined ? { authored } : {}), ...(lang ? { lang } : {}) });
+    if (entries.length > 0 && content.keyEntries === undefined) (content as Record<string, unknown>).keyEntries = entries;
   }
   if (!content.keyRow) return spec;
   return { ...spec, keyRowOnPage: true };
@@ -142,6 +153,20 @@ function keyRowPlain(keyRow: unknown): string | undefined {
 }
 
 /**
+ * Swarm 1.3.7 IP-4 (C49, request row 97 line 74): the diagram build option `caption` of a composed document block =
+ * the plain text of its caption inline, read as the document check DATUM-41 reads it (checks-a.ts `a41`:
+ * `textOf(caption.inline)`), so the figure report and the document lint judge the same text. Only for the page
+ * figure (its spec keeps `titleSource`); the stand-alone export prints a derived title and gets no caption.
+ * `{}` when the block has no caption (DATUM-41 then does not run, as before).
+ */
+/** @internal test seam */
+export function diagramCaptionOption(content: Readonly<Record<string, unknown>>): { caption?: string } {
+  const cap = content.caption;
+  if (!isRecord(cap) || !isRecord(cap.inline)) return {};
+  return { caption: textOf(cap.inline as Parameters<typeof textOf>[0]) };
+}
+
+/**
  * Swarm 1.3.3 row 45 (ST-3.6): the key row of a diagram block that REFERS to an artefact. Compose cannot
  * read the artefact spec, so the rule compose applies to an inline spec (`compose/blocks.ts` `diagram()`,
  * `blockKeyRow`) is applied when the spec is read: the artefact's own rows (`legend[]` plus symbol rows)
@@ -149,9 +174,10 @@ function keyRowPlain(keyRow: unknown): string | undefined {
  * not an artefact reference or the artefact has no row (an authored `keyRow` then stays as written). Pure.
  */
 /** @internal test seam */
-export function artifactBlockKeyRow(spec: StudioDiagramV1, content: Readonly<Record<string, unknown>>): { runs: { t: string }[] } | undefined {
+export function artifactBlockKeyRow(spec: StudioDiagramV1, content: Readonly<Record<string, unknown>>, lang?: WrapperLang): { runs: { t: string }[] } | undefined {
   if (!isArtifactRef(content.spec)) return undefined;
-  const key = blockKeyRow(spec, keyRowPlain(content.keyRow));
+  // IP-4 (C49): default labels of the key text in the document language (absent = ID), as compose does for inline specs.
+  const key = blockKeyRow(spec, keyRowPlain(content.keyRow), lang ? { lang } : undefined);
   if (key.source !== "legend") return undefined;
   return { runs: [{ t: FIGURE_LABELS.key + FIGURE_LABEL_SPACING.keyAfter }, { t: key.text }] };
 }
@@ -250,9 +276,10 @@ function capacitySplitOf(err: unknown): unknown {
  * SVG draws itself, in the document language: caption label (GAMBAR / FIGURE) and key line (ID:
  * KUNCI with edge kinds by line pattern, as the HTML key row of row 123; EN: KEY as written).
  */
-export function diagramApparatusOptions(lang: WrapperLang): Pick<DiagramBuildOptions, "figureLabel" | "keyLabel" | "keyRowText"> {
+export function diagramApparatusOptions(lang: WrapperLang): Pick<DiagramBuildOptions, "figureLabel" | "keyLabel" | "keyRowText" | "keyLang"> {
   const words = { figureLabel: APPARATUS_TEXT.figure[lang].toUpperCase(), keyLabel: APPARATUS_TEXT.key[lang].toUpperCase() };
-  if (lang !== "ID") return words;
+  // IP-3a (C38/C87-2): an English document's automatic key prints the EN default labels; ID stays the build default.
+  if (lang !== "ID") return { ...words, keyLang: "EN" };
   return { ...words, keyRowText: (row: string) => keyLineText(row, "ID") };
 }
 
@@ -272,7 +299,17 @@ export async function buildFigures(i: {
   tier: StudioTier;
   job: RenderJobHandle;
   reader: ArtifactSpecReader;
+  /**
+   * Swarm 1.3.7 row 71 (spec F section 7, F5): the figure files the job asked for. Either true = each diagram is also
+   * drawn stand-alone (apparatus "figure": title, notes, key, SUMBER) for its exported file; `png` = that SVG is also
+   * rasterised. Absent = no figure files, no extra build (HTML/DOCX/PDF only).
+   */
+  figureFiles?: { svg: boolean; png: boolean };
+  /** @internal test seam: raster in place of the render bridge (`rasterizeSvg`). */
+  rasterizeSvg?: typeof rasterizeSvg;
 }): Promise<FigureBuild> {
+  const rasterizeWith = i.rasterizeSvg ?? rasterizeSvg;
+  const exportFiles = i.figureFiles !== undefined && (i.figureFiles.svg || i.figureFiles.png);
   const svgs: SvgResult[] = [];
   const extra: LintIssue[] = [];
   const releaseTier = i.tier === "TERBIT" || i.tier === "SERAH";
@@ -280,6 +317,24 @@ export async function buildFigures(i: {
   const failures = new Map<string, { message: string; causeCode?: string }>();
   // FX-7 (M3 N5): label of the figure being prepared (prepareFigureStore is sequential), named in raster job errors.
   let current = "";
+  // Swarm 1.3.7 row 71 (spec F section 7, F5): the exported file of a diagram is the stand-alone figure, built with the
+  // same builder as `studio_figure_preview standalone` (services/render/standalone.ts) and the same apparatus options
+  // as the page figure, plus the PROVENANS part of SUMBER. The page SVG (HTML/DOCX, lint) is unchanged. A refusal of the
+  // stand-alone figure (e.g. its bands do not fit) is a named job error and no figure file is written for it: the page
+  // SVG is never shipped in its place, since it carries no title, key or SUMBER.
+  const standaloneExport = async (spec: StudioDiagramV1, block: NormBlock, o: DiagramBuildOptions): Promise<Pick<FigureSvgSheet, "exportSvg" | "exportRefused">> => {
+    try {
+      const solo = standaloneDiagramSpec(spec, block);
+      const provenance = standaloneProvenance(solo, block, wrapperLangOf(i.snapshot.doc.meta));
+      const r = await buildDiagramSvgAuto(solo, { ...o, ...(provenance ? { provenance } : {}) });
+      return { exportSvg: { svg: r.svg, widthMm: r.widthMm, heightMm: r.heightMm } };
+    } catch (err) {
+      const code = err instanceof StudioEngineError ? err.code : "RENDER_FAILED";
+      const message = `figure ${current} stand-alone export failed: ${err instanceof Error ? err.message : String(err)}`;
+      i.job.addError(code, message, undefined, err);
+      return { exportRefused: message };
+    }
+  };
   const svgFor = async (block: NormBlock): Promise<FigureSvgSheet | readonly FigureSvgSheet[] | undefined> => {
     i.job.checkAborted("figures");
     current = block.artifactLabel ?? i.snapshot.numbering[block.blockId] ?? block.blockId;
@@ -305,20 +360,27 @@ export async function buildFigures(i: {
         return { svg: r.svg, widthMm: r.widthMm, heightMm: r.heightMm };
       }
       if (block.type === "diagram") {
+        // Swarm 1.3.7 row 71 (request row 88, SF 8 / F6; C23/C24): a composed diagram without a figure number is
+        // refused here (DATUM-30, BY_CONSTRUCTION_FAILED), before drawing; the catch below makes it the figure's job
+        // error and FIGURE_PREPARE_FAILED marker. Only the inline spec carries the signal; the preview route does not
+        // come through here, so a preview of the same block still draws.
+        assertNumberedFigure(c.spec);
         const read = await i.reader.diagram(c.spec);
         // Swarm 1.3.3 row 56 (row 53 request): an artefact-reference block whose authored keyRow is superseded by the
         // artefact's legend[] gets the KEYROW_SUPERSEDED notice here (compose cannot read the artefact; an inline spec
         // got it from compose). It travels as a REPORT row of the figure lint (beside P1-labels_verified) and the job log.
-        const superseded = isArtifactRef(c.spec) ? keyRowNotice(blockKeyRow(read, keyRowPlain(c.keyRow))) : undefined;
+        const superseded = isArtifactRef(c.spec) ? keyRowNotice(blockKeyRow(read, keyRowPlain(c.keyRow), { lang: wrapperLangOf(i.snapshot.doc.meta) })) : undefined;
         if (superseded) {
           extra.push({ checkId: superseded.code, status: "REPORT", detail: `diagram ${current}: ${superseded.message}`, address });
           i.job.log.warn(`figure ${current}: ${superseded.message}`, { code: superseded.code });
         }
-        const spec = diagramSpecForBlock(read, c);
+        const spec = diagramSpecForBlock(read, c, wrapperLangOf(i.snapshot.doc.meta)); // IP-3a (C38): document language
         assertFigureCapacity("diagram", spec, figureBytesIssues(block.content, "/content"));
         // D-245/D-252: grid turunan kertas (lebar sah, blok teks, kisi X) dari templat efektif.
         // Row 124b (CP-35): caption label and key words drawn inside the SVG follow the document language.
-        const r = await buildDiagramSvgAuto(spec, { release: false, grid: figureGrid(i.tpl.params), ...diagramApparatusOptions(wrapperLangOf(i.snapshot.doc.meta)) });
+        const apparatusOptions = { release: false, grid: figureGrid(i.tpl.params), ...diagramApparatusOptions(wrapperLangOf(i.snapshot.doc.meta)) };
+        // IP-4 (C49): the block caption rides on the page build only, so DATUM-41 travels in the figure report.
+        const r = await buildDiagramSvgAuto(spec, { ...apparatusOptions, ...diagramCaptionOption(c) });
         svgs.push(r);
         // Row 60 (ST-9 item 2): not true = REPORT at every tier (awaiting a person, the document is a draft), never
         // FAIL; true keeps the earlier rows (PASS at TERBIT/SERAH, nothing at NOTA).
@@ -327,11 +389,13 @@ export async function buildFigures(i: {
           extra.push({
             checkId: LABELS_VERIFIED_CHECK,
             status: unchecked ? "REPORT" : "PASS",
-            detail: unchecked ? `diagram ${spec.id}: ${LABELS_UNCHECKED_TEXT.ID} (labels_verified bukan true); dokumen berstatus draf` : undefined,
+            // Row 71 (request row 88 / row 72b): "diagram tanpa nomor" in place of the internal placeholder id.
+            detail: unchecked ? `${diagramReportName(spec)}: ${LABELS_UNCHECKED_TEXT.ID} (labels_verified bukan true); dokumen berstatus draf` : undefined,
             address,
           });
         }
-        return { svg: r.svg, widthMm: r.widthMm, heightMm: r.heightMm };
+        if (!exportFiles) return { svg: r.svg, widthMm: r.widthMm, heightMm: r.heightMm };
+        return { svg: r.svg, widthMm: r.widthMm, heightMm: r.heightMm, ...(await standaloneExport(spec, block, apparatusOptions)) };
       }
       if (block.type === "symbolSheet") {
         return symbolSheetFigures(c, i.tpl);
@@ -363,7 +427,7 @@ export async function buildFigures(i: {
       if (bridgeDown) {
         throw new StudioBrowserError(bridgeDown.reason, bridgeDown.op, `render bridge unavailable earlier in this job; figure not retried (${bridgeDown.message})`);
       }
-      return await rasterizeSvg(svg, o);
+      return await rasterizeWith(svg, o);
     } catch (err) {
       if (i.job.aborted) {
         i.job.checkAborted("figures"); // the job's own RENDER_TIMEOUT, not the late figure error
@@ -385,6 +449,8 @@ export async function buildFigures(i: {
     log: i.job.log.renderLog,
     fixedDate: i.snapshot.doc.meta.issueDate,
     types: FIGURE_TYPES,
+    // Row 71 (F5): the stand-alone SVG is rasterised only when a PNG figure file was asked for.
+    exportPng: i.figureFiles?.png === true,
   });
   return { store, svgs, extra, awaitingHumanCheck: awaitingHumanCheckOf(extra) };
 }

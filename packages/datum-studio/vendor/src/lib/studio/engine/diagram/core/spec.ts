@@ -25,8 +25,10 @@ import {
   DIAGRAM_LANE_ORIENTATIONS,
   isPrintedMark,
 } from "../../../contract/enums";
+import { diagramLegendTexts } from "../../../contract/types/diagram";
 import { DiagramDefect } from "./defect";
 import { type DiagramGrid, resolveDiagramGrid, widthLabel } from "./grid";
+import { autoKeyEntries, isKnownKeySymbol, type KeyEntry } from "./key";
 import { pyRepr, pyReprFloat, pyStr } from "./pyfmt";
 import {
   EDGE_KINDS,
@@ -92,6 +94,9 @@ export const SPEC_CHECK_IDS = [
   "P1-family",
   "P1-id",
   "P1-title",
+  // Swarm 1.3.7 row 97 (spec F 6.3, OQ-5): title vs caption. REPORT only (never in `ran`), and only when the caller
+  // passes the block caption (`ValidateSpecOptions.caption`); runs right after P1-title.
+  "DATUM-41",
   "P1-classification",
   "P1-width_mm",
   "P1-apparatus",
@@ -107,6 +112,9 @@ export const SPEC_CHECK_IDS = [
   "P1-edge-style",
   "P1-via",
   "P3-via-family",
+  // Swarm 1.3.7 row 89 (spec F 3.5, OQ-5): key labels. REPORT only, never PASS or FAIL, so it is never in `ran` and
+  // never refuses a build; listed before DATUM-34 (it runs just before it) so DATUM-25L stays right after DATUM-34.
+  "DATUM-40",
   "DATUM-34",
   // Swarm 1.2.8 row 35c (H-T06, D-H1, N8-212): line-style budget; runs only above LINE_STYLE_MAX_WITH_MARK styles.
   "DATUM-25L",
@@ -291,6 +299,12 @@ export interface ValidateSpecOptions {
   release?: boolean;
   /** D-245: grid turunan templat (lebar sah `P1-width_mm`); absen = A4 128/166. */
   grid?: DiagramGrid;
+  /**
+   * Swarm 1.3.7 row 97 (spec F 6.3): the document block caption of this figure. Given -> DATUM-41 compares the
+   * authored title with it (REPORT only). Absent (direct diagram tools, raw v1 specs where `title` is required and
+   * not an authored conclusion field) -> DATUM-41 does not run, so their reports and `ran` lists are unchanged.
+   */
+  caption?: string;
 }
 
 /** Swarm 1.2.6 row 45 (T-11, N-109): values of the ranked flow `direction` (schema enum, mirrored here). */
@@ -465,6 +479,12 @@ export function validateSpec(s: StudioDiagramV1, opts: ValidateSpecOptions = {})
   const title = pyStr(has(spec, "title") ? spec.title : "").trim();
   if (!title.endsWith(".")) fail("P1-title", `title harus satu kalimat berakhir titik (P1): '${title}'`, "/title");
   pass("P1-title", mark);
+
+  // DATUM-41 (Swarm 1.3.7 row 97, spec F 6.3, OQ-5 notice): REPORT entries only (no PASS, no FAIL). Runs only with the
+  // block caption, and not on a title compose filled from the caption (`titleSource: "caption"`, row 72).
+  if (opts.caption !== undefined && spec.titleSource !== "caption" && has(spec, "title")) {
+    for (const r of titleCaptionReports(pyStr(spec.title), opts.caption)) out.push({ checkId: "DATUM-41", status: "REPORT", detail: r, pointer: "/title" });
+  }
 
   // P1-classification
   mark = out.length;
@@ -761,13 +781,24 @@ export function validateSpec(s: StudioDiagramV1, opts: ValidateSpecOptions = {})
     pass("P3-via-family", mark);
   }
 
+  // DATUM-40 (Swarm 1.3.7 row 89, spec F 3.5, OQ-5 notice): the automatic key (core/key.ts) prints every meaning;
+  // this reports where its labels are not the author's. REPORT entries only (no PASS, no FAIL).
+  const keyEntries = autoKeyEntries(spec as unknown as Parameters<typeof autoKeyEntries>[0]);
+  for (const r of keyLabelReports(keyEntries)) out.push({ checkId: "DATUM-40", status: "REPORT", detail: r, pointer: "/legend" });
+
   // DATUM-34: glif rumah wajib baris kunci terbit. Swarm 1.3.5 F-17 (C65, spec 04 §2.3): hanya tanda yang DICETAK
   // (PEMASOK, PUSTAKA) menggambar glif, jadi hanya tanda itu yang wajib baris kunci; tanda internal tetap data.
+  // Swarm 1.3.7 row 89 (spec F 3.5): a mark the automatic key prints with its glyph counts as keyed, so a printed
+  // mark without an author legend row no longer fails (the key prints it; DATUM-40 reports a default label).
   mark = out.length;
   const printedUsed = [...marksUsed].filter((m) => isPrintedMark(m));
   if (printedUsed.length > 0) {
-    const legendText = listOf(spec.legend).map((x) => pyStr(x)).join(" ");
-    const missing = printedUsed.sort().filter((m) => !legendText.includes(m) && !legendText.includes(MARKS[m]));
+    // Swarm 1.3.7 row 31 request (row 89): a `{symbol, label}` item reads by its label, never "[object Object]".
+    const legendText = diagramLegendTexts(spec.legend).join(" ");
+    const keyed = new Set(keyEntries.filter((e) => e.used && e.sample.kind !== "none").map((e) => e.symbol));
+    const missing = printedUsed
+      .sort()
+      .filter((m) => !keyed.has(m) && !legendText.includes(m) && !legendText.includes(MARKS[m]));
     if (missing.length > 0) {
       fail("DATUM-34", `DATUM-34: glif rumah ${missing.join(", ")} dipakai tanpa baris kunci terbit (P5/P8)`, "/legend");
     }
@@ -828,6 +859,76 @@ export function validateSpec(s: StudioDiagramV1, opts: ValidateSpecOptions = {})
       );
     }
     pass(RELEASE_CHECK_ID, mark);
+  }
+  return out;
+}
+
+/**
+ * Swarm 1.3.7 row 89 (spec F 3.5): DATUM-40 report texts for the printed key entries, in this order:
+ * (a) two or more drawn meanings still carry the default label (one text naming them all);
+ * (b) an author `{symbol, label}` entry names a known meaning this figure does not draw (one text each);
+ * (c) an author `{symbol, label}` entry names a symbol no sample exists for (one text each).
+ * Legacy string rows that name no meaning are free text and are not reported. [] = silent.
+ * @internal exported for the row 89 test
+ */
+export function keyLabelReports(entries: readonly KeyEntry[]): string[] {
+  const out: string[] = [];
+  const defaults = entries.filter((e) => e.used && e.labelSource === "default");
+  if (defaults.length >= 2) {
+    out.push(
+      `DATUM-40: ${defaults.length} makna gambar tanpa label kunci penulis: ${defaults.map((e) => e.symbol).join(", ")}; ` +
+        "isi legend[] {symbol, label} untuk setiap makna (GD-06-22)",
+    );
+  }
+  for (const e of entries) {
+    if (e.labelSource !== "author" || e.used || e.symbol === "" || e.sample.kind !== "none") continue;
+    if (isKnownKeySymbol(e.symbol)) {
+      out.push(`DATUM-40: legend[] menyebut '${e.symbol}' ("${e.label}") yang tidak dipakai gambar ini; hapus atau pakai maknanya (GD-06-22)`);
+    } else {
+      out.push(`DATUM-40: simbol kunci '${e.symbol}' tidak dikenal, tidak ada contoh untuk digambar; label "${e.label}" dicetak apa adanya`);
+    }
+  }
+  return out;
+}
+
+/** Row 97: lower case, no leading "gambar|figure n.m", punctuation to spaces, spaces collapsed (spec F 6.3). */
+function titleWords(text: string): string[] {
+  const s = text
+    .toLowerCase()
+    .replace(/^\s*(?:gambar|figure|fig\.?)\s+\d+(?:[.\-]\d+)*\s*[.:\-–—]?\s*/u, "")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ");
+  return s.split(/\s+/).filter((w) => w !== "");
+}
+
+/** Row 97 (spec F 6.3 (d)): a title with fewer words than this is a label, not a conclusion sentence. */
+export const TITLE_MIN_WORDS = 6;
+
+/**
+ * Swarm 1.3.7 row 97 (spec F 6.3, GD-02-01 / GD-06-24): DATUM-41 report texts for an authored figure title against
+ * its block caption, in this order: (a) equal after normalisation, or (b) one contains the other and the longer adds
+ * fewer than 3 words; (c) the title does not end with "."; (d) the title has fewer than TITLE_MIN_WORDS words.
+ * Silent ([]) when the title is the caption text verbatim (decision C15: a converted v1 document carries its v1 title
+ * as both caption and title, without a titleSource mark) and when the title is empty. Without a caption only (c), (d).
+ * Exported for the document-level check (structure/checks-a.ts) and the row 97 test.
+ */
+export function titleCaptionReports(title: string, caption?: string): string[] {
+  const t = title.trim();
+  if (t === "" || (caption !== undefined && t === caption.trim())) return [];
+  const out: string[] = [];
+  const tw = titleWords(t);
+  if (caption !== undefined) {
+    const cw = titleWords(caption);
+    const tj = ` ${tw.join(" ")} `;
+    const cj = ` ${cw.join(" ")} `;
+    if (cw.length > 0 && tj === cj) {
+      out.push("DATUM-41: judul mengulang caption; tulis simpulan yang dibaca pembaca dari gambar (GD-02-01)");
+    } else if (cw.length > 0 && tw.length > 0 && (tj.includes(cj) || cj.includes(tj)) && Math.abs(tw.length - cw.length) < 3) {
+      out.push("DATUM-41: judul hampir sama dengan caption (beda kurang dari 3 kata); tulis simpulan yang dibaca pembaca (GD-02-01)");
+    }
+  }
+  if (!t.endsWith(".")) out.push("DATUM-41: judul bukan satu kalimat simpulan berakhir titik (GD-02-01, GD-06-24)");
+  if (tw.length < TITLE_MIN_WORDS) {
+    out.push(`DATUM-41: judul ${tw.length} kata, label bukan simpulan; tulis satu kalimat simpulan minimal ${TITLE_MIN_WORDS} kata (GD-02-01)`);
   }
   return out;
 }

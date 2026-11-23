@@ -19,6 +19,7 @@ import { FIGURE_BOUNDS } from "../../../contract/schema/figure-bounds";
 import type { StudioDiagramV1 } from "../../../contract";
 import { DiagramDefect, LATTICE_X, validateSpec } from "../core";
 import { STROKE_PRIMARY } from "../core/tokens";
+import { BAND_OVERFLOW_CHECK } from "../core/bands"; // Swarm 1.3.7 row 69 (U5)
 import { GRAPH_EDGE_INSET_MM, footReserveMm } from "../core/sheet";
 import { CAPACITY_SPLIT_TEXT, FIGURE_FULL_WIDTH_MM, FIGURE_TEXT_WIDTH_MM, capacityWidthChoice, flowDirectionOf, flowRankOverload, flowRanks } from "../layout-a/flow";
 import { TIERED_FAMILIES, tierLoad } from "../layout-a/layered";
@@ -255,6 +256,10 @@ function swimlaneLoad(s: StudioDiagramV1, widthMm?: number): { lane: string; cou
  */
 export function overCapacityOf(e: unknown, s: StudioDiagramV1, note?: string): DiagramOverCapacity | null {
   if (!(e instanceof StudioEngineError)) return null;
+  // Swarm 1.3.7 row 69 (U5, spec F 2.6): a band refusal (core/bands.ts) is thrown ready-made with its RC-18 details
+  // (band, reason, escape, suggestion); they are kept as given: no message parsing, no node-count suggestion, no split
+  // skeleton (splitting the drawing does not shorten a key, a title or a note).
+  if (e instanceof DiagramOverCapacity && e.details.checkId === BAND_OVERFLOW_CHECK) return e;
   // Row 51: a refusal thrown ready-made (flow.ts `assertRankCapacity`) gains the split skeleton here.
   if (e instanceof DiagramOverCapacity) return withSplitSkeleton(e, s);
   const checkId = checkIdOf(e);

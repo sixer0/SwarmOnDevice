@@ -165,6 +165,8 @@ const NEXT_BY_REASON: Record<string, string> = {
   "EXTEND_NEEDS_USER_DECISION:quote-before-close": "the quoted message is older than the close: only a request the person wrote after the mission closed reopens it",
   "EXTEND_NEEDS_USER_DECISION:quote-too-short": "the quote is too short to prove a reopen (at least 12 characters): quote the person's whole sentence that asks for it",
   "EXTEND_NEEDS_USER_DECISION:not-linked": "this session is not linked to the mission and its files do not hold the mission's project: reopen from the session that ran the mission, or ask the person",
+  // 1.3.7 row 66 (row 106 request, controller ruling): refuseReusedQuote in mission-tools.ts.
+  "EXTEND_NEEDS_USER_DECISION:quote-reused": "this chat message already reopened the mission once: only a new message of the person that asks for it reopens it again; ask them",
   "DOC_REV_TARGET_OPEN:no-request": "no issue-letter request is filed yet",
   "DOC_REV_TARGET_OPEN:request-open": "the issue-letter request (rincian.request) is still open: wait for the person's answer on the card",
   "DOC_REV_TARGET_OPEN:not-issued": "the letter was approved but is not issued yet: render and verify the whole document",

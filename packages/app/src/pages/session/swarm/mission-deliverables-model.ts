@@ -13,9 +13,11 @@ import type { DeliverableStatus, MissionDeliverableVM, MissionVM, ProjectFileWir
 type DeliverableOrigin = NonNullable<MissionDeliverableVM["origin"]>
 
 /**
- * LEGACY source (1.3.3 row 153, S5): the numbered export folder that held a mission's final files before 1.3.3 (equals
- * Studio's N7-011, pinned by a test). Missions made earlier still have files there and the export still creates the
- * folder, so the app keeps reading it, as "folder" lines. New finals live in `deliverables/<mission>/` (PROJECT_DELIVERABLES_DIR).
+ * The folder of a mission's final files, `docs/<mission>/11_deliverables/` (equals Studio's N7-011, pinned by a test).
+ * 1.3.7 row 79 (B9, SD A-01): Studio renders put the final files here again (PDF, DOCX, HTML), recorded as project
+ * copies `docs/<mission>/11_deliverables/<name>`. It is also the LEGACY source of hand-placed files (1.2.7 U-2, before
+ * 1.3.3; 1.3.3 row 153, S5), which the app keeps reading as "folder" lines. From 1.3.3 to 1.3.6 the copies went to
+ * `deliverables/<mission>/` (PROJECT_DELIVERABLES_DIR); those are still read, listed and opened unchanged.
  */
 export const MISSION_DELIVERABLES_DIR = "11_deliverables"
 
@@ -57,7 +59,10 @@ const PROJECT_PATH =
 
 /** Register section 5 `PROJECT_DELIVERABLES_DIR`: the one folder per project that holds every mission's copies. */
 export const PROJECT_DELIVERABLES_DIR = "deliverables"
-const PROJECT_COPY = /^deliverables\/[^/\\\u0000-\u001f]+\/[^/\\\u0000-\u001f]+$/
+// 1.3.7 row 79 (SD A-02): a project copy is `docs/<mission>/11_deliverables/<name>` (1.3.7 renders) or the legacy
+// `deliverables/<mission>/<name>` (1.3.3 to 1.3.6). Nothing deeper, nothing else under docs/<mission>/.
+const PROJECT_COPY =
+  /^(?:deliverables\/[^/\\\u0000-\u001f]+|docs\/[^/\\\u0000-\u001f]+\/11_deliverables)\/[^/\\\u0000-\u001f]+$/
 
 /** SR7-12: the only types a folder line opens in the file tab (pdf html docx xlsx pptx md txt), case-insensitive. */
 const FOLDER_OPEN = new Set(["pdf", "html", "docx", "xlsx", "pptx", "md", "txt"])
@@ -120,7 +125,10 @@ type DeliverableLinkAction = "open" | "preview"
 const PREVIEW_FORMATS = new Set(["PDF", "HTML"])
 const REV_LETTER = /^[0-9A-Za-z]{1,8}$/
 
-/** `deliverables/<mission>/<name>`: two plain segments below the folder, no dot segment, no hidden name. */
+/**
+ * `docs/<mission>/11_deliverables/<name>` (1.3.7, row 79 A-02) or the legacy `deliverables/<mission>/<name>`: plain
+ * segments only, no dot segment, no hidden name (a hidden mission folder or file is refused in both shapes).
+ */
 function projectCopyShape(path: unknown): path is string {
   if (typeof path !== "string" || path.length > 1024 || !PROJECT_COPY.test(path)) return false
   return path.split("/").every((part) => part !== "." && part !== ".." && !part.startsWith("."))
@@ -191,7 +199,8 @@ function revisionLabel(file: Pick<ProjectFileWire, "docRev" | "revisionNo">) {
  * `directory` = the mission's project folder as the app knows it; `sessionDirectory` = the folder the file tab reads
  * (default: the same). Rules, all fail closed:
  * - Open: present, the document type equals the name's extension (pdf html docx xlsx pptx md txt), the path is
- *   `deliverables/<mission>/<name>`, and the host's absolute path is that same file under `directory`.
+ *   `docs/<mission>/11_deliverables/<name>` or `deliverables/<mission>/<name>`, and the host's absolute path is that
+ *   same file under `directory`.
  * - Preview: Open's rules, PDF or HTML, a Studio output name, and the project folder is the session's folder (the
  *   file tab reads nowhere else).
  */
@@ -266,6 +275,47 @@ export function linkGroups(links: readonly DeliverableLink[]) {
 
 /** The links of the revision the mission refers to (for a compact place such as the decision card). */
 export const latestLinks = (links: readonly DeliverableLink[]) => links.filter((link) => link.latest)
+
+/** The Mission Control header's final-file line (1.3.7 row 79, B9 / SD 3.9 A-05). */
+export type MissionFinalFile = {
+  documentId: string
+  /** the file's name (last path segment), display-safe */
+  name: string
+  /** the whole label, "Rev A.110" (formatRevisionLabel); the deliverable's own revision when the copy has none */
+  revision: string
+  link: DeliverableLink
+}
+
+const FINAL_FORMAT_ORDER = ["PDF", "DOCX", "HTML"]
+
+/**
+ * 1.3.7 row 79 (B9, SD 3.9): the one final file the header names. The newest `final` Studio deliverable (the last in
+ * the host's order) that has a present copy of its latest revision; of that revision, PDF first, then DOCX, HTML,
+ * then any other. Older revisions are never named. Both copy shapes count (A-02). null = no line.
+ */
+export function missionFinalFile(
+  model: Pick<MissionVM, "deliverables"> | null | undefined,
+  directory?: string,
+  sessionDirectory: string | undefined = directory,
+): MissionFinalFile | null {
+  const rank = (link: DeliverableLink) => {
+    const at = FINAL_FORMAT_ORDER.indexOf(link.format)
+    return at === -1 ? FINAL_FORMAT_ORDER.length : at
+  }
+  const finals = (model?.deliverables ?? []).filter((d) => (d.origin ?? "studio") === "studio" && d.status === "final")
+  for (const d of [...finals].reverse()) {
+    const current = latestLinks(deliverableLinks(d.projectFiles, directory, sessionDirectory)).filter((l) => l.present)
+    if (current.length === 0) continue
+    const link = [...current].sort((a, b) => rank(a) - rank(b))[0]!
+    return {
+      documentId: d.documentId,
+      name: displayName(fileNameOf(link.path)),
+      revision: link.revision || displayName(d.docRev),
+      link,
+    }
+  }
+  return null
+}
 
 /** Row 73's entry: the links of a row's deliverable(s), or of one document, from the same view model. */
 export function missionDeliverableLinks(

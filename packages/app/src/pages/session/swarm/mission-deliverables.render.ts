@@ -148,7 +148,8 @@ describe("row 132 Deliverables panel", () => {
     expect(ui.selects).toEqual(["1", "3", "2"])
     expect(ui.line("doc-b").dataset.openable).toBe("false")
     // INTENT 1.3.3 row 72 (register section 5, MC-8): the text names the project folder deliverables/<m>.
-    expect(ui.text("doc-b", "absent")).toBe("Not in this project yet. Swarm saves it to deliverables/m-doc-1.")
+    // 1.3.7 row 34 (SD T-11) moved the folder to docs/<m>/11_deliverables; row 79 updates this text expectation.
+    expect(ui.text("doc-b", "absent")).toBe("Not in this project yet. Swarm saves it to docs/m-doc-1/11_deliverables.")
   })
 
   test("no deliverables: the panel is not shown", () => {

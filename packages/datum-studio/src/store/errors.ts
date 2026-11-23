@@ -160,6 +160,7 @@ export const EXTEND_NEEDS_USER_DECISION_REASONS = [
   "quote-before-close",
   "quote-too-short",
   "not-linked",
+  "quote-reused", // Swarm 1.3.7 IP-4 (C48): row 106 refuseReusedQuote; next-call hint added by row 66
 ] as const
 export const DOC_REV_TARGET_OPEN_REASONS = ["no-request", "request-open", "not-issued"] as const
 export const OUTPUT_MISSING_CAUSES = ["missing", "link", "not-file", "empty", "document", "document-foreign"] as const

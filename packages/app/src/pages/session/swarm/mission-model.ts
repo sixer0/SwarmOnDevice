@@ -32,6 +32,8 @@ export type MissionRowWire = {
   note?: string
   /** 1.3.3 row 155 (S7): written by the host when a row closes with an unchecked figure label; the person clears it. */
   awaitingHumanCheck?: { checks?: string[]; since?: string; clearedBy?: string; clearedAt?: string }
+  /** 1.3.7 row 95 (D2, SD I-04): the row's last store change, already inside `mission.rows`; absent from tests. */
+  updatedAt?: string
 }
 
 export type DecisionRequestWire = {
@@ -49,9 +51,36 @@ export type DecisionRequestWire = {
   status: "open" | "answered" | "withdrawn"
   createdAt: string
   closedAt?: string
-  /** 1.2.8 row 46 (SR8-05, N8-461): `attested` absent for answers recorded before 1.2.8. */
-  answer?: { option: string; by: "user" | "controller"; decision: string; via?: string; attested?: boolean }
+  /**
+   * 1.2.8 row 46 (SR8-05, N8-461): `attested` absent for answers recorded before 1.2.8.
+   * 1.3.7 row 150 (B8, spec B2 2.2 rule 5): `via: "chat"` = answered from the person's chat words; `message` = that
+   * chat message id (host `chat_message_id`). Both absent from a 1.3.6 host.
+   */
+  answer?: { option: string; by: "user" | "controller"; decision: string; via?: string; attested?: boolean; message?: string }
+  /** 1.3.7 row 150 (B8, host `superseded_by`): the request that replaced this withdrawn one; absent from a 1.3.6 host. */
+  supersededBy?: string
 }
+
+/**
+ * 1.3.7 row 150 (B8, SEC R-01; host `MissionDecision`): only the fields read here. `provenance: "chat"` = a person
+ * decision stored from verified chat words (unattested); absent = attested person, controller, or a 1.3.6 store.
+ */
+export type MissionDecisionWire = { id: string; by: string; text: string; provenance?: string }
+/** 1.3.7 row 152 (B3): one reopen as the host sends it (`message` = chat message id of a chat-proved reopen). */
+export type MissionExtensionWire = {
+  seq: number
+  kind: string
+  decision: string
+  reason: string
+  targetRev?: string
+  message?: string
+  outcome: string
+  openedAt: string
+  closedAt?: string
+}
+
+/** 1.3.7 row 150 (B8, OQ-18; i18n row 34): the label row 112 shows on a feed line answered in chat. */
+export const FROM_CHAT_KEY = "session.mission.decision.fromChat" as const
 
 export type MissionMessageWire = {
   seq: number
@@ -115,7 +144,16 @@ export type MissionDerivedWire = {
   phases: Array<{ id: string; name: Bilingual; order: number; rows: string[]; counts: StatusCounts }>
   waves: Array<{ wave: number; rows: string[] }>
   progress: { done: number; total: number }
-  checkpoints: Record<string, { n: number; m: number }>
+  /** 1.3.7 row 95: `at` (host RowCheckpoint) feeds the heartbeat fallback (SD I-04). */
+  checkpoints: Record<string, { n: number; m: number; at?: string }>
+  /**
+   * 1.3.7 row 95 (D2; host rows 61/92, RC-7): all absent from a 1.3.6 host, which then renders as before.
+   * `waitingForPerson` = the store rule; `rowActivity` = last activity per running row (UTC instant);
+   * `flags.stuckRunning` = running rows quiet for longer than the store's STUCK_RUNNING_MS.
+   */
+  waitingForPerson?: boolean
+  rowActivity?: Record<string, string>
+  flags?: { fastClose?: string[]; stuckRunning?: string[]; unproven?: string[] }
   /** Row 188/197: who approved, as the host computed it (absent before approval or from an older host). */
   approval?: { decision: string; by: string; autonomous: boolean; label: string }
   /** Row 88 (1.2.6 MC-09, host row 87): rows added (and dropped) after approval; absent from an older host. */
@@ -142,6 +180,10 @@ export type MissionGetWire = {
     sessions?: Array<{ client: string; ref: string }>
     /** 1.2.8 row 46b: the mission's project folder (host `project.dir`); absent from tests and older callers. */
     project?: { dir?: string }
+    /** 1.3.7 row 150 (B8): the mission's decisions as the host's MissionDoc sends them; absent from tests. */
+    decisions?: MissionDecisionWire[]
+    /** 1.3.7 row 152 (B3, SEC R-11): every reopen of the mission (host MissionExtensionRecord); absent before 1.3.7. */
+    extensions?: MissionExtensionWire[]
   }
   derived: MissionDerivedWire
   requests?: DecisionRequestWire[]
@@ -157,7 +199,16 @@ export type MissionTool = "hub" | "code" | "lens" | "chart" | "shield" | "check"
 export type DeliverableStatus = "draft" | "review" | "final"
 export type DeliverableFormat = "PDF" | "DOCX" | "HTML"
 
-export type MissionOption = { id: string; title: string; type: string; status: MissionStatus; pct: number; openDecisions: number }
+/** 1.3.7 row 95 (SD N-03): `requests` = the list item's open request ids (for the D1 alert edges, row 80). */
+export type MissionOption = {
+  id: string
+  title: string
+  type: string
+  status: MissionStatus
+  pct: number
+  openDecisions: number
+  requests?: string[]
+}
 export type MissionPhaseVM = {
   id: string
   name: string
@@ -185,6 +236,30 @@ export type MissionAgentVM = {
   /** 1.3.3 row 155 (S7): present only while the row awaits a person's label check. `figures` come from the open
    * label-check request (the row field holds no figures); `requestId` only when that request is the card shown. */
   awaitingCheck?: { figures: string[]; requestId?: string }
+  /**
+   * 1.3.7 row 95 (D2, SD I-04/I-05, RC-7): running rows only, when a time is known. `at` = host `rowActivity[row]`,
+   * else the newer of the row's `updatedAt` and its checkpoint `at`; `stale` = the host lists the row in
+   * `flags.stuckRunning` (warning tone). The view shows `session.mission.row.lastActivity` with the age.
+   */
+  activity?: { at: string; stale: boolean }
+}
+
+function activityOf(row: MissionRowWire, derived: MissionDerivedWire): { activity?: NonNullable<MissionAgentVM["activity"]> } {
+  if (row.status !== "running") return {}
+  const sent = derived.rowActivity?.[row.id]
+  const at =
+    typeof sent === "string" && Number.isFinite(Date.parse(sent))
+      ? sent
+      : [row.updatedAt, derived.checkpoints[row.id]?.at]
+          .filter((t): t is string => typeof t === "string" && Number.isFinite(Date.parse(t)))
+          .sort((a, b) => Date.parse(b) - Date.parse(a))[0]
+  if (!at) return {}
+  return { activity: { at, stale: derived.flags?.stuckRunning?.includes(row.id) === true } }
+}
+
+/** 1.3.7 row 95: milliseconds since `activity.at` (never negative, so a clock skew reads as "now"). */
+export function activityAgeMs(activity: { at: string }, now: number) {
+  return Math.max(0, now - Date.parse(activity.at))
 }
 
 function awaitingCheckOf(
@@ -235,6 +310,18 @@ export type MissionFeedLine = {
   local?: true
   /** 1.2.8 row 46 (SR8-05, N8-462): a by-user answer the host recorded from a session that is not attested. */
   unattested?: true
+  /**
+   * 1.3.7 row 150 (B8, SEC R-09): the answer came from the person's chat words (`answer.via === "chat"` or the
+   * decision's `provenance === "chat"`). Row 112 shows FROM_CHAT_KEY and `quote` as plain text. `quote` = the stored
+   * decision text (it holds the verbatim quote), only when the host sent that decision.
+   */
+  fromChat?: true
+  quote?: string
+  /**
+   * 1.3.7 row 152 (B3, SEC R-11): the person reopened the done mission with their chat words. The view shows
+   * `session.mission.extension.reopenedFromChat` with `quote` (the words) as plain text.
+   */
+  reopened?: true
 }
 export type MissionDeliverableVM = {
   documentId: string
@@ -287,6 +374,8 @@ export type MissionVM = {
    * 1.2.10 row 50 (AC-P3c): `changed` = distinct rows changed after approval (0 from an older host).
    */
   drift?: { count: number; dropped: number; changed: number }
+  /** 1.3.7 row 95 (D2, RC-7): present only when the host sent `derived.waitingForPerson: true`. */
+  waitingForPerson?: true
 }
 
 // ── Tables (§5.3, §5.4)
@@ -377,6 +466,7 @@ export function missionOptions(items: MissionListItemWire[]): MissionOption[] {
     status: item.status,
     pct: pct(item.progress.done, item.progress.total),
     openDecisions: item.openRequests.length,
+    requests: [...item.openRequests],
   }))
 }
 
@@ -455,6 +545,11 @@ function folderDeliverables(missionId: string, wires: DeliverableWire[], deliver
       claimed.add(out.finalFileName)
       if (typeof out.fileName === "string") claimed.add(out.fileName)
     }
+  // 1.3.7 row 95 (SD A-03): a recorded project copy in this folder (any revision) is already a Studio line.
+  const folder = `docs/${missionId}/${MISSION_DELIVERABLES_DIR}/`
+  for (const wire of wires)
+    for (const file of wire.projectFiles ?? [])
+      if (typeof file.path === "string" && file.path.startsWith(folder)) claimed.add(file.path.slice(folder.length))
   return [...delivered]
     .filter((name) => PLAIN_NAME.test(name) && !name.startsWith(".") && !claimed.has(name))
     .sort((a, b) => a.localeCompare(b))
@@ -515,7 +610,8 @@ export function buildMission(
 ): MissionVM {
   const { mission, derived } = get
   const requests = get.requests ?? []
-  const open = requests.filter((req) => req.status === "open")
+  // 1.3.7 row 150 (B8): a superseded request is never waiting, even if a poll caught it before its status changed.
+  const open = requests.filter((req) => req.status === "open" && typeof req.supersededBy !== "string")
   const rows = new Map(mission.rows.map((row) => [row.id, row]))
   const shown = mission.rows.filter((row) => row.status !== "dropped")
 
@@ -552,6 +648,7 @@ export function buildMission(
       heldBy: status === "blocked" ? heldBy : [],
       deliverableId: deliverables.find((d) => d.rowId === row.id)?.documentId,
       ...(awaitingCheckOf(row, open, shownRequestId)),
+      ...activityOf(row, derived),
     }
   }
 
@@ -630,6 +727,35 @@ export function buildMission(
     .sort((a, b) => timeOf(a.closedAt) - timeOf(b.closedAt))
   const labelOf = (req: DecisionRequestWire) =>
     req.options.find((opt) => opt.id === req.answer?.option)?.label ?? req.answer?.option ?? ""
+  // 1.3.7 row 150 (B8): chat-answered lines carry the flag and the decision text (the quote), never re-worded here.
+  const decisionsById = new Map((Array.isArray(mission.decisions) ? mission.decisions : []).map((d) => [d.id, d]))
+  const chatOf = (req: DecisionRequestWire): Pick<MissionFeedLine, "fromChat" | "quote"> => {
+    const made = req.answer ? decisionsById.get(req.answer.decision) : undefined
+    if (req.answer?.via !== "chat" && made?.provenance !== "chat") return {}
+    return { fromChat: true, ...(typeof made?.text === "string" ? { quote: made.text } : {}) }
+  }
+  // 1.3.7 row 152 (B3, SEC R-11): a reopen proved by the person's chat words (message id, or the U<n> decision's
+  // provenance) is a feed line, so the person sees it. The host stores `Person asked to <kind> the mission: "<words>"`
+  // (mission-extend.ts reopen); the words are taken out of that form, any other text is shown whole. Attested reopens
+  // are the person's own Mission Control action and get no line here.
+  const reopenedLines: MissionFeedLine[] = (Array.isArray(mission.extensions) ? mission.extensions : []).flatMap((ext) => {
+    const made = decisionsById.get(ext.decision)
+    if (typeof ext.message !== "string" && made?.provenance !== "chat") return []
+    const head = `Person asked to ${ext.kind} the mission: "`
+    const text = typeof made?.text === "string" ? made.text : undefined
+    const quote = text && text.startsWith(head) && text.endsWith('"') && text.length > head.length ? text.slice(head.length, -1) : text
+    return [
+      {
+        key: `x${ext.seq}`,
+        from: "owner" as const,
+        to: "controller" as const,
+        text: quote ?? "",
+        at: ext.openedAt,
+        reopened: true as const,
+        ...(quote !== undefined ? { quote } : {}),
+      },
+    ]
+  })
 
   // Messages in write order (seq) first, so the stable time sort below keeps "written last shows first" when several
   // messages share one time (one store job, 1.2.7 row 58a F-1) whatever order the wire sent them in.
@@ -651,7 +777,9 @@ export function buildMission(
       at: req.closedAt ?? req.createdAt,
       // C67: the label only when the host says explicitly that the session was not attested.
       ...(req.answer?.by === "user" && req.answer.attested === false ? { unattested: true as const } : {}),
+      ...chatOf(req),
     })),
+    ...reopenedLines,
   ]
     .sort((a, b) => timeOf(a.at) - timeOf(b.at))
     .slice(-FEED_SIZE)
@@ -685,6 +813,7 @@ export function buildMission(
       dropped: derived.drift?.dropped.length ?? 0,
       changed: new Set((derived.drift?.changed ?? []).map((entry) => entry.row)).size,
     },
+    ...(derived.waitingForPerson === true ? { waitingForPerson: true as const } : {}),
   }
 }
 
@@ -703,13 +832,18 @@ export function blockingSummary(model: MissionVM): string[] {
  * a similar line. An open decision request keeps the decision card the focus, so no line then. Progress math unchanged.
  * Row 197 (S194-03): "notStarted" is a draft (not approved); an approved mission that has not started gets its own line,
  * so the line never says "not approved" about an approved mission.
+ * 1.3.7 row 95 (D2, SD I-03, RC-7): a running mission the host marks `waitingForPerson` with no open decision (the
+ * awaiting-check case) says "waitingForYou"; with open decisions the card stays the focus, as before.
  */
-export type MissionStatusLine = "notStarted" | "approvedNotStarted" | "paused"
-export function missionStatusLine(model: Pick<MissionVM, "status" | "openDecisions">): MissionStatusLine | null {
+export type MissionStatusLine = "notStarted" | "approvedNotStarted" | "paused" | "waitingForYou"
+export function missionStatusLine(
+  model: Pick<MissionVM, "status" | "openDecisions" | "waitingForPerson">,
+): MissionStatusLine | null {
   if (model.openDecisions > 0) return null
   if (model.status === "draft") return "notStarted"
   if (model.status === "approved") return "approvedNotStarted"
   if (model.status === "paused") return "paused"
+  if (model.status === "running" && model.waitingForPerson === true) return "waitingForYou"
   return null
 }
 

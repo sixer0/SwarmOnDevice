@@ -31,9 +31,11 @@ import type {
   MissionListItem,
   MissionLockRecord,
   MissionMessage,
+  MissionOpenItem,
   MissionRow,
   MissionRowContract,
   MissionRowInput,
+  MissionRowChild,
   MissionSearchHit,
   MissionStatus,
   MissionStatusSnapshot,
@@ -50,21 +52,45 @@ import type {
   RowFieldChange,
   RowHumanCheck,
   RowKnowledge,
+  RowChildPatch,
   RowPatch,
   RowStatus,
   SessionLink,
+  MissionStoreClock,
 } from "./types.ts"
 import { ROW_HUMAN_CHECKS } from "./types.ts"
-import { ROW_DELIVERABLE_KEY, rowCloseGate, type RowCloseNote } from "./output-gate.ts"
+import { ROW_DELIVERABLE_KEY, evidenceTargetOf, rowCloseGate, rowDispatchedAt, rowOutputEvidence, rowStartRevisions, type EvidenceTarget, type RowCloseNote } from "./output-gate.ts"
+// 1.3.7 row 92 (store wiring 1 of 4): B1 approve guard (row 54), B2 done evidence (row 55), B5 retire-add (row 58),
+// D2 heartbeat (row 61), SD S-04 (row 30's deliverable prefix test).
+import { approvalPreRefusal, approvalRefusal, assertNoPersonClaim } from "./approve-guard.ts"
+import { assertNoRewrite, replacesDetail, replacesRefusal } from "./retire-add.ts"
+import { deriveHeartbeat, listItemWaiting, type HeartbeatRow } from "./heartbeat.ts"
+import { parseRowOutput } from "./output-target.ts"
+import { isMissionDeliverablePath } from "./deliverable-path.ts"
 import { deliverableRefusal, deliverablesNotInProject, missionDeliverables, namedDocuments, requestDocumentIds, rowDocuments, type GateDocument } from "./deliverable-gate.ts"
-import { assertActor, assertCheckpoint, assertDecisionAnswer, assertDecisionRequest, assertMessage, assertMissionSchema, groupNameOk } from "./validate.ts"
+import { assertActor, assertCheckpoint, assertMessage, assertMissionSchema, groupNameOk } from "./validate.ts"
+// 1.3.7 row 105 (store wiring 2 of 4): the B8 decision path lives in decision-sync.ts (row 60); this store binds its
+// kernel and keeps requestDecision / answerDecision / withdrawDecision as delegations plus answerDecisionFromChat.
+import { answerFromChat, answerRequest, openRequest, withdrawRequest, type ChatAnswer, type DecisionSyncKernel } from "./decision-sync.ts"
+// 1.3.7 row 100 (store wiring 3 of 4): A5 plan validation on create / add_row / set in draft (rows 29, 51), A4 fan-out
+// children (row 52) and the B6 lease on create (row 59).
+import { PLAN_RULES_VERSION, type PlanIssue } from "./plan-rules.ts"
+import { planInvalidDetails, planIssues, planRefusals, planWarnings, type PlanCallMode, type PlanRow } from "./plan-validate.ts"
+import { applyChildren as applyRowChildren, checkChildrenClosed, childrenCounts, listChildren, type ChildChange, type ChildEvidenceInput } from "./row-children.ts"
+import { buildReuseReply, leaseOnCreate, ParentMemo } from "./lease.ts"
+// 1.3.7 row 103 (store wiring 4 of 4): B3 reopen / close / abandon (row 56), B4 open items (row 57), the B10 close guard
+// (row 83), driftOf max(seq) and the MissionDoc host fields parent / targetRev / extensions / openItems.
+import { abandon, carriedOf, closeExtension, extensionsOf, reopen, type CarriedFinding, type ExtendArgs, type ExtendKernel, type ReopenContext, type ReopenResult } from "./mission-extend.ts"
+import { addOpenItem, carryFindings, carryParentItems, closeOpenItem, listOpenItems, type NewOpenItem, type OpenItemClose } from "./open-items.ts"
+import { revTargetRefusal } from "./rev-target.ts"
 
 export interface MissionReader {
   get<T = Row>(sql: string, params?: readonly SqlParam[]): T | undefined
   all<T = Row>(sql: string, params?: readonly SqlParam[]): T[]
 }
 
-export interface MissionStoreHost {
+/** 1.3.7 row 92 (row 145 request, spec B1 4.4): `now?()` from MissionStoreClock is the clock of derived flags. */
+export interface MissionStoreHost extends MissionStoreClock {
   reader(): MissionReader
   log(level: "error" | "warn" | "info", source: string, err: unknown, context: Record<string, unknown>): void
   /**
@@ -155,7 +181,8 @@ function rowFieldChanges(cur: MissionRow, next: MissionRowInput, set: Record<str
   }
   return out
 }
-const MISSION_HOST_FIELDS = ["createdAt", "updatedAt", "approvedAt", "approvalDecision", "closedAt", "locks"] as const
+// 1.3.7 row 92 (row 145 request): targetRev, extensions and openItems are on MissionDoc now; the host writes them.
+const MISSION_HOST_FIELDS = ["createdAt", "updatedAt", "approvedAt", "approvalDecision", "closedAt", "locks", "targetRev", "extensions", "openItems"] as const
 // 1.3.3 row 5 (register section 1): deliverables, knowledge and awaitingHumanCheck are written by the host setters only.
 const ROW_HOST_FIELDS = ["createdAt", "updatedAt", "startedAt", "finishedAt", "reports", "deliverables", "knowledge", "awaitingHumanCheck"] as const
 /** 1.3.3 row 5: the column of each row contract field (migration 0009), JSON text. */
@@ -213,6 +240,9 @@ interface MissionDbRow {
   time_updated: number
   time_approved: number | null
   time_closed: number | null
+  /** 1.3.7 (migration 0012): B3 parent link and B10 target letter; read by `SELECT *` */
+  parent_id?: string | null
+  target_rev?: string | null
 }
 
 interface RowDbRow {
@@ -263,14 +293,30 @@ export interface RowPatchResult {
    * `moreFigures`). `message` then says it in one sentence. Only the person clears it (row 62).
    */
   awaitingHumanCheck?: { checks: string[]; since: string; figures: string[]; moreFigures?: number }
-  /** 1.3.3 row 66: deliverables that closed without a layout file or with figure pages lacking a witness image (information). */
-  closed?: RowCloseNote[]
+  /**
+   * 1.3.3 row 66: deliverables that closed without a layout file or with figure pages lacking a witness image (information).
+   * 1.3.7 row 92 (spec B1 4.3, REC 1.1): a row closed without a checked output adds the warning line
+   * `OUTPUT_UNRESOLVED: ...` (a string, not an error code).
+   */
+  closed?: Array<RowCloseNote | string>
+  /**
+   * 1.3.7 row 105 (row 101 request): the refusal's StoreError details for the 1.3.7 patch refusals only
+   * (PATCH_DETAIL_CODES = mission-tools.ts PATCH_HINT_CODES), so the tool hint names the cause; 1.3.6 refusals unchanged.
+   */
+  details?: Record<string, unknown>
 }
+
+/** 1.3.7 row 105: patch refusals whose details ride on RowPatchResult (keep equal to mission-tools.ts PATCH_HINT_CODES). */
+const PATCH_DETAIL_CODES: ReadonlySet<string> = new Set(["DONE_WITHOUT_START", "OUTPUT_MISSING", "OUTPUT_STALE", "ROW_REWRITE_REFUSED", "CHAPTER_INCOMPLETE"])
 
 /** 1.3.3 row 66: what the done gate found for a row that may close (nothing to say = `{}`). */
 interface RowClose {
   awaitingHumanCheck?: { checks: RowHumanCheck[]; figures: string[]; moreFigures: number }
-  closed?: RowCloseNote[]
+  closed?: Array<RowCloseNote | string>
+  /** 1.3.7 row 92 (B2): closed with OUTPUT_UNRESOLVED for want of a target; the done event carries `detail.unproven: true`. */
+  unproven?: true
+  /** 1.3.7 row 92 (B2/D2): reply lines (fastClose, OUTPUT_UNRESOLVED) for `RowPatchResult.message`. */
+  lines?: string[]
 }
 
 /** What updateRows returns: applied rows, the per-patch results, and the derived waves / ready rows after the job. */
@@ -279,7 +325,55 @@ export interface RowPatchJobResult {
   results: RowPatchResult[]
   waves: Array<{ wave: number; rows: string[] }>
   ready: string[]
+  /** 1.3.7 row 100 (spec B1 2.1): A5 warnings of the rows added or set by accepted patches; absent when none. */
+  planWarnings?: PlanIssue[]
 }
+
+/**
+ * 1.3.7 row 100: what `create` returns. A new mission: `status: "draft"`, plus `planWarnings` when an A5 rule warns
+ * (absent when none, so a clean plan keeps the 1.3.6 reply). A B6 reuse (spec B1 9): the existing mission's status
+ * and live row count, `reused: true` and the top-level fields sent (`ignored`); nothing was written.
+ */
+export interface MissionCreateResult {
+  id: string
+  status: MissionStatus
+  rows: number
+  waves: Array<{ wave: number; rows: string[] }>
+  planWarnings?: PlanIssue[]
+  reused?: true
+  ignored?: string[]
+  /**
+   * 1.3.7 row 103 (spec B2 3.1 "Parent link"): a create with `parent` lists the parent's open or deferred findings
+   * (read-only references) and the open items copied into the new mission (`carriedFrom = <parent>/<item id>`).
+   */
+  carried?: { parent: string; findings: CarriedFinding[]; openItems: MissionOpenItem[] }
+}
+
+/**
+ * 1.3.7 row 103: the reply of `setStatus`. The 1.3.6 keys are unchanged; a B3 reopen adds the ReopenResult keys
+ * (`extension`, `decision`, `proof`, `carried`, `targetRev?`), an abandon or a close of an extension adds `extension` and
+ * `outcome`, and a done close lists the open items (`openItems`, only when there are any, after `carryFindings`).
+ */
+export interface MissionStatusResult {
+  id: string
+  from: MissionStatus
+  to: MissionStatus
+  snapshotId?: string
+  unchanged?: true
+  extension?: number
+  outcome?: "closed" | "abandoned"
+  decision?: string
+  proof?: ReopenResult["proof"]
+  carried?: ReopenResult["carried"]
+  targetRev?: string
+  openItems?: MissionOpenItem[]
+}
+
+/** 1.3.7 row 103: host-read facts of a B3 chat reopen (row 106 passes them from `_meta` and the session); never tool arguments. */
+export type ReopenHostFacts = Omit<ReopenContext, "quote">
+
+/** 1.3.7 row 100 (A5 on `set` in draft, spec B1 2.1): the set fields any of the onSet rules PV-06..PV-09 reads. */
+const PLAN_SET_FIELDS = ["title", "agent", "kind", "model", "output"] as const
 
 /** Row 85: the savepoint name each row patch runs under (one at a time, released before the next patch). */
 const ROW_PATCH_SAVEPOINT = "mission_row_patch"
@@ -346,9 +440,25 @@ export class MissionStore {
   private readonly host: MissionStoreHost
   /** 1.3.3 row 101: the library matcher used when a row goes `running` (see setKnowledgeMatcher). */
   private knowledgeMatcher: RowKnowledgeMatcher | undefined
+  /**
+   * 1.3.7 row 92 (spec B1 4.2, DONE_WITHOUT_START): the rows moved to `running` in the current job (`StoreTx.id`). A row
+   * that started in this job may not close in it: the move and the close are separate calls.
+   */
+  private startedInJob: { txId: string; rows: Set<string> } = { txId: "", rows: new Set() }
+  /**
+   * 1.3.7 row 100 (B6, lease.ts row 59): (Swarm session -> direct parent) pairs seen in the `_meta` callerParent of the
+   * writes this store served (`observeCaller`), so `create` recognises a grandchild of the holder. In memory only; the
+   * first observation of a session wins (lease.ts ParentMemo). Without an observation a grandchild gets MISSION_ID_TAKEN.
+   */
+  private readonly parentMemo = new ParentMemo()
   /** No parameter property: the host runs this file under Node type stripping (erasable syntax only). */
   constructor(host: MissionStoreHost) {
     this.host = host
+  }
+
+  /** 1.3.7 row 92 (spec B1 4.4): the clock of derived flags; tests pass theirs through the host. */
+  private now(): number {
+    return this.host.now?.() ?? Date.now()
   }
 
   /**
@@ -452,15 +562,31 @@ export class MissionStore {
 
   /** Every write: declared actor, optional session link (§2.4), mission time_updated. */
   private afterWrite(tx: StoreTx, mission: string, opts: MissionWriteOptions | undefined): void {
+    this.observeCaller(opts)
     if (opts?.session) this.upsertSession(tx, mission, opts.session, this.actorOf(opts))
     this.touch(tx, mission)
   }
 
+  /**
+   * 1.3.7 row 100 (B6, file_requests l.29): feed the ParentMemo from a write's `_meta` callerParent. Only a Swarm session
+   * carries one (tool-table callerParentOption); memory only, never stored, so a rolled-back job (dryRun) leaves no row.
+   */
+  private observeCaller(opts: MissionWriteOptions | undefined): void {
+    const s = opts?.session
+    if (s?.client === "swarm" && typeof s.ref === "string" && typeof opts?.callerParent === "string") this.parentMemo.observe(s.ref, opts.callerParent)
+  }
+
   // ── create ────────────────────────────────────────────────────────────────
 
-  /** studio_mission_create (§8.3): a draft mission with optional rows, decisions, findings and sessions. */
-  create(tx: StoreTx, input: NewMission, opts?: MissionWriteOptions): { id: string; status: "draft"; rows: number; waves: Array<{ wave: number; rows: string[] }> } {
+  /**
+   * studio_mission_create (§8.3): a draft mission with optional rows, decisions, findings and sessions.
+   * 1.3.7 row 100: the A5 plan rules judge every row (PLAN_INVALID / `planWarnings`, PV-10 too); an id that exists is
+   * the B6 lease decision: the holder (or its child / grandchild) gets the reuse reply and nothing is written, anyone
+   * else MISSION_ID_TAKEN `{mission, holder}`.
+   */
+  create(tx: StoreTx, input: NewMission, opts?: MissionWriteOptions): MissionCreateResult {
     const actor = this.actorOf(opts)
+    this.observeCaller(opts)
     const readOnly = MISSION_HOST_FIELDS.filter((f) => (input as unknown as Record<string, unknown>)?.[f] !== undefined)
     for (const [i, row] of (input?.rows ?? []).entries()) {
       for (const f of ROW_HOST_FIELDS) if ((row as unknown as Record<string, unknown>)[f] !== undefined) readOnly.push(`rows/${i}/${f}` as never)
@@ -477,26 +603,59 @@ export class MissionStore {
     assertMissionSchema("MissionDoc", doc, "mission")
     const type = this.getType(input.type, doc.typeVersion, tx)
     if (!type) throw err("MISSION_TYPE_UNKNOWN", "mission type or version is not pinned", { type: input.type, version: doc.typeVersion })
-    if (tx.get("SELECT 1 FROM mission WHERE id = ?", [input.id])) throw err("MISSION_ID_TAKEN", "mission id exists", { mission: input.id })
+    if (tx.get("SELECT 1 FROM mission WHERE id = ?", [input.id])) {
+      // 1.3.7 row 100 (B6, spec B1 9): reads only; a reuse (also one from a forged callerParent, SEC 3.5) writes nothing.
+      const lease = leaseOnCreate(tx, { mission: input.id, now: this.now(), callerSession: opts?.session, callerParent: opts?.callerParent, parentOf: this.parentMemo.parentOf })
+      if (lease.kind === "taken") throw err("MISSION_ID_TAKEN", "mission id exists", lease.details)
+      const g = this.graph(tx, input.id)
+      return buildReuseReply({ id: input.id, status: lease.status, rows: lease.rows, waves: computeWaves(g.rows, g.deps), input })
+    }
     const rows = doc.rows
     for (const r of rows) if (r.status !== "pending" && r.status !== "dropped") throw err("STATUS_TRANSITION", "rows are created pending or dropped", { row: r.id, from: null, to: r.status, allowed: ["pending", "dropped"] })
+    // 1.3.7 row 103 (spec B2 3.1 "Parent link"): the parent exists, is another mission and is not cancelled.
+    const parent = input.parent
+    if (parent !== undefined) {
+      const p = tx.get<{ status: MissionStatus }>("SELECT status FROM mission WHERE id = ?", [parent])
+      if (parent === input.id) throw err("SCHEMA_INVALID", "a mission is not its own parent", { mission: input.id, pointer: "/mission/parent" })
+      if (!p) throw err("MISSION_NOT_FOUND", "the parent mission does not exist", { mission: parent, pointer: "/mission/parent" })
+      if (p.status === "cancelled") throw err("SCHEMA_INVALID", "the parent mission is cancelled", { mission: input.id, parent, pointer: "/mission/parent" })
+    }
 
     tx.run(
-      "INSERT INTO mission (id, title, type_id, type_version, status, owner, project_dir, swarm_project_id, time_created, time_updated) VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?)",
-      [input.id, input.title, type.id, type.version, input.owner, input.project.dir, input.project.swarmProjectId ?? null, tx.now, tx.now],
+      "INSERT INTO mission (id, title, type_id, type_version, status, owner, project_dir, swarm_project_id, parent_id, time_created, time_updated) VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)",
+      [input.id, input.title, type.id, type.version, input.owner, input.project.dir, input.project.swarmProjectId ?? null, parent ?? null, tx.now, tx.now],
     )
     this.event(tx, { mission: input.id, verb: "create", actor, to: "draft", detail: { type: type.id, version: type.version, rows: rows.length } })
-    for (const d of input.decisions ?? []) this.insertDecision(tx, input.id, d, actor, opts)
-    this.insertRows(tx, input.id, type, rows, null, actor)
+    for (const d of input.decisions ?? []) {
+      this.assertCallerDecision(tx, input.id, d)
+      this.insertDecision(tx, input.id, d, actor, opts)
+    }
+    const warnings = this.insertRows(tx, input.id, type, rows, null, actor, { mode: "create", opts })
     for (const f of input.findings ?? []) this.upsertFinding(tx, input.id, f, actor)
     for (const s of input.sessions ?? []) this.upsertSession(tx, input.id, s, actor)
     if (opts?.session) this.upsertSession(tx, input.id, opts.session, actor)
+    // 1.3.7 row 103 (spec B2 3.1): the parent's open items are copied in; its findings are listed, not copied.
+    const carried = parent === undefined ? undefined : { parent, findings: carriedOf(tx, parent).findings, openItems: carryParentItems(tx, input.id, parent, { actor }) }
     const g = this.graph(tx, input.id)
-    return { id: input.id, status: "draft", rows: rows.length, waves: computeWaves(g.rows, g.deps) }
+    return { id: input.id, status: "draft", rows: rows.length, waves: computeWaves(g.rows, g.deps), ...(warnings.length > 0 ? { planWarnings: warnings } : {}), ...(carried ? { carried } : {}) }
   }
 
-  /** Insert rows (phase/kind by trigger, pre-checked here for details), then deps, then the B-cycle check. */
-  private insertRows(tx: StoreTx, mission: string, type: MissionTypeDoc, rows: readonly MissionRowInput[], decision: string | null, actor: string): void {
+  /**
+   * Insert rows (phase/kind by trigger, pre-checked here for details), then deps, then the B-cycle check.
+   * 1.3.7 row 100 (spec B1 2.1 rules 1-4): each `row-add` event carries `detail.plan = PLAN_RULES_VERSION` (the B2 done
+   * gate then checks the row's output); after the cycle check the A5 rules judge the plan with the inserted rows as the
+   * subject: refusals throw PLAN_INVALID once, warnings are returned.
+   */
+  private insertRows(
+    tx: StoreTx,
+    mission: string,
+    type: MissionTypeDoc,
+    rows: readonly MissionRowInput[],
+    decision: string | null,
+    actor: string,
+    plan: { mode: Exclude<PlanCallMode, "set">; opts?: MissionWriteOptions; addDetail?: Record<string, unknown> },
+  ): PlanIssue[] {
+    const addDetail = { ...(plan.addDetail ?? {}), plan: PLAN_RULES_VERSION }
     const taken = new Set(tx.all<{ row_id: string }>("SELECT row_id FROM mission_row WHERE mission_id = ?", [mission]).map((r) => r.row_id))
     for (const r of rows) {
       if (taken.has(r.id)) throw err("ROW_ID_TAKEN", "row id exists in this mission", { mission, row: r.id })
@@ -537,10 +696,54 @@ export class MissionStore {
           tx.now,
         ],
       )
-      this.event(tx, { mission, verb: "row-add", actor, row: r.id, to: r.status, decision: rowDecision ?? null })
+      // 1.3.7 row 92 (B5): `addDetail` carries `{replaces}` of a retire-plus-add patch (spec B1 6 step 1).
+      // 1.3.7 row 100 (A5 rule 4): and `plan` on every row-add, so this row is "planned under the 1.3.7 rules".
+      this.event(tx, { mission, verb: "row-add", actor, row: r.id, to: r.status, decision: rowDecision ?? null, detail: addDetail })
     }
     for (const r of rows) this.writeDeps(tx, mission, r.id, r.deps, r.status)
     this.assertNoCycle(tx, mission)
+    return this.judgePlan(tx, mission, type, new Set(rows.map((r) => r.id)), plan.mode, plan.opts)
+  }
+
+  /**
+   * 1.3.7 row 100 (A5, spec B1 2.1): run the PV rules over the mission's rows as stored after this write, judging only
+   * issues that touch `subject` (rule 1: a 1.3.6 plan is never refused for rows the caller did not touch). Refusals
+   * throw PLAN_INVALID once with `details.rules` (cap 20, then `more`); warnings are returned. `defaulted` = the rows
+   * whose output the MCP defaults filled (`opts.planDefaults.outputs`); without it every output counts as sent.
+   */
+  private judgePlan(tx: StoreTx, mission: string, type: MissionTypeDoc, subject: ReadonlySet<string>, mode: PlanCallMode, opts: MissionWriteOptions | undefined): PlanIssue[] {
+    const m = tx.get<{ project_dir: string }>("SELECT project_dir FROM mission WHERE id = ?", [mission])!
+    const rows = tx
+      .all<RowDbRow>("SELECT * FROM mission_row WHERE mission_id = ? ORDER BY ord", [mission])
+      .map((r): PlanRow => {
+        const paths = r.ownership_paths ? (JSON.parse(r.ownership_paths) as string[]) : undefined
+        const ownership = r.ownership_text !== null || paths ? { ...(r.ownership_text !== null ? { text: r.ownership_text } : {}), ...(paths ? { paths } : {}) } : undefined
+        return {
+          id: r.row_id,
+          phase: r.phase_id,
+          kind: r.kind as PlanRow["kind"],
+          title: r.title,
+          agent: r.agent,
+          output: r.output,
+          status: r.status,
+          model: { tier: r.model_tier, ...(r.model_reason !== null ? { reason: r.model_reason } : {}) },
+          ...(ownership ? { ownership: ownership as PlanRow["ownership"] } : {}),
+        }
+      })
+    // D100-1 (needs controller confirmation; SB1 2.1 rule 6 says "without it every row counts as sent"): PV-09 refuses a
+    // sent output only when the caller declares which outputs it defaulted (`opts.planDefaults`, the MCP path, row 104
+    // passes it on every create/update_row). Trusted code without it (store tests, migrations) gets the PV-09 warning,
+    // not PLAN_INVALID: measured on the mission suites, the strict reading refused ~290 existing fixtures whose outputs
+    // are prose. Flip: `const defaulted = new Set(outputs ?? [])`.
+    const outputs = opts?.planDefaults?.outputs
+    const defaulted = new Set(Array.isArray(outputs) ? outputs.filter((o): o is string => typeof o === "string") : opts?.planDefaults === undefined ? [...subject] : [])
+    const issues = planIssues({ type, mission: { id: mission, projectDir: nativeProjectDir(m.project_dir) }, rows, deps: this.graph(tx, mission).deps, subject, defaulted, mode })
+    if (planRefusals(issues).length > 0) {
+      const details = planInvalidDetails(issues)
+      const first = details.rules[0]!
+      throw err("PLAN_INVALID", `the plan breaks ${details.rules.length + (details.more ?? 0)} rule(s); first ${first.rule} (rows ${first.rows.join(", ")}): ${first.message}`, details)
+    }
+    return planWarnings(issues)
   }
 
   private checkPhaseKind(type: MissionTypeDoc, r: { id: string; phase: string; kind: string }): void {
@@ -578,6 +781,9 @@ export class MissionStore {
     const actor = this.actorOf(opts)
     const m = this.openMission(tx, mission)
     if (m.status !== "draft") throw err("STATUS_TRANSITION", `mission is ${m.status}`, { from: m.status, to: "approved", allowed: MISSION_TRANSITIONS[m.status] })
+    // 1.3.7 row 92 (B1, RC-1): R0 APPROVE_BY_SUBAGENT and R1 APPROVAL_REQUEST_OPEN, before the decision is looked up.
+    const pre = approvalPreRefusal(tx, mission, opts)
+    if (pre) throw pre
     const live = tx.get<{ n: number }>("SELECT count(*) AS n FROM mission_row WHERE mission_id = ? AND status <> 'dropped'", [mission])!.n
     if (Number(live) === 0) throw err("MISSION_EMPTY", "a mission without rows cannot be approved", { mission })
     if (!decision) throw err("DECISION_REQUIRED", "approval needs the id of a user decision", { mission })
@@ -589,6 +795,9 @@ export class MissionStore {
     if (d.by !== "user" && !autonomous) {
       throw err("APPROVAL_NEEDS_USER_DECISION", "the approval decision must be recorded by: user, or by: controller with autonomous: true when Swarm's autonomous mode is on", { mission, decision, by: d.by, autonomous: false })
     }
+    // 1.3.7 row 92 (B1, RC-1; SEC R-01, R-02): S, P, R2, R2b, R4, R5, R3, judged from the store, before the UPDATE.
+    const refusal = approvalRefusal(tx, mission, decision, opts)
+    if (refusal) throw refusal
     tx.run("UPDATE mission SET status = 'approved', approval_decision_id = ?, time_approved = ?, time_updated = ? WHERE id = ?", [decision, tx.now, tx.now, mission])
     this.event(tx, { mission, verb: "approve", actor, from: "draft", to: "approved", decision, detail: { by: d.by, autonomous } })
     const snapshotId = this.writeSnapshot(tx, mission, "approve")
@@ -596,28 +805,53 @@ export class MissionStore {
     return { id: mission, status: "approved", approvedAt: iso(tx.now)!, snapshotId }
   }
 
-  /** studio_mission_set_status (§2.2): running, paused, done, cancelled (+ supersededBy). */
+  /**
+   * studio_mission_set_status (§2.2): running, paused, done, cancelled (+ supersededBy).
+   * 1.3.7 row 103 (spec B2 3.1-3.2, 4.4; spec B1 5.1):
+   * - `to: "draft"` with `extend` reopens a done mission (mission-extend.ts `reopen`, before `openMission`: a done
+   *   mission is closed). `quote` is the person's chat words; `host` carries the host-read `_meta` userQuote, the
+   *   session's file root (SEC R-10) and, in tests, the home folder. `extend` with any other `to` is SCHEMA_INVALID.
+   * - `to: "done"` on an extension draft (open `mission_extension`) abandons the extension (`abandon` restores the prior
+   *   approval and close times); any other draft keeps STATUS_TRANSITION.
+   * - `to: "done"` from running: STATUS_TRANSITION -> MISSION_ROWS_OPEN -> DOC_REV_TARGET_OPEN (B10) ->
+   *   MEMORY_INDEX_MISSING; then open findings become row items (`carryFindings`) and the open extension is closed,
+   *   both before the status UPDATE (the closed-mission triggers refuse inserts after it).
+   */
   setStatus(
     tx: StoreTx,
     mission: string,
     to: MissionStatus,
-    args: { decision?: string; supersededBy?: string; note?: string } = {},
+    args: { decision?: string; supersededBy?: string; note?: string; extend?: ExtendArgs; quote?: string } = {},
     opts?: MissionWriteOptions,
-  ): { id: string; from: MissionStatus; to: MissionStatus; snapshotId?: string; unchanged?: true } {
+    host: ReopenHostFacts = {},
+  ): MissionStatusResult {
     const actor = this.actorOf(opts)
+    if (args.extend !== undefined && to !== "draft") throw err("SCHEMA_INVALID", "extend is given only with to: draft (reopen a done mission)", { mission, pointer: "/extend" })
+    if (to === "draft" && args.extend !== undefined) {
+      this.observeCaller(opts)
+      return reopen(this.extendKernel(), tx, mission, args.extend, { ...host, quote: args.quote }, opts)
+    }
     const m = this.openMission(tx, mission)
     const from = m.status
     // 1.2.6 row 84 (MC-06, U5 alternative A): a move to the current status is a no-op, not a refusal. Nothing is
     // written: no status update, no event, no snapshot. approved stays reachable only through approve().
     if (to === from && to !== "approved") return { id: mission, from, to, unchanged: true }
+    // 1.3.7 row 103 (B3 abandon): only an extension draft; `abandon` refuses one with open rows (STATUS_TRANSITION rows).
+    if (from === "draft" && to === "done" && tx.get("SELECT 1 FROM mission_extension WHERE mission_id = ? AND outcome = 'open'", [mission])) {
+      return { ...abandon(this.extendKernel(), tx, mission, { note: args.note }, opts), outcome: "abandoned" }
+    }
     const allowed = MISSION_TRANSITIONS[from]
     if (to === "approved" || !allowed.includes(to)) throw err("STATUS_TRANSITION", `mission ${from} -> ${to} is not allowed`, { from, to, allowed, ...(to === "approved" ? { via: "approve" } : {}) })
     if (args.supersededBy !== undefined && to !== "cancelled") throw err("SUPERSEDE_TARGET", "supersededBy is allowed only with cancelled", { mission, supersededBy: args.supersededBy })
     if (to === "done") {
       const open = tx.all<{ row_id: string }>("SELECT row_id FROM mission_row WHERE mission_id = ? AND status NOT IN ('done','dropped') ORDER BY ord", [mission]).map((r) => r.row_id)
       if (open.length > 0) throw err("MISSION_ROWS_OPEN", "rows are not done or dropped", { mission, rows: open })
+      // 1.3.7 row 103 (B10, rev-target.ts row 83): a mission with a target letter closes only once it is issued or the
+      // person declined; cancel is never guarded.
+      const revRefusal = revTargetRefusal(tx, { id: mission, target_rev: m.target_rev ?? null })
+      if (revRefusal) throw revRefusal
       // 1.2.8 row 39 (MEM-e): Swarm said this project's memory has no index entry for the mission (order: STATUS_TRANSITION
-      // -> MISSION_ROWS_OPEN -> MEMORY_INDEX_MISSING; a no-op move above is never checked).
+      // -> MISSION_ROWS_OPEN -> DOC_REV_TARGET_OPEN -> MEMORY_INDEX_MISSING; a no-op move above is never checked).
       if (opts?.memoryIndex?.missionId === mission && opts.memoryIndex.present === false) throw err("MEMORY_INDEX_MISSING", "no mission index entry in this project's memory", { mission })
     }
     let decision: string | null = null
@@ -631,12 +865,59 @@ export class MissionStore {
       decision = this.requireDecision(tx, mission, args.decision, "status change")
     }
     const closing = to === "done" || to === "cancelled"
+    // 1.3.7 row 103 (spec B1 5.1, B2 3.1): before the UPDATE, findings still open become row items and an open
+    // extension closes `closed` (a cancel leaves both: the extension stays open on a cancelled mission's record).
+    if (to === "done") carryFindings(tx, mission, { actor })
+    const extension = to === "done" ? closeExtension(tx, mission, "closed") : null
     tx.run("UPDATE mission SET status = ?, superseded_by = ?, time_closed = ?, time_updated = ? WHERE id = ?", [to, to === "cancelled" ? (args.supersededBy ?? null) : null, closing ? tx.now : null, tx.now, mission])
-    this.event(tx, { mission, verb: "status", actor, from, to, decision, detail: args.note || args.supersededBy ? { note: args.note, supersededBy: args.supersededBy } : undefined })
+    this.event(tx, { mission, verb: "status", actor, from, to, decision, detail: args.note || args.supersededBy || extension !== null ? { note: args.note, supersededBy: args.supersededBy, ...(extension !== null ? { extend: extension, outcome: "closed" } : {}) } : undefined })
     if (closing) this.closeLeftovers(tx, mission, actor)
     const snapshotId = this.writeSnapshot(tx, mission, "status")
     if (opts?.session) this.upsertSession(tx, mission, opts.session, actor)
-    return { id: mission, from, to, snapshotId }
+    const openItems = to === "done" ? listOpenItems(tx, mission, { status: "open" }) : []
+    return { id: mission, from, to, snapshotId, ...(extension !== null ? { extension, outcome: "closed" as const } : {}), ...(openItems.length > 0 ? { openItems } : {}) }
+  }
+
+  /**
+   * 1.3.7 row 103 (row 56's ExtendKernel; row 105's request l.196): the store's private helpers for mission-extend.ts.
+   * `insertDecision` source `chat` writes provenance 'chat' at the one sink; `attested` is the sink's attested path.
+   * @internal never handed to a tool.
+   */
+  private extendKernel(): ExtendKernel {
+    return {
+      actorOf: (opts) => this.actorOf(opts),
+      event: (tx, e) => this.event(tx, e),
+      insertDecision: (tx, m, d, actor, source) => this.insertDecision(tx, m, d, actor, source === "attested" ? { attested: true } : undefined, source === "chat" ? "chat" : "default"),
+      writeSnapshot: (tx, m, reason) => this.writeSnapshot(tx, m, reason),
+      upsertSession: (tx, m, link, actor) => this.upsertSession(tx, m, link, actor),
+      closeLeftovers: (tx, m, actor) => this.closeLeftovers(tx, m, actor),
+    }
+  }
+
+  // ── B4 open items (1.3.7 row 103; open-items.ts row 57) ──────────────────
+
+  /** Open an item on an open mission (spec B1 5.1); row 106 exposes it as `studio_mission_record_finding {item}`. */
+  addOpenItem(tx: StoreTx, mission: string, input: NewOpenItem, opts?: MissionWriteOptions): MissionOpenItem {
+    const actor = this.actorOf(opts)
+    const item = addOpenItem(tx, mission, input, { actor })
+    this.afterWrite(tx, mission, opts)
+    return item
+  }
+
+  /**
+   * Close an item, also on a done mission. SEC R-03: an `owner` item closes only with `opts.attested === true` (host-set)
+   * or a `by: user` decision of NULL provenance; a chat or controller decision is SESSION_NOT_ATTESTED (`details.reason`).
+   */
+  closeOpenItem(tx: StoreTx, mission: string, id: string, input: OpenItemClose, opts?: MissionWriteOptions): MissionOpenItem {
+    const actor = this.actorOf(opts)
+    const item = closeOpenItem(tx, mission, id, input, { actor, attested: opts?.attested === true })
+    this.afterWrite(tx, mission, opts)
+    return item
+  }
+
+  /** The mission's open-item register in id order (approve, request_decision and set_status done replies; row 106). */
+  listOpenItems(mission: string, f: { status?: "open" | "closed" } = {}, tx?: MissionReader): MissionOpenItem[] {
+    return listOpenItems(this.r(tx), mission, f)
   }
 
   /** A closed mission holds no shared lock and keeps no open decision request. */
@@ -679,11 +960,15 @@ export class MissionStore {
     const results: RowPatchResult[] = []
     let firstRefusal: StoreError | undefined
     let notesKept = 0
+    // 1.3.7 row 100 (A5): warnings of accepted patches only (a refused patch's savepoint took its rows away).
+    const warnings: PlanIssue[] = []
     for (const p of patches) {
       tx.run(`SAVEPOINT ${ROW_PATCH_SAVEPOINT}`)
       let closeResult: Partial<RowPatchResult> = {}
       try {
-        closeResult = this.applyRowPatch(tx, m, type, p, args.decision, actor)
+        const { planWarnings: pw, ...applied } = this.applyRowPatch(tx, m, type, p, args.decision, actor, opts)
+        closeResult = applied
+        if (pw) warnings.push(...pw)
         tx.run(`RELEASE SAVEPOINT ${ROW_PATCH_SAVEPOINT}`)
       } catch (e) {
         tx.run(`ROLLBACK TO SAVEPOINT ${ROW_PATCH_SAVEPOINT}`)
@@ -692,7 +977,7 @@ export class MissionStore {
         // transitionRow may have flipped the in-memory mission status (autoRun); re-read it after the rollback.
         m.status = this.openMission(tx, mission).status
         firstRefusal ??= e
-        const refusal: RowPatchResult = { id: String(p?.id), ok: false, code: e.code, message: e.message.slice(e.code.length + 2) }
+        const refusal: RowPatchResult = { id: String(p?.id), ok: false, code: e.code, message: e.message.slice(e.code.length + 2), ...(e.details && PATCH_DETAIL_CODES.has(e.code) ? { details: e.details as Record<string, unknown> } : {}) }
         // Row 82b (1.2.6, MC-04): notes are never gated by dependencies. A status move refused for DEP_NOT_DONE (only
         // this code) still stores the patch's note; the rest of the patch stays rolled back.
         if (e.code === "DEP_NOT_DONE" && p.status && p.note !== undefined && this.keepNote(tx, m, p.id, p.note, actor)) {
@@ -708,7 +993,7 @@ export class MissionStore {
     if (changed.length === 0 && notesKept === 0 && firstRefusal) throw firstRefusal
     this.afterWrite(tx, mission, opts)
     const g = this.graph(tx, mission)
-    return { changed, results, waves: computeWaves(g.rows, g.deps), ready: readyRows(g.rows, g.deps, new Set(this.requestBlocks(tx, mission).keys())) }
+    return { changed, results, waves: computeWaves(g.rows, g.deps), ready: readyRows(g.rows, g.deps, new Set(this.requestBlocks(tx, mission).keys())), ...(warnings.length > 0 ? { planWarnings: warnings } : {}) }
   }
 
   /** Row 82b (MC-04): store a refused patch's note under its own savepoint; false when the note itself is refused. */
@@ -727,27 +1012,30 @@ export class MissionStore {
   }
 
   /** One row patch (row 85 split it out of updateRows so each patch can run under its own savepoint). */
-  private applyRowPatch(tx: StoreTx, m: MissionDbRow, type: MissionTypeDoc, p: RowPatch, callDecision: string | undefined, actor: string): Partial<RowPatchResult> {
+  private applyRowPatch(tx: StoreTx, m: MissionDbRow, type: MissionTypeDoc, p: RowPatch, callDecision: string | undefined, actor: string, opts?: MissionWriteOptions): Partial<RowPatchResult> & { planWarnings?: PlanIssue[] } {
     let closeResult: Partial<RowPatchResult> = {}
-    const keys = Object.keys(p ?? {}).filter((k) => !["id", "add", "set", "status", "note", "acquire", "release", "retire", "decision", "knowledgeReason"].includes(k))
+    let warnings: PlanIssue[] = []
+    // 1.3.7 row 92 (B5, spec B1 6 step 1): `replaces` goes with `add` (checked in addRow).
+    const keys = Object.keys(p ?? {}).filter((k) => !["id", "add", "set", "status", "note", "acquire", "release", "retire", "decision", "knowledgeReason", "replaces"].includes(k))
     if (keys.length > 0) throw err("SCHEMA_INVALID", "unknown patch fields", { row: p?.id, fields: keys })
+    if (p.replaces !== undefined && !p.add) throw replacesRefusal([], p)!
     // 1.3.3 row 102 (C13): stored before the status move so the done gate sees it; a refused patch rolls it back.
     if (p.knowledgeReason !== undefined) this.setKnowledgeReason(tx, m, p.id, p.knowledgeReason)
     // Row 81 (1.2.6, MC-03): a patch-level decision overrides the call-level one for this patch only.
     if (p.decision !== undefined && typeof p.decision !== "string") throw err("SCHEMA_INVALID", "patch decision must be a decision id", { row: p.id, fields: ["decision"] })
     const decision = p.decision ?? callDecision
-    if (p.add) this.addRow(tx, m, type, p, decision, actor)
-    if (p.set) this.setRow(tx, m, type, p.id, p.set, decision, actor)
+    if (p.add) warnings = this.addRow(tx, m, type, p, decision, actor, opts)
+    if (p.set) warnings = [...warnings, ...this.setRow(tx, m, type, p.id, p.set, decision, actor, opts)]
     // Row 174 (C218 F146b-3): retire before the status move, so `{retire, status: "done"}` is judged without the draft.
     if (p.retire !== undefined) this.retireDeliverables(tx, m, p.id, p.retire, p.note, actor)
     if (p.status) closeResult = this.transitionRow(tx, m, p.id, p.status, { note: p.note, decision, actor, cause: "update_row" })
     else if (p.note !== undefined && !p.add) this.setNote(tx, m, p.id, p.note, actor)
     for (const res of p.acquire ?? []) this.acquireLock(tx, m, p.id, res, actor)
     for (const res of p.release ?? []) this.releaseLock(tx, m, p.id, res, actor)
-    return closeResult
+    return warnings.length > 0 ? { ...closeResult, planWarnings: warnings } : closeResult
   }
 
-  private addRow(tx: StoreTx, m: MissionDbRow, type: MissionTypeDoc, p: RowPatch, decision: string | undefined, actor: string): void {
+  private addRow(tx: StoreTx, m: MissionDbRow, type: MissionTypeDoc, p: RowPatch, decision: string | undefined, actor: string, opts?: MissionWriteOptions): PlanIssue[] {
     const row = p.add!
     if (row.id !== p.id) throw err("SCHEMA_INVALID", "patch id and add.id differ", { id: p.id, addId: row.id })
     const ro = ROW_HOST_FIELDS.filter((f) => (row as unknown as Record<string, unknown>)[f] !== undefined)
@@ -755,13 +1043,18 @@ export class MissionStore {
     assertMissionSchema("Row", row, `row ${row.id}`)
     if (row.status !== "pending" && row.status !== "dropped") throw err("STATUS_TRANSITION", "rows are added pending or dropped", { row: row.id, from: null, to: row.status, allowed: ["pending", "dropped"] })
     const d = m.status === "draft" ? (decision ?? row.decision ?? null) : this.requireDecision(tx, m.id, decision ?? row.decision, "adding a row after approval")
-    this.insertRows(tx, m.id, type, [{ ...row, decision: row.decision ?? d ?? undefined }], d, actor)
+    // 1.3.7 row 92 (B5): `replaces` names an existing row of this mission; it is written on the row-add event.
+    const replaces = replacesRefusal(tx.all<{ id: string }>("SELECT row_id AS id FROM mission_row WHERE mission_id = ?", [m.id]), p)
+    if (replaces) throw replaces
+    return this.insertRows(tx, m.id, type, [{ ...row, decision: row.decision ?? d ?? undefined }], d, actor, { mode: "add", opts, addDetail: replacesDetail(p) })
   }
 
-  private setRow(tx: StoreTx, m: MissionDbRow, type: MissionTypeDoc, rowId: string, set: NonNullable<RowPatch["set"]>, decision: string | undefined, actor: string): void {
+  private setRow(tx: StoreTx, m: MissionDbRow, type: MissionTypeDoc, rowId: string, set: NonNullable<RowPatch["set"]>, decision: string | undefined, actor: string, opts?: MissionWriteOptions): PlanIssue[] {
     const cur = this.readRow(tx, m.id, this.rowDb(tx, m.id, rowId))
     const bad = Object.keys(set).filter((k) => (ROW_HOST_FIELDS as readonly string[]).includes(k) || k === "id" || k === "status")
     if (bad.length > 0) throw err("FIELD_READ_ONLY", "set carries host or status fields", { row: rowId, fields: bad })
+    // 1.3.7 row 92 (B5, spec B1 6): after approval agent/title/output/phase/kind are replaced, never rewritten.
+    assertNoRewrite(m, rowId, set as Record<string, unknown>)
     const structural = STRUCTURAL_FIELDS.filter((f) => (set as Record<string, unknown>)[f] !== undefined)
     let d: string | null = null
     if (structural.length > 0 && m.status !== "draft") d = this.requireDecision(tx, m.id, decision ?? set.decision, `changing ${structural.join(", ")} after approval`)
@@ -803,6 +1096,10 @@ export class MissionStore {
       this.assertNoCycle(tx, m.id)
     }
     this.event(tx, { mission: m.id, verb: "row-change", actor, row: rowId, decision: d, detail: { fields: Object.keys(set), changes } })
+    // 1.3.7 row 100 (A5 re-check on set, spec B1 2.1): in draft, when the set holds a field the onSet rules read
+    // (PV-06..PV-09), judge this row only. After approval B5 refuses those fields anyway (assertNoRewrite above).
+    if (m.status !== "draft" || !PLAN_SET_FIELDS.some((f) => (set as Record<string, unknown>)[f] !== undefined)) return []
+    return this.judgePlan(tx, m.id, type, new Set([rowId]), "set", opts)
   }
 
   /**
@@ -862,11 +1159,14 @@ export class MissionStore {
     return contractOf(this.rowDb(this.r(tx), this.missionRow(this.r(tx), mission).id, rowId))
   }
 
-  /** Replace the row's deliverables list (at most 100; `[]` clears it). Every path starts with `deliverables/<mission-id>/`. */
+  /**
+   * Replace the row's deliverables list (at most 100; `[]` clears it). 1.3.7 row 92 (SD S-04, B9): every path starts with
+   * `docs/<mission-id>/11_deliverables/` or the older `deliverables/<mission-id>/` (deliverable-path.ts isMissionDeliverablePath).
+   */
   setRowDeliverables(tx: StoreTx, mission: string, rowId: string, value: readonly RowDeliverable[]): void {
     if (!Array.isArray(value)) throw err("SCHEMA_INVALID", "deliverables must be a list", { mission, row: rowId, field: "deliverables" })
-    const outside = value.flatMap((d, i) => (typeof d?.path === "string" && !d.path.startsWith(`deliverables/${mission}/`) ? [`deliverables/${i}/path`] : []))
-    if (outside.length > 0) throw err("SCHEMA_INVALID", `a deliverable path starts with deliverables/${mission}/`, { mission, row: rowId, fields: outside })
+    const outside = value.flatMap((d, i) => (typeof d?.path === "string" && !isMissionDeliverablePath(mission, d.path) ? [`deliverables/${i}/path`] : []))
+    if (outside.length > 0) throw err("SCHEMA_INVALID", `a deliverable path starts with docs/${mission}/11_deliverables/ (or the older deliverables/${mission}/)`, { mission, row: rowId, fields: outside })
     this.writeRowContract(tx, mission, rowId, "deliverables", value)
   }
 
@@ -940,10 +1240,87 @@ export class MissionStore {
     if (this.host.outputGate?.() === true) this.checkOutputsVerified(tx, m, rowId, close)
     // Row 70 after row 66: OUTPUT_UNVERIFIED wins when both apply (a copy is made only by a verified render).
     this.checkDeliverablesInProject(tx, m, rowId, "done")
+    // 1.3.7 row 92 (B2, spec B1 4.3): the declared output exists and changed since the row's latest move to running,
+    // whether or not the output gate is on. SEAM (row 100): checkChildrenClosed goes right after this call.
+    this.checkOutputFresh(tx, m, rowId, close)
+    // 1.3.7 row 100 (A4, spec B1 7 / RC-5): a fan-out row closes when every child is done or dropped and one is done.
+    checkChildrenClosed(tx, m.id, rowId)
     // Row 102 last, and whether or not the output gate is on: real output problems are fixed before the agent is asked
     // about reading.
     this.checkKnowledgeConsulted(tx, m, rowId)
     return close
+  }
+
+  /**
+   * 1.3.7 row 92 (B2, spec B1 4.3; output-gate.ts `rowOutputEvidence`, row 55): OUTPUT_MISSING / OUTPUT_STALE refuse; a
+   * gate row, a row planned before 1.3.7 or a row with no checkable output closes with an `OUTPUT_UNRESOLVED` line (the
+   * last one also `unproven`). The clock is the latest move to running (OQ-9); the close time is the job's time. A fast
+   * close (under FAST_CLOSE_MS) adds its reply line; it never refuses. Reads only (lstat / readdir, never open).
+   */
+  private checkOutputFresh(tx: StoreTx, m: MissionDbRow, rowId: string, close: RowClose): void {
+    const row = this.rowDb(tx, m.id, rowId)
+    // closeRefusal hands a plain reader here (no job time): the wall clock then stands in for the close time.
+    const finished = tx.now ?? this.now()
+    const startAt = rowDispatchedAt(tx, m.id, rowId) ?? row.time_started ?? 0
+    const ev = rowOutputEvidence(tx, { id: m.id, projectDir: nativeProjectDir(m.project_dir) }, { id: rowId, kind: row.kind }, startAt, finished, this.outputTargets(m, row))
+    if (!ev.ok) throw ev.error
+    const lines = [...(ev.message ? [ev.message] : []), ...(ev.closed ? [ev.closed] : [])]
+    if (ev.closed) close.closed = [...(close.closed ?? []), ev.closed]
+    if (ev.unproven) close.unproven = true
+    if (lines.length > 0) close.lines = [...(close.lines ?? []), ...lines]
+  }
+
+  // ── fan-out children (1.3.7 row 100, A4 store half; row-children.ts row 52) ─────────────────────────────────
+
+  /**
+   * `rowPatch.children` of one row (the update_row handler calls this after the row patch applied, spec B1 7). Patch
+   * shape, cap 40 per call and per row, moves, DONE_WITHOUT_START and ROW_CLOSED are row-children.ts; a child `done`
+   * runs the B2 evidence check on the child's own output (`childEvidence`, file_requests l.28).
+   */
+  applyChildren(tx: StoreTx, mission: string, rowId: string, patches: readonly RowChildPatch[], opts?: MissionWriteOptions): ChildChange[] {
+    const actor = this.actorOf(opts)
+    const m = this.openMission(tx, mission)
+    const changes = applyRowChildren(tx, mission, rowId, patches, actor, { evidence: (q, c) => this.childEvidence(q, m, c) })
+    this.afterWrite(tx, mission, opts)
+    return changes
+  }
+
+  /** The children of one row, in declaration order (`get` include `children`, spec B1 7), in the MissionRowChild shape. */
+  listRowChildren(mission: string, rowId: string, tx?: MissionReader): MissionRowChild[] {
+    return listChildren(this.r(tx), mission, rowId).map((c) => ({
+      id: c.id,
+      ...(c.label !== undefined ? { label: c.label } : {}),
+      status: c.status,
+      ...(c.output !== undefined ? { output: c.output } : {}),
+      ...(c.note !== undefined ? { note: c.note } : {}),
+      createdAt: c.timeCreated,
+      updatedAt: c.timeUpdated,
+      ...(c.timeStarted !== undefined ? { startedAt: c.timeStarted } : {}),
+      ...(c.timeFinished !== undefined ? { finishedAt: c.timeFinished } : {}),
+    }))
+  }
+
+  /**
+   * Row 52's evidence seam (spec B1 7): a child's output is checked like its row's (same parser, same gate, the
+   * child's `time_started` as start). An output that names nothing checkable is not checked ("when it parses"); a row
+   * planned before 1.3.7 or a gate row is not checked (rowOutputEvidence step 0). The refusal names the child.
+   */
+  private childEvidence(q: MissionReader, m: MissionDbRow, c: ChildEvidenceInput): void {
+    const targets = parseRowOutput(c.output, m.id, c.row, nativeProjectDir(m.project_dir))
+      .map(evidenceTargetOf)
+      .filter((t): t is EvidenceTarget => t !== null)
+    if (targets.length === 0) return
+    const kind = this.rowDb(q, m.id, c.row).kind
+    const now = (q as Partial<StoreTx>).now ?? this.now()
+    const ev = rowOutputEvidence(q, { id: m.id, projectDir: nativeProjectDir(m.project_dir) }, { id: c.row, kind }, c.startAt, now, targets)
+    if (!ev.ok) throw new StoreError(ev.error.code, ev.error.message.slice(ev.error.code.length + 2), { ...((ev.error.details ?? {}) as Record<string, unknown>), child: c.child })
+  }
+
+  /** 1.3.7 row 92: the row's declared outputs as the B2 gate checks them (row 51 parser, row 55 adapter). */
+  private outputTargets(m: MissionDbRow, row: RowDbRow): EvidenceTarget[] {
+    return parseRowOutput(row.output, m.id, row.row_id, nativeProjectDir(m.project_dir))
+      .map(evidenceTargetOf)
+      .filter((t): t is EvidenceTarget => t !== null)
   }
 
   /**
@@ -1103,6 +1480,10 @@ export class MissionStore {
     const from = row.status
     const allowed = ROW_TRANSITIONS[from]
     if (!allowed.includes(to)) throw err("STATUS_TRANSITION", `row ${rowId} ${from} -> ${to} is not allowed`, { row: rowId, from, to, allowed })
+    // 1.3.7 row 92 (B2, spec B1 4.2): a row that went running in this job closes in a later call (every kind, reports too).
+    if (to === "done" && this.startedInJob.txId === tx.id && this.startedInJob.rows.has(rowId)) {
+      throw err("DONE_WITHOUT_START", `row ${rowId} started in this same call: delegate the work now and close the row with done in a later call, after its output exists`, { row: rowId })
+    }
     const noteOk = (n: string | undefined) => typeof n === "string" && n.length >= 1 && n.length <= 4000 && !/[\u0000-\u001f]/.test(n)
     if (from === "running" && to === "done" && !noteOk(a.note)) throw err("SCHEMA_INVALID", ROW_RUNNING_DONE_RULE, { row: rowId, field: "note", from, to })
     if ((to === "blocked" || to === "dropped") && !noteOk(a.note)) throw err("SCHEMA_INVALID", `${to} needs a note (the ${to === "blocked" ? "blocker" : "reason"})`, { row: rowId, field: "note" })
@@ -1144,10 +1525,36 @@ export class MissionStore {
       m.id,
       rowId,
     ])
-    this.event(tx, { mission: m.id, verb: "row-status", actor: a.actor, row: rowId, from, to, decision, detail: { cause: a.cause, ...(close?.awaitingHumanCheck ? { awaitingHumanCheck: close.awaitingHumanCheck.checks } : {}) } })
+    this.event(tx, {
+      mission: m.id,
+      verb: "row-status",
+      actor: a.actor,
+      row: rowId,
+      from,
+      to,
+      decision,
+      // 1.3.7 row 92 (spec B1 4.4): `unproven` marks a close with OUTPUT_UNRESOLVED for want of a target (derived.flags.unproven).
+      detail: { cause: a.cause, ...(close?.awaitingHumanCheck ? { awaitingHumanCheck: close.awaitingHumanCheck.checks } : {}), ...(close?.unproven ? { unproven: true } : {}) },
+    })
+    if (to === "running") this.markStarted(tx, m, row)
     if (to === "running") this.rematchKnowledge(tx, m, rowId, row.title)
     if (to === "running") this.autoRun(tx, m, a.actor, `row ${rowId} running`)
-    return close ? this.markAwaitingHumanCheck(tx, m, rowId, close) : {}
+    if (!close) return {}
+    const out = this.markAwaitingHumanCheck(tx, m, rowId, close)
+    const message = [...(out.message ? [out.message] : []), ...(close.lines ?? [])].join("; ")
+    return message ? { ...out, message } : out
+  }
+
+  /**
+   * 1.3.7 row 92 (spec B1 4.2, 4.3): a move to `running` is remembered for this job (DONE_WITHOUT_START), and the current
+   * revision of each Studio document the row names is stored in the host-only `mission_row.start_revision` (NULL when
+   * none resolves, so a re-run never reads an older capture).
+   */
+  private markStarted(tx: StoreTx, m: MissionDbRow, row: RowDbRow): void {
+    if (this.startedInJob.txId !== tx.id) this.startedInJob = { txId: tx.id, rows: new Set() }
+    this.startedInJob.rows.add(row.row_id)
+    const revisions = rowStartRevisions(tx, m.id, this.outputTargets(m, row))
+    tx.run("UPDATE mission_row SET start_revision = ? WHERE mission_id = ? AND row_id = ?", [Object.keys(revisions).length > 0 ? JSON.stringify(revisions) : null, m.id, row.row_id])
   }
 
   /**
@@ -1199,20 +1606,44 @@ export class MissionStore {
   recordDecision(tx: StoreTx, mission: string, decision: MissionDecision, opts?: MissionWriteOptions): { id: string } {
     const actor = this.actorOf(opts)
     this.openMission(tx, mission)
+    this.assertCallerDecision(tx, mission, decision)
     this.insertDecision(tx, mission, decision, actor, opts)
     this.afterWrite(tx, mission, opts)
     return { id: decision.id }
   }
 
-  private insertDecision(tx: StoreTx, mission: string, d: MissionDecision, actor: string, opts?: MissionWriteOptions): void {
+  /**
+   * 1.3.7 row 92: the checks of a decision a CALLER sends (recordDecision and create's decisions), never of the private
+   * sink: `provenance` is host-only (row 145 request, SEC R-01: only the chat path writes 'chat', row 105), and a
+   * controller decision may not name an open request as if the person had answered it (spec B1 3.3, approve-guard.ts).
+   */
+  private assertCallerDecision(tx: StoreTx, mission: string, d: MissionDecision): void {
+    if ((d as { provenance?: unknown } | null)?.provenance !== undefined) throw err("FIELD_READ_ONLY", "decision provenance is written by the host only", { mission, decision: d.id, fields: ["provenance"] })
+    assertNoPersonClaim(tx, mission, d)
+  }
+
+  /**
+   * The one sink of every decision. 1.3.7 row 105 (spec B2 2.2 rule 4, SEC R-01): `source` is a parameter of this
+   * private method only. No MissionWriteOptions field, no decision field and no tool argument reaches it; the caller's
+   * `d.provenance` is never read here. Only "chat" (decision-sync.ts answerFromChat, and the B3 chat-proved reopen of
+   * row 103) stores an unattested `by: user` decision, and it always writes `provenance = 'chat'` IN the INSERT:
+   * mission_decision rows are immutable, so a later UPDATE would hit DECISION_IMMUTABLE.
+   */
+  private insertDecision(tx: StoreTx, mission: string, d: MissionDecision, actor: string, opts?: MissionWriteOptions, source: "default" | "chat" = "default"): void {
+    if (source === "chat" && d?.by !== "user") throw err("SCHEMA_INVALID", "a chat decision is by: user", { at: `decision ${String(d?.id)}`, issues: [{ path: "/by", keyword: "c57", message: "provenance chat needs by: user" }] })
+    if (d !== null && typeof d === "object" && "provenance" in d) {
+      d = { ...d }
+      delete d.provenance
+    }
     assertMissionSchema("Decision", d, `decision ${String(d?.id)}`)
     // 1.2.9 row 50 (AC-C01, S9-06): the one sink of every decision refuses a by: user decision that no attested
-    // Mission Control request carries, whoever calls it (create, record, answer); path-free detail.
-    if (d.by === "user" && opts?.attested !== true) throw err("SESSION_NOT_ATTESTED", "a by: user decision is stored only from Mission Control in the Swarm app (attested session)", { mission, decision: d.id })
+    // Mission Control request carries, whoever calls it (create, record, answer); path-free detail. 1.3.7 row 105:
+    // except the store's own chat source, which marks the decision provenance 'chat' (approve refuses it, rule P).
+    if (d.by === "user" && opts?.attested !== true && source !== "chat") throw err("SESSION_NOT_ATTESTED", "a by: user decision is stored only from Mission Control in the Swarm app (attested session)", { mission, decision: d.id })
     if (d.autonomous === true && opts?.autonomousMode === false) throw autonomousModeOff(mission, d.id)
     if (this.hasDecision(tx, mission, d.id)) throw err("DECISION_ID_TAKEN", "decision id exists", { mission, decision: d.id })
     for (const s of d.supersedes ?? []) if (!this.hasDecision(tx, mission, s)) throw err("DECISION_UNKNOWN", "superseded decision is not recorded", { mission, decision: d.id, supersedes: s })
-    tx.run("INSERT INTO mission_decision (mission_id, decision_id, by, date, text, rows, supersedes, autonomous, time_created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+    tx.run("INSERT INTO mission_decision (mission_id, decision_id, by, date, text, rows, supersedes, autonomous, time_created, provenance) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
       mission,
       d.id,
       d.by,
@@ -1222,6 +1653,7 @@ export class MissionStore {
       d.supersedes ? JSON.stringify(d.supersedes) : null,
       d.autonomous === true ? 1 : null,
       tx.now,
+      source === "chat" ? "chat" : null,
     ])
     this.event(tx, { mission, verb: "decision", actor, decision: d.id, ...(d.autonomous === true ? { detail: { by: d.by, autonomous: true } } : {}) })
   }
@@ -1394,77 +1826,57 @@ export class MissionStore {
 
   // ── C57 (a) decision requests ─────────────────────────────────────────────
 
+  /**
+   * 1.3.7 row 105: the B8 kernel (spec B2 2.2), private methods bound for decision-sync.ts. @internal: never handed to
+   * a tool. `insertDecision` passes the module's `source` straight to the private sink; that module asks for "chat"
+   * only from `answerFromChat`.
+   */
+  private syncKernel(): DecisionSyncKernel {
+    return {
+      openMission: (q, id) => this.openMission(q, id),
+      getDecisionRequest: (mission, id, q) => this.getDecisionRequest(mission, id, q),
+      requestBlocks: (q, mission) => this.requestBlocks(q, mission),
+      graph: (q, mission) => this.graph(q, mission),
+      insertDecision: (tx, mission, d, actor, opts, source) => this.insertDecision(tx, mission, d, actor, opts, source),
+      event: (tx, e) => this.event(tx, e),
+      afterWrite: (tx, mission, opts) => this.afterWrite(tx, mission, opts),
+      actorOf: (opts) => this.actorOf(opts),
+      outputGateRequestCheck: (tx, sm, req) => {
+        // Row 70 (MC-8 item 3): a request that names a document of this mission (document=<id> in its context, e.g. row
+        // 62's labels-check line) is a review of that document: its current revision must be in the project folder.
+        if (this.host.outputGate?.() !== true) return
+        const m = sm as MissionDbRow
+        const docs = namedDocuments(tx, m.id, requestDocumentIds(req.context), WORK_REPORT_CONTRACT_KIND)
+        if (docs.length > 0) this.refuseNotInProject(tx, m, docs, missionDeliverables(tx, m.id), `decision request ${req.id} cannot be opened`, { request: req.id })
+      },
+    }
+  }
+
+  /** 1.3.7 B8 (spec B2 2.2 rule 1): `supersedes` withdraws the named open requests in the same write; plain overlap is refused. */
   requestDecision(tx: StoreTx, mission: string, req: NewDecisionRequest, opts?: MissionWriteOptions): DecisionRequest {
-    const actor = this.actorOf(opts)
-    assertDecisionRequest(req)
-    const m = this.openMission(tx, mission)
-    for (const r of req.blockingRows ?? []) this.rowDb(tx, mission, r)
-    if (tx.get("SELECT 1 FROM mission_decision_request WHERE mission_id = ? AND request_id = ?", [mission, req.id])) throw err("DECISION_REQUEST_ID_TAKEN", "decision request id exists", { mission, request: req.id })
-    // Row 70 (MC-8 item 3): a request that names a document of this mission (document=<id> in its context, e.g. row
-    // 62's labels-check line) is a review of that document: its current revision must be in the project folder.
-    if (this.host.outputGate?.() === true) {
-      const docs = namedDocuments(tx, m.id, requestDocumentIds(req.context), WORK_REPORT_CONTRACT_KIND)
-      if (docs.length > 0) this.refuseNotInProject(tx, m, docs, missionDeliverables(tx, m.id), `decision request ${req.id} cannot be opened`, { request: req.id })
-    }
-    tx.run(
-      "INSERT INTO mission_decision_request (mission_id, request_id, question, context, options, recommended, blocking_rows, status, requested_by, time_created, topic, proposal) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
-      [mission, req.id, req.question, req.context ?? null, JSON.stringify(req.options), req.recommended ?? null, JSON.stringify(req.blockingRows ?? []), actor, tx.now, req.topic ?? null, req.proposal ? JSON.stringify(req.proposal) : null],
-    )
-    this.event(tx, { mission, verb: "decision", actor, detail: { request: req.id, action: "request", blockingRows: req.blockingRows ?? [] } })
-    this.afterWrite(tx, mission, opts)
-    return this.getDecisionRequest(mission, req.id, tx)!
+    return openRequest(this.syncKernel(), tx, mission, req, opts).request
   }
 
-  /** Answer once: records the decision (U for the user, C for the controller) and releases the blocked rows. */
+  /**
+   * Answer once: records the decision (U for the user, C for the controller) and releases the blocked rows. 1.3.7 B8:
+   * the attested side; `via: "chat"` is never stored from here (a chat answer is `answerDecisionFromChat`).
+   */
   answerDecision(tx: StoreTx, mission: string, requestId: string, answer: DecisionAnswer, opts?: MissionWriteOptions): { request: DecisionRequest; decision: MissionDecision; released: string[] } {
-    const actor = this.actorOf(opts)
-    assertDecisionAnswer(answer)
-    this.openMission(tx, mission)
-    const req = this.getDecisionRequest(mission, requestId, tx)
-    if (!req) throw err("DECISION_REQUEST_UNKNOWN", "unknown decision request", { mission, request: requestId })
-    if (req.status !== "open") throw err("DECISION_REQUEST_CLOSED", `decision request is ${req.status}`, { mission, request: requestId, status: req.status })
-    const option = req.options.find((o) => o.id === answer.option)
-    if (!option) throw err("OPTION_UNKNOWN", "answer names an option that is not offered", { mission, request: requestId, option: answer.option, options: req.options.map((o) => o.id) })
-    const decision: MissionDecision = {
-      id: answer.decisionId,
-      by: answer.by,
-      date: answer.date ?? new Date(tx.now).toISOString().slice(0, 10),
-      text: answer.text ?? `${req.question} -> ${option.label} (${req.id})`.slice(0, 8000),
-      ...(req.blockingRows && req.blockingRows.length > 0 ? { rows: req.blockingRows } : {}),
-    }
-    // 1.2.8 row 45b (SR8-05, N8-461): the host passes the answering session's agent id and attestation; trusted store
-    // code without a session leaves both NULL (no label). An attestation without a session is not recorded.
-    const via = typeof answer.via === "string" && VIA_RE.test(answer.via) ? answer.via : null
-    const attested = via === null ? null : answer.attested === true ? 1 : 0
-    // 1.2.9 row 50 (S9-06): the sink sees the request's attestation (opts.attested), not the answer's arguments.
-    this.insertDecision(tx, mission, decision, actor, { attested: opts?.attested === true })
-    tx.run("UPDATE mission_decision_request SET status = 'answered', answer_option = ?, answered_by = ?, answer_decision_id = ?, time_closed = ?, answered_via = ?, answered_attested = ? WHERE mission_id = ? AND request_id = ?", [
-      option.id,
-      answer.by,
-      decision.id,
-      tx.now,
-      via,
-      attested,
-      mission,
-      requestId,
-    ])
-    this.event(tx, { mission, verb: "decision", actor, decision: decision.id, detail: { request: requestId, action: "answer", option: option.id, ...(via !== null ? { via, attested: attested === 1 } : {}) } })
-    this.afterWrite(tx, mission, opts)
-    const g = this.graph(tx, mission)
-    const ready = new Set(readyRows(g.rows, g.deps, new Set(this.requestBlocks(tx, mission).keys())))
-    return { request: this.getDecisionRequest(mission, requestId, tx)!, decision, released: (req.blockingRows ?? []).filter((r) => ready.has(r)) }
+    return answerRequest(this.syncKernel(), tx, mission, requestId, answer, opts)
   }
 
-  withdrawDecision(tx: StoreTx, mission: string, requestId: string, opts?: MissionWriteOptions): DecisionRequest {
-    const actor = this.actorOf(opts)
-    this.openMission(tx, mission)
-    const req = this.getDecisionRequest(mission, requestId, tx)
-    if (!req) throw err("DECISION_REQUEST_UNKNOWN", "unknown decision request", { mission, request: requestId })
-    if (req.status !== "open") throw err("DECISION_REQUEST_CLOSED", `decision request is ${req.status}`, { mission, request: requestId, status: req.status })
-    tx.run("UPDATE mission_decision_request SET status = 'withdrawn', time_closed = ? WHERE mission_id = ? AND request_id = ?", [tx.now, mission, requestId])
-    this.event(tx, { mission, verb: "decision", actor, detail: { request: requestId, action: "withdraw" } })
-    this.afterWrite(tx, mission, opts)
-    return this.getDecisionRequest(mission, requestId, tx)!
+  /**
+   * 1.3.7 B8 (spec B2 2.2 rule 3; SEC R-01, R-04..R-06): the person's verified chat words answer an open request as an
+   * unattested `U<n>` with provenance 'chat'. `a.messageID` / `a.messageTime` must come from the host-verified quote
+   * meta (decision-tools.ts calls `verifyChatQuote` first, row 107), never from tool arguments.
+   */
+  answerDecisionFromChat(tx: StoreTx, mission: string, requestId: string, a: ChatAnswer, opts?: MissionWriteOptions): { request: DecisionRequest; decision: MissionDecision; released: string[] } {
+    return answerFromChat(this.syncKernel(), tx, mission, requestId, a, opts)
+  }
+
+  /** 1.3.7 B8 (spec B2 2.2 rule 2): an optional one-line reason (1-300 chars) goes into the event. `superseded_by` is set only by requestDecision. */
+  withdrawDecision(tx: StoreTx, mission: string, requestId: string, opts?: MissionWriteOptions, reason?: string): DecisionRequest {
+    return withdrawRequest(this.syncKernel(), tx, mission, requestId, opts, reason === undefined ? undefined : { reason })
   }
 
   /**
@@ -1702,7 +2114,10 @@ export class MissionStore {
    */
   private driftOf(q: MissionReader, mission: string): MissionDrift {
     const drift: MissionDrift = { count: 0, rows: [], dropped: [], changed: [] }
-    const approved = q.get<{ s: number | null }>("SELECT min(seq) AS s FROM mission_event WHERE mission_id = ? AND verb = 'approve'", [mission])?.s
+    // 1.3.7 row 103 (spec B2 3.1 "Drift baseline", REC 5.2): the baseline is the CURRENT approval, max(seq) (identical
+    // for a mission approved once); a draft (a reopened mission before its re-approval) has no drift.
+    if (q.get<{ status: string }>("SELECT status FROM mission WHERE id = ?", [mission])?.status === "draft") return drift
+    const approved = q.get<{ s: number | null }>("SELECT max(seq) AS s FROM mission_event WHERE mission_id = ? AND verb = 'approve'", [mission])?.s
     if (approved === null || approved === undefined) return drift
     const events = q.all<{ row_id: string; verb: string; decision_id: string | null; detail: string | null; time_created: number }>(
       `SELECT row_id, verb, decision_id, detail, time_created FROM mission_event
@@ -1711,7 +2126,11 @@ export class MissionStore {
       [mission, approved],
     )
     for (const e of events) {
-      if (e.verb === "row-add") drift.rows.push({ row: e.row_id, timeCreated: iso(e.time_created)!, decision: e.decision_id ?? null })
+      if (e.verb === "row-add") {
+        // 1.3.7 row 92 (B5, spec B1 6): a replacement row names the row it replaces.
+        const replaces = (e.detail ? (JSON.parse(e.detail) as { replaces?: unknown }) : {}).replaces
+        drift.rows.push({ row: e.row_id, timeCreated: iso(e.time_created)!, decision: e.decision_id ?? null, ...(typeof replaces === "string" ? { replaces } : {}) })
+      }
       else if (e.verb === "row-status") drift.dropped.push({ row: e.row_id, timeDropped: iso(e.time_created)!, decision: e.decision_id ?? null })
       else {
         const detail = (e.detail ? JSON.parse(e.detail) : {}) as { fields?: unknown; changes?: unknown }
@@ -1732,6 +2151,37 @@ export class MissionStore {
     return drift
   }
 
+  private openRequestCount(q: MissionReader, mission: string): number {
+    return Number(q.get<{ n: number }>("SELECT count(*) AS n FROM mission_decision_request WHERE mission_id = ? AND status = 'open'", [mission])?.n ?? 0)
+  }
+
+  /**
+   * 1.3.7 row 92 (D2): the facts heartbeat.ts judges per row: times of the row, its latest checkpoint, child update and
+   * row-change/row-status event; `unproven` from its latest done event; `dispatchedAt` = output-gate.ts `rowDispatchedAt`
+   * (the latest move to running, OQ-9; IP-2 request), read for done rows only (the fast-close clock).
+   */
+  private heartbeatRows(q: MissionReader, mission: string, dbRows: readonly RowDbRow[]): HeartbeatRow[] {
+    const latest = (sql: string) => new Map(q.all<{ row_id: string; t: number | null }>(sql, [mission]).map((x) => [x.row_id, x.t]))
+    const checkpoints = latest("SELECT row_id, max(time_created) AS t FROM mission_row_checkpoint WHERE mission_id = ? GROUP BY row_id")
+    const children = latest("SELECT row_id, max(time_updated) AS t FROM mission_row_child WHERE mission_id = ? GROUP BY row_id")
+    const events = latest("SELECT row_id, max(time_created) AS t FROM mission_event WHERE mission_id = ? AND row_id IS NOT NULL AND verb IN ('row-change', 'row-status') GROUP BY row_id")
+    const doneDetail = new Map<string, string | null>()
+    for (const e of q.all<{ row_id: string; detail: string | null }>("SELECT row_id, detail FROM mission_event WHERE mission_id = ? AND verb = 'row-status' AND to_status = 'done' AND row_id IS NOT NULL ORDER BY seq", [mission])) doneDetail.set(e.row_id, e.detail)
+    return dbRows.map((r) => ({
+      id: r.row_id,
+      status: r.status,
+      startedAt: r.time_started,
+      ...(r.status === "done" ? { dispatchedAt: rowDispatchedAt(q, mission, r.row_id) } : {}),
+      finishedAt: r.time_finished,
+      updatedAt: r.time_updated,
+      lastCheckpointAt: checkpoints.get(r.row_id),
+      lastChildUpdatedAt: children.get(r.row_id),
+      lastEventAt: events.get(r.row_id),
+      unproven: (parseJson<{ unproven?: unknown }>(doneDetail.get(r.row_id) ?? null) ?? {}).unproven === true,
+      awaitingHumanCheck: parseJson<RowAwaitingHumanCheck>(r.awaiting_human_check),
+    }))
+  }
+
   /** studio_mission_get (§8.3): the stored MissionDoc plus derived phases (the type's only), waves, ready, counts. */
   get(mission: string, tx?: MissionReader): { mission: MissionDoc; derived: MissionDerived } | null {
     const q = this.r(tx)
@@ -1748,7 +2198,8 @@ export class MissionStore {
       const ref: ReportRef = { documentId: r.document_id, revisionNo: Number(r.current_revision_no), kind: r.kind, ...(isReportStatus(r.contract_status) ? { status: r.contract_status } : {}) }
       reportsByRow.set(r.row_id, [...(reportsByRow.get(r.row_id) ?? []), ref])
     }
-    const rows = q.all<RowDbRow>("SELECT * FROM mission_row WHERE mission_id = ? ORDER BY ord", [mission]).map((r) => this.readRow(q, mission, r, g.deps, reportsByRow.get(r.row_id)))
+    const dbRows = q.all<RowDbRow>("SELECT * FROM mission_row WHERE mission_id = ? ORDER BY ord", [mission])
+    const rows = dbRows.map((r) => this.readRow(q, mission, r, g.deps, reportsByRow.get(r.row_id)))
     const decisions = q.all<Row>(`SELECT d.* FROM mission_decision d WHERE d.mission_id = ?
         ORDER BY (SELECT min(e.seq) FROM mission_event e WHERE e.mission_id = d.mission_id AND e.verb = 'decision' AND e.decision_id = d.decision_id), d.decision_id`, [mission]).map(decisionOf)
     const findings = q.all<Row>("SELECT * FROM mission_finding WHERE mission_id = ? ORDER BY time_created, finding_id", [mission]).map(findingOf)
@@ -1777,6 +2228,14 @@ export class MissionStore {
       findings,
       locks,
     }
+    // 1.3.7 row 103 (spec B2 3.1, B1 5.2): the 0012 host fields, each only when present, so a 1.3.6 mission reads back
+    // with the 1.3.6 keys.
+    if (m.parent_id) doc.parent = m.parent_id
+    if (m.target_rev) doc.targetRev = m.target_rev
+    const extensions = extensionsOf(q, mission)
+    if (extensions.length > 0) doc.extensions = extensions
+    const openItems = listOpenItems(q, mission)
+    if (openItems.length > 0) doc.openItems = openItems
     const type = this.getType(m.type_id, Number(m.type_version), q)!
     const blocks = this.requestBlocks(q, mission)
     const checkpoints: Record<string, RowCheckpoint> = {}
@@ -1795,7 +2254,12 @@ export class MissionStore {
       progress: { done: counts.done, total: g.rows.length - counts.dropped },
       checkpoints,
       drift: this.driftOf(q, mission),
+      // 1.3.7 row 92 (D2, spec B1 4.4 and 10, RC-7; heartbeat.ts row 61): flags, waitingForPerson, rowActivity.
+      ...deriveHeartbeat({ missionStatus: m.status, openRequests: this.openRequestCount(q, mission), now: this.now(), rows: this.heartbeatRows(q, mission, dbRows) }),
     }
+    // 1.3.7 row 100 (A4, spec B1 7): child counts per fan-out row; absent when no row has children (1.3.6 shape kept).
+    const children = childrenCounts(q, mission)
+    if (Object.keys(children).length > 0) derived.children = children
     // Row 188 (L47): who approved; an autonomous controller approval is labelled so Mission Control shows it apart.
     // Row 197 (S194-02): the label says what the record says. The store cannot tell Mission Control from an agent that
     // records by: user, so it never claims "by user" as a fact, only that the decision is recorded by: user.
@@ -1851,6 +2315,12 @@ export class MissionStore {
     const snippet = match
       ? q.get<{ s: string }>("SELECT snippet(mission_fts, 0, '[[', ']]', '…', 8) AS s FROM mission_fts WHERE mission_fts MATCH ? AND mission_id = ? ORDER BY rank LIMIT 1", [match, m.id])?.s
       : undefined
+    // 1.3.7 row 92 (D2, RC-7): the list poll sees the same waitingForPerson rule as get (true or absent).
+    const waiting = listItemWaiting({
+      missionStatus: m.status,
+      openRequests: this.openRequestCount(q, m.id),
+      rows: q.all<{ status: RowStatus; awaiting_human_check: string | null }>("SELECT status, awaiting_human_check FROM mission_row WHERE mission_id = ?", [m.id]).map((r) => ({ status: r.status, awaitingHumanCheck: parseJson<RowAwaitingHumanCheck>(r.awaiting_human_check) })),
+    })
     return {
       id: m.id,
       title: m.title,
@@ -1869,6 +2339,7 @@ export class MissionStore {
       heldLocks: this.locksOf(q, m.id, true).map((l) => l.resource),
       updatedAt: iso(m.time_updated)!,
       ...(snippet !== undefined ? { snippet } : {}),
+      ...(waiting ? { waitingForPerson: waiting } : {}),
     }
   }
 
@@ -1915,6 +2386,8 @@ function decisionOf(d: Row): MissionDecision {
     ...(rows ? { rows } : {}),
     ...(supersedes ? { supersedes } : {}),
     ...(Number(d.autonomous) === 1 ? { autonomous: true as const } : {}),
+    // 1.3.7 row 105 (SEC R-01, R-09 display; row 148 export label): host-written provenance, read back.
+    ...(d.provenance === "chat" ? { provenance: "chat" as const } : {}),
   }
 }
 
@@ -1930,9 +2403,6 @@ function findingOf(f: Row): MissionFinding {
     ...(f.evidence ? { evidence: f.evidence as string } : {}),
   }
 }
-
-/** 1.2.8 row 45b: an answering session's agent id (= the host's X-Studio-Agent rule, http-server.ts AGENT_RE). */
-const VIA_RE = /^[A-Za-z0-9_.-]{1,40}$/
 
 function decisionRequestOf(r: Row): DecisionRequest {
   const blockingRows = JSON.parse(r.blocking_rows as string) as string[]
@@ -1950,7 +2420,9 @@ function decisionRequestOf(r: Row): DecisionRequest {
     requestedBy: r.requested_by as string,
     createdAt: iso(r.time_created as number)!,
     ...(r.time_closed !== null && r.time_closed !== undefined ? { closedAt: iso(r.time_closed as number)! } : {}),
-    ...(r.status === "answered" ? { answer: { option: r.answer_option as string, by: r.answered_by as "user" | "controller", decision: r.answer_decision_id as string, ...(typeof r.answered_via === "string" ? { via: r.answered_via } : {}), ...(r.answered_attested !== null && r.answered_attested !== undefined ? { attested: Number(r.answered_attested) === 1 } : {}) } } : {}),
+    ...(r.status === "answered" ? { answer: { option: r.answer_option as string, by: r.answered_by as "user" | "controller", decision: r.answer_decision_id as string, ...(typeof r.answered_via === "string" ? { via: r.answered_via } : {}), ...(r.answered_attested !== null && r.answered_attested !== undefined ? { attested: Number(r.answered_attested) === 1 } : {}), ...(typeof r.chat_message_id === "string" ? { message: r.chat_message_id } : {}) } } : {}),
+    // 1.3.7 row 105 (spec B2 2.2 rule 5): the request that superseded this withdrawn one.
+    ...(typeof r.superseded_by === "string" ? { supersededBy: r.superseded_by } : {}),
   }
 }
 

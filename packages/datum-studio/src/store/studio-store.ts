@@ -280,10 +280,13 @@ export class SqliteStudioStore implements StudioStore {
     }
   }
 
-  /** Row 119a: the mission contract API over this store (writes take a tx of `transaction()`). */
+  /**
+   * Row 119a: the mission contract API over this store (writes take a tx of `transaction()`). 1.3.7 IP-3c (C30): `now`
+   * is the store clock, so derived flags (fastClose, stuckRunning, waitingForPerson) follow `agentClock` in tests.
+   */
   get missions(): MissionStore {
     if (!this.missionStore) {
-      this.missionStore = new MissionStore({ reader: () => this.q(), log: (level, source, err, context) => this.emit(level, source, err, context), outputGate: () => this.missionGuard, storeRoot: () => this.root })
+      this.missionStore = new MissionStore({ reader: () => this.q(), log: (level, source, err, context) => this.emit(level, source, err, context), outputGate: () => this.missionGuard, storeRoot: () => this.root, now: () => this.clock() })
     }
     return this.missionStore
   }
@@ -1268,8 +1271,10 @@ export class SqliteStudioStore implements StudioStore {
   }
 
   // ── revision retention (1.3.3 row 82, ST-11, decision C6) ─────────────────
-  // Operator functions. None is on the `StudioStore` interface, none is called by `open`, a timer or a tool; a test
-  // pins that nothing under src/ or vendor/scripts/ outside src/store/ calls them. None runs VACUUM (row 83).
+  // Operator functions. None is on the `StudioStore` interface, none is called by `open` or a timer. One caller outside
+  // src/store/: the studio_render wrapper asks markRevisionsForRetention after a verified whole-document render (1.3.7
+  // row 40, soft, throttled; marking only, nothing deleted). Purge and restore stay operator requests only, pinned by
+  // rel137_retention_no_purge_caller. None runs VACUUM (row 83).
   // The rule and the procedure are in revision-retention.ts.
 
   /** The keep-set: every revision that may never be marked or purged, with the clauses that protect it. Read only. */
