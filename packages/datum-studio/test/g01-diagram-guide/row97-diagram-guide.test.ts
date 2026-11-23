@@ -2,6 +2,8 @@
 // GUIDE pins: each norm appears exactly once, the numbers come from the engine constants, no 1.2.5 workaround
 // survives, and the text names no project.
 import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import path from "node:path"
 import { diagramGuideText } from "../../src/mcp-host/diagram-guide.ts"
 // Namespace imports: at 1.2.5 some constants do not exist yet, so the red run fails on assertions, not on a link error.
 import * as sheet from "../../vendor/src/lib/studio/engine/diagram/core/sheet.ts"
@@ -24,11 +26,29 @@ describe("row 97: diagram resource norms (G-01)", () => {
     ["line kinds with glyphs", "Edge kinds max 6, by pattern; DATUM-25 counts fill and accent colours only (DATUM-25L)"],
     ["col 0 + inset", `\`col: 0\` is valid; Studio keeps a ${K.inset} mm sheet-edge inset`],
     ["fan-out + split", `Fan-out of ${K.fan}+ edges is sub-ranked; over a rank max, split it`],
-    ["measure first (W-04)", "Preview a shape before promising it"],
-    ["randomise (W-12)", "randomise sides before a judge sees them"],
     ["graph delta (W-05)", "Read FIGURE_GRAPH_DELTA after each revision"],
+    // Swarm 1.3.7 row 75 (SF 9.3, F7): title, key label, both legend forms and notes in one line.
+    ["title, key, legend, notes (F7)", "- title: one conclusion sentence (DATUM-41). Key KETERANGAN is automatic; legend (string or {symbol,label}) names its meanings (DATUM-40). notes: ASUMSI, open questions. Key, notes: own bands."],
   ]
   for (const [name, pin] of NORMS) test(`${name} appears exactly once`, () => expect(count(pin)).toBe(1))
+
+  // Swarm 1.3.7 row 75 (SF 9.3, BC-42): W-04 and W-12 moved out of the 3000 B resource into gsp-diagram-standard
+  // SKILL.md 11.6 (row 74); they are pinned there now, once each, and are gone from the resource.
+  const SKILL_MD = readFileSync(path.resolve(import.meta.dir, "..", "..", "..", "desktop", "datum", "gsp-diagram-standard", "SKILL.md"), "utf8")
+  const MOVED: Array<[string, string]> = [
+    ["measure first (W-04)", "Preview a shape before promising it"],
+    ["randomise (W-12)", "randomise sides before a judge sees them"],
+  ]
+  for (const [name, pin] of MOVED)
+    test(`${name} moved: once in SKILL.md, absent from the resource`, () => {
+      expect(SKILL_MD.split(pin).length - 1).toBe(1)
+      expect(count(pin)).toBe(0)
+    })
+
+  test("F7: the old string-only legend line and the print-only mark note are gone", () => {
+    expect(t).not.toContain("legend, notes, sources: strings")
+    expect(t).not.toContain("other marks data only")
+  })
 
   // FX-10 (C19a, F9): one gate sentence shared with the five other gate texts; the defect list is figure.defects.
   test("W-02: machine gate and an eye check of the rendered PNG; notices are not defects", () => {
@@ -62,6 +82,7 @@ describe("row 97: diagram resource norms (G-01)", () => {
   })
 
   test("still a compact resource", () => {
+    // 1.3.7 row 75: 2966 B measured after the F7 rewrite (3013 B before it); the cap is unchanged.
     expect(Buffer.byteLength(t)).toBeLessThan(3000)
   })
 })

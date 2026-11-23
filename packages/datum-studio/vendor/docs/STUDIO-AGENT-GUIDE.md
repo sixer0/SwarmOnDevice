@@ -1681,7 +1681,7 @@ formats: ["docx", "html"], figures: ["png"] }`.
 - **Berkas figur.** `studio_render` dengan `figures: ["svg"]` (atau `["png"]`) mengembalikan `figures`: satu butir
   per berkas figur dengan `label`, `blockId`, `format`, `outputId`, `path` (path absolut berkas di penyimpanan
   Studio), dan `sha256`. Buka path itu hanya untuk dibaca; untuk membingkai atau mengubah figur, salin ke folder
-  proyek dulu. Berkas figur tidak disalin ke `deliverables/`; hanya berkas dokumen.
+  proyek dulu. Berkas figur tidak disalin ke `11_deliverables/`; hanya berkas dokumen.
 - **Gambar saksi dan jalurnya.** Render membuat gambar saksi 150 dpi untuk setiap halaman yang memuat gambar atau
   chart (tanpa batas 12), ditambah paling banyak 12 halaman umum; halaman bergambar yang tidak terpotret disebut
   pada baris `pages note`. `studio_witness_list { documentId, revisionNo? }` mengembalikan path PNG itu per halaman
@@ -1689,7 +1689,7 @@ formats: ["docx", "html"], figures: ["png"] }`.
   bila jawabannya `witness: none`, jalankan `studio_render` untuk dokumen itu lalu panggil lagi. Halaman bergambar
   yang tidak punya gambar ada di `missing`.
 - **Salinan proyek.** Jawaban `studio_render` memuat `projectCopy` di `structuredContent` dan baris teks `project
-  copy:`. `OK n files in deliverables/<misi>/` berarti berkas ada di folder proyek dan tercatat di baris; jangan
+  copy:`. `OK n files in docs/<misi>/11_deliverables/` berarti berkas ada di folder proyek dan tercatat di baris; jangan
   memakai `downloadDir` untuk ini. `project copy: FAILED PROJECT_UNWRITABLE`: hanya orang yang dapat memperbaiki folder;
   tanyakan dengan `studio_mission_request_decision`, berkas penyimpanan Studio tetap lengkap. `project copy: FAILED
   OUTPUT_EXISTS`: berkas bernama sama dengan isi lain sudah ada di folder; Studio tidak pernah menimpanya, sebutkan
@@ -1838,7 +1838,7 @@ dari 0). `studio_report_refresh` memakai aturan yang sama. Nama final membawa no
 jadi render revisi baru menulis berkas baru, bukan menimpa.
 
 `downloadDir` (di `studio_file_verify` dan `studio_figure_preview`) bersifat opsional dan hanya salinan tambahan:
-DOCX, PDF, dan HTML terverifikasi sudah disalin ke `<proyek>/deliverables/<id misi>/` sesudah render, dan `downloadDir`
+DOCX, PDF, dan HTML terverifikasi sudah disalin ke `<proyek>/docs/<id misi>/11_deliverables/` sesudah render, dan `downloadDir`
 tidak pernah menggantikan salinan itu. Nilainya boleh absolut (di dalam folder sesi) atau relatif terhadap folder proyek
 misi, mis. `keluaran/rev-2`. Path relatif tidak boleh memuat `..`, `~`, `:` atau (di luar Windows) `\`, harus tetap di
 dalam folder proyek setelah tautan diikuti, dan ditolak `PATH_INVALID` bila panggilan tidak punya folder proyek; path itu
@@ -3265,7 +3265,7 @@ transaksi baca-saja tanpa menyimpan; keduanya memakai kuota `validate`, bukan `r
   `studio_render`).
 - `DELIVERABLE_NOT_IN_PROJECT` (baris `needs-review` atau `done`, dan permintaan keputusan yang menyebut
   `document=<id>`): salinan proyek revisi TERKINI dokumen harus tercatat di `deliverables` baris dan ada di disk di
-  `<proyek>/deliverables/<misi>/` dengan sha256 tercatat. `rincian.expected` mendaftar tiap path dengan sebab `missing`
+  `<proyek>/docs/<misi>/11_deliverables/` dengan sha256 tercatat. `rincian.expected` mendaftar tiap path dengan sebab `missing`
   (panggil `studio_render` untuk seluruh dokumen: render terverifikasi membuat salinannya), `sha-mismatch` (diubah
   tangan: tanya orang), atau `PROJECT_UNWRITABLE` (tanya orang). Salinan revisi lama tidak dihitung.
   `OUTPUT_UNVERIFIED` dilaporkan lebih dulu bila keduanya berlaku. `studio_mission_get` dengan `include deliverables`:

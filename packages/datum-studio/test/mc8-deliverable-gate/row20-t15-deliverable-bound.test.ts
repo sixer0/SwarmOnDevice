@@ -62,11 +62,12 @@ async function refused(label: string, p: Promise<unknown>, code: StoreErrorCode)
 const FIX = "studio_write or studio_document_create with mission and docKey, then studio_render"
 
 describe("row 20 AC-T15-1: the draft row of a document mission names its docKey", () => {
-  test("documentOutputDefault: register 10.2 text, row-<id>-doc, no slash", () => {
+  test("documentOutputDefault: register 10.2 text, row-<id>-doc, folder named (T-05)", () => {
     expect(typeof documentOutputDefault).toBe("function")
     const text = documentOutputDefault!("2")
-    expect(text).toBe("Studio document, docKey row-2-doc: write it with mission and this docKey, then studio_render (it copies the verified file into the mission deliverables folder)")
-    expect(text).not.toContain("/")
+    expect(text).toBe("Studio document, docKey row-2-doc: write it with mission and this docKey, then studio_render (it copies the verified file into docs/<mission>/11_deliverables/)")
+    // 1.3.7 row 147 (SD T-05): the text now names the folder, so it has slashes; the path words must not read as a target.
+    expect(text).toContain("docs/<mission>/11_deliverables/")
     expect(documentOutputDefault!("2a")).toContain("row-2a-doc")
   })
 
@@ -76,7 +77,7 @@ describe("row 20 AC-T15-1: the draft row of a document mission names its docKey"
     expect(rowOf(m, "2").kind).toBe("draft")
     expect(rowOf(m, "2").output).toBe(documentOutputDefault!("2"))
     expect(rowOf(m, "2").output).toContain("row-2-doc")
-    expect(rowOf(m, "2").output).not.toContain("/")
+    expect(rowOf(m, "2").output).toContain("docs/<mission>/11_deliverables/") // 1.3.7 row 147 (T-05): was not.toContain("/")
     expect(rowOf(m, "1").output).toBe(RD.OUTPUT_DEFAULT)
     expect(rowOf(m, "3").output).toBe(RD.OUTPUT_DEFAULT)
   })

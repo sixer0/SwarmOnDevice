@@ -299,13 +299,41 @@ function derivation(b: DerivationV2, pid: string, ctx: BlockCtx): DerivationBloc
   return out;
 }
 
+/**
+ * Swarm 1.3.7 row 72 (SF 6.2, F4) and the compose half of row 88 (SF 8, F6): internal compose signals on a composed
+ * diagram spec, as `keyRowOnPage`. Never agent fields: the closed v1 schema (`additionalProperties: false`) refuses
+ * them on agent input, and the composed spec is not validated again on the render path.
+ * - `titleSource: "caption"`: the spec had no authored `title`, so the v1 title is the block caption text; DATUM-41
+ *   (row 97) does not run on it. An authored title is kept verbatim and carries no mark.
+ * - `unnumbered: true`: the block has no figure label (no caption, or outside a numbered chapter); `id` is then the
+ *   internal placeholder `UNNUMBERED_FIGURE_ID`, never "Gambar 0.0". Row 88 refuses such a figure at render with DATUM-30.
+ */
+export interface DiagramComposeSignals {
+  titleSource?: "caption";
+  unnumbered?: boolean;
+}
+
+/**
+ * Swarm 1.3.7 row 72b (decision C23): the `id` of an unnumbered composed diagram. It passes the engine's P1-id rule
+ * (`/\d+\.\d+/`, core/spec.ts), as 1.3.6's "Gambar 0.0" did, so the figure preview and reference drawings keep
+ * working; it is never a figure number: a document block is drawn with apparatus "page" (the SVG prints no id), and
+ * the number does not END in digits, so the stand-alone figure (`figureNumberOf`, figure-preview-figure.ts) finds no
+ * number in it and refuses as for any label-less block, instead of printing "GAMBAR 0.0".
+ */
+export const UNNUMBERED_FIGURE_ID = "0.0-tanpa-nomor";
+
 /** Spec diagram v2 -> `studio.diagram/v1` (ukuran, judul, sumber dari dokumen/templat). */
 export function diagramSpec(spec: DiagramSpecV2, title: string, sourceText: string, widthMm: number, ctx: BlockCtx): StudioDiagramV1 {
+  // SF 8 (row 88) + C23 (row 72b): no "Gambar 0.0" fallback. Unnumbered -> the P1-valid internal placeholder plus the
+  // `unnumbered` signal; the refusal (DATUM-30) is at render, not here, so one block cannot stop the whole compose.
+  const label = ctx.artifactLabel ?? UNNUMBERED_FIGURE_ID;
+  // The v2 schema (minLength 1) guarantees a string; a whitespace-only title still counts as absent.
+  const authoredTitle = spec.title !== undefined && !(typeof spec.title === "string" && spec.title.trim() === "") ? spec.title : undefined;
   const out: StudioDiagramV1 = {
     $schema: "studio.diagram/v1",
     family: spec.family,
-    id: ctx.artifactLabel ?? "Gambar 0.0",
-    title,
+    id: label,
+    title: authoredTitle ?? title,
     classification: spec.classification ?? ctx.classification,
     width_mm: widthMm,
     sources: spec.sources && spec.sources.length > 0 ? [...spec.sources] : [sourceText],
@@ -329,6 +357,9 @@ export function diagramSpec(spec: DiagramSpecV2, title: string, sourceText: stri
   if (spec.phases !== undefined) out.phases = spec.phases;
   if (spec.pools !== undefined) out.pools = spec.pools;
   if (spec.jumps !== undefined) out.jumps = spec.jumps;
+  // Swarm 1.3.7 row 72 (SF 6.2): the v1 title came from the caption -> internal mark, DATUM-41 skips it.
+  if (authoredTitle === undefined) (out as DiagramComposeSignals).titleSource = "caption";
+  if (ctx.artifactLabel === undefined) (out as DiagramComposeSignals).unnumbered = true;
   return out;
 }
 

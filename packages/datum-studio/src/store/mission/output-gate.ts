@@ -24,10 +24,14 @@
  * "Final" (strict: `revisionOutputState`, the store API, the panel) and "may close" therefore differ in exactly those
  * two cases; a row that closed in one of them says so in its reply and, for the label check, in `awaitingHumanCheck`.
  */
-import { lstatSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { lstatSync, readdirSync, readFileSync, type Stats } from "node:fs"
+import { isAbsolute, join } from "node:path"
+import { StoreError } from "../errors.ts"
 import type { OutputUnverifiedReason, RevisionNotFinalReason, RevisionOutputVerification } from "../types.ts"
+import { docRevAuthority, resolveMissionDocKey } from "./doc-authority.ts"
 import type { MissionReader } from "./mission-store.ts"
+import type { OutputTarget } from "./output-target.ts"
+import { FAST_CLOSE_MS } from "./plan-rules.ts"
 
 export const ROW_DELIVERABLE_KEY = /^row-([1-9][0-9]{0,3}[a-z]?)-[a-z0-9]+(-[a-z0-9]+)*$/
 /** Refusal lists at most this many deliverables (spec §7.3). */
@@ -508,4 +512,262 @@ export function rowCloseGate(q: MissionReader, mission: string, rowId: string, w
     moreFigures: refused.length === 0 ? Math.max(0, all.length - ROW_CLOSE_FIGURES_MAX) : 0,
     notes: refused.length === 0 ? notes.slice(0, OUTPUT_GATE_LIST_MAX) : [],
   }
+}
+
+// ── 1.3.7 row 55 (B2, SB1 4.1-4.4, RC-15, SEC R-12, OQ-9, OQ-12): done needs proof of work ─────────────────────────
+//
+// `rowOutputEvidence` is the logic of `checkOutputFresh`; row 92 calls it from `closeChecks` (after
+// `checkDeliverablesInProject`, before `checkChildrenClosed`), whether or not the output gate is on. It reads only:
+// the database through `q`, and files under the mission's project folder with `lstat` / `readdir` (never `open`, so a
+// FIFO or a device cannot block it). Synchronous, so it runs inside the status write's transaction.
+//
+// Targets: row 51's `parseRowOutput` (output-target.ts) mapped by `evidenceTargetOf` into the `EvidenceTarget` shape
+// below (F1 / F1R / F1L file or folder, F2 own docKey, F3 id or another row's docKey).
+
+/** One checkable output of a row (SB1 2.3). Paths are project-relative with `/`; a folder path ends with `/`. */
+export type EvidenceTarget = { kind: "file"; path: string } | { kind: "folder"; path: string } | { kind: "docKey"; key: string } | { kind: "document"; id: string }
+
+/** The mission as the gate needs it. `projectDir` is the native disk path: the caller applies `nativeProjectDir`. */
+export interface EvidenceMission {
+  id: string
+  projectDir: string | null
+}
+
+export interface EvidenceRow {
+  id: string
+  kind: string
+}
+
+export type OutputEvidence =
+  | {
+      ok: true
+      /** Targets checked (0 for a gate, a 1.3.6-planned row, or a row with no checkable output). */
+      checked: number
+      /** The close comes less than FAST_CLOSE_MS after the dispatch (a flag, never a refusal). */
+      fastClose: boolean
+      /** `row <id> closed <s> s after it started (flagged fastClose)`, for `RowPatchResult.message`. */
+      message?: string
+      unresolved?: "planned-before-1.3.7" | "no-target"
+      /** The `closed` line of the reply (`OUTPUT_UNRESOLVED: ...`). */
+      closed?: string
+      /** The row closes unproven: `transitionRow` writes `detail.unproven: true` on the done event. */
+      unproven?: true
+    }
+  | { ok: false; error: StoreError }
+
+/** A declared folder is searched this deep below it (its own entries are depth 1). */
+export const OUTPUT_EVIDENCE_FOLDER_MAX_DEPTH = 3
+/** At most this many entries of a declared folder are looked at. */
+export const OUTPUT_EVIDENCE_FOLDER_MAX_ENTRIES = 500
+export const OUTPUT_UNRESOLVED_PLANNED_BEFORE = "OUTPUT_UNRESOLVED: row planned before 1.3.7; output not checked"
+
+/**
+ * OQ-12: a close less than FAST_CLOSE_MS (10 s) after the dispatch (`startAt`, OQ-9). The derived `fastClose` and
+ * `stuckRunning` (STUCK_RUNNING_MS, 30 min) lists of `studio_mission_get` are row 61's (heartbeat.ts); this is the
+ * close-time judgement only, for the done reply.
+ */
+export function closedFast(startAt: number, finishedAt: number): boolean {
+  return finishedAt - startAt < FAST_CLOSE_MS
+}
+
+/** The reply line of a fast close (same wording as heartbeat.ts `fastCloseNote`); undefined when not fast. */
+export function closedFastNote(rowId: string, startAt: number, finishedAt: number): string | undefined {
+  if (!closedFast(startAt, finishedAt)) return undefined
+  const s = (finishedAt - startAt) / 1000
+  return `row ${rowId} closed ${Number.isInteger(s) ? s : s.toFixed(1)} s after it started (flagged fastClose)`
+}
+
+/**
+ * Row 51's parsed output (output-target.ts `OutputTarget`) as the gate checks it. F1, F1R and F1L paths are files or
+ * folders under the project folder; F2 and docKey F3 are docKeys; F3 by id is a document id. null = nothing to check.
+ */
+export function evidenceTargetOf(t: OutputTarget): EvidenceTarget | null {
+  if ((t.kind === "file" || t.kind === "folder") && typeof t.path === "string") return { kind: t.kind, path: t.path }
+  if (t.kind === "document" && typeof t.docKey === "string") return { kind: "docKey", key: t.docKey }
+  if (t.kind === "document" && typeof t.documentId === "string") return { kind: "document", id: t.documentId }
+  return null
+}
+
+/**
+ * OQ-9 (C-SB1-1): "dispatch" is the row's LATEST move to `running`: `time_created` of its newest `row-status` event
+ * with `to_status = 'running'` (the anchor `consultedSinceStart` uses). null = the row never ran.
+ */
+export function rowDispatchedAt(q: MissionReader, mission: string, rowId: string): number | null {
+  const e = q.get<{ t: number | null }>(
+    "SELECT time_created AS t FROM mission_event WHERE mission_id = ? AND row_id = ? AND verb = 'row-status' AND to_status = 'running' ORDER BY seq DESC LIMIT 1",
+    [mission, rowId],
+  )
+  return e?.t == null ? null : Number(e.t)
+}
+
+/** True when the row's newest `row-add` event carries `detail.plan` (planned under the 1.3.7 plan rules). */
+function plannedUnderRules(q: MissionReader, mission: string, rowId: string): boolean {
+  const e = q.get<{ detail: string | null }>("SELECT detail FROM mission_event WHERE mission_id = ? AND row_id = ? AND verb = 'row-add' ORDER BY seq DESC LIMIT 1", [mission, rowId])
+  const d = parseJsonText(e?.detail ?? null)
+  return !!d && typeof d === "object" && (d as { plan?: unknown }).plan != null
+}
+
+type EvidenceFail = { code: "OUTPUT_MISSING"; details: Record<string, unknown> } | { code: "OUTPUT_STALE"; details: Record<string, unknown> }
+
+const EVIDENCE_CONTROL = /[\u0000-\u001f\u007f]/
+
+/** The plain segments of a project-relative path, or null (absolute, `\`, control character, empty, `.` or `..`). */
+function plainSegments(rel: string): string[] | null {
+  if (typeof rel !== "string" || rel === "" || isAbsolute(rel) || rel.startsWith("/") || rel.includes("\\") || EVIDENCE_CONTROL.test(rel)) return null
+  const parts = rel.split("/")
+  return parts.every((s) => s !== "" && s !== "." && s !== "..") ? parts : null
+}
+
+function lstatOrNull(p: string): Stats | null {
+  try {
+    return lstatSync(p, { throwIfNoEntry: false }) ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The lstat walk (as `deliverablePath`): every segment below the project folder is looked at; a symbolic link at any of
+ * them is `link`, a parent that is not a folder is `not-file`. Returns the final entry's stats, or the failing cause.
+ */
+function walk(projectDir: string, parts: string[]): { st: Stats; abs: string } | { cause: "missing" | "link" | "not-file" } {
+  for (const i of parts.keys()) {
+    const st = lstatOrNull(join(projectDir, ...parts.slice(0, i + 1)))
+    if (!st) return { cause: "missing" }
+    // b2_output_parent_dir_symlink_refused: a link at any segment, the output's parents included, is never followed.
+    if (st.isSymbolicLink()) return { cause: "link" }
+    if (i < parts.length - 1 && !st.isDirectory()) return { cause: "not-file" }
+    if (i === parts.length - 1) return { st, abs: join(projectDir, ...parts) }
+  }
+  return { cause: "missing" }
+}
+
+function fileEvidence(projectDir: string | null, rowId: string, rel: string, startAt: number): EvidenceFail | null {
+  const missing = (cause: string): EvidenceFail => ({ code: "OUTPUT_MISSING", details: { row: rowId, path: rel, cause } })
+  const parts = plainSegments(rel)
+  if (!projectDir || !isAbsolute(projectDir) || !parts) return missing("missing")
+  const w = walk(projectDir, parts)
+  if ("cause" in w) return missing(w.cause)
+  // b2_output_fifo_not_opened: a FIFO, socket, device or folder is `not-file` from lstat alone; nothing is opened.
+  if (!w.st.isFile()) return missing("not-file")
+  if (w.st.size === 0) return missing("empty")
+  if (w.st.mtimeMs < startAt) return { code: "OUTPUT_STALE", details: { row: rowId, path: rel, modifiedAt: Math.trunc(w.st.mtimeMs), startedAt: startAt } }
+  return null
+}
+
+function folderEvidence(projectDir: string | null, rowId: string, rel: string, startAt: number): EvidenceFail | null {
+  const missing = (cause: string): EvidenceFail => ({ code: "OUTPUT_MISSING", details: { row: rowId, path: rel, cause } })
+  const parts = plainSegments(rel.replace(/\/$/, ""))
+  if (!projectDir || !isAbsolute(projectDir) || !parts) return missing("missing")
+  const w = walk(projectDir, parts)
+  if ("cause" in w) return missing(w.cause)
+  if (!w.st.isDirectory()) return missing("not-file")
+  let seen = 0
+  let newest: number | null = null
+  const queue: Array<{ dir: string; depth: number }> = [{ dir: w.abs, depth: 1 }]
+  while (queue.length > 0 && seen < OUTPUT_EVIDENCE_FOLDER_MAX_ENTRIES) {
+    const { dir, depth } = queue.shift()!
+    let names: string[]
+    try {
+      names = readdirSync(dir).sort()
+    } catch {
+      continue
+    }
+    for (const name of names) {
+      if (++seen > OUTPUT_EVIDENCE_FOLDER_MAX_ENTRIES) break
+      const st = lstatOrNull(join(dir, name))
+      if (!st || st.isSymbolicLink()) continue
+      if (st.isDirectory()) {
+        if (depth < OUTPUT_EVIDENCE_FOLDER_MAX_DEPTH) queue.push({ dir: join(dir, name), depth: depth + 1 })
+        continue
+      }
+      if (!st.isFile() || st.size === 0) continue
+      if (st.mtimeMs >= startAt) return null
+      newest = Math.max(newest ?? 0, Math.trunc(st.mtimeMs))
+    }
+  }
+  if (newest === null) return missing("empty")
+  return { code: "OUTPUT_STALE", details: { row: rowId, path: rel, modifiedAt: newest, startedAt: startAt } }
+}
+
+/** The document a docKey or id target names for this mission, with the R-12 verdict. */
+function documentOf(q: MissionReader, mission: string, t: { kind: "docKey"; key: string } | { kind: "document"; id: string }): { documentId: string } | { cause: "document" | "document-foreign"; documentId: string } {
+  if (t.kind === "docKey") {
+    const r = resolveMissionDocKey(q, mission, t.key)
+    return r ? { documentId: r.documentId } : { cause: "document", documentId: t.key }
+  }
+  if (!q.get("SELECT 1 AS x FROM document WHERE id = ?", [t.id])) return { cause: "document", documentId: t.id }
+  // SEC R-12 (b2_f3_foreign_document_refused): a document id is evidence only under owner, linked or parent authority.
+  if (docRevAuthority(q, mission, t.id) === null) return { cause: "document-foreign", documentId: t.id }
+  return { documentId: t.id }
+}
+
+/** `mission_row.start_revision` (host-only JSON `{docId: revisionNo}`, captured at the move to running), defensively. */
+function capturedStartRevisions(q: MissionReader, mission: string, rowId: string): Record<string, number> {
+  const raw = q.get<{ start_revision: string | null }>("SELECT start_revision FROM mission_row WHERE mission_id = ? AND row_id = ?", [mission, rowId])?.start_revision
+  const v = parseJsonText(raw ?? null)
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {}
+  const out: Record<string, number> = {}
+  for (const [k, n] of Object.entries(v as Record<string, unknown>)) if (typeof n === "number" && Number.isInteger(n) && n >= 0) out[k] = n
+  return out
+}
+
+function documentEvidence(q: MissionReader, mission: string, rowId: string, t: { kind: "docKey"; key: string } | { kind: "document"; id: string }, startAt: number, captured: Record<string, number>): EvidenceFail | null {
+  const d = documentOf(q, mission, t)
+  if ("cause" in d) return { code: "OUTPUT_MISSING", details: { row: rowId, documentId: d.documentId, cause: d.cause } }
+  const current = Number(q.get<{ n: number }>("SELECT current_revision_no AS n FROM document WHERE id = ?", [d.documentId])?.n ?? 0)
+  // SB1 4.3 step 4: the captured start revision, else the newest revision made before the dispatch (0 when none).
+  const start = captured[d.documentId] ?? Number(q.get<{ n: number | null }>("SELECT max(revision_no) AS n FROM revision WHERE document_id = ? AND time_created < ?", [d.documentId, startAt])?.n ?? 0)
+  if (current <= start) return { code: "OUTPUT_STALE", details: { row: rowId, documentId: d.documentId, revisionNo: current, startRevision: start } }
+  return null
+}
+
+/**
+ * The `start_revision` map `transitionRow` stores when a row moves to `running` (SB1 4.3): `{docId: current_revision_no}`
+ * for each F2/F3 target that resolves under this mission's authority at that moment. Files are not recorded.
+ */
+export function rowStartRevisions(q: MissionReader, mission: string, targets: readonly EvidenceTarget[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const t of targets) {
+    if (t.kind !== "docKey" && t.kind !== "document") continue
+    const d = documentOf(q, mission, t)
+    if ("cause" in d) continue
+    const n = q.get<{ n: number }>("SELECT current_revision_no AS n FROM document WHERE id = ?", [d.documentId])?.n
+    if (n != null) out[d.documentId] = Number(n)
+  }
+  return out
+}
+
+const EVIDENCE_MESSAGES: Record<EvidenceFail["code"], (d: Record<string, unknown>) => string> = {
+  OUTPUT_MISSING: (d) =>
+    d.path !== undefined
+      ? `row ${d.row} declares ${d.path} as its output, but it is ${d.cause === "missing" ? "not there" : d.cause === "empty" ? "empty" : d.cause === "link" ? "reached through a symbolic link" : "not a regular file"}; write the output, then close the row`
+      : `row ${d.row} names document ${d.documentId} as its output, but ${d.cause === "document-foreign" ? "this mission does not own it, is not linked to it, and it is not its parent's" : "no such document exists for this mission"}`,
+  OUTPUT_STALE: (d) =>
+    d.path !== undefined
+      ? `row ${d.row} output ${d.path} was last changed before the row started (the row's latest move to running); write the output for this run, then close the row`
+      : `row ${d.row} document ${d.documentId} has no revision after the row started (revision ${d.revisionNo}, start ${d.startRevision}); save the work as a new revision, then close the row`,
+}
+
+/**
+ * SB1 4.3 `checkOutputFresh`: may `row` of `m` close now? `startAt` = `rowDispatchedAt` (OQ-9), `now` = the close time.
+ * Step 0: a gate row, or a row planned by 1.3.6 (no `detail.plan` on its row-add event), is not checked. Step 1: no
+ * target -> closes unproven. Steps 2-4: each target in output order; the first failure refuses (step 5).
+ */
+export function rowOutputEvidence(q: MissionReader, m: EvidenceMission, row: EvidenceRow, startAt: number, now: number, targets: readonly EvidenceTarget[] | null): OutputEvidence {
+  const fastClose = closedFast(startAt, now)
+  const note = closedFastNote(row.id, startAt, now)
+  const flag = note ? { message: note } : {}
+  if (row.kind === "gate") return { ok: true, checked: 0, fastClose, ...flag }
+  if (!plannedUnderRules(q, m.id, row.id)) return { ok: true, checked: 0, fastClose, ...flag, unresolved: "planned-before-1.3.7", closed: OUTPUT_UNRESOLVED_PLANNED_BEFORE }
+  if (!targets || targets.length === 0) {
+    return { ok: true, checked: 0, fastClose, ...flag, unresolved: "no-target", closed: `OUTPUT_UNRESOLVED: row ${row.id} declares no file or document this mission can check; closed unproven`, unproven: true }
+  }
+  const captured = capturedStartRevisions(q, m.id, row.id)
+  for (const t of targets) {
+    const fail =
+      t.kind === "file" ? fileEvidence(m.projectDir, row.id, t.path, startAt) : t.kind === "folder" ? folderEvidence(m.projectDir, row.id, t.path, startAt) : documentEvidence(q, m.id, row.id, t, startAt, captured)
+    if (fail) return { ok: false, error: new StoreError(fail.code, EVIDENCE_MESSAGES[fail.code](fail.details), fail.details) }
+  }
+  return { ok: true, checked: targets.length, fastClose, ...flag }
 }

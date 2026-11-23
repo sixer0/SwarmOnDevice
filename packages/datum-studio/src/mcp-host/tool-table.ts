@@ -73,6 +73,13 @@ export interface HostToolSession {
    */
   autonomousMode?: true
   /**
+   * 1.3.7 row 135 (contract CP, spec B1 3.1): the direct parent session id when this call comes from a Swarm child
+   * (subagent) session, from this call's `params._meta["studio/callerParent"]` only. Read only from agent id `swarm` and
+   * only when it has the caller-session shape; anything else is absent, never refused. Never taken from initialize: it
+   * is judged per call. An honest-client signal (SEC F-0): it may only make the store refuse more, never grant.
+   */
+  callerParent?: string
+  /**
    * 1.2.8 row 39 (MEM-e, N8-467): Swarm's own lookup of the mission index entry for a `done` close, from this call's
    * `params._meta["studio/memoryIndex"]` (N8-012). Read only from agent id `swarm` and only when well-formed; anything
    * else is ignored, never refused. A compliance check, not access control (SR8-22, R20-C05).
@@ -106,6 +113,22 @@ export function sessionLogRef(s: Pick<HostToolSession, "sessionId" | "attested" 
 export const CALLER_SESSION_META = "studio/callerSession"
 const CALLER_SESSION_RE = /^[A-Za-z0-9_.:-]{1,128}$/
 
+/**
+ * 1.3.7 row 135 (contract CP): `_meta` key of a tools/call from a Swarm child session, valued with its direct parent
+ * session id. Pinned equal to OC `src/mcp/catalog.ts` CALLER_PARENT_META (test rel137-caller-parent).
+ */
+export const CALLER_PARENT_META = "studio/callerParent"
+
+/** Row 135: a well-formed `studio/callerParent` value, from Swarm only; undefined otherwise (ignored, never refused). */
+function callerParentOf(agentId: string, raw: unknown): string | undefined {
+  return agentId === "swarm" && typeof raw === "string" && CALLER_SESSION_RE.test(raw) ? raw : undefined
+}
+
+/** Row 135: the `MissionWriteOptions.callerParent` fragment of a call's session (spread by mission writeOptions). */
+export function callerParentOption(s: Pick<HostToolSession, "agentId" | "callerParent">): { callerParent?: string } {
+  return s.agentId === "swarm" && s.callerParent ? { callerParent: s.callerParent } : {}
+}
+
 /** Row 197 (S194-01): `_meta` key of a tools/call that says Swarm's autonomous mode is on for the calling session. */
 export const AUTONOMOUS_META = "studio/autonomous"
 
@@ -129,14 +152,16 @@ function memoryIndexOf(agentId: string, raw: unknown): HostToolSession["memoryIn
  */
 export function sessionForCall(base: HostToolSession, meta: unknown): HostToolSession {
   const m = meta !== null && typeof meta === "object" ? (meta as Record<string, unknown>) : {}
-  const { autonomousMode: _drop, memoryIndex: _dropIndex, ...rest } = base
+  const { autonomousMode: _drop, memoryIndex: _dropIndex, callerParent: _dropParent, ...rest } = base
   const raw = m[CALLER_SESSION_META]
   const memoryIndex = memoryIndexOf(base.agentId, m[MEMORY_INDEX_META])
+  const callerParent = callerParentOf(base.agentId, m[CALLER_PARENT_META])
   return {
     ...rest,
     ...(typeof raw === "string" && CALLER_SESSION_RE.test(raw) ? { callerSession: raw } : {}),
     ...(m[AUTONOMOUS_META] === true ? { autonomousMode: true as const } : {}),
     ...(memoryIndex ? { memoryIndex } : {}),
+    ...(callerParent ? { callerParent } : {}),
   }
 }
 

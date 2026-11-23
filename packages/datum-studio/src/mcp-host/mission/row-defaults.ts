@@ -9,6 +9,7 @@
  */
 import type { RowModel, MissionTypeDoc } from "../../store/mission/types.ts"
 import { ROW_DELIVERABLE_KEY } from "../../store/mission/output-gate.ts"
+import { GATE_AGENT } from "../../store/mission/plan-rules.ts"
 
 /**
  * Mission owner: the store's own name for the orchestrating role (decisions `by: controller`, messages
@@ -35,7 +36,7 @@ const ROW_DOC_KEY_SUFFIX = "doc"
  */
 /** @internal test seam */
 export function documentOutputDefault(id: string): string {
-  return `Studio document, docKey row-${id}-${ROW_DOC_KEY_SUFFIX}: write it with mission and this docKey, then studio_render (it copies the verified file into the mission deliverables folder)`
+  return `Studio document, docKey row-${id}-${ROW_DOC_KEY_SUFFIX}: write it with mission and this docKey, then studio_render (it copies the verified file into docs/<mission>/11_deliverables/)`
 }
 /** The output default of a filled row: the docKey text for a draft row of a `document` mission with a valid id, else OUTPUT_DEFAULT. */
 function outputDefaultFor(row: Rec, type: MissionTypeDoc | null): string {
@@ -118,7 +119,8 @@ function fillRow(row: Rec, id: string | undefined, type: MissionTypeDoc | null, 
   // A sent kind picks the first phase that allows it, so `{kind: "test"}` is not refused KIND_NOT_ALLOWED by a default.
   fill("phase", (phases.find((p) => row.kind === undefined || (p.kinds as readonly unknown[]).includes(row.kind)) ?? phases[0])?.id)
   fill("kind", phases.find((p) => p.id === row.phase)?.kinds[0])
-  fill("agent", AGENT_DEFAULT)
+  // 1.3.7 row 147 (I48-7, PV-07): a gate row is the person's decision, not a delegable step, so it defaults to the controller.
+  fill("agent", row.kind === "gate" ? GATE_AGENT : AGENT_DEFAULT)
   fill("model", modelForAgent(row.agent))
   fill("deps", [])
   fill("size", "S")

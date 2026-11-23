@@ -249,3 +249,52 @@ describe("rel127 U-6 (d): the guide and both skill texts name the numbered layou
     expect(texts.guide).toContain("01_identification")
   })
 })
+
+// Swarm 1.3.7 row 64 (B9, spec D 3.8 X-01, X-02): the export never writes, overwrites, backs up or lists anything under
+// docs/<mission>/11_deliverables/. X-01 is a guard on the exporter's rendered list (red first: the guard did not exist);
+// X-02 is CHAR today (the four export paths never name that folder) and pins it through the real tool.
+describe("rel137 row 64 X-01: the exporter refuses a rendered path under 11_deliverables/", () => {
+  test("rel137_x01_guard_refuses_deliverables_paths_PATH_OUTSIDE_ROOT", async () => {
+    const ex = (await import("../../src/mcp-host/mission/export/exporter.ts")) as S
+    expect(typeof ex.assertExportOutsideDeliverables).toBe("function")
+    for (const bad of ["11_deliverables/a.pdf", "./11_deliverables/README.md", "11_deliverables", "11_Deliverables/x.md", "status/../11_deliverables/x.md", "11_deliverables\\x.md"]) {
+      let code = "none"
+      try {
+        ex.assertExportOutsideDeliverables([{ path: "status_tasks.md" }, { path: bad }])
+      } catch (e) {
+        code = (e as S).code
+      }
+      expect(`${bad}: ${code}`).toBe(`${bad}: PATH_OUTSIDE_ROOT`)
+    }
+  })
+
+  test("rel137_x01_guard_accepts_the_four_export_paths_and_the_legacy_ones", async () => {
+    const ex = (await import("../../src/mcp-host/mission/export/exporter.ts")) as S
+    const r = (await import("../../src/mcp-host/mission/export/render.ts")) as S
+    const all = [...Object.values(r.EXPORT_PATHS), ...Object.values(r.LEGACY_EXPORT_PATHS), "10_report/11_deliverables.md"].map((p) => ({ path: p as string }))
+    expect(() => ex.assertExportOutsideDeliverables(all)).not.toThrow()
+  })
+})
+
+describe("rel137 row 64 X-02: 11_deliverables/ keeps identical bytes, mtimes and no .bak/ across export", () => {
+  test("rel137_x02_deliverables_untouched_after_write_and_overwrite", async () => {
+    const M = "2026-11-23_x02-deliverables"
+    await createMission(M)
+    const del = path.join(PROJECT, "docs", M, "11_deliverables")
+    mkdirSync(del, { recursive: true })
+    const A = Buffer.from("%PDF-1.7 synthetic final file\n")
+    const B = Buffer.from("PK synthetic docx bytes\n")
+    writeFileSync(path.join(del, "012-X Rev A.001.pdf"), A)
+    writeFileSync(path.join(del, "012-X Rev A.001.docx"), B)
+    const snap = () => tree(del).map((n) => ({ n, bytes: readFileSync(path.join(del, n)).toString("base64"), mtimeMs: lstatSync(path.join(del, n)).mtimeMs }))
+    const before = snap()
+    const w1 = await ok(swarm, "studio_mission_export", { mission: M, write: true })
+    expect(w1.files.some((f: S) => String(f.path).includes("11_deliverables"))).toBe(false)
+    expect(snap()).toEqual(before)
+    const w2 = await ok(swarm, "studio_mission_export", { mission: M, write: true, overwrite: true })
+    expect(w2.files.some((f: S) => String(f.path).includes("11_deliverables"))).toBe(false)
+    expect(snap()).toEqual(before)
+    expect(existsSync(path.join(del, ".bak"))).toBe(false)
+    expect(tree(del)).toEqual(["012-X Rev A.001.docx", "012-X Rev A.001.pdf"])
+  })
+})

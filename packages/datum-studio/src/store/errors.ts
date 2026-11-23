@@ -174,7 +174,7 @@ export type StoreErrorDetails1_3_7 = {
   PLAN_INVALID: { rules: { rule: string; rows: string[]; message: string }[]; more?: number }
   APPROVE_BY_SUBAGENT: { mission?: string; decision?: string }
   APPROVAL_REQUEST_OPEN: { requests: string[] }
-  APPROVAL_ANSWER_NOT_APPROVE: { request: string; option: string; latest?: true }
+  APPROVAL_ANSWER_NOT_APPROVE: { request: string; option: string; latest?: true; mission?: string; decision?: string; reason?: "not-an-approval-request" }
   DECISION_CLAIMS_PERSON: { decision: string; requests: string[] }
   DONE_WITHOUT_START: { row: string }
   OUTPUT_MISSING: { row: string; path?: string; documentId?: string; cause: (typeof OUTPUT_MISSING_CAUSES)[number] }

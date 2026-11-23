@@ -61,6 +61,31 @@ describe("rel137 row 49: inventory step in architect-roles (A2)", () => {
       expect(body).toContain(pinned)
   })
 
+  // Row 82 (spec A section 5, A3): SR-1..SR-8 once each, in order, after the kept self-check line, inside the
+  // task-architect card; SR-7 also carries the O-4 clause row 28 dropped (tier reason specific to the row).
+  test("row 82: self-review SR-1..SR-8 once each, in order, after the self-check line", () => {
+    const body = taskArchitect()
+    const ids = [...body.matchAll(/^- (SR-\d+) /gm)].map((m) => m[1])
+    expect(ids).toEqual(["SR-1", "SR-2", "SR-3", "SR-4", "SR-5", "SR-6", "SR-7", "SR-8"])
+    for (const id of ids) expect(text.split(`- ${id} `)).toHaveLength(2)
+    expect(body.indexOf("Self-check, by counting:")).toBeLessThan(body.indexOf("- SR-1 "))
+    expect(body.indexOf("- SR-8 ")).toBeLessThan(body.indexOf("Output: docs/<task>/01_identification/plan.md"))
+    expect(body).toContain('one line per id: PASS or "fixed: <what>".')
+    for (const phrase of [
+      "- SR-1 Plan check: the rows were sent with dryRun; no PLAN_INVALID;",
+      "no row cap was applied",
+      "is in exactly one child or row",
+      "every id has narrative then figure in one child",
+      "DD round 1, figure gate, patch, re-import, DD round 2, cold read, and the final render after the last edit",
+      "a work-debt row when earlier outputs exist",
+      "one integrator owns the Studio document",
+      "each tier reason names this row's work",
+      "the design gate is a controller gate row that blocks S6",
+    ])
+      expect(body).toContain(phrase)
+    expect(enterprise).toContain("SR-1 to SR-8")
+  })
+
   test("bytes within the 1.3.7 target of 8 100 B", () => {
     expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(8100)
   })

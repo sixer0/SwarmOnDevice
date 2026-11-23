@@ -86,6 +86,8 @@ export function assertMissionSchema(def: MissionSchemaDef | "root", value: unkno
 const CTRL = /[\u0000-\u001f]/
 const OPTION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/
 const REQUEST_ID = /^D-[0-9]{1,5}$/
+/** Spec B2 2.2 rule 1: a request supersedes 1-8 open requests. */
+const SUPERSEDES_MAX = 8
 const ROW_ID = /^[1-9][0-9]{0,3}[a-z]?$/
 const ACTOR = /^[a-z0-9][a-z0-9._-]{0,63}$/
 
@@ -153,7 +155,7 @@ function topicIssues(r: NewDecisionRequest, bad: (path: string, message: string)
 export function assertDecisionRequest(r: NewDecisionRequest): void {
   const issues: SchemaIssue[] = []
   const bad = (path: string, message: string) => issues.push({ path, keyword: "c57", message })
-  const allowed = new Set(["id", "question", "context", "options", "recommended", "blockingRows", "topic", "proposal"])
+  const allowed = new Set(["id", "question", "context", "options", "recommended", "blockingRows", "topic", "proposal", "supersedes"])
   for (const k of Object.keys(r ?? {})) if (!allowed.has(k)) bad(`/${k}`, "unknown field")
   if (typeof r?.id !== "string" || !REQUEST_ID.test(r.id)) bad("/id", "must match ^D-[0-9]{1,5}$")
   if (!text(r?.question, 1000)) bad("/question", "1-1000 characters, no control characters")
@@ -178,6 +180,19 @@ export function assertDecisionRequest(r: NewDecisionRequest): void {
       r.blockingRows.forEach((x, i) => {
         if (typeof x !== "string" || !ROW_ID.test(x)) bad(`/blockingRows/${i}`, "must be a row id")
       })
+    }
+  }
+  // 1.3.7 spec B2 2.2 rule 1: 1-8 unique open-request ids withdrawn by this request (existence/status checked in decision-sync).
+  if (r?.supersedes !== undefined) {
+    if (!Array.isArray(r.supersedes) || r.supersedes.length < 1 || r.supersedes.length > SUPERSEDES_MAX) bad("/supersedes", `1-${SUPERSEDES_MAX} request ids`)
+    else {
+      const seen = new Set<string>()
+      r.supersedes.forEach((x, i) => {
+        if (typeof x !== "string" || !REQUEST_ID.test(x)) bad(`/supersedes/${i}`, "must match ^D-[0-9]{1,5}$")
+        else if (seen.has(x)) bad(`/supersedes/${i}`, "request ids must be unique")
+        else seen.add(x)
+      })
+      if (r.supersedes.includes(r.id)) bad("/supersedes", "a request cannot supersede itself")
     }
   }
   topicIssues(r, bad)

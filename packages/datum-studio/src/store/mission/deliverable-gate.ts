@@ -3,7 +3,9 @@
  *
  * A row whose outputs are Studio documents may go `needs-review` or `done` only when, per document, the project copy of
  * the document's CURRENT revision is listed in the row's `deliverables` (row 68 writes them after a verified render),
- * is a regular file in `<project>/deliverables/<mission id>/` and has the recorded sha256. A decision request that
+ * is a regular file in `<project>/docs/<mission id>/11_deliverables/` (1.3.7 row 63, B9, spec D G-01..G-04; a stored item
+ * of the 1.3.6 folder `<project>/deliverables/<mission id>/` is checked by its stored path and stays valid; a missing copy
+ * is always named in the new folder) and has the recorded sha256. A decision request that
  * names a document (the `document=<id>` token of its context line; row 62's labels-check line is the carrier today) is
  * held to the same rule, with the copies of every row of the mission.
  *
@@ -16,7 +18,8 @@
  *
  * Causes (register): `missing` (no item, no file, a link or another kind of entry at the path, a path outside the
  * folder), `sha-mismatch` (the bytes differ from the recorded sha256: hashed here, at gate time) and
- * `PROJECT_UNWRITABLE` (something is missing and the project folder, or `deliverables/<mission id>`, cannot be written,
+ * `PROJECT_UNWRITABLE` (something is missing and the project folder, or `docs`, `docs/<mission id>` or
+ * `docs/<mission id>/11_deliverables` under it, cannot be written,
  * so a render could not make the copy: only the person can fix that). A folder that cannot be written while every copy
  * is present and equal is not a refusal: nothing has to be written.
  *
@@ -26,7 +29,7 @@
 import { accessSync, constants, lstatSync, readFileSync, statSync, type Stats } from "node:fs"
 import path from "node:path"
 import { sha256Hex } from "../ids.ts"
-import { deliverableFileName, deliverablePath, deliverableRelPath, parseRowDeliverables, PROJECT_DELIVERABLES_DIR } from "./deliverable-path.ts"
+import { deliverableFileName, deliverablePath, MISSION_DELIVERABLES_FOLDER, MISSION_DOCS_DIR, missionDeliverableRelPath, parseRowDeliverables } from "./deliverable-path.ts"
 import { ROW_DELIVERABLE_KEY } from "./output-gate.ts"
 import type { MissionReader } from "./mission-store.ts"
 import type { RowDeliverable } from "./types.ts"
@@ -40,8 +43,9 @@ type DeliverableGateCause = "missing" | "sha-mismatch" | "PROJECT_UNWRITABLE"
 
 interface ExpectedProjectFile {
   /**
-   * Project-relative, `/` separators: `deliverables/<mission id>/<doc number> Rev <letter>.<NNN>.<ext>` (1.3.5 RV-2; a
-   * recorded path of the old form `Rev<letter> rev<N>` stays valid: recorded items are checked by their stored path).
+   * Project-relative, `/` separators: `docs/<mission id>/11_deliverables/<doc number> Rev <letter>.<NNN>.<ext>` (1.3.7
+   * row 63; 1.3.5 RV-2 name). A recorded path of an old form (`deliverables/<mission id>/...`, `Rev<letter> rev<N>`)
+   * stays valid: recorded items are checked by their stored path.
    */
   path: string
   /** The recorded sha256, or the store output's sha256 when nothing is recorded yet; null when neither exists. */
@@ -172,7 +176,7 @@ function expectedOf(q: MissionReader, mission: string, projectDir: string, d: Ga
   )
   const formats = COPY_FORMATS.filter((f) => outputs.some((o) => o.format === f))
   return (formats.length > 0 ? formats : (["PDF"] as const)).map((format) => ({
-    path: deliverableRelPath(mission, deliverableFileName(d.docNumber, d.docRev, d.revisionNo, format)),
+    path: expectedRelPath(mission, deliverableFileName(d.docNumber, d.docRev, d.revisionNo, format)),
     sha256: outputs.find((o) => o.format === format)?.sha256 ?? null,
     documentId: d.id,
     revisionNo: d.revisionNo,
@@ -184,7 +188,9 @@ function expectedOf(q: MissionReader, mission: string, projectDir: string, d: Ga
 
 /**
  * null = the recorded file is there with the recorded bytes. Row 147 (S9): the one containment rule
- * (deliverable-path.ts): a symbolic link at `deliverables`, `<mission>` or the name is `missing`, like no file.
+ * (deliverable-path.ts): a symbolic link at any folder of the stored path or at the name is `missing`, like no file.
+ * 1.3.7 row 63 (G-02): `deliverablePath` accepts both `docs/<m>/11_deliverables/...` and a stored legacy
+ * `deliverables/<m>/...`, so a 1.3.6 item passes by its stored path; any other shape is `missing`.
  */
 function fileCause(projectDir: string, mission: string, it: RowDeliverable): DeliverableGateCause | null {
   const at = deliverablePath(projectDir, mission, it.path)
@@ -196,12 +202,30 @@ function fileCause(projectDir: string, mission: string, it: RowDeliverable): Del
   }
 }
 
-/** Why a render could not write the copy, or null when it could (row 68's PROJECT_UNWRITABLE conditions, probed). */
+/**
+ * 1.3.7 row 63 (G-01): the path a missing copy is named by, `docs/<mission>/11_deliverables/<name>`. The gate never
+ * throws: a name `missionDeliverableRelPath` refuses (a stored document number with `\` or a control character) is
+ * still named in the same folder; the copier refuses to write it, so it stays `missing`.
+ */
+function expectedRelPath(mission: string, name: string): string {
+  try {
+    return missionDeliverableRelPath(mission, name)
+  } catch {
+    return `${MISSION_DOCS_DIR}/${mission}/${MISSION_DELIVERABLES_FOLDER}/${name}`
+  }
+}
+
+/**
+ * Why a render could not write the copy, or null when it could (row 68's PROJECT_UNWRITABLE conditions, probed).
+ * 1.3.7 row 63 (G-03): the new folder chain `project`, `docs`, `docs/<m>`, `docs/<m>/11_deliverables`; the first
+ * missing folder below the project ends the probe (the copier makes it).
+ */
 function unwritableReason(projectDir: string, mission: string): string | null {
   if (!path.isAbsolute(projectDir)) return "the mission's project folder is not an absolute path"
-  const dirs = [projectDir, path.join(projectDir, PROJECT_DELIVERABLES_DIR), path.join(projectDir, PROJECT_DELIVERABLES_DIR, mission)]
+  const docs = path.join(projectDir, MISSION_DOCS_DIR)
+  const dirs = [projectDir, docs, path.join(docs, mission), path.join(docs, mission, MISSION_DELIVERABLES_FOLDER)]
   for (const [i, dir] of dirs.entries()) {
-    // The project folder may be reached through a link (row 68 resolves it); its two children may not.
+    // The project folder may be reached through a link (row 68 resolves it); the folders below it may not.
     const st = statOf(dir, i === 0)
     if (st === "error") return `${dir} cannot be read`
     if (!st) return i === 0 ? "the mission's project folder does not exist" : null

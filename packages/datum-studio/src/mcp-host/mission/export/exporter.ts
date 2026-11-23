@@ -6,9 +6,12 @@
  * consistent state. The tool layer (mission-tools.ts) owns where the files go: only under
  * <session root>/docs/<mission>/, FILE_EXISTS unless overwrite (a .bak copy first).
  */
+import path from "node:path"
 import { StoreError } from "../../../store/index.ts"
+import { MISSION_DELIVERABLES_FOLDER } from "../../../store/mission/deliverable-path.ts"
 import type { MissionEventRecord } from "../../../store/mission/types.ts"
 import type { MissionExporter } from "../mission-tools.ts"
+import { MissionToolError } from "../tool-result.ts"
 import { readDeliverables } from "../deliverables.ts"
 import { EXPORT_PATHS, renderBlueprint, renderDecisions, renderDelegation, renderStatus, type ExportFileKey } from "./render.ts"
 
@@ -38,6 +41,20 @@ export const missionDocsExporter: MissionExporter = async ({ mission, files, sto
       decisions: () => renderDecisions(got.mission),
       delegation: () => renderDelegation(got.mission, events),
     }
-    return (Object.keys(EXPORT_PATHS) as ExportFileKey[]).filter((k) => files.includes(k)).map((k) => ({ path: EXPORT_PATHS[k], markdown: render[k]() }))
+    const keys = (Object.keys(EXPORT_PATHS) as ExportFileKey[]).filter((k) => files.includes(k))
+    // 1.3.7 row 64 (X-01): checked before rendering, so a refused export renders nothing and its snapshot rolls back.
+    assertExportOutsideDeliverables(keys.map((k) => ({ path: EXPORT_PATHS[k] })))
+    return keys.map((k) => ({ path: EXPORT_PATHS[k], markdown: render[k]() }))
   })
+}
+
+/**
+ * 1.3.7 row 64 (B9, spec D 3.8 X-01): the export never writes, overwrites, backs up or lists anything under
+ * docs/<mission>/11_deliverables/ (the final files of the verified renders live there). Every rendered path's first
+ * segment, after normalisation and compared without case (macOS folders ignore case), must differ from
+ * MISSION_DELIVERABLES_FOLDER; otherwise PATH_OUTSIDE_ROOT before any write (the tool's write loop is unchanged).
+ */
+export function assertExportOutsideDeliverables(rendered: readonly { path: string }[]): void {
+  const hit = rendered.find((f) => path.normalize(f.path).split(/[\\/]/)[0]!.toLowerCase() === MISSION_DELIVERABLES_FOLDER.toLowerCase())
+  if (hit) throw new MissionToolError("PATH_OUTSIDE_ROOT", `export path is inside ${MISSION_DELIVERABLES_FOLDER}/; the export never writes there`, { path: hit.path })
 }

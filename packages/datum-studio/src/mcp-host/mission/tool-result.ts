@@ -89,7 +89,8 @@ export function refusal(tool: string, code: string, rawMessage: string, rawDetai
   // Row 188 (L47): every refusal ends with the next correct call and the skill that holds the sequence.
   // 1.2.9 row 50 (N9-003): the hint is tool-aware. 1.2.10 row 74 (N10-009): keyed by the real tool (create and update_row
   // have their own SESSION_NOT_ATTESTED entries in NEXT_BY_TOOL; no remap to studio_mission_record_decision).
-  const next = fix.next !== undefined ? `${fix.next} (skill: ${MISSION_SKILL})` : nextCall(code, tool)
+  // 1.3.7 IP-2 (row 68 request): the raw details reach the hint so details.reason / details.cause get their clause.
+  const next = fix.next !== undefined ? `${fix.next} (skill: ${MISSION_SKILL})` : nextCall(code, tool, rawDetails)
   const error = { code, message, details, ...(fix.corrected ? { corrected: fix.corrected } : {}), ...(fix.fields ? { fields: fix.fields } : {}), next, skill: MISSION_SKILL }
   const fixLine = fix.corrected ? `\ncorrected: ${JSON.stringify(fix.corrected)}` : fix.fields ? `\nfields: ${JSON.stringify(fix.fields)}` : ""
   return {

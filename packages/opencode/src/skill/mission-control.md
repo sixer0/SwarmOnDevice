@@ -77,6 +77,7 @@ Not autonomous (the default, and whenever Swarm's autonomous mode setting is off
 {"mission":"2026-11-08_example-mission","request":{"id":"D-1","question":"Approve the plan of 3 rows?","context":"Spec, build, tests; nothing starts before your answer.","options":[{"id":"approve","label":"Approve","consequence":"Rows start now"},{"id":"revise","label":"Revise","consequence":"The plan is changed first"}],"recommended":"approve","blockingRows":["1"]}}
 ```
 The person answers in Mission Control. Tell them it is waiting there and stop. When they reply, read the answer with datum-studio_studio_mission_get (include requests and decisions), then approve with the decision id their answer recorded.
+A person's answer in the chat: link it to the request or withdraw the request with a reason. Once you asked the person, only their answer approves; never self-approve (studio://skema/mission, Mission integrity).
 ### datum-studio_studio_mission_approve
 ```json
 {"mission":"2026-11-08_example-mission","decision":"U1"}
@@ -137,6 +138,7 @@ The retire call of step 1, then the done call of step 4:
 {"mission":"2026-11-08_example-mission","rows":[{"id":"2","status":"done","note":"render rev 4 verified, sha256 matches; docs/2026-11-08_example-mission/11_deliverables/012-GSP-KT-XI-2026 Rev A.004.pdf"}]}
 ```
 For a format Studio does not make (for example XLSX), the done note names the check that was run and its existing result file. A figure whose labels a person has not checked does not block the row: it closes done and carries the awaiting-human mark (awaitingHumanCheck) until the person clears it in Mission Control. Never send labels_verified: true yourself (LABELS_VERIFIED_PERSON_ONLY).
+Rev B or C of a document: the doc_rev_issue request path is in studio://skema/mission, Mission integrity; its answer never approves.
 
 Numbers: every derived number (a sum, ratio, conversion or estimate) is recomputed by a second party, another agent or a script that did not write the chapter, before the chapter is submitted. Keep a table with one line per number: the number, its formula, its source, recomputed by, and the recomputed result. The chapter uses the numbers of that table unchanged; a mismatch is fixed before submitting, never rounded away.
 

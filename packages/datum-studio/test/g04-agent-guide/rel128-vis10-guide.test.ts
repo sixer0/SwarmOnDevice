@@ -100,6 +100,12 @@ describe("AC-VIS10 the two diagram resources", () => {
     expect(Buffer.byteLength(BASIC)).toBeLessThan(3000)
     expect(Buffer.byteLength(VISIO)).toBeLessThan(3000)
   })
+  // Swarm 1.3.7 row 75 (SF 9.3, F7): the basic resource still fits after the v2 fields title and sheet joined the
+  // generated field list, and it names the title, key, legend and notes facts in that budget.
+  test("1.3.7 F7: title, sheet listed; title, KETERANGAN, both legend forms and notes named", () => {
+    expect(BASIC).toMatch(/- spec: [^\n]*\btitle\b[^\n]*\bsheet\b/)
+    for (const s of ["title: one conclusion sentence (DATUM-41)", "KETERANGAN", "string or {symbol,label}", "(DATUM-40)", "notes: ASUMSI"]) expect(BASIC).toContain(s)
+  })
   test("every agent-written name of N8-230..N8-271 and POOL_FLOW_CROSSES is in one of them", () => {
     const both = `${BASIC}\n${VISIO}`
     const word = (w: string) => new RegExp(`(?<![\\w-])${w.replace(/[-]/g, "\\-")}(?![\\w-])`)

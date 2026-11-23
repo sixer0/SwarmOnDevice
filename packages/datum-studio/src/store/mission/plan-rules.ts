@@ -188,7 +188,7 @@ export const PLAN_RULES: Readonly<Record<PlanRuleId, PlanRuleDef>> = Object.free
     defaultedLevel: "warn",
     onSet: true,
     messages: {
-      default: "row {row} output names no file or document this mission can check: give docs/{mission}/NN_<folder>/<file>, a docKey row-{row}-<name>, or a Studio document id; prose is not checkable at done.",
+      default: "row {row} output names no file or document this mission can check: give docs/{mission}/NN_<folder>/<file>, a docKey row-{row}-<name>, a register file docs/00_register/<file>, or a Studio document id; prose is not checkable at done.",
       defaulted: "row {row} has no declared output; done will close on a note only and is flagged unproven.",
     },
   },

@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test"
 import { BUILTIN_MISSION_TYPES } from "../../src/store/mission/builtin-types.ts"
 import { checkMissionSchema } from "../../src/store/mission/validate.ts"
+import { GATE_AGENT } from "../../src/store/mission/plan-rules.ts"
 import { AGENT_DEFAULT, AGENT_TIERS, defaultsSentence, fillMissionDefaults, modelForAgent, OUTPUT_DEFAULT, OWNER_DEFAULT, VERIFICATION_DEFAULT, type MissionTypeLookup } from "../../src/mcp-host/mission/row-defaults.ts"
 
 type S = Record<string, any>
@@ -177,5 +178,21 @@ describe("row 16: the reply sentence", () => {
     const text = defaultsSentence(filled)!
     expect(text).toContain("rows 1-200:")
     expect(text.length).toBeLessThan(300)
+  })
+})
+
+// 1.3.7 row 147 (I48-7, PV-07): a gate row defaults to the controller; every other row keeps AGENT_DEFAULT; a sent agent stays.
+describe("row 147: gate row default agent", () => {
+  const lk: MissionTypeLookup = { type: () => null, typeOfMission: () => null }
+  const agentOf = (row: Record<string, unknown>) => {
+    const args = { mission: { id: "2026-11-23_g", title: "G", type: "x", rows: [row] } } as Record<string, any>
+    fillMissionDefaults("studio_mission_create", args, lk)
+    return args.mission.rows[0].agent
+  }
+  test("gate kind -> GATE_AGENT; other kinds -> AGENT_DEFAULT; sent agent kept", () => {
+    expect(agentOf({ kind: "gate" })).toBe(GATE_AGENT)
+    expect(GATE_AGENT).toBe("controller")
+    expect(agentOf({ kind: "draft" })).toBe(AGENT_DEFAULT)
+    expect(agentOf({ kind: "gate", agent: "planner" })).toBe("planner")
   })
 })

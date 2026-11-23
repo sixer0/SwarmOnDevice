@@ -225,8 +225,27 @@ export function renderStatus(m: MissionDoc, derived: Pick<MissionDerived, "phase
   ].join("\n")
 }
 
-/** decisions/decisions.md: one line per decision in recorded order, By as User or Controller. */
+/** 1.3.7 row 148 (SEC R-09): the By cell of a `by: user` decision recorded from the person's chat words (provenance "chat"). */
+export const CHAT_DECISION_BY_LABEL = "User (chat, unattested)"
+
+/**
+ * 1.3.7 row 148 (SEC R-09): one table cell holding person-typed text (a chat quote) as inert plain text. On top of
+ * `cell` (no line break, `|` -> `\|`): `&`, `<`, `>` become entities (no HTML), and every Markdown-active ASCII mark
+ * (`\` `` ` `` `*` `_` `[` `]` `#` `!` `~`) is backslash-escaped (no code span, emphasis, link, image, heading,
+ * strike-through). Parentheses stay: with `[` and `!` escaped they cannot form a link.
+ */
+export function plainTextCell(s: string): string {
+  const html = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  return cell(html.replace(/[\\`*_[\]#!~]/g, "\\$&"))
+}
+
+/**
+ * decisions/decisions.md: one line per decision in recorded order, By as User or Controller. 1.3.7 row 148 (SEC
+ * R-09): a chat-provenance decision is labelled "User (chat, unattested)" and its text (which carries the quote) is
+ * written as plain text; every other decision keeps its 1.3.6 line byte for byte.
+ */
 export function decisionLine(d: MissionDecision): string {
+  if (d.provenance === "chat") return `| ${cell(d.id)} | ${plainTextCell(d.text)} | ${CHAT_DECISION_BY_LABEL} | ${cell(d.date)} |`
   return `| ${cell(d.id)} | ${cell(d.text)} | ${d.by === "user" ? "User" : "Controller"} | ${cell(d.date)} |`
 }
 

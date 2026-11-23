@@ -1,0 +1,111 @@
+// 1.3.7 row 68 (SB1 11, SB2 5, RC-13, register 1.2): every store code new in 1.3.7 has a next-call hint of its own
+// ending in the mission-control skill, every register reason token has a clause, and the changed MISSION_CLOSED and
+// DOC_REV_PERSON_ONLY hints say what the specs give. Pattern of error-codes-1_3_5.test.ts.
+import { describe, expect, test } from "bun:test"
+import {
+  CHAT_ANSWER_REFUSED_REASONS,
+  CHILDREN_OPEN_REASONS,
+  DOC_REV_TARGET_OPEN_REASONS,
+  EXTEND_NEEDS_USER_DECISION_REASONS,
+  OUTPUT_MISSING_CAUSES,
+  STORE_ERROR_CODES,
+  STORE_ERROR_CODES_1_3_7,
+} from "../../src/store/errors.ts"
+import { MISSION_SKILL, NEXT_REASON_KEYS, nextCall } from "../../src/mcp-host/mission/next-call.ts"
+
+const FALLBACK_TAIL = "read the mission with studio_mission_get and fix what rincian names"
+const SUFFIX = `(skill: ${MISSION_SKILL})`
+
+const REASONS: [code: string, field: "reason" | "cause", tokens: readonly string[]][] = [
+  ["CHAT_ANSWER_REFUSED", "reason", CHAT_ANSWER_REFUSED_REASONS],
+  ["EXTEND_NEEDS_USER_DECISION", "reason", EXTEND_NEEDS_USER_DECISION_REASONS],
+  ["DOC_REV_TARGET_OPEN", "reason", DOC_REV_TARGET_OPEN_REASONS],
+  ["OUTPUT_MISSING", "cause", OUTPUT_MISSING_CAUSES],
+  ["CHILDREN_OPEN", "reason", CHILDREN_OPEN_REASONS],
+  ["APPROVAL_NEEDS_USER_DECISION", "reason", ["person-asked", "unattested", "extension", "stale-decision"]],
+  // RC-1 R2b (row 54 approve-guard.ts).
+  ["APPROVAL_ANSWER_NOT_APPROVE", "reason", ["not-an-approval-request"]],
+]
+
+const wellFormed = (hint: string) => {
+  expect(hint).not.toContain(FALLBACK_TAIL)
+  expect(hint.endsWith(SUFFIX)).toBe(true)
+  expect(hint.split("(skill:").length).toBe(2)
+  // S186-03: a hint never tells the agent to record a decision as the person.
+  expect(hint).not.toMatch(/record[^.;]*by: user(?! yourself)/)
+}
+
+describe("1.3.7 error codes: every new code has a hint", () => {
+  test("the register lists 17 codes, each in STORE_ERROR_CODES once", () => {
+    expect(STORE_ERROR_CODES_1_3_7).toHaveLength(17)
+    for (const code of STORE_ERROR_CODES_1_3_7) expect((STORE_ERROR_CODES as readonly string[]).filter((c) => c === code)).toHaveLength(1)
+  })
+
+  for (const code of STORE_ERROR_CODES_1_3_7) {
+    test(`${code} has its own hint`, () => wellFormed(nextCall(code)))
+  }
+
+  test("the 17 hints are distinct", () => {
+    expect(new Set(STORE_ERROR_CODES_1_3_7.map((c) => nextCall(c))).size).toBe(17)
+  })
+
+  test("EXTENSION_CLOSED hint equals RC-13", () => {
+    expect(nextCall("EXTENSION_CLOSED")).toBe(`the extension is already closed or abandoned: read mission.extensions with studio_mission_get ${SUFFIX}`)
+  })
+
+  test("DONE_WITHOUT_START sends done to a later call", () => {
+    expect(nextCall("DONE_WITHOUT_START")).toContain("in a later call, after its output exists")
+  })
+})
+
+describe("1.3.7 reason tokens: every register token has a clause", () => {
+  for (const [code, field, tokens] of REASONS) {
+    for (const token of tokens) {
+      test(`${code} ${field} ${token}`, () => {
+        expect(NEXT_REASON_KEYS).toContain(`${code}:${token}`)
+        const hint = nextCall(code, undefined, { [field]: token })
+        wellFormed(hint)
+        expect(hint.startsWith(`rincian.${field} ${token}: `)).toBe(true)
+        expect(hint).toContain(nextCall(code).replace(` ${SUFFIX}`, ""))
+      })
+    }
+  }
+
+  test("no clause for a key outside the register", () => {
+    const registered = new Set(REASONS.flatMap(([code, , tokens]) => tokens.map((t) => `${code}:${t}`)))
+    expect(NEXT_REASON_KEYS.filter((k) => !registered.has(k))).toEqual([])
+  })
+
+  test("an unknown or absent reason gives the code's hint alone", () => {
+    expect(nextCall("CHAT_ANSWER_REFUSED", undefined, { reason: "nonsense" })).toBe(nextCall("CHAT_ANSWER_REFUSED"))
+    expect(nextCall("CHAT_ANSWER_REFUSED", undefined, {})).toBe(nextCall("CHAT_ANSWER_REFUSED"))
+    expect(nextCall("CHAT_ANSWER_REFUSED", undefined, { reason: 7 })).toBe(nextCall("CHAT_ANSWER_REFUSED"))
+  })
+
+  test("person-asked closes self-approval and keeps the existing hint", () => {
+    const hint = nextCall("APPROVAL_NEEDS_USER_DECISION", undefined, { reason: "person-asked" })
+    expect(hint).toContain("self-approval is closed for this mission")
+    expect(hint).toContain("never record by: user yourself")
+  })
+})
+
+describe("1.3.7 changed hints", () => {
+  test("MISSION_CLOSED names the reopen call and the follow-up parent", () => {
+    const hint = nextCall("MISSION_CLOSED")
+    wellFormed(hint)
+    expect(hint).toContain("studio_mission_set_status {to: draft, extend, quote}")
+    expect(hint).toContain("parent: <id>")
+  })
+
+  test("DOC_REV_PERSON_ONLY points to the doc_rev_issue request (B10) and names who may file it", () => {
+    const hint = nextCall("DOC_REV_PERSON_ONLY")
+    wellFormed(hint)
+    expect(hint).toContain("docRevIssue")
+    expect(hint).toContain("doc_rev_issue document=<id> from=<letter> to=<next letter>")
+    expect(hint).toContain("a mission that owns, links, or is a child of the document's mission may file it")
+  })
+
+  test("MISSION_ID_TAKEN names the holder", () => {
+    expect(nextCall("MISSION_ID_TAKEN")).toContain("rincian.holder.session")
+  })
+})

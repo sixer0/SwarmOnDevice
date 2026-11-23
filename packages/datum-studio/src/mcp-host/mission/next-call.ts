@@ -35,9 +35,13 @@ const NEXT: Record<string, string> = {
   MISSION_EMPTY: "add rows first: studio_mission_update_row {rows: [{id, add: {...}}]}, then studio_mission_approve",
   MISSION_NOT_FOUND: "list the missions with studio_mission_list, or create one with studio_mission_create {mission, dryRun: true} first",
   MISSION_REQUIRED: "name the mission: pass mission: <mission id> (studio_mission_list shows the ids)",
-  MISSION_ID_TAKEN: "pick a new id (YYYY-MM-DD_slug), or continue the existing mission with studio_mission_get",
+  // 1.3.7 row 68 (SB1 11, B6): the holder of the id is named in rincian.holder.
+  MISSION_ID_TAKEN:
+    "the id is held by session rincian.holder.session (last seen rincian.holder.lastSeen): pick a new id (YYYY-MM-DD_slug); if the holder is gone (stale: true), ask the person before you continue that mission (studio_mission_get reads it)",
   MISSION_PAUSED: "resume first: studio_mission_set_status {to: running}",
-  MISSION_CLOSED: "the mission is done or cancelled: create a new mission with studio_mission_create (supersede if it replaces it)",
+  // 1.3.7 row 68 (SB2 5, B3): a done mission is reopened by the person's request, not replaced.
+  MISSION_CLOSED:
+    "the mission is done or cancelled: to revise or extend a done mission ask the person and reopen it with studio_mission_set_status {to: draft, extend, quote}; otherwise create a new mission (parent: <id> for a follow-up)",
   MISSION_ROWS_OPEN: `finish or drop the open rows with studio_mission_update_row (done or dropped with note; check ${ROW_PATCH_RESULT_SHAPE}: a patch can be refused while the call succeeds), then studio_mission_set_status {to: done}`,
   STATUS_TRANSITION: `read the allowed targets in rincian.allowed (rows: ${ROW_RUNNING_DONE_RULE}; a mission set to the status it already has returns unchanged: true, not this error); the lifecycle is create -> approve -> set_status running -> update_row per step -> gate -> set_status done`,
   KIND_NOT_ALLOWED: "the row's kind is not a kind of its phase for this mission type: use one of the kinds in rincian.allowed, or read the phase-kind matrix in the guide resource studio://skema/mission (section Mission types) and fix the row's phase or kind",
@@ -62,13 +66,47 @@ const NEXT: Record<string, string> = {
   PROJECT_UNWRITABLE: "only the person can fix the project folder: ask with studio_mission_request_decision and wait for the answer, then retry",
   LABELS_VERIFIED_PERSON_ONLY: "labels_verified is set by the person in Mission Control in the Swarm app: send the call without labels_verified (or with false) and ask the person with studio_mission_request_decision when the labels need their check",
   // 1.3.5 row RV-4 (spec 04 §1.6, U17): the issue letter is the person's; the agent may only propose the next letter.
+  // 1.3.7 row 68 (SB2 5, B10): the doc_rev_issue request is the only path to a new letter; the authority clause added.
   DOC_REV_PERSON_ONLY:
-    "send the call again without meta.rev (or with the letter the document has); to propose the next letter once the current one is issued, ask the person with studio_mission_request_decision, context doc_rev_issue document=<id> from=<letter> to=<next letter>, options approve and decline, and wait for the answer",
+    "send the call again without meta.rev (or with the letter the document has); the issue letter is the person's: file the doc_rev_issue request with studio_mission_request_decision {request: {docRevIssue: {letter, document}}} (its context line is doc_rev_issue document=<id> from=<letter> to=<next letter>, options approve and decline) and wait for the person's answer on the card; a mission that owns, links, or is a child of the document's mission may file it",
   DOC_REV_NOT_ISSUED:
     "render the whole document (studio_render) so its outputs are verified and its release status is PASS, then ask again with studio_mission_request_decision and the same doc_rev_issue line",
   DOC_REV_LETTER_EXHAUSTED: "the letter has no next letter (after Z): keep the letter; a new issue needs a new document number, which the person decides",
   // 1.3.3 row 70 (row 66 request, row 67 wording): a note never lifts the output gate.
   OUTPUT_UNVERIFIED: "call the tools in rincian.fix for each output's missing[] (what each lacks is in the periksa block), then retry done; when rincian.fix is absent only the person can act: ask with studio_mission_request_decision",
+  // ── 1.3.7 row 68: the 17 store codes of register 1.2 (SB1 11, SB2 5, SA 4.5, RC-13). Reason-specific clauses: NEXT_BY_REASON.
+  PLAN_INVALID:
+    "fix each rule in rincian.rules (rule, rows, message) and send the call again; warnings in planWarnings do not block. dryRun: true shows both before anything is stored",
+  APPROVE_BY_SUBAGENT:
+    "a subagent never approves a mission: report back to the controller (your final message) that the mission is ready for approval; the controller asks the person",
+  APPROVAL_REQUEST_OPEN:
+    "the person has not answered rincian.requests yet: wait for the answer (studio_mission_get {include: [requests]}), then approve with the decision their answer records",
+  APPROVAL_ANSWER_NOT_APPROVE:
+    "the person's latest answer (rincian.request, option rincian.option) is not approve: revise the plan as they asked, then ask again with studio_mission_request_decision and wait for the answer",
+  DECISION_CLAIMS_PERSON:
+    "a controller decision cannot report a person's answer to an open request (rincian.requests): wait for the answer; Mission Control records it as U<n>",
+  DONE_WITHOUT_START:
+    "the row started in this same call: delegate the work now and close the row with done in a later call, after its output exists",
+  OUTPUT_MISSING:
+    "the row's output (rincian.path or rincian.documentId) does not exist or is empty: write it, then retry done; if the output changed, drop this row and add one with the right output (re-plan)",
+  OUTPUT_STALE:
+    "the row's output was not changed after the row started (rincian.modifiedAt < rincian.startedAt, or no new revision): do the work, write the output, then retry done",
+  ROW_REWRITE_REFUSED:
+    "after approval a row is not rewritten: add a new row with replaces: <old id>, point dependents' deps at it, then drop the old row with a note (one call, with a decision)",
+  DECISION_REQUEST_OVERLAP:
+    "an open request blocks the same rows: send the new request with supersedes: [ids in rincian.overlap] (they are withdrawn in the same call), or withdraw them first",
+  DOC_REV_TARGET_OPEN:
+    "the mission targets Rev rincian.target: file studio_mission_request_decision with request.docRevIssue {letter}, wait for the person's answer on the card, then render and verify the whole document so the new letter has release PASS; a person's decline also clears it",
+  CHAPTER_INCOMPLETE:
+    "fix each chapter in rincian.chapters by its rule (MC-1 heading text, MC-2 an opening paragraph right after the heading, MC-3 figure number and caption, MC-4 RENCANA IMPLEMENTASI and SPESIFIKASI as the last two chapters), render the whole document again, then retry done",
+  EXTEND_NEEDS_USER_DECISION:
+    "only the person reopens a closed mission: quote their chat words that ask for it (quote), from the root session; or ask them",
+  CHAT_ANSWER_REFUSED:
+    "copy the person's exact words from their message after the request opened into quote (root session only); approvals, issue letters, label checks and placements are answered by the person on the card; or withdraw the request with a reason",
+  CHILDREN_OPEN: "close or drop every child in rincian.open (rowPatch children), then retry done",
+  OPEN_ITEM_CLOSED: "the item is already closed: read open items with studio_mission_get",
+  // RC-13: exact text of the reconciliation.
+  EXTENSION_CLOSED: "the extension is already closed or abandoned: read mission.extensions with studio_mission_get",
   // 1.2.8 row 31 (H-N12, N8-202).
   SESSION_UNKNOWN: "omit session; Swarm links the calling session itself",
   AGENT_ID_LOCKED: "omit session.client (it is this MCP session's agent), or omit session entirely; Swarm fills it",
@@ -99,12 +137,63 @@ const NEXT_BY_TOOL: Record<string, string> = {
   "studio_mission_update_row:SESSION_NOT_ATTESTED": OWNER_ONLY,
 }
 
+/**
+ * 1.3.7 row 68 (register 1.2 reason tokens, SEC R-04/R-05/R-06/R-10/R-12, RC-1, RC-5): a clause per `details.reason`
+ * (`details.cause` for OUTPUT_MISSING), keyed `<code>:<reason>`, put in front of the code's hint. An unknown or absent
+ * reason gives the code's hint alone. No clause tells the agent to answer or record as the person.
+ */
+const NEXT_BY_REASON: Record<string, string> = {
+  "APPROVAL_NEEDS_USER_DECISION:person-asked": "the person was already asked (rincian.requests): only their answer approves; self-approval is closed for this mission",
+  "APPROVAL_NEEDS_USER_DECISION:unattested": "the decision was not recorded by the person in Mission Control: only an answer they give on the card approves",
+  "APPROVAL_NEEDS_USER_DECISION:extension": "the mission is an extension draft (a reopen asked by the person): only the person's answer approves it",
+  "APPROVAL_NEEDS_USER_DECISION:stale-decision": "the decision is older than the current draft (the mission was reopened or re-planned since): ask the person again",
+  // RC-1 R2b (row 54 request): the decision answers a carrier, topic or running-mission request, never an approval.
+  "APPROVAL_ANSWER_NOT_APPROVE:not-an-approval-request":
+    "the decision answers a request that is not an approval request (an issue letter, a label check, a topic or a running-mission question): ask the approval question itself with studio_mission_request_decision and approve with the decision the person's answer records",
+  "CHAT_ANSWER_REFUSED:subagent": "a subagent never answers for the person: report back to the controller (your final message)",
+  "CHAT_ANSWER_REFUSED:quote-not-verified": "Swarm has no person message to check the quote against: answer from the root session in the turn of the person's message, or let the person answer on the card",
+  "CHAT_ANSWER_REFUSED:quote-mismatch": "quote is not the person's exact words: copy them from their message, no paraphrase",
+  "CHAT_ANSWER_REFUSED:quote-before-request": "the message is older than the request: only words the person wrote after the request opened answer it",
+  "CHAT_ANSWER_REFUSED:person-only-request": "this request (a topic, an issue letter or a label check) is answered by the person on the card in Mission Control: wait for that answer",
+  "CHAT_ANSWER_REFUSED:approval-by-chat": "an approval is never taken from chat: the person answers approve on the card in Mission Control",
+  "CHAT_ANSWER_REFUSED:gate-by-chat": "a request that blocks a gate, release or publish row is answered by the person on the card, not from chat",
+  "CHAT_ANSWER_REFUSED:quote-ambiguous": "a short quote answers only the recommended option or the option it names: quote words that name the option, or let the person answer on the card",
+  "CHAT_ANSWER_REFUSED:quote-reused": "that message already answered another request of this mission: each answer needs its own words from the person",
+  "EXTEND_NEEDS_USER_DECISION:subagent": "a subagent never reopens a mission: report back to the controller (your final message)",
+  "EXTEND_NEEDS_USER_DECISION:no-person-proof": "no proof the person asked: send quote with their exact chat words that ask for the revision",
+  "EXTEND_NEEDS_USER_DECISION:quote-mismatch": "quote is not the person's exact words: copy them from their message, no paraphrase",
+  "EXTEND_NEEDS_USER_DECISION:quote-before-close": "the quoted message is older than the close: only a request the person wrote after the mission closed reopens it",
+  "EXTEND_NEEDS_USER_DECISION:quote-too-short": "the quote is too short to prove a reopen (at least 12 characters): quote the person's whole sentence that asks for it",
+  "EXTEND_NEEDS_USER_DECISION:not-linked": "this session is not linked to the mission and its files do not hold the mission's project: reopen from the session that ran the mission, or ask the person",
+  "DOC_REV_TARGET_OPEN:no-request": "no issue-letter request is filed yet",
+  "DOC_REV_TARGET_OPEN:request-open": "the issue-letter request (rincian.request) is still open: wait for the person's answer on the card",
+  "DOC_REV_TARGET_OPEN:not-issued": "the letter was approved but is not issued yet: render and verify the whole document",
+  "OUTPUT_MISSING:missing": "the output file does not exist",
+  "OUTPUT_MISSING:link": "the output is a symbolic link: write a real file at that path",
+  "OUTPUT_MISSING:not-file": "the output path is not a file (a folder or another kind): write a file at that path",
+  "OUTPUT_MISSING:empty": "the output file is empty",
+  "OUTPUT_MISSING:document": "no Studio document matches the output (id or docKey of this mission, a linked mission or the parent)",
+  "OUTPUT_MISSING:document-foreign": "the document belongs to a mission this one does not own, link or descend from: name a document of this mission",
+  "CHILDREN_OPEN:open": "children are still open",
+  "CHILDREN_OPEN:all-dropped": "every child is dropped and none is done: drop this row too, with a note, instead of closing it done",
+}
+
 const FALLBACK = "read the mission with studio_mission_get and fix what rincian names, then retry the same call"
 
-/** The next correct call after a refusal `code` of `tool` (always ends with the skill name). */
-export function nextCall(code: string, tool?: string): string {
-  return `${(tool !== undefined ? NEXT_BY_TOOL[`${tool}:${code}`] : undefined) ?? NEXT[code] ?? FALLBACK} (skill: ${MISSION_SKILL})`
+/**
+ * The next correct call after a refusal `code` of `tool` (always ends with the skill name). 1.3.7 row 68: `details`
+ * (the refusal's rincian) adds the clause of its `reason` (or `cause`) when NEXT_BY_REASON has one.
+ */
+export function nextCall(code: string, tool?: string, details?: Record<string, unknown>): string {
+  const field = details?.reason !== undefined ? "reason" : "cause"
+  const reason = details?.[field]
+  const clause = typeof reason === "string" ? NEXT_BY_REASON[`${code}:${reason}`] : undefined
+  const hint = (tool !== undefined ? NEXT_BY_TOOL[`${tool}:${code}`] : undefined) ?? NEXT[code] ?? FALLBACK
+  return `${clause !== undefined ? `rincian.${field} ${reason}: ${clause}; ` : ""}${hint} (skill: ${MISSION_SKILL})`
 }
+
+/** 1.3.7 row 68: the reason keys that have a clause (for the error-code test). */
+export const NEXT_REASON_KEYS: readonly string[] = Object.keys(NEXT_BY_REASON)
 
 // ── 1.3.3 row 17 (MC-4 items 2-3, register section 2): `corrected` or `fields` on SCHEMA_INVALID / STATUS_TRANSITION ──
 //
@@ -496,6 +585,13 @@ function fixRows(code: string, message: string, details: Rec, b: Build): void {
       delete p.status
       b.cause = true
       b.changed.push(`row ${String(p.id)} is already ${to}: status taken out of its patch`)
+    } else if (p && via.length === 1 && via[0] === "running" && noted && to === "done") {
+      // 1.3.7 row 68 (SB1 B2, T3: all 46 fast closes were this two-patch call): the done patch is replaced by the
+      // start, never followed by it; the rest of the patch (the note) stays as a patch of its own. Done is a later call.
+      const rest = Object.fromEntries(Object.entries(p).filter(([k]) => k !== "status"))
+      rows.splice(i, 1, { id: p.id, status: "running" }, rest)
+      b.cause = true
+      b.changed.push(`row ${String(p.id)} starts now; close it with done in a later call, after its output exists (DONE_WITHOUT_START)`)
     } else if (p && via.length === 1 && via[0] === "running" && (noted || !["done", "blocked", "dropped"].includes(to))) {
       rows.splice(i, 0, { id: p.id, status: "running" })
       b.cause = true

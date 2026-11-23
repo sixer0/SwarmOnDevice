@@ -13,8 +13,9 @@
  *   re-hashed on read (slow; the stored `sha256` is the one recorded at the copy, the done gate re-hashes). A deliverable
  *   without a copy has `hasProjectCopy: false` and no `projectFiles` key.
  *   1.3.3 row 147 (S9): presence and `absolutePath` follow the store's ONE containment rule (deliverable-path.ts):
- *   a path outside `deliverables/<mission>/`, or a symbolic link at any segment below the project folder, has no
- *   `absolutePath` and is never present, as the done gate and the copier judge it.
+ *   a path outside `docs/<mission>/11_deliverables/` (1.3.7 row 67: the place of new copies; the older
+ *   `deliverables/<mission>/` of 1.3.6 stays valid for reading), or a symbolic link at any segment below the project
+ *   folder, has no `absolutePath` and is never present, as the done gate and the copier judge it.
  * - G2 `activityAt`: per listed mission, the newest of mission.time_updated, its documents' time_updated, their outputs'
  *   time_created and the G4 verification time (ISO).
  * - G3 messages tail: the newest N messages of a mission in ascending seq (the store's `listMessages` returns the oldest).
@@ -87,7 +88,7 @@ export type DeliverableOutputWire = {
 
 /** 1.3.3 row 71: one project copy of a deliverable (row 68's stored item plus the absolute path and a presence flag). */
 export type ProjectFileWire = {
-  /** Project-relative, `/` separators, starts with `deliverables/<mission id>/` (as stored). */
+  /** Project-relative, `/` separators, starts with `docs/<mission id>/11_deliverables/` (1.3.7) or the older `deliverables/<mission id>/` (as stored). */
   path: string
   /** `<mission project folder>/<path>` as a disk path, for the "open" action; absent when the stored path would leave the folder. */
   absolutePath?: string

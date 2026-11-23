@@ -39,6 +39,7 @@ import ANALYST_ROLES_SKILL_BODY from "./analyst-roles.md" with { type: "text" }
 import ARCHITECT_ROLES_SKILL_BODY from "./architect-roles.md" with { type: "text" }
 import DESIGN_SPEC_SKILL_BODY from "./design-spec.md" with { type: "text" }
 import TEAM_PROTOCOL_SKILL_BODY from "./team-protocol.md" with { type: "text" }
+import ENTERPRISE_MISSION_SKILL_BODY from "./enterprise-mission.md" with { type: "text" }
 
 const CLAUDE_EXTERNAL_DIR = ".claude"
 const AGENTS_EXTERNAL_DIR = ".agents"
@@ -334,6 +335,28 @@ const TEAM_PROTOCOL_SKILL_DESCRIPTION =
   "Team protocol for every agent: who reports to whom, the issue chain (raise, record, mediate, resolve, escalate), the implementer rules, and the verifier's evidence order, grade and HEAL proposals. Load it when you implement, verify, raise an issue or mediate one."
 const TEAM_PROTOCOL_SKILL_CONTENT: string = TEAM_PROTOCOL_SKILL_BODY
 
+/** @internal test seam */
+export const ENTERPRISE_MISSION_SKILL_NAME = "enterprise-mission"
+/** @internal test seam */
+export const ENTERPRISE_MISSION_SKILL_DESCRIPTION =
+  "Enterprise mission: run a G3 document, design or research mission once, from a scope contract and inventory through stages S0-S10 to one issued file, with dependency, ownership and revision rules, fan-out rows, the source register and the figure gate. Load it when a request is graded G3 Enterprise for a document, design or research deliverable, or when such a mission is revised or extended (Rev B, Rev C)."
+const ENTERPRISE_MISSION_SKILL_CONTENT: string = ENTERPRISE_MISSION_SKILL_BODY
+// No missionTypes: ["design"] here; design-spec already takes that trigger and it would suggest this skill for every G2 design mission.
+/** @internal test seam */
+export const ENTERPRISE_MISSION_SKILL_TRIGGERS: Triggers = {
+  keywords: [
+    "enterprise mission",
+    "misi enterprise",
+    "kontrak cakupan",
+    "scope contract",
+    "register sumber",
+    "source register",
+    "fan-out",
+  ],
+  files: [],
+  missionTypes: [],
+}
+
 // gsp-diagram-standard is an on-disk skill like DATUM: a folder beside DATUM's (packaged <Resources>/gsp-diagram-standard,
 // unpackaged Electron <desktop>/datum/gsp-diagram-standard), so scripts/bingkai_lembar.py has one real path. Its root is
 // taken from DATUM's checked root (datum-root.ts), never from the working directory or the environment, and its script
@@ -380,6 +403,7 @@ export const RESERVED_SKILL_NAMES: ReadonlySet<string> = new Set([
   ARCHITECT_ROLES_SKILL_NAME,
   DESIGN_SPEC_SKILL_NAME,
   TEAM_PROTOCOL_SKILL_NAME,
+  ENTERPRISE_MISSION_SKILL_NAME,
   // Retired in 1.3.3 (row 118): merged into mission-control. Reserved so a user-level skill of the old name cannot
   // appear beside the built-in or stand in for it; a disk copy is ignored with the usual warning.
   RETIRED_MISSION_OPS_SKILL_NAME,
@@ -1160,6 +1184,13 @@ const layer = Layer.effect(
         description: TEAM_PROTOCOL_SKILL_DESCRIPTION,
         location: "<built-in>",
         content: TEAM_PROTOCOL_SKILL_CONTENT,
+      }
+      s.skills[ENTERPRISE_MISSION_SKILL_NAME] = {
+        name: ENTERPRISE_MISSION_SKILL_NAME,
+        description: ENTERPRISE_MISSION_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: ENTERPRISE_MISSION_SKILL_CONTENT,
+        triggers: ENTERPRISE_MISSION_SKILL_TRIGGERS,
       }
       yield* registerGspDiagramStandard(s)
       const library = LibraryRoot.current()

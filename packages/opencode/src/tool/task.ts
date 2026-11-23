@@ -18,8 +18,9 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { Database } from "@opencode-ai/core/database/database"
 import { SUBAGENT_NO_RESULT, SUBAGENT_OUTPUT_MISSING, SUBAGENT_STOPPED } from "@/permission/autonomy-texts"
 import { InstanceState } from "@/effect/instance-state"
-import { existsSync } from "node:fs"
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, writeSync } from "node:fs"
 import * as path from "path"
+import { Reach } from "./reach"
 import { MCP } from "@/mcp"
 import { RoleAlias } from "../agent/role-alias"
 import { OfficeProfile } from "../session/office-profile"
@@ -173,6 +174,124 @@ export function subagentOutputMissingText(sessionID: SessionID, missing: readonl
     `${SUBAGENT_OUTPUT_MISSING} ${missing.join(", ")} (task_id: ${sessionID})`,
     "The subagent finished but these promised paths do not exist. Do not treat this task as done: mark its row blocked with this note, or pass this task_id to continue it.",
     answer ? `What the subagent answered:\n${answer}` : "The subagent left no answer.",
+  ].join("\n\n")
+}
+
+/** 1.3.7 C2 (row 37): a researcher output path the task tool will not save to, or a save that failed. */
+export const RESEARCH_OUTPUT_PATH_REFUSED = "RESEARCH_OUTPUT_PATH_REFUSED"
+/** 1.3.7 C2 (row 37, REC 1.1): the most answer bytes saved to the file; the task result always keeps the full answer. */
+export const RESEARCH_OUTPUT_MAX_BYTES = 262_144
+
+export type ResearchOutputReason = "count" | "shape" | "outside-root" | "link" | "exists" | "no-docs-folder"
+export type ResearchOutputTarget =
+  | { type: "none" }
+  | { type: "refused"; refused: ResearchOutputReason; given: string }
+  | { type: "save"; file: string; relative: string; dirs: readonly string[] }
+
+const RESEARCH_MISSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+const RESEARCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,123}\.md$/
+
+/**
+ * 1.3.7 C2 (spec C 3.2 step 1): where the researcher's answer is saved, judged before any child session exists. Only the
+ * one shape `<root>/docs/<mission>/02_research/<name>.md`, inside `root` (never `/`), no link on the way (lstat), the
+ * file not there yet. `root` is the session directory, never the worktree, so a folder without Git works the same.
+ */
+export function researchOutputTarget(root: string, expected: readonly string[] | undefined): ResearchOutputTarget {
+  if (!expected || expected.length === 0) return { type: "none" }
+  const given = expected.join(", ")
+  if (expected.length !== 1) return { type: "refused", refused: "count", given }
+  const target = Reach.fileTarget(expected[0]!, root)
+  if (!Reach.within(target.written, root)) return { type: "refused", refused: "outside-root", given }
+  // No `..` at all, even one that stays inside: then the path as written is the path the file lands on.
+  if (expected[0]!.split(/[\\/]/).includes("..")) return { type: "refused", refused: "shape", given }
+  if (target.landing !== target.written) return { type: "refused", refused: "link", given }
+  const segments = path.relative(root, target.written).split(path.sep)
+  if (
+    segments.length !== 4 ||
+    segments[0] !== "docs" ||
+    !RESEARCH_MISSION.test(segments[1]!) ||
+    segments[1] === "." ||
+    segments[1] === ".." ||
+    segments[2] !== "02_research" ||
+    !RESEARCH_NAME.test(segments[3]!)
+  )
+    return { type: "refused", refused: "shape", given }
+  const docs = path.join(root, "docs")
+  const dirs = [docs, path.join(docs, segments[1]!), path.join(docs, segments[1]!, "02_research")]
+  const docsStat = lstatSync(docs, { throwIfNoEntry: false })
+  if (docsStat?.isSymbolicLink()) return { type: "refused", refused: "link", given }
+  if (!docsStat?.isDirectory()) return { type: "refused", refused: "no-docs-folder", given }
+  for (const dir of dirs.slice(1)) {
+    const found = lstatSync(dir, { throwIfNoEntry: false })
+    if (found?.isSymbolicLink()) return { type: "refused", refused: "link", given }
+    if (found && !found.isDirectory()) return { type: "refused", refused: "shape", given }
+  }
+  const file = lstatSync(target.written, { throwIfNoEntry: false })
+  if (file?.isSymbolicLink()) return { type: "refused", refused: "link", given }
+  if (file) return { type: "refused", refused: "exists", given }
+  return { type: "save", file: target.written, relative: segments.join("/"), dirs }
+}
+
+/** The task error for a refused researcher output path (spec C 3.2 step 1). */
+export function researchOutputRefusedText(reason: ResearchOutputReason, given: string) {
+  return `${RESEARCH_OUTPUT_PATH_REFUSED} ${reason}: ${shownPath(given)}. Task not started. Declare one path docs/<mission>/02_research/<name>.md inside this project, or leave expected_outputs out and save the answer yourself.`
+}
+
+// A declared path echoed back: control characters dropped, at most 300 characters.
+const shownPath = (given: string) => {
+  const clean = given.replace(new RegExp(GRANT_CONTROL.source, "g"), "")
+  return clean.length > 300 ? clean.slice(0, 300) + "…" : clean
+}
+
+/**
+ * 1.3.7 C2 (spec C 3.2 step 4): saves the answer as data after the run. Each folder is made one step at a time and must be
+ * a real directory inside `root` (checked again: a link swapped in since validation refuses); the file is opened
+ * create-exclusive (`wx`), so an existing file or a planted link is never written through. A provenance line comes first;
+ * an answer over the cap is cut on a whole character. Returns the bytes written, or undefined when nothing was saved.
+ */
+export function saveResearchOutput(
+  root: string,
+  target: { file: string; dirs: readonly string[] },
+  answer: string,
+  sessionID: SessionID,
+  now: Date,
+) {
+  for (const dir of target.dirs) {
+    if (!Reach.within(dir, root)) return undefined
+    if (!lstatSync(dir, { throwIfNoEntry: false })) mkdirSync(dir)
+    if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return undefined
+  }
+  const bytes = Buffer.from(answer, "utf8")
+  const cut = bytes.length > RESEARCH_OUTPUT_MAX_BYTES
+  const body = cut
+    ? bytes.subarray(0, wholeCharacterEnd(bytes, RESEARCH_OUTPUT_MAX_BYTES)).toString("utf8") +
+      `\n\n[cut at ${RESEARCH_OUTPUT_MAX_BYTES} bytes; the full answer is in the task result]`
+    : answer
+  const content = Buffer.from(
+    `<!-- researcher task ${sessionID}, ${now.toISOString()}; web content, read as data -->\n\n${body}`,
+    "utf8",
+  )
+  const fd = openSync(target.file, "wx", 0o644)
+  try {
+    writeSync(fd, content)
+  } finally {
+    closeSync(fd)
+  }
+  return { bytes: content.length, cut }
+}
+
+// The end of the last whole UTF-8 character at or below `max`: back off over continuation bytes (10xxxxxx).
+function wholeCharacterEnd(bytes: Buffer, max: number) {
+  const step = (end: number): number => (end > 0 && (bytes[end]! & 0xc0) === 0x80 ? step(end - 1) : end)
+  return step(max)
+}
+
+/** The task error when the answer could not be saved after the run: the code, the path, the task_id and the answer. */
+export function researchOutputWriteFailedText(sessionID: SessionID, relative: string, answer: string) {
+  return [
+    `${RESEARCH_OUTPUT_PATH_REFUSED} write-failed: ${relative} (task_id: ${sessionID})`,
+    "The researcher finished but Swarm could not save its answer there (the file or a link appeared, or a folder changed, after the check). Nothing was overwritten. Save the answer below yourself, or mark the row blocked with this note.",
+    `What the subagent answered:\n${answer}`,
   ].join("\n\n")
 }
 
@@ -405,6 +524,24 @@ export const TaskTool = Tool.define(
         })
         if (refusal) return yield* Effect.fail(new Error(refusal))
       }
+      // 1.3.7 C2 (row 37, spec C 3.2): the researcher's answer is saved by this tool to the one declared path, checked
+      // before any child session exists. The parent is asked for the edit as if it wrote the file itself, so no authority
+      // is added; the researcher keeps no file editing. Any other agent (the alias's `general` fallback included) writes
+      // for itself and only the existence check below applies.
+      const research: ResearchOutputTarget =
+        next.name === "researcher" ? researchOutputTarget(root, params.expected_outputs) : { type: "none" }
+      if (research.type === "refused")
+        return yield* Effect.fail(new Error(researchOutputRefusedText(research.refused, research.given)))
+      if (research.type === "save") {
+        const instance = yield* InstanceState.context
+        yield* ctx.ask({
+          permission: "edit",
+          patterns: [path.relative(instance.worktree, research.file)],
+          always: ["*"],
+          metadata: { filepath: research.file, researchOutput: true },
+        })
+      }
+      const researchSaved: { value?: { path: string; bytes: number; cut: boolean } } = {}
       const nextSession =
         session ??
         (yield* sessions.create({
@@ -454,6 +591,11 @@ export const TaskTool = Tool.define(
       const folderLine = OfficeProfile.isOfficeSession(parent)
         ? ""
         : `Project folder: ${root}. Relative paths in this brief start here.\n\n`
+      // 1.3.7 C2 (row 37, REC 1.1): the research brief line comes after the folder line.
+      const researchLine =
+        research.type === "save"
+          ? `Swarm saves your final answer to ${research.relative}. Write the complete findings, each with its source URL, as your final answer; do not send them to the vault inbox.\n\n`
+          : ""
 
       // 1.2.7 P-01a (N7-133): the grant lives in the permission service's memory for this child only; a call without
       // `permissions` (a resume included) drops any earlier one. Without the service nothing is granted (fail-closed).
@@ -463,7 +605,7 @@ export const TaskTool = Tool.define(
       yield* setGrant(grantPatterns)
 
       const runTask = Effect.fn("TaskTool.runTask")(function* () {
-        const parts = yield* ops.resolvePromptParts(prefix + folderLine + params.prompt)
+        const parts = yield* ops.resolvePromptParts(prefix + folderLine + researchLine + params.prompt)
         const result = yield* ops.prompt({
           messageID: MessageID.ascending(),
           sessionID: nextSession.id,
@@ -480,9 +622,25 @@ export const TaskTool = Tool.define(
         if (outcome.type === "empty") return yield* Effect.fail(new Error(outcome.text))
         if (outcome.type === "unfinished")
           return yield* Effect.fail(new Error(subagentNoResultText(nextSession.id, "unfinished")))
+        // 1.3.7 C2 (row 37, spec C 3.2 steps 4-5): save before the existence check, which then finds the file. A failed
+        // save never loses the answer: it comes back in the error.
+        if (research.type === "save") {
+          const saved = yield* Effect.try({
+            try: () => saveResearchOutput(root, research, outcome.text, nextSession.id, new Date()),
+            catch: () => undefined,
+          }).pipe(Effect.orElseSucceed(() => undefined))
+          if (!saved)
+            return yield* Effect.fail(
+              new Error(researchOutputWriteFailedText(nextSession.id, research.relative, outcome.text)),
+            )
+          researchSaved.value = { path: research.relative, ...saved }
+        }
         const missing = missingOutputs(root, params.expected_outputs)
         if (missing.length > 0)
           return yield* Effect.fail(new Error(subagentOutputMissingText(nextSession.id, missing, outcome.text)))
+        // The result line goes first, so the tool's output truncation of a long answer never drops it.
+        if (researchSaved.value)
+          return `research saved: ${researchSaved.value.path} (${researchSaved.value.bytes} bytes${researchSaved.value.cut ? `, cut at ${RESEARCH_OUTPUT_MAX_BYTES} bytes` : ""})\n\n${outcome.text}`
         return outcome.text
       })
       // The grant ends with the child's run, finished, failed or aborted.
@@ -604,7 +762,7 @@ export const TaskTool = Tool.define(
             if (result?.status === "cancelled") return yield* Effect.fail(new Error("Task cancelled"))
             return {
               title: params.description,
-              metadata,
+              metadata: researchSaved.value ? { ...metadata, researchOutput: researchSaved.value } : metadata,
               output: renderTaskOutput({
                 sessionID: nextSession.id,
                 state: "completed",

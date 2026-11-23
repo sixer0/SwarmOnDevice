@@ -39,6 +39,16 @@ Order: research before change; a spec row before implementation; for G2 and G3 t
 
 Self-check, by counting: rows; rows per agent; rows without output or verification (0); L rows (0); invented paths (0).
 
+Self-review before showing the plan, in plan.md under Self-review, one line per id: PASS or "fixed: <what>".
+- SR-1 Plan check: the rows were sent with dryRun; no PLAN_INVALID; every planWarnings entry is fixed or answered in plan.md.
+- SR-2 Size: rows and children per stage equal the formula on the accepted inventory, or each difference is named with its reason; no row cap was applied.
+- SR-3 Coverage: every inventory id (source, sector x role, function, integration, screen cluster, entity) is in exactly one child or row.
+- SR-4 Writing and figures: every id has narrative then figure in one child; every outline chapter, the two closing chapters included, has a child.
+- SR-5 Loops as rows: DD round 1, figure gate, patch, re-import, DD round 2, cold read, and the final render after the last edit.
+- SR-6 Debt: a work-debt row when earlier outputs exist; carried open items are its listed input.
+- SR-7 Ownership: one integrator owns the Studio document; every other write row owns its own paths; each tier reason names this row's work.
+- SR-8 Gates: the scope decision is recorded; the design gate is a controller gate row that blocks S6.
+
 Output: docs/<task>/01_identification/plan.md (initial analysis, header, rows, self-check).
 Quality bar: every row has one owner, one output and one observable check; no cycle in the dependencies; no invented path; grade minimums met.
 Return: status; the plan path; the row count; a proposed regrade line if any; open questions.
