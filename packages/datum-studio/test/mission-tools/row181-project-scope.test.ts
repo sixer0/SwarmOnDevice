@@ -28,7 +28,7 @@ afterAll(async () => {
 const M = store.missions
 
 type S = Record<string, any>
-const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass" })
 const mission = (id: string, dir: string | undefined, over: S = {}) => ({ id, title: `Mission ${id}`, type: "feature-release", owner: "master-controller", ...(dir === undefined ? {} : { project: { dir } }), rows: [row("1")], ...over })
 const create = (id: string, dir: string, over: S = {}) => store.transaction(async (t) => M.create(t, mission(id, dir, over) as never))
 const ids = (projectDir: string) => M.list({ projectDir }).items.map((i) => i.id).sort()

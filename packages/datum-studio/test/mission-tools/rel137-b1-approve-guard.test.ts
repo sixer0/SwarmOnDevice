@@ -212,27 +212,35 @@ describe("controls that approve", () => {
     const MI = "2026-11-21_matang"
     await draft(MI)
     await record(MI, C("C1", "plan", false))
-    for (const r of ["D-1", "D-2", "D-3", "D-4"]) await ask(MI, r)
+    // 1.3.7 (TM-1a, B8): a plain request on the same blocking row as an open one is DECISION_REQUEST_OVERLAP, so each
+    // request is asked after the previous one is answered (the person's revise rounds, one at a time).
+    await ask(MI, "D-1")
     await answer(MI, "D-1", "revise", "U1")
+    await ask(MI, "D-2")
     await answer(MI, "D-2", "revise", "U2")
+    await ask(MI, "D-3")
     await answer(MI, "D-3", "revise", "U3")
+    await ask(MI, "D-4")
     await answer(MI, "D-4", "approve", "U4")
     expect(await approveVia(MI, "U4", ROOT)).toEqual({ ok: true })
   })
 
   test("v2: D-1 revise, D-2 approve, approve U2 (as recorded and with D-1 withdrawn)", async () => {
     const A = "2026-11-21_matang-v2"
+    // 1.3.7 (TM-1a, B8): two plain requests on the same row cannot be open together (DECISION_REQUEST_OVERLAP).
+    // Variant A answers D-1 before D-2 is asked; variant B opens D-2 with supersedes D-1, which withdraws D-1 in the
+    // same write (the 1.3.7 form of "D-1 withdrawn").
     await draft(A)
     await ask(A, "D-1")
-    await ask(A, "D-2")
     await answer(A, "D-1", "revise", "U1")
+    await ask(A, "D-2")
     await answer(A, "D-2", "approve", "U2")
     expect(await approveVia(A, "U2", ROOT)).toEqual({ ok: true })
     const B = "2026-11-21_matang-v2-superseded"
     await draft(B)
     await ask(B, "D-1")
-    await ask(B, "D-2")
-    await withdraw(B, "D-1")
+    await ask(B, "D-2", undefined, { supersedes: ["D-1"] })
+    expect(M.getDecisionRequest(B, "D-1")!.status).toBe("withdrawn")
     await answer(B, "D-2", "approve", "U2")
     expect(await approveVia(B, "U2", ROOT)).toEqual({ ok: true })
   })
@@ -480,7 +488,7 @@ describe("assertNoPersonClaim (spec B1 3.3)", () => {
   test("a controller text naming an open request is refused; other texts are not judged", async () => {
     await draft(MI)
     await ask(MI, "D-1")
-    await ask(MI, "D-07")
+    await ask(MI, "D-07", undefined, { blockingRows: ["2"] }) // 1.3.7 (TM-1a, B8): another row, so both stay open
     const judge = (d: S) => tx((t) => personClaimRefusal(t, MI, d as never))
     expect((await judge(C("C2", "Person chose approve on D-1 and D-07.")))?.details).toEqual({ decision: "C2", requests: ["D-1", "D-07"] })
     expect(await judge(C("C3", "Waiting for the person on the plan"))).toBeNull()

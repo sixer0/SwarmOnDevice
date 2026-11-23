@@ -52,6 +52,10 @@
  * host log (`studio_render.retention`) and the reply is then exactly the reply without a mark. A mark that ran adds one
  * `retention:` text line. This wrapper never purges: the purge stays an operator request (40b is not built).
  *
+ * 1.3.7 row 43b (C36, OQ-2 / U7): when the render has a PDF and its same-job HTML, `pageFillLines` measures the printed
+ * pages (V/services/render/pdf-page-fill.ts) and, only when a page before a figure page is under half full, adds one
+ * `page fill:` block of PAGE_NEAR_EMPTY notices. A report, never a refusal: state, records and isError are unchanged.
+ *
  * The fault seam of §9 exists only through `renderVerifyWrapper(store, { seam })` in tests; the production list
  * (`missionHostExtension`) never passes it, and the returned extension says so in `faultSeam`.
  */
@@ -63,6 +67,9 @@ import { renderTimeoutHint, TOOLS } from "../../../vendor/scripts/studio/mcp/too
 import { neutralizeDeep } from "../../../vendor/scripts/studio/mcp/tool-kit"
 import { McpToolError } from "../../../vendor/scripts/studio/mcp/safety"
 import { renderLintLimitsFor } from "../../../vendor/src/lib/studio/services/render/lint"
+import { pdfPageFills } from "../../../vendor/src/lib/studio/services/render/pdf-page-fill"
+import { pageNearEmptyNotices } from "../../../vendor/src/lib/studio/engine/docx/figures/page-fill"
+import { wrapperLangOf } from "../../../vendor/src/lib/studio/engine/front/texts"
 import type { StoreTx } from "../../store/index.ts"
 import { RETENTION_SOFT_WINDOW_DAYS, type MarkResult } from "../../store/revision-retention.ts"
 import type { MissionLog } from "../mission/tool-result.ts"
@@ -419,6 +426,8 @@ export function renderVerifyWrapper(store: RenderVerifyStore, opts: RenderVerify
       const retention = scope === "DOCUMENT" && !base.draft && recorded && report.overall === "verified" ? await markRetention() : null
       // 1.3.3 row 114 (ST-8): only when the request asked for figure files; otherwise the reply is as before.
       const figures = (strList(args?.figures) ?? []).length > 0 ? figureFiles(files.length > 0 ? files : listedFiles(listed), snapshot) : null
+      // 1.3.7 row 43b (C36, OQ-2/U7): PAGE_NEAR_EMPTY of the printed PDF, one REPORT block only when a notice exists.
+      const pageFill = pageFillLines(files, snapshot, log, documentId)
       const untrusted = Array.isArray(sc.untrustedFields) ? [...(sc.untrustedFields as string[])] : []
       untrusted.push("verification.outputs[].checks[].findings")
       if (figures) untrusted.push("figures[].label")
@@ -430,6 +439,7 @@ export function renderVerifyWrapper(store: RenderVerifyStore, opts: RenderVerify
           { type: "text", text: projectCopyLines(projectCopy).join("\n") },
           ...(figures ? [{ type: "text" as const, text: figureLines(figures).join("\n") }] : []),
           ...(retention ? [{ type: "text" as const, text: retention }] : []),
+          ...(pageFill ? [{ type: "text" as const, text: pageFill.join("\n") }] : []),
         ],
         structuredContent: {
           ...sc,
@@ -636,6 +646,44 @@ export function figureLines(r: { items: RenderFigureFile[]; truncated: number })
     ...r.items.map((f) => `  ${f.format} ${label(f.label)} block=${tok(f.blockId)} ${f.path && FIGURE_PATH_SAFE.test(f.path) ? f.path : f.path ? "path=structuredContent.figures" : "path=none (file not in the store)"} sha256=${SHA256.test(f.sha256) ? f.sha256 : "?"}`),
     ...(r.truncated > 0 ? [`  ${r.truncated} more figure files not listed (reply cap ${RENDER_FIGURES_MAX}); render one chapter to list them`] : []),
   ]
+}
+
+/** A printed figure label shown in a reply line ("Gambar 5.1"); anything else prints as "?" (document text, MCP-D4). */
+const PAGE_FILL_LABEL = /^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,79}$/
+
+/**
+ * 1.3.7 row 43b (controller decision C36, owner consent OQ-2 / U7): the PAGE_NEAR_EMPTY notices of this render, read
+ * from the stored PDF and the same job's HTML (V/services/render/pdf-page-fill.ts `pdfPageFills`, row 43
+ * `pageNearEmptyNotices`). A REPORT: the lines are added to the reply, the verification state, the records and
+ * `isError` are not touched, nothing is refused or moved (reflow is 1.3.8). Null (no line, reply as before) when the
+ * render has no PDF + HTML pair, when no page is nearly empty, when the PDF cannot be measured (logged at info) or
+ * when the check fails (logged at error with the stack). Labels and addresses print only as safe tokens.
+ */
+/** @internal test seam */
+export function pageFillLines(files: ReadonlyArray<VerifyOutputFile>, snapshot: unknown, log: MissionLog, documentId: string): string[] | null {
+  const pdf = files.find((f) => f.role === "PRIMARY" && f.format === "PDF" && f.bytes && f.bytes.byteLength > 0)
+  const html = files.find((f) => f.role === "PRIMARY" && f.format === "HTML" && f.bytes && f.bytes.byteLength > 0)
+  if (!pdf?.bytes || !html?.bytes) return null
+  try {
+    const fills = pdfPageFills(pdf.bytes, Buffer.from(html.bytes.buffer, html.bytes.byteOffset, html.bytes.byteLength).toString("utf8"))
+    if (fills === null) {
+      log("info", "studio_render.page_fill", "page fill not measured (PAGE_FILL_UNMEASURED); PAGE_NEAR_EMPTY not checked", { documentId, outputId: pdf.id })
+      return null
+    }
+    const meta = isRec(snapshot) && isRec(snapshot.doc) && isRec(snapshot.doc.meta) ? (snapshot.doc.meta as { language?: "ID" | "EN" }) : undefined
+    const shown = fills.map((f) => (f.nextFigure ? { ...f, nextFigure: { label: PAGE_FILL_LABEL.test(f.nextFigure.label) ? f.nextFigure.label : "?", address: f.nextFigure.address } } : f))
+    const notices = pageNearEmptyNotices(shown, wrapperLangOf(meta))
+    if (notices.length === 0) return null
+    log("warn", "studio_render.page_fill", `PAGE_NEAR_EMPTY on ${notices.length} page(s)`, { documentId, outputId: pdf.id, pages: notices.map((n) => n.page) })
+    return [
+      `page fill: ${notices.length} page(s) nearly empty before a figure (PAGE_NEAR_EMPTY notice; nothing refused, nothing moved)`,
+      ...notices.map((n) => `  PAGE_NEAR_EMPTY page ${n.page}${n.address && SAFE.test(n.address) ? ` address=${n.address}` : ""}: ${n.message}`),
+    ]
+  } catch (e) {
+    const err = e instanceof Error ? e : new Error(String(e))
+    log("error", "studio_render.page_fill", "page fill check failed; no PAGE_NEAR_EMPTY reported", { documentId, outputId: pdf.id, message: err.message, stack_trace: err.stack })
+    return null
+  }
 }
 
 function listedFiles(listed: Sc[]): VerifyOutputFile[] {

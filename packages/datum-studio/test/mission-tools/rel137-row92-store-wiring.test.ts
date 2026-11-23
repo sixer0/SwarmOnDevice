@@ -18,7 +18,7 @@ import type { StoreTx } from "../../src/store/types.ts"
 import type { MissionWriteOptions, RowPatch } from "../../src/store/mission/types.ts"
 import { MissionStore } from "../../src/store/mission/mission-store.ts"
 import { rowDispatchedAt, OUTPUT_UNRESOLVED_PLANNED_BEFORE } from "../../src/store/mission/output-gate.ts"
-import { FAST_CLOSE_MS, STUCK_RUNNING_MS } from "../../src/store/mission/plan-rules.ts"
+import { FAST_CLOSE_MS, PLAN_RULES_VERSION, STUCK_RUNNING_MS } from "../../src/store/mission/plan-rules.ts"
 
 const RUN = mkdtempSync(path.join(realpathSync(tmpdir()), "rel137-row92-"))
 const PROJECT = path.join(RUN, "project")
@@ -69,6 +69,13 @@ async function outcome(p: Promise<unknown>): Promise<{ code: string; details: S 
 /** Row 100 stand-in: the row's newest `row-add` event carries `detail.plan` (planned under the 1.3.7 rules). */
 const planUnderRules = (m: string, rowId: string) =>
   tx((t) => t.run("INSERT INTO mission_event (mission_id, row_id, actor, verb, to_status, detail, time_created) VALUES (?, ?, 'swarm', 'row-add', 'pending', ?, ?)", [m, rowId, JSON.stringify({ plan: 1 }), t.now]))
+/**
+ * TM-1a stand-in for a row planned by 1.3.6: since row 100 every create writes `detail.plan` on the row-add event, so a
+ * 1.3.6 row is modelled by appending the row-add event a 1.3.6 store wrote (no detail) as the row's newest one
+ * (the output gate reads the newest row-add event, output-gate.ts plannedUnderRules).
+ */
+const plannedBefore137 = (m: string, rowId: string) =>
+  tx((t) => t.run("INSERT INTO mission_event (mission_id, row_id, actor, verb, to_status, detail, time_created) VALUES (?, ?, 'swarm', 'row-add', 'pending', NULL, ?)", [m, rowId, t.now]))
 
 /** An approved mission (autonomous self-approval, no request: the 1.3.6 flow). */
 async function approvedMission(m: string, rows?: S[], planned: string[] = []) {
@@ -167,7 +174,8 @@ describe("B1 approve guard is wired into MissionStore.approve / recordDecision /
 describe("B2 done evidence is wired into transitionRow / closeChecks", () => {
   test("T3-1: running and done in one call -> the done patch is refused DONE_WITHOUT_START; the row stays running", async () => {
     const m = "2026-11-23_r92-t3-1"
-    await approvedMission(m, [row("46", { kind: "gate", phase: "verification" })])
+    // 1.3.7 (TM-1a, PV-07): a gate row is the controller's
+    await approvedMission(m, [row("46", { kind: "gate", phase: "verification", agent: "controller" })])
     const r = await patch(m, [{ id: "46", status: "running" }, { id: "46", status: "done", note: "verified" }])
     expect(r.results.map((x) => [x.ok, x.code])).toEqual([
       [true, undefined],
@@ -182,6 +190,7 @@ describe("B2 done evidence is wired into transitionRow / closeChecks", () => {
   test("a 1.3.6-planned row (no detail.plan) closes without a file, with the OUTPUT_UNRESOLVED warning in closed and message", async () => {
     const m = "2026-11-23_r92-136row"
     await approvedMission(m, [row("1", { output: "05_implementation/x.md" })])
+    await plannedBefore137(m, "1") // TM-1a: the create now plans row 1 under 1.3.7 rules; make it a 1.3.6 row again
     await patch(m, [{ id: "1", status: "running" }])
     const r = await patch(m, [{ id: "1", status: "done", note: "checked" }])
     expect(r.results[0]).toMatchObject({ ok: true })
@@ -294,7 +303,8 @@ describe("B5 retire-add is wired into setRow / addRow / driftOf", () => {
     expect(drift.rows).toEqual([expect.objectContaining({ row: "4", decision: "C4", replaces: "2" })])
     expect(drift.dropped.map((d) => d.row)).toEqual(["2"])
     const add = M.listEvents(m).find((e) => e.verb === "row-add" && e.row === "4")!
-    expect(add.detail).toEqual({ replaces: "2" })
+    // 1.3.7 row 100: every row-add event also carries detail.plan (TM-1a)
+    expect(add.detail).toEqual({ plan: PLAN_RULES_VERSION, replaces: "2" })
   })
 
   test("replaces is checked: unknown row -> ROW_UNKNOWN; without add -> SCHEMA_INVALID", async () => {
@@ -350,7 +360,7 @@ describe("D2 heartbeat is wired into get and list", () => {
 
   test("fastClose is measured from the latest move to running, not the first start", async () => {
     const m = "2026-11-23_r92-fast"
-    await approvedMission(m, [row("1", { kind: "gate", phase: "verification" })])
+    await approvedMission(m, [row("1", { kind: "gate", phase: "verification", agent: "controller" })]) // TM-1a: PV-07
     await patch(m, [{ id: "1", status: "running" }])
     const r = await patch(m, [{ id: "1", status: "done", note: "ok" }])
     expect(r.results[0]!.message).toContain("flagged fastClose")

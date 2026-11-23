@@ -75,12 +75,24 @@ describe("row 158: over-capacity diagrams are refused with limit, measured and s
     expect(det(e).suggestion).toMatch(/^kurangi simpul per lajur, bagi lajur, atau pecah menjadi 2 diagram/);
   });
 
+  // Swarm 1.3.7 TM-1c (C42, row 42c option a): the snake-wise pack wrap (swimcap.ts packCol) makes swimlaneMessy's pack
+  // layout clean (score 0), so the unchanged row 158 clean rule (U24 B) accepts it. The refusal case moves to
+  // swimlane12, whose time AND pack capacity layouts both stay unclean; swimlaneMessy keeps a positive case below.
+  // Before: swimlaneMessy refused, measured 4 / limit 3, "dicoba: time: 1 (ditolak: tidak bersih)" (1.2.8 row 57c).
   it("swimlane whose capacity layout is not clean (crossings) is refused, not squeezed (rendered before row 158)", () => {
-    const e = caught(() => render(OVER_CAPACITY.swimlaneMessy));
+    const e = caught(() => render(OVER_CAPACITY.swimlane12));
     expect(e.code).toBe(FIGURE_OVER_CAPACITY);
-    expect(det(e)).toMatchObject({ family: "swimlane", measured: 4, limit: 3 });
-    // Swarm 1.2.8 row 57c (INTENT): the time layout scores 1 (was 2: a label no longer leaves a stub); still refused
-    expect(e.message).toContain("tata letak kapasitas tidak bersih (dicoba: time: 1 (ditolak: tidak bersih)");
+    expect(det(e)).toMatchObject({ family: "swimlane", measured: 6, limit: 3 });
+    expect(e.message).toContain("tata letak kapasitas tidak bersih (dicoba: time: 30 (ditolak: tidak bersih); pack: 28 (ditolak: tidak bersih)");
+  });
+
+  it("swimlane whose pack layout is clean (swimlaneMessy) renders wrapped, with no issue and an AUTO_FIT note (row 42c)", () => {
+    const r = buildDiagramSvg(clone(OVER_CAPACITY.swimlaneMessy.spec) as unknown as StudioDiagramV1, { release: true });
+    expect(r.report.issues).toEqual([]);
+    expect(r.report).toMatchObject({ nNodes: 5, nEdges: 4 });
+    const autoFit = r.report.geometry?.find((g) => g.checkId === "AUTO_FIT");
+    expect(autoFit?.detail).toContain("tata letak kapasitas -> sisa 0; dicoba: time: 1 (ditolak: tidak bersih); pack: 0");
+    expect(r.report.geometry?.some((g) => g.checkId === "CAPACITY_ADAPT" && g.detail?.includes("maks 3 simpul per baris"))).toBe(true);
   });
 });
 

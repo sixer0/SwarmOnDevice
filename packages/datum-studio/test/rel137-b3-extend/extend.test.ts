@@ -72,6 +72,9 @@ async function doneMission(id: string): Promise<{ closedAt: number; approvedAt: 
     M.recordFinding(t, id, { id: "F-3", severity: "medium", title: "figure key late", sourceRow: "1", status: "deferred", decision: "U1" })
     t.run("INSERT INTO mission_open_item (mission_id, item_id, text, owner_party, source_row, status, time_created) VALUES (?, 'I-1', 'owner signs the cover page', 'owner', NULL, 'open', ?)", [id, t.now])
     t.run("INSERT INTO mission_open_item (mission_id, item_id, text, owner_party, source_row, status, close_note, time_created, time_closed) VALUES (?, 'I-2', 'check numbering', 'row', '1', 'closed', 'done', ?, ?)", [id, t.now, t.now])
+  })
+  // 1.3.7 (TM-1a, B2 DONE_WITHOUT_START): the row is closed in a later job than the one that started it.
+  await tx((t) => {
     M.updateRows(t, id, [{ id: "1", status: "done", note: "tests pass: 3 of 3" }])
     M.setStatus(t, id, "done")
   })
@@ -244,7 +247,13 @@ describe("rel137 B3 reopen: same id, draft only, carried findings", () => {
         { id: "F-1", severity: "high", title: "chapter 3 table wrong", status: "open" },
         { id: "F-3", severity: "medium", title: "figure key late", status: "deferred" },
       ],
-      openItems: [{ id: "I-1", text: "owner signs the cover page", owner: "owner" }],
+      // 1.3.7 (TM-1a): the fixture's close to done now runs row 103's carryFindings, so the open and deferred findings
+      // of row 1 are also open row items I-3 and I-4 (unmasked once the row closes in its own job).
+      openItems: [
+        { id: "I-1", text: "owner signs the cover page", owner: "owner" },
+        { id: "I-3", text: "chapter 3 table wrong", owner: "row" },
+        { id: "I-4", text: "figure key late", owner: "row" },
+      ],
     })
     // The person's decision: by user, provenance chat, quote in the text.
     expect(one("SELECT by, provenance, text FROM mission_decision WHERE mission_id = ? AND decision_id = 'U2'", [id])).toEqual({ by: "user", provenance: "chat", text: `Person asked to revise the mission: "${ASK}"` })
@@ -324,6 +333,6 @@ describe("rel137 B3 reopen: same id, draft only, carried findings", () => {
     await doneMission(id)
     const c = carriedOf((store as unknown as S).q(), id)
     expect(c.findings.map((f) => f.id)).toEqual(["F-1", "F-3"])
-    expect(c.openItems.map((i) => i.id)).toEqual(["I-1"])
+    expect(c.openItems.map((i) => i.id)).toEqual(["I-1", "I-3", "I-4"]) // I-3, I-4: carryFindings at close (TM-1a)
   })
 })

@@ -19,16 +19,18 @@ import {
   BAND_DEFAULT_LABELS,
   type BandOptions,
   type BandProvenance,
+  keyDefaultRowsDroppedNote,
+  keyLegacyFallbackEntries,
   keySampleFallbackEntries,
   keySampleTextOnlyNote,
   reserveBands,
-} from "./bands"; // Swarm 1.3.7 row 69 (U5); IP-3a (C41) text-only key fallback
+} from "./bands"; // Swarm 1.3.7 row 69 (U5); IP-3a (C41) text-only key fallback; W3F-3 1.3.6 key fallback
 import type { KeyEntry } from "./key";
 import { Sheet } from "./sheet";
 import { assertValidSpec } from "./spec";
 import { baselineStepMm } from "./geometry";
 import { type DiagramGrid, resolveDiagramGrid } from "./grid";
-import { BASELINE_PT, DIAGRAM_ROLES, LATTICE_Y, LIMITS, STROKE_FLOOR_MM, STROKE_HAIR, STROKE_PRIMARY, pt2mm, role } from "./tokens";
+import { BASELINE_PT, DIAGRAM_ROLES, LATTICE_Y, LIMITS, STROKE_FLOOR_MM, STROKE_HAIR, STROKE_PRIMARY, pt2mm, role, snapCeil } from "./tokens";
 
 export interface DiagramEstimate {
   widthMm: number;
@@ -45,7 +47,7 @@ export interface DiagramEstimate {
   apparatus: "page" | "figure";
   family: StudioDiagramV1["family"];
   checksRun: string[];
-  /** IP-3a (C41): present only when the key fell back to text (KEY_SAMPLE_TEXT_ONLY), as in the build report. */
+  /** IP-3a (C41): present only when the key fell back to text (KEY_SAMPLE_TEXT_ONLY) or, W3F-3, to the 1.3.6 key (KEY_DEFAULT_ROWS_DROPPED), as in the build report. */
   notices?: Array<{ checkId: string; status: "REPORT"; detail: string; suggest: string }>;
 }
 
@@ -94,9 +96,22 @@ export function estimate(s: StudioDiagramV1, layout?: LayoutFn, opts: { grid?: D
     return estimateWith(s, layout, opts);
   } catch (e) {
     // Swarm 1.3.7 IP-3a (C41): the build's text-only key fallback (build/svg.ts `buildOnce`), so estimate == build.
-    const textOnly = keySampleFallbackEntries(s, bandOptionsOf(s, opts), e);
-    if (!textOnly || !(e instanceof DiagramOverCapacity)) throw e;
-    return { ...estimateWith(s, layout, opts, textOnly), notices: [keySampleTextOnlyNote(e)] };
+    // W3F-3 (C51): then the 1.3.6 key (no automatic default rows), as the build does.
+    const o = bandOptionsOf(s, opts);
+    const legacy = (err: unknown): DiagramEstimate => {
+      const entries = keyLegacyFallbackEntries(s, o, err);
+      if (!entries || !(err instanceof DiagramOverCapacity)) throw err;
+      return { ...estimateWith(s, layout, opts, entries), notices: [keyDefaultRowsDroppedNote(s, o, err)] };
+    };
+    const textOnly = keySampleFallbackEntries(s, o, e);
+    if (!textOnly || !(e instanceof DiagramOverCapacity)) return legacy(e);
+    let r: DiagramEstimate;
+    try {
+      r = estimateWith(s, layout, opts, textOnly);
+    } catch (e2) {
+      return legacy(e2);
+    }
+    return { ...r, notices: [keySampleTextOnlyNote(e)] };
   }
 }
 
@@ -151,7 +166,10 @@ function estimateWith(
   // estimate missed are in them), then row 40's drop of the foot below zone frames, lifelines, lanes and pools.
   sheet.foot = bands.topMm + bands.footMm;
   const H0 = sheet.height();
-  const H = H0 + (sheet.foot > 0 ? footDropMm(H0 - LATTICE_Y * 2 - sheet.foot, footBottoms(s, sheet, res)) : 0);
+  const gfit = s.family === "graph" ? graphFitMm(s, sheet) : undefined; // W3F-4 (C57, F102-1): the build's D-290 sheet
+  const H = gfit
+    ? gfit.contentBottom + sheet.foot + gfit.pad
+    : H0 + (sheet.foot > 0 ? footDropMm(H0 - LATTICE_Y * 2 - sheet.foot, footBottoms(s, sheet, res)) : 0);
   assertBandsFit(bands, H - bands.topMm - bands.footMm, { maxHeightMm: grid.maxHeightMm, family: String(s.family) }); // row 69: as the build
   if (H > grid.maxHeightMm + 1e-6) {
     // Swarm patch (row 158, U24 B): over-capacity refusal with the measured height and the limit.
@@ -203,6 +221,32 @@ export interface EstimateApparatusWords {
   provenance?: BandProvenance;
   /** IP-3a (C38): language of the automatic key's default labels (build option `keyLang`). */
   keyLang?: "ID" | "EN";
+}
+
+/** W3F-4: build/svg.ts `GRAPH_SHEET_PAD_BASELINES` (D-290; core does not import build). */
+const GRAPH_SHEET_PAD_BASELINES = 1;
+
+/**
+ * Swarm 1.3.7 W3F-4 (decision C57, finding F102-1): the graph sheet of build/svg.ts `graphFit` (D-290: the sheet fits the
+ * bounding box of its content plus one fixed pad row, instead of `Sheet.height`'s top margin and two rows below). The
+ * 1.3.6 estimate used `Sheet.height` for every family, so a graph ran two lattice rows (9.53 mm) above the build: at the
+ * 247 mm limit it refused figures the build prints (the C53 10-row figure: 252.41 against 242.89). Same box as the build
+ * without the router: nodes and nominal zone frames. Connector points and edge-label bands need the routes and are not
+ * mirrored, so a label or detour drawn outside the node box makes the build taller than this estimate (spec F 14.2:
+ * estimate <= build). A graph's foot never drops (`footDropMm`): its zone frames are inside the box.
+ */
+function graphFitMm(s: StudioDiagramV1, sheet: Sheet): { contentBottom: number; pad: number } {
+  const pad = LATTICE_Y * GRAPH_SHEET_PAD_BASELINES;
+  const ys: number[] = [];
+  for (const nd of sheet.nodes.values()) ys.push(nd.y, nd.y + nd.h);
+  for (const z of s.zones ?? []) {
+    const ms = (z.members ?? []).map((m) => sheet.nodes.get(m)).filter((m) => m !== undefined);
+    if (ms.length) ys.push(Math.min(...ms.map((m) => m.y)) - LATTICE_Y * 2, Math.max(...ms.map((m) => m.y + m.h)) + LATTICE_Y * 2);
+  }
+  const minY = ys.length ? Math.min(...ys) : sheet.top;
+  const maxY = ys.length ? Math.max(...ys) : sheet.top;
+  const dy = Math.floor((minY - pad) / LATTICE_Y + 1e-9) * LATTICE_Y;
+  return { contentBottom: snapCeil(maxY - dy - 1e-9, LATTICE_Y), pad };
 }
 
 /** Row 57: build/svg.ts `FOOT_ROW_RISE_EM` (row 40). */

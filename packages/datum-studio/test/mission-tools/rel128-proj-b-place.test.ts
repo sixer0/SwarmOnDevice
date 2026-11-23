@@ -40,7 +40,7 @@ async function call(name: string, args: S): Promise<S & { text: string }> {
   const r = await tools.find((t) => t.name === name)!.call(args, session)
   return { ...((r.structuredContent ?? {}) as S), text: (r.content as Array<{ text?: string }>).map((c) => c.text ?? "").join("\n") }
 }
-const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass" })
 const dirOf = (id: string) => store.missions.get(id)!.mission.project.dir as string
 const mission = (i: number) => MANIFEST.missions[i]!
 

@@ -158,7 +158,7 @@ describe("row 78b: real host — status shows the verdict studio_render stored",
         requestInit: { headers: { authorization: `Bearer ${TOKEN}`, "x-studio-agent": "swarm", "x-studio-caller-cwd": encodeURIComponent(PROJECT) } },
       }),
     )
-    const row = { id: "1", phase: "implementation", kind: "implementation", title: "Row 1", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "implementation/1.md", verification: "tests pass", review: "gate" }
+    const row = { id: "1", phase: "implementation", kind: "implementation", title: "Row 1", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "05_implementation/1.md", verification: "tests pass", review: "gate" }
     // 1.2.9 row 50c (C46): the person's U1 comes from an attested request (Mission Control key on the request).
     const cr = { sc: await personCaller({ url: host.url, token: TOKEN, cwd: PROJECT, fetchImpl: realFetch })("studio_mission_create", { mission: { id: M, title: "Row 78b mission", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [row], decisions: [{ id: "U1", by: "user", date: "2026-11-12", text: "go" }] } }) }
     expect(cr.sc.ok).toBe(true)

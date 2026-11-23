@@ -54,7 +54,7 @@ async function call(name: string, args: S, opts: { c?: Client; meta?: S } = {}):
   const r = await (opts.c ?? swarm).callTool({ name, arguments: args, ...(opts.meta ? { _meta: opts.meta } : {}) })
   return { ...(r.structuredContent as S), text: (r.content as Array<{ text: string }>).map((c) => c.text).join("\n") }
 }
-const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass" })
 const mission = (id: string, over: S = {}) => ({ id, title: "Row 197", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [row("1")], ...over })
 const selfDecision = (id: string) => ({ id, by: "controller", autonomous: true, date: "2026-11-08", text: "blueprint self-approved" })
 

@@ -45,7 +45,7 @@ async function call(c: Client, name: string, args: S, meta?: S): Promise<S & { t
   const r = await c.callTool({ name, arguments: args, ...(meta ? { _meta: meta } : {}) })
   return { ...((r.structuredContent ?? {}) as S), text: (r.content as Array<{ text?: string }>).map((x) => x.text ?? "").join("\n") }
 }
-const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass" })
 const index = (missionId: string, present: boolean) => ({ [KEY]: { missionId, present } })
 const status = async (id: string) => (await call(swarm, "studio_mission_get", { mission: id })).mission.status as string
 

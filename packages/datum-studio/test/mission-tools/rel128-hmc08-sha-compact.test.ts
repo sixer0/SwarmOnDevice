@@ -66,7 +66,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<S & { 
   const r = await c.callTool({ name, arguments: args })
   return { ...((r.structuredContent ?? {}) as S), text: (r.content as Array<{ text?: string }>).map((x) => x.text ?? "").join("\n") }
 }
-const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" })
+const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate" })
 
 async function startMission(id: string) {
   const cr = await asPerson("studio_mission_create", { mission: { id, title: "Rel 1.2.8 HMC08", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: ["1", "2"].map(row), decisions: [{ id: "U1", by: "user", date: "2026-11-14", text: "go" }] } })

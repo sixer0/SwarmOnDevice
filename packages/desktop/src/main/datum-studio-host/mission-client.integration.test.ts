@@ -112,8 +112,10 @@ function raw(h: Host, agent = "claude", cwd = PROJECT, key?: string, callerSessi
   }
 }
 
+// 1.3.7 TM-1c (C40, PV-09): the output is a path the mission can check (docs/<m>/05_implementation/<id>.md); the old
+// `implementation/<id>.md` has no NN_ phase folder and is prose to the plan check. Nothing here closes a row done.
 function row(id: string, deps: string[] = []) {
-  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps, size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" }
+  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps, size: "S", status: "pending", output: `docs/${M}/05_implementation/${id}.md`, verification: "tests pass", review: "gate" }
 }
 
 function templatesLog() {

@@ -11,6 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { PERSON_KEY, personCaller } from "./_attested-person.ts"
 import { giveProjectCopy } from "../mc8-deliverable-gate/_project-copy.ts"
+import { writeRowOutput } from "./_row-output.ts"
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -94,11 +95,12 @@ const setRow = (id: string, status: string, extra: Record<string, unknown> = {})
 /** pending -> running -> needs-review (the path a controller's accept starts from). */
 async function toReview(id: string) {
   expect(code(await setRow(id, "running"))).toBe("OK")
+  writeRowOutput(PROJECT, M, id) // 1.3.7 TM-1b: the declared output exists before the row closes
   expect(code(await setRow(id, "needs-review"))).toBe("OK")
 }
 
 function row(id: string) {
-  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" }
+  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate" }
 }
 
 /** The §7.1 output set of a document's current revision, from row 149's store read. */
@@ -279,6 +281,7 @@ describe("row 155: guard off (store reopened with missionGuard: false)", () => {
     expect(store.missionGuardEnabled).toBe(false)
     // 1.3.3 row 70: row 3 stayed running (B12); with the guard off needs-review has no project-copy check either.
     expect(code(await setRow("3", "needs-review"))).toBe("OK")
+    writeRowOutput(PROJECT, M, "3") // 1.3.7 TM-1b: row 3 started earlier in this file; its declared output exists before it closes
     const r = await setRow("3", "done")
     quote("row 3 done, guard off", { code: code(r) })
     expect(code(r)).toBe("OK")

@@ -78,7 +78,7 @@ beforeAll(async () => {
   // a mission whose row 1 runs with one knowledge domain (the setters are host-only; row 101 will set it at start)
   const s = store as unknown as SqliteStudioStore
   const M = s.missions
-  const row = { id: "1", phase: "implementation", kind: "implementation", title: "Pasang switch jaringan", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "implementation/1.md", verification: "tests pass" } satisfies MissionRowInput
+  const row = { id: "1", phase: "implementation", kind: "implementation", title: "Pasang switch jaringan", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "05_implementation/1.md", verification: "tests pass" } satisfies MissionRowInput
   await s.transaction(async (t) => M.create(t, { id: MID, title: "Row 100 host", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [row], decisions: [{ id: "U1", by: "user", date: "2026-11-17", text: "User approves" }] }, { attested: true }))
   await s.transaction(async (t) => M.setRowKnowledge(t, MID, "1", { domains: [{ domain: "NETWORKING", firstFile: FIRST, consulted: [] }] }))
   await s.transaction(async (t) => M.approve(t, MID, "U1"))
@@ -129,7 +129,7 @@ describe("row 100: studio_library_read on the host", () => {
 
   test("row 101 seam: studio_mission_create in the real host stores knowledge from the same root; the read tool serves that first file", async () => {
     const id = "2026-11-17_row100-host-match"
-    const created = (await c.callTool({ name: "studio_mission_create", arguments: { mission: { id, title: "Rancang jaringan kantor", type: "feature-release", project: { dir: PROJECT }, rows: [{ id: "1", title: "Pilih switch inti jaringan kampus", phase: "implementation", kind: "implementation", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "implementation/1.md", verification: "tests pass" }] } } })) as { content: Array<{ text: string }>; isError?: boolean }
+    const created = (await c.callTool({ name: "studio_mission_create", arguments: { mission: { id, title: "Rancang jaringan kantor", type: "feature-release", project: { dir: PROJECT }, rows: [{ id: "1", title: "Pilih switch inti jaringan kampus", phase: "implementation", kind: "implementation", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "05_implementation/1.md", verification: "tests pass" }] } } })) as { content: Array<{ text: string }>; isError?: boolean }
     expect(created.isError, created.content[0]?.text).not.toBe(true)
     const k = (store as unknown as SqliteStudioStore).missions.rowContract(id, "1").knowledge
     expect(k?.domains.map((d) => [d.domain, d.firstFile])).toEqual([["NETWORKING", FIRST]])

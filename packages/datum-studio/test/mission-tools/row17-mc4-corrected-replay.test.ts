@@ -101,15 +101,17 @@ async function stateFor(c: Call): Promise<S[]> {
   const decisions = [{ id: "U1", by: "user", date: "2026-11-17", text: "approved" }, ...Array.from({ length: 20 }, (_x, i) => ({ id: `C${i + 1}`, by: "controller", date: "2026-11-17", text: `decision ${i + 1}` }))]
   await store.transaction(async (t) => M.create(t, { id, title: "Replay", type: "document", owner: "controller", project: { dir: "/private/tmp/claude-501/row17" }, rows: ids.map((r) => ({ ...seedRow(r), deps: waits.has(r) ? [waits.get(r)] : [] })), decisions } as never, { attested: true }))
   await store.transaction(async (t) => M.approve(t, id, "U1"))
-  if (c.mission !== "approved") await store.transaction(async (t) => {
+  // 1.3.7 (TM-1a, pin_debt l.76, B2 DONE_WITHOUT_START): a row is closed in a later job than the one that started it,
+  // so each row's start and its done/blocked move are two transactions (in row order, so a waiting row's dependency
+  // is done before it starts, as in the single job of 1.3.6).
+  if (c.mission !== "approved")
     for (const r of ids) {
       const to = want.get(r) ?? "done"
       if (to === "pending") continue
-      M.updateRows(t, id, [{ id: r, status: "running" }])
-      if (to === "done") M.updateRows(t, id, [{ id: r, status: "done", note: "seed: checked" }])
-      if (to === "blocked") M.updateRows(t, id, [{ id: r, status: "blocked", note: "seed: blocked" }])
+      await store.transaction(async (t) => M.updateRows(t, id, [{ id: r, status: "running" }]))
+      if (to === "done") await store.transaction(async (t) => M.updateRows(t, id, [{ id: r, status: "done", note: "seed: checked" }]))
+      if (to === "blocked") await store.transaction(async (t) => M.updateRows(t, id, [{ id: r, status: "blocked", note: "seed: blocked" }]))
     }
-  })
   return missionTools(store as never, { log: () => {} }) as S[]
 }
 

@@ -7,7 +7,7 @@
 //   against a real store on a temp folder through the host's mission tools. None may be refused.
 // datum-studio sources are imported read-only; non-literal specifiers keep the opencode typecheck out of that package.
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { Skill } from "../../src/skill"
@@ -184,6 +184,18 @@ describe("row 100 G-03 shape test: every quoted call runs against the store", ()
       expect(res.isError ? `${tool} refused: ${text}` : "ok").toBe("ok")
       return (res.structuredContent?.data ?? res.structuredContent) as S
     }
+    // 1.3.7 TM-1c (C51, OUTPUT_MISSING): a row closes done only when its declared file output exists, is non-empty and
+    // was written after the row started. Before any done (quoted or the fill-up below), write each closing row's output
+    // under the project folder, dated just after the store clock (the store's dispatch time is `agentClock`).
+    const writeOutputs = async (mission: string, ids: string[]) => {
+      const rows = (await call("studio_mission_get", { mission, include: ["rows"] })).mission.rows as S[]
+      for (const r of rows.filter((r) => ids.includes(r.id) && typeof r.output === "string" && /\.[a-z0-9]+$/i.test(r.output))) {
+        const file = path.join(PROJECT, r.output.startsWith("docs/") ? r.output : `docs/${mission}/${r.output}`)
+        mkdirSync(path.dirname(file), { recursive: true })
+        writeFileSync(file, `output of row ${r.id}, example run`)
+        utimesSync(file, (tick + 2000) / 1000, (tick + 2000) / 1000)
+      }
+    }
 
     const create = JSON.parse(TEXT.match(/```json\n([\s\S]*?)```/)![1]) as S
     const A = create.mission.id as string
@@ -220,9 +232,12 @@ describe("row 100 G-03 shape test: every quoted call runs against the store", ()
         // Finish whatever rows the examples left open, with the same one-call done shape, before the quoted close.
         for (const r of (await call("studio_mission_get", { mission: A, include: ["rows"] })).mission.rows as S[]) {
           if (r.status === "pending") await call("studio_mission_update_row", { mission: A, rows: [{ id: r.id, status: "running" }] })
-          if (r.status !== "done" && r.status !== "dropped") await call("studio_mission_update_row", { mission: A, rows: [{ id: r.id, status: "done", note: "check: example run, result in the test log" }] })
+          if (r.status === "done" || r.status === "dropped") continue
+          await writeOutputs(A, [r.id])
+          await call("studio_mission_update_row", { mission: A, rows: [{ id: r.id, status: "done", note: "check: example run, result in the test log" }] })
         }
       }
+      if (tool === "studio_mission_update_row") await writeOutputs(target, (args.rows ?? []).filter((p: S) => p.status === "done").map((p: S) => p.id))
       const data = await call(tool, { ...args, mission: target })
       ran.push(tool)
       if (tool === "studio_mission_record_decision" && args.autonomous === true) {

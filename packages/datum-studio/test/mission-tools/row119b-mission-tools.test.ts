@@ -10,6 +10,7 @@ import path from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { PERSON_KEY } from "./_attested-person.ts"
+import { writeRowOutput } from "./_row-output.ts"
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -141,7 +142,7 @@ async function sql<T = S>(q: string, p: unknown[] = []): Promise<T[]> {
 }
 
 function row(id: string, phase: string, kind: string, deps: string[] = [], over: S = {}) {
-  return { id, phase, kind, title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps, size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate", ...over }
+  return { id, phase, kind, title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps, size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate", ...over }
 }
 
 function report(o: { mission?: string | null; docKey?: string | null; status?: string; taskRef?: string | null; owner?: string; title?: string }): string {
@@ -366,6 +367,7 @@ describe("row 119b: report tools with mission semantics", () => {
   })
 
   test("controller accepts row 1 (done); row 2 then reports; update with blocked moves it to blocked; a done row is ROW_CLOSED", async () => {
+    writeRowOutput(PROJECT, M1, "1") // 1.3.7 TM-1b: the declared output exists (row 1 started with its first report) before the row closes
     expect((await call(swarm, "studio_mission_update_row", { mission: M1, rows: [{ id: "1", status: "done" }] })).ok).toBe(true)
     const r2 = await call(swarm, "studio_report_submit", { markdown: report({ mission: M1, taskRef: "2", status: "partial" }), row: "2" })
     expect(r2.mission).toMatchObject({ row: "2", rowStatus: "needs-review" })
@@ -493,7 +495,9 @@ describe("row 119b: export seam (row 120 renderer)", () => {
     try {
       const preview = await call(c, "studio_mission_export", { mission: M1, files: ["decisions"] })
       expect(preview.written).toBe(false)
-      expect(existsSync(path.join(PROJECT, "docs"))).toBe(false)
+      // 1.3.7 TM-1b: docs/<mission>/ now holds the fixture's own row output (05_implementation); the preview must add nothing to it.
+      expect(readdirSync(path.join(PROJECT, "docs")).sort()).toEqual([M1])
+      expect(readdirSync(path.join(PROJECT, "docs", M1)).sort()).toEqual(["05_implementation"])
       const w = await call(c, "studio_mission_export", { mission: M1, write: true })
       expect(w.files.map((f: S) => f.path)).toEqual([`docs/${M1}/identification/02_structured_rows.md`, `docs/${M1}/status.md`, `docs/${M1}/decisions.md`, `docs/${M1}/delegation.md`])
       for (const f of w.files) exportedFiles.push(f.path)

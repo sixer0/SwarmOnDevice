@@ -20,6 +20,7 @@ import { choosePages, outputState, verifyBudgetMs } from "../../src/mcp-host/ver
 import { addMeasuredSources, renderVerifyWrapper, RENDER_VERIFY_DESCRIPTION_SUFFIX, type RenderVerifyStore } from "../../src/mcp-host/verify/render-wrapper"
 import type { VerifyCheck } from "../../src/mcp-host/verify/types"
 import { giveProjectCopy } from "../mc8-deliverable-gate/_project-copy.ts"
+import { writeRowOutput } from "../mission-tools/_row-output.ts"
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -168,10 +169,11 @@ async function call(name: string, args: Record<string, unknown>): Promise<S> {
 const code = (r: S) => (r.ok === false ? r.code : "OK")
 const setRow = (id: string, status: string) => call("studio_mission_update_row", { mission: M, rows: [{ id, status }] })
 function row(id: string) {
-  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" }
+  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate" }
 }
 async function toReview(id: string) {
   expect(code(await setRow(id, "running"))).toBe("OK")
+  writeRowOutput(PROJECT, M, id) // 1.3.7 TM-1b: the declared output exists before the row closes
   expect(code(await setRow(id, "needs-review"))).toBe("OK")
 }
 

@@ -73,7 +73,7 @@ const sql = <T = S>(q: string, p: unknown[] = []) => bridge.withStudioTx(async (
 const currentRev = async (id: string) => Number((await sql<{ n: number }>("SELECT current_revision_no AS n FROM document WHERE id = ?", [id]))[0]!.n)
 
 function row(id: string) {
-  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" }
+  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate" }
 }
 
 /** A work report of row `taskRef` that names `refs` (documentId, revisionNo) as its outputs in `## Rujukan`. */

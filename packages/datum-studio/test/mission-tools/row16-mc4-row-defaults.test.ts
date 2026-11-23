@@ -100,7 +100,7 @@ describe("row 16: a mission from id, title, type and step titles", () => {
 describe("row 16: explicit values", () => {
   test("a full mission is stored as sent and the reply names no default", async () => {
     const ID = "2026-11-17_row16-full"
-    const row = { id: "3", phase: "verification", kind: "test", title: "Full row", agent: "verifier", model: { tier: "worker", reason: "mechanical run" }, deps: [], size: "M", status: "pending", output: "07_test/01_test_report.md", verification: "suite green" }
+    const row = { id: "3", phase: "verification", kind: "test", title: "Full row", agent: "verifier", model: { tier: "thinker", reason: "verification row (1.3.7 PV-08: no lowered tier)" }, deps: [], size: "M", status: "pending", output: "07_test/01_test_report.md", verification: "suite green" }
     const r = await call("studio_mission_create", { mission: { id: ID, title: "Full", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [row] } })
     expect(r.isError).toBe(false)
     expect(r.text).not.toContain("defaults filled")

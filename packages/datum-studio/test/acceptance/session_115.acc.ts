@@ -133,7 +133,7 @@ export class AccSession {
 
   /** One mission row per flow, approved by a recorded decision, running (the host's mission guard needs it). */
   async openMission(rows: string[]) {
-    const row = (flow: string, i: number) => ({ id: String(i + 1), phase: "implementation", kind: "test", title: `Flow ${flow}`, agent: "test-expert", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `test/${flow}.md`, verification: "flow passes", review: "gate" })
+    const row = (flow: string, i: number) => ({ id: String(i + 1), phase: "implementation", kind: "test", title: `Flow ${flow}`, agent: "test-expert", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `07_test/${flow}.md`, verification: "flow passes", review: "gate" })
     const ok = (r: S) => r._isError !== true && r.ok !== false
     // 1.2.9 row 50c (C46): the person's U1 comes from an attested request (Mission Control key on the request).
     const cr = await this.asPerson("studio_mission_create", { mission: { id: this.mission, title: "Acceptance session 115", type: "feature-release", owner: "master-controller", project: { dir: this.project }, rows: rows.map((f, i) => row(f, i)), decisions: [{ id: "U1", by: "user", date: "2026-11-13", text: "go" }] } })

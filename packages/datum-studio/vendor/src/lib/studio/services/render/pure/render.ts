@@ -78,6 +78,8 @@ import { lintAfterRender } from "../lint";
 import { pairOffpageConnectors } from "../offpage-pairs";
 import { draftFileName, draftScopeSuffix, FORMAT_EXT, FORMAT_MIME, figureFileName, inlineText, normalizeFormats, type DraftScopeLayout } from "../naming";
 import { printHtmlToPdf } from "../pdf";
+import { notePageFill } from "../pdf-page-fill";
+import { wrapperLangOf } from "../../../engine/front/texts";
 import { isCompositeChart } from "./chart";
 import { createDetachedJob, InlineSpecReader, type InlineArtifactSpec } from "./job";
 import { applyRenderScope, snapshotAssetShas } from "./scope";
@@ -463,6 +465,9 @@ async function runPure(
       const r = await printHtmlToPdf(html, { jobId: job.id, widthMm, heightMm });
       job.log.info("pdf printed from html via render bridge", { code: "PDF_PRINTED", context: { bytes: r.pdf.length, pages: r.pageCount, durationMs: r.durationMs } });
       push("PDF", r.pdf);
+      // Swarm 1.3.7 row 43b (C36, OQ-2/U7): PAGE_NEAR_EMPTY from the printed pages; a notice in the render log, never a
+      // refusal, nothing moved (reflow is 1.3.8). notePageFill never throws.
+      notePageFill(ctx, r.pdf, html, wrapperLangOf(meta));
       await noteChromium(job);
     } catch (err) {
       job.addError(errorCodeOf(err, "PDF_CONVERT_FAILED"), `pdf print failed: ${errorMessageOf(err)}`, "PDF", err);

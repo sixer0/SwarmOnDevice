@@ -163,7 +163,8 @@ describe("row 101 B1: studio_mission_approve refuses per T2", () => {
 describe("row 101 B2: studio_mission_update_row refuses done without start or output", () => {
   test("T3-1: running and done in one call -> the done patch is refused DONE_WITHOUT_START with its next hint; the row stays running", async () => {
     const m = "2026-11-23_r101-t3-1"
-    await approvedMission(m, [row("46", { kind: "gate", phase: "verification" })])
+    // 1.3.7 (TM-1a, PV-07): a gate row is the controller's
+    await approvedMission(m, [row("46", { kind: "gate", phase: "verification", agent: "controller" })])
     const r = await updateRow(m, [{ id: "46", status: "running" }, { id: "46", status: "done", note: "verified" }])
     expect(r.isError).toBe(false)
     expect(r.sc.results.map((x: S) => [x.ok, x.code ?? null])).toEqual([
@@ -283,7 +284,8 @@ describe("row 101 B5: rowPatch.replaces through the tool", () => {
     const r = await updateRow(
       m,
       [
-        { id: "4", add: row("4", { agent: "verifier", title: "Row 4 (replaces 2)", deps: ["1:B"] }), replaces: "2" },
+        // 1.3.7 (TM-1a, PV-09): a row added through the tool declares a resolvable output (phase folder of its kind)
+        { id: "4", add: row("4", { agent: "verifier", title: "Row 4 (replaces 2)", deps: ["1:B"], output: `docs/${m}/05_implementation/4.md` }), replaces: "2" },
         { id: "3", set: { deps: ["4:B"] } },
         { id: "2", status: "dropped", note: "replaced by 4" },
       ],
@@ -303,7 +305,8 @@ describe("row 101 B5: rowPatch.replaces through the tool", () => {
     await call("studio_mission_record_decision", { mission: m, decision: C("C4", "replan", false) })
     expect((await updateRow(m, [{ id: "5", add: row("5"), replaces: "9" }], ROOT, { decision: "C4" })).sc.code).toBe("ROW_UNKNOWN")
     expect((await updateRow(m, [{ id: "2", note: "x", replaces: "1" }], ROOT, { decision: "C4" })).sc).toMatchObject({ code: "SCHEMA_INVALID", error: { details: { fields: ["replaces"] } } })
-    const dry = await updateRow(m, [{ id: "5", add: row("5"), replaces: "1" }], ROOT, { decision: "C4", dryRun: true })
+    // 1.3.7 (TM-1a, PV-09): the added row declares a resolvable output, so the dry run judges only `replaces`
+    const dry = await updateRow(m, [{ id: "5", add: row("5", { output: `docs/${m}/05_implementation/5.md` }), replaces: "1" }], ROOT, { decision: "C4", dryRun: true })
     expect(dry.isError).toBe(false)
     expect(M.get(m)!.mission.rows.some((x) => x.id === "5")).toBe(false)
   })

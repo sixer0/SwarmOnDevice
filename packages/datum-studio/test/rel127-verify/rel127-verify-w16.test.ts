@@ -9,7 +9,7 @@
 // Needs the command sandbox off (loopback listen):
 //   cd packages/datum-studio && bun test ./test/rel127-verify/rel127-verify-w16.test.ts
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { AccSession, errCode, okCall } from "../acceptance/session_115.acc"
@@ -28,13 +28,16 @@ afterAll(async () => {
 describe("rel127 VERIFY W-16: decision register at mission close", () => {
   test("row done without an export, then set_status done returns decisions {count, ids}; nothing exported", async () => {
     const MI = s.mission
-    const row = { id: "1", phase: "implementation", kind: "test", title: "Baris uji", agent: "test-expert", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "test/p.md", verification: "uji", review: "gate" }
+    const row = { id: "1", phase: "implementation", kind: "test", title: "Baris uji", agent: "test-expert", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `deliverables/${MI}/p.md`, verification: "uji", review: "gate" }
     // 1.2.9 row 50c (C46): the person's U1 comes from an attested request.
     expect(okCall(await s.asPerson("studio_mission_create", { mission: { id: MI, title: "Uji W-16", type: "feature-release", owner: "master-controller", project: { dir: s.project }, rows: [row], decisions: [{ id: "U1", by: "user", date: "2026-11-13", text: "go" }] } }))).toBe(true)
     expect(okCall(await s.call("studio_mission_approve", { mission: MI, decision: "U1" }))).toBe(true)
     expect(okCall(await s.call("studio_mission_set_status", { mission: MI, to: "running" }))).toBe(true)
     expect(okCall(await s.call("studio_mission_record_decision", { mission: MI, decision: { id: "C1", by: "controller", date: "2026-11-13", text: "Keputusan uji" } }))).toBe(true)
     expect(okCall(await s.call("studio_mission_update_row", { mission: MI, rows: [{ id: "1", status: "running" }] }))).toBe(true)
+    // 1.3.7 TM-1b (PV-09/B2): the declared output sits under deliverables/, not docs/ (the test below asserts nothing was exported to docs/<mission>)
+    mkdirSync(path.join(s.project, "deliverables", MI), { recursive: true })
+    writeFileSync(path.join(s.project, "deliverables", MI, "p.md"), "# Baris uji\n\nHasil uji.\n")
     const r2 = await s.call("studio_mission_update_row", { mission: MI, rows: [{ id: "1", status: "done", note: "selesai tanpa ekspor" }] })
     expect(errCode(r2)).toBe("OK")
 

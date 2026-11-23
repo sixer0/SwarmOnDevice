@@ -6,9 +6,10 @@
  * `PAGE_FILL_MIN` of the text block. The notice names the figure and gives advice; it is a notice, never a refusal,
  * and nothing here moves content: the automatic reflow is deferred to 1.3.8 (U7).
  *
- * Page geometry is input, not computed here: the DOCX engine has no layout, and the PDF bridge
- * (services/render/pdf.ts) does not expose per-page fill today. The render service passes the measured pages when it
- * has them (row 43 request to the render owner, file_requests.md).
+ * Page geometry is input, not computed here: the DOCX engine has no layout. Row 43b: the pages are measured from the
+ * printed PDF and the same job's HTML (services/render/pdf-page-fill.ts `pdfPageFills`); the render path calls
+ * `notePageFill` after the PDF print (services/render/pure/render.ts) and the studio_render wrapper reports the
+ * notices in its reply (src/mcp-host/verify/render-wrapper.ts).
  */
 import type { RenderContext } from "../../../contract";
 import type { WrapperLang } from "../../front/texts";

@@ -33,7 +33,7 @@ const ROOT: MissionWriteOptions = { autonomousMode: true }
 
 const tx = <T>(fn: (t: StoreTx) => T): Promise<T> => store.transaction(async (t) => fn(t))
 const KINDS: Record<string, string> = { "12": "gate", "11": "release" }
-const row = (id: string) => ({ id, phase: id === "11" ? "release" : "implementation", kind: KINDS[id] ?? "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string) => ({ id, phase: id === "11" ? "release" : "implementation", kind: KINDS[id] ?? "implementation", title: `Row ${id}`, agent: KINDS[id] === "gate" ? "controller" : "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
 const ROWS = Array.from({ length: 12 }, (_, i) => row(String(i + 1)))
 const draft = (id: string) => tx((t) => M.create(t, { id, title: `Mission ${id}`, type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: ROWS } as never, ROOT))
 

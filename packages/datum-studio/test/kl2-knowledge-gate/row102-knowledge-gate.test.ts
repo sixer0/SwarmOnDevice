@@ -33,6 +33,17 @@ const patch = (id: string, p: Record<string, unknown>) => store.transaction(asyn
 const done = (id: string, extra: Record<string, unknown> = {}) => patch(id, { status: "done", note: "tests pass", ...extra })
 const read = (id: string, path: string, domain?: string) => store.transaction(async (t) => M.markKnowledgeConsulted(t, id, "1", { path, ...(domain ? { domain } : {}) }))
 const rowOf = (id: string, r = "1") => M.get(id)!.mission.rows.find((x) => x.id === r)!
+// 1.3.7 (TM-1a): a passing close of these seeded rows now carries two more reply lines that are not about knowledge.
+// The rows declare the prose output `implementation/<id>.md` (_seed.ts row()), which no longer resolves to a checkable
+// file (OUTPUT_UNRESOLVED), and they close moments after they were started (fastClose; its seconds vary).
+const unresolved = (id: string) => `OUTPUT_UNRESOLVED: row ${id} declares no file or document this mission can check; closed unproven`
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+const closedOk = (id: string) => ({
+  id,
+  ok: true,
+  closed: [unresolved(id)],
+  message: expect.stringMatching(new RegExp(`^row ${id} closed \\d+\\.\\d s after it started \\(flagged fastClose\\); ${esc(unresolved(id))}$`)),
+})
 
 async function refused(p: Promise<unknown>, code: StoreErrorCode): Promise<{ message: string; details: Record<string, unknown> }> {
   try {
@@ -64,20 +75,20 @@ describe("row 102: KNOWLEDGE_NOT_CONSULTED at done", () => {
     const id = await fresh()
     expect((await read(id, NET)).marked).toBe(true)
     const r = await done(id)
-    expect(r.results[0]).toEqual({ id: "1", ok: true })
+    expect(r.results[0]).toEqual(closedOk("1"))
     expect(rowOf(id).status).toBe("done")
   })
 
   test("passes after a read of another file of a domain (domain named)", async () => {
     const id = await fresh()
     expect((await read(id, "04_KNOWLEDGE-CARDS/FIBER-OPTIC/REF-FO-007.md", "FIBER-OPTIC")).marked).toBe(true)
-    expect((await done(id)).results[0]).toEqual({ id: "1", ok: true })
+    expect((await done(id)).results[0]).toEqual(closedOk("1"))
   })
 
   test("passes with a valid one-line reason, stored on the row and in the mission record", async () => {
     const id = await fresh()
     const reason = "row only renames headings; no technical content is written"
-    expect((await done(id, { knowledgeReason: reason })).results[0]).toEqual({ id: "1", ok: true })
+    expect((await done(id, { knowledgeReason: reason })).results[0]).toEqual(closedOk("1"))
     expect(rowOf(id).status).toBe("done")
     expect(rowOf(id).knowledge).toEqual({ ...KNOWLEDGE, reason })
     expect(M.rowContract(id, "1").knowledge!.reason).toBe(reason)
@@ -87,7 +98,7 @@ describe("row 102: KNOWLEDGE_NOT_CONSULTED at done", () => {
     const id = await fresh()
     await patch(id, { knowledgeReason: "the library has no card for this vendor protocol" })
     expect(rowOf(id).knowledge!.reason).toBe("the library has no card for this vendor protocol")
-    expect((await done(id)).results[0]).toEqual({ id: "1", ok: true })
+    expect((await done(id)).results[0]).toEqual(closedOk("1"))
   })
 
   test("a refused done does not keep the reason of another refused part of the patch", async () => {
@@ -100,7 +111,7 @@ describe("row 102: KNOWLEDGE_NOT_CONSULTED at done", () => {
   test("empty knowledge (non-technical row) is never refused; a reason there is accepted and stores nothing", async () => {
     const id = await fresh()
     const r = await store.transaction(async (t) => M.updateRows(t, id, [{ id: "2", status: "done", note: "ok", knowledgeReason: "nothing to read" } as never]))
-    expect(r.results[0]).toEqual({ id: "2", ok: true })
+    expect(r.results[0]).toEqual(closedOk("2"))
     expect(rowOf(id, "2").knowledge).toBeUndefined()
   })
 
@@ -117,14 +128,14 @@ describe("row 102: KNOWLEDGE_NOT_CONSULTED at done", () => {
     expect(await read(id, FO)).toEqual({ marked: true, domains: ["FIBER-OPTIC"] })
     expect(rowOf(id).knowledge!.domains[0]!.consulted).toEqual([FO])
     expect(await read(id, FO)).toEqual({ marked: false, domains: [], reason: "already-marked" })
-    expect((await done(id)).results[0]).toEqual({ id: "1", ok: true })
+    expect((await done(id)).results[0]).toEqual(closedOk("1"))
   })
 
   test("a read while running counts through needs-review -> done", async () => {
     const id = await fresh()
     await read(id, FO)
     await patch(id, { status: "needs-review" })
-    expect((await patch(id, { status: "done", note: "reviewed" })).results[0]).toEqual({ id: "1", ok: true })
+    expect((await patch(id, { status: "done", note: "reviewed" })).results[0]).toEqual(closedOk("1"))
   })
 
   test("a reopened done row (done -> running with a decision) must read again or give a reason", async () => {

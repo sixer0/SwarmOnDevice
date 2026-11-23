@@ -163,7 +163,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<S> {
 }
 const code = (r: S) => (r.ok === false ? r.code : "OK")
 function row(id: string) {
-  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" }
+  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate" }
 }
 const MARKDOWN = [
   "# Kajian uji",

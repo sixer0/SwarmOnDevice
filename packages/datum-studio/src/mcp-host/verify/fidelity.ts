@@ -38,7 +38,9 @@
  * No browser, no network, no model: pure functions over bytes.
  */
 import { strFromU8, unzipSync } from "fflate"
-import { apparatusLabelRunText, CONTROL_FIELD_SHEETS_FIELD, controlRowsManualFields, controlRowsWithDocNumber, keyLineText } from "../../../vendor/src/lib/studio/engine/front/texts"
+import { APPARATUS_TEXT, apparatusLabelRunText, CONTROL_FIELD_SHEETS_FIELD, controlRowsManualFields, controlRowsWithDocNumber, keyLineText } from "../../../vendor/src/lib/studio/engine/front/texts"
+import { KEY_ROW_SEP } from "../../../vendor/src/lib/studio/engine/diagram/core/sheet"
+import { keyEntriesOf } from "../../../vendor/src/lib/studio/engine/html/tables/apparatus"
 import { parseMdLiteHtml } from "../../../vendor/src/lib/studio/engine/html/blocks/inline"
 import { blockRowsFromSnapshot } from "../../../vendor/src/lib/studio/services/revisions/rows"
 import type { DocMeta, Inline, NormDocSnapshot } from "../../../vendor/src/lib/studio/contract"
@@ -286,13 +288,55 @@ function collectSegments(node: unknown, out: Segment[], skipRows: boolean, langu
   const o = node as Record<string, unknown>
   const seg = inlineSegment(o, key, language)
   if (seg) out.push(seg)
+  // Swarm 1.3.7 W3F-1 (C51): a block with `keyEntries` prints its key in the sampled form (see keyRowEntrySegments).
+  const sampled = keyEntriesOf(o).length > 0
   for (const [k, v] of Object.entries(o)) {
     if (k === "text" || k === "runs" || SKIP_KEYS.has(k)) continue
     if (skipRows && k === "rows") continue
     if (front && FRONT_APPARATUS_KEYS.has(k)) continue
+    const entrySegs = sampled && k === "keyRow" ? keyRowEntrySegments(v, language) : null
+    if (entrySegs) {
+      out.push(...entrySegs)
+      continue
+    }
 
     if (v !== null && typeof v === "object") collectSegments(v, out, false, language, k === "inline" && key !== null ? key : k, front)
   }
+}
+
+/**
+ * Swarm 1.3.7 W3F-1 (C51, wave-3 checkpoint NEW-3). Since rows 84/85 (F3) a diagram block whose compose wrote
+ * `keyEntries` prints its key row in the sampled form, not as the one `keyRow` string of 1.3.6:
+ * - HTML (html/tables/apparatus.ts `keyEntriesHtml`): label `APPARATUS_TEXT.key` in mixed case ("Keterangan", printed
+ *   in caps by CSS), then one span per entry (sample svg, then the label worded by `keyLineText` in ID), with no
+ *   " · " separator between the entries;
+ * - DOCX (docx/figures/figure.ts `keyEntriesRowXml`): "KETERANGAN  " / "KEY  ", then per entry an optional mark glyph
+ *   run ("◇ ") and `keyLineText(label)`, entries joined by `KEY_ROW_SEP`.
+ * The stored `keyRow` stays the expectation of record (compose's `blockKeyRow`: authored rows plus the automatic
+ * symbol rows, worded in the document language), split at `KEY_ROW_SEP` into one ordered segment per entry. So the
+ * separators and the samples, which carry no submitted text, are not expected, while every entry text still is: an
+ * entry missing from the output (or from the `keyEntries` the page draws) stays TEXT_CHANGED.
+ * Returns null when `keyRow` is not an Inline (the generic walk then handles it as before).
+ */
+function keyRowEntrySegments(keyRow: unknown, language: string): Segment[] | null {
+  if (!keyRow || typeof keyRow !== "object") return null
+  const o = keyRow as Record<string, unknown>
+  const raw = Array.isArray(o.runs)
+    ? (o.runs as Array<{ t?: unknown }>).map((r) => (typeof r?.t === "string" ? r.t : " ")).join("")
+    : typeof o.text === "string"
+      ? o.text
+      : null
+  if (raw === null) return null
+  const lang = language === "EN" ? "EN" : "ID"
+  const lead = /^\s*(keterangan|kunci|key)\b/i.exec(raw)
+  const word = APPARATUS_TEXT.key[lang]
+  // The label is engine apparatus wording (a stored legacy KUNCI prints as today's label), never submitted content.
+  const label = lead ? [segment(lead[1], lead[1].toUpperCase(), word, word.toUpperCase())] : []
+  const entries = (lead ? raw.slice(lead[0].length) : raw)
+    .split(KEY_ROW_SEP)
+    .map((part) => segment(normalizeFidelityText(part), normalizeFidelityText(keyLineText(part, lang)), normalizeFidelityText(apparatusLabelRunText(part, lang))))
+    .filter((s) => s.visible.length > 0)
+  return [...label, ...entries]
 }
 
 interface ExpectedCell {

@@ -27,7 +27,7 @@ type S = Record<string, any>
 const logged: Array<{ level: string; source: string; message: string; context?: Record<string, unknown> }> = []
 const log = (level: string, source: string, message: string, context?: Record<string, unknown>) => void logged.push({ level, source, message, context })
 const session = { sessionId: "mcp-101", agentId: "swarm", fileRoot: "/private/tmp/claude-501/row101", attested: true as const }
-const row = (id: string, title: string) => ({ id, phase: "implementation", kind: "implementation", title, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string, title: string) => ({ id, phase: "implementation", kind: "implementation", title, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass" })
 const U1 = { id: "U1", by: "user", date: "2026-11-17", text: "User approves the blueprint" }
 const textOf = (res: { content: unknown }) => (res.content as Array<{ text?: string }>).map((c) => c.text ?? "").join("\n")
 function tools(libraryRoot: string | null) {

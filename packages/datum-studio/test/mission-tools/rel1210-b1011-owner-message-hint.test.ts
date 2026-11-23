@@ -44,7 +44,7 @@ const PERSON_ONLY =
   "only the person answers as the person, in Mission Control in the Swarm app: ask with studio_mission_request_decision and wait for the answer; only when Swarm's autonomous mode is on may you record your own C<n> decision (by: controller, autonomous: true)"
 /** S10-39: words the owner hint must never contain. */
 const FORBIDDEN = ["from: owner", 'from: "owner"', "by: user", "as the person", "answer as yourself"]
-const ROW1 = { id: "1", phase: "implementation", kind: "implementation", title: "Row 1", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "implementation/1.md", verification: "tests pass" }
+const ROW1 = { id: "1", phase: "implementation", kind: "implementation", title: "Row 1", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "05_implementation/1.md", verification: "tests pass" }
 
 let mod: S
 let store: S

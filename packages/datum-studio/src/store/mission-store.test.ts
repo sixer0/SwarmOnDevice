@@ -252,7 +252,9 @@ describe("approve, dependencies and status transitions", () => {
     const ok = await tx((t) => M.updateRows(t, FR, [{ id: "3", status: "running" }]))
     expect(ok.changed).toEqual(["3"])
     expect(M.get(FR)!.mission.status).toBe("running") // approved -> running with the first running row
-    await tx((t) => M.updateRows(t, FR, [{ id: "1", status: "running" }, { id: "1", status: "needs-review" }, { id: "1", status: "done" }]))
+    // 1.3.7 (TM-1a, pin_debt l.78, B2 DONE_WITHOUT_START): the start and the close are two jobs
+    await tx((t) => M.updateRows(t, FR, [{ id: "1", status: "running" }]))
+    await tx((t) => M.updateRows(t, FR, [{ id: "1", status: "needs-review" }, { id: "1", status: "done" }]))
     const r2 = await tx((t) => M.updateRows(t, FR, [{ id: "2", status: "running" }]))
     expect(r2.ready).toEqual([])
     const g = M.get(FR)!
@@ -270,15 +272,18 @@ describe("approve, dependencies and status transitions", () => {
     await refused("dep on unknown row", tx((t) => M.updateRows(t, FR, [{ id: "4", set: { deps: ["77:B"] } }], { decision: "C1" })), "DEP_UNKNOWN")
     const cyc = await refused("B cycle", tx((t) => M.updateRows(t, FR, [{ id: "1", set: { deps: ["4:B"] } }], { decision: "C1" })), "DEP_CYCLE")
     expect(cyc.cycle).toEqual(["1", "4", "2", "1"])
-    await refused("structural change without decision", tx((t) => M.updateRows(t, FR, [{ id: "4", set: { title: "Review all" } }])), "DECISION_REQUIRED")
+    // 1.3.7 (TM-1a, pin_debt l.77, B5): title is locked after approval (ROW_REWRITE_REFUSED with or without a decision),
+    // so the structural change that needs a decision is a settable field: verification.
+    await refused("locked field after approval", tx((t) => M.updateRows(t, FR, [{ id: "4", set: { title: "Review all" } }], { decision: "C1" })), "ROW_REWRITE_REFUSED")
+    await refused("structural change without decision", tx((t) => M.updateRows(t, FR, [{ id: "4", set: { verification: "review of all rows passes" } }])), "DECISION_REQUIRED")
     await refused("add row after approval without decision", tx((t) => M.updateRows(t, FR, [{ id: "5", add: row("5", "release", "release") }])), "DECISION_REQUIRED")
     await tx((t) => M.updateRows(t, FR, [{ id: "5", add: row("5", "release", "release", { deps: ["4:B"] }) }], { decision: "C1" }))
     await refused("drop a row others B-depend on", tx((t) => M.updateRows(t, FR, [{ id: "4", status: "dropped", note: "not needed" }], { decision: "C1" })), "DEP_DROPPED")
     await refused("drop without note", tx((t) => M.updateRows(t, FR, [{ id: "5", status: "dropped" }], { decision: "C1" })), "SCHEMA_INVALID")
-    const changed = await tx((t) => M.updateRows(t, FR, [{ id: "4", set: { title: "Review rows 2 and 3" }, note: "scope narrowed" }], { decision: "C1" }))
+    const changed = await tx((t) => M.updateRows(t, FR, [{ id: "4", set: { verification: "review of rows 2 and 3 passes" }, note: "scope narrowed" }], { decision: "C1" }))
     expect(changed.changed).toEqual(["4"])
     const r4 = M.get(FR)!.mission.rows.find((r) => r.id === "4")!
-    expect([r4.title, r4.note, r4.decision]).toEqual(["Review rows 2 and 3", "scope narrowed", "C1"])
+    expect([r4.verification, r4.note, r4.decision]).toEqual(["review of rows 2 and 3 passes", "scope narrowed", "C1"])
   })
 
   test("invalid transitions are STATUS_TRANSITION {from, to, allowed}; paused mission: no row may go running", async () => {
@@ -294,16 +299,11 @@ describe("approve, dependencies and status transitions", () => {
     await tx((t) => M.setStatus(t, FR, "running"))
     const open = await refused("done with open rows", tx((t) => M.setStatus(t, FR, "done")), "MISSION_ROWS_OPEN")
     expect(open.rows).toEqual(["4", "5"])
-    await tx((t) =>
-      M.updateRows(t, FR, [
-        { id: "4", status: "running" },
-        { id: "4", status: "needs-review" },
-        { id: "4", status: "done" },
-        { id: "5", status: "running" },
-        { id: "5", status: "needs-review" },
-        { id: "5", status: "done" },
-      ]),
-    )
+    // 1.3.7 (TM-1a, pin_debt l.78, B2 DONE_WITHOUT_START): each row is closed in a later job than its start
+    await tx((t) => M.updateRows(t, FR, [{ id: "4", status: "running" }]))
+    await tx((t) => M.updateRows(t, FR, [{ id: "4", status: "needs-review" }, { id: "4", status: "done" }]))
+    await tx((t) => M.updateRows(t, FR, [{ id: "5", status: "running" }]))
+    await tx((t) => M.updateRows(t, FR, [{ id: "5", status: "needs-review" }, { id: "5", status: "done" }]))
     const done = await tx((t) => M.setStatus(t, FR, "done"))
     expect([done.from, done.to]).toEqual(["running", "done"])
     await refused("write to a done mission", tx((t) => M.recordDecision(t, FR, { id: "C2", by: "controller", date: "2026-11-07", text: "late" })), "MISSION_CLOSED")
@@ -359,8 +359,13 @@ const RS = "2026-11-07_research-c57"
 
 describe("C57 entities", () => {
   test("a decision request with two options + recommended blocks its row until answered once", async () => {
-    await tx((t) => M.create(t, mission(RS, "research", [row("1", "research", "research"), row("2", "synthesis", "synthesis", { deps: ["1:C"] })], { decisions: [U1] }), PERSON))
+    // 1.3.7 (TM-1a, pin_debt l.114, PV-02): a synthesis row depends :B on its research row, so the research row is
+    // finished first (start, then close in a later job); the open request is then the only thing that holds row 2.
+    await tx((t) => M.create(t, mission(RS, "research", [row("1", "research", "research"), row("2", "synthesis", "synthesis", { deps: ["1:B"] })], { decisions: [U1] }), PERSON))
     await tx((t) => M.approve(t, RS, "U1"))
+    await tx((t) => M.updateRows(t, RS, [{ id: "1", status: "running" }]))
+    await tx((t) => M.updateRows(t, RS, [{ id: "1", status: "done", note: "sources collected" }]))
+    expect(M.get(RS)!.derived.ready).toEqual(["2"])
     const req = await tx((t) =>
       M.requestDecision(
         t,
@@ -380,7 +385,7 @@ describe("C57 entities", () => {
       ),
     )
     expect([req.status, req.recommended, req.blockingRows]).toEqual(["open", "A", ["2"]])
-    expect(M.get(RS)!.derived.ready).toEqual(["1"])
+    expect(M.get(RS)!.derived.ready).toEqual([]) // TM-1a: was ["1"] (row 1 open under :C); row 2 is held by the request
     await refused("blocked row starts while the request is open", tx((t) => M.updateRows(t, RS, [{ id: "2", status: "running" }])), "DECISION_PENDING")
     await refused("answer with an option not offered", tx((t) => M.answerDecision(t, RS, "D-07", { option: "C", by: "user", decisionId: "U2" })), "OPTION_UNKNOWN")
     await refused("request with one option", tx((t) => M.requestDecision(t, RS, { id: "D-08", question: "q", options: [{ id: "A", label: "a", consequence: "c" }] })), "SCHEMA_INVALID")
@@ -408,7 +413,7 @@ describe("C57 entities", () => {
     ])
     const got = M.get(RS)!.derived
     expect([got.checkpoints["2"]!.n, got.checkpoints["2"]!.m]).toEqual([3, 4])
-    expect(got.progress).toEqual({ done: 0, total: 2 }) // mission progress is rows, not checkpoints
+    expect(got.progress).toEqual({ done: 1, total: 2 }) // mission progress is rows, not checkpoints (TM-1a: row 1 is done, row 2 at 3/4 is not)
     const msgs = M.listMessages(RS)
     expect(msgs.map((m) => `${m.from}>${m.to}:${m.kind}:${m.text}`)).toEqual([
       "controller>agent:instruction:Use source A only",

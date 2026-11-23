@@ -49,7 +49,7 @@ async function call(name: string, args: S): Promise<S & { text: string }> {
   const r = await swarm.callTool({ name, arguments: args })
   return { ...(r.structuredContent as S), text: (r.content as Array<{ text: string }>)[0]?.text ?? "" }
 }
-const row = (id: string, over: S = {}) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", ...over })
+const row = (id: string, over: S = {}) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", ...over })
 const mission = (id: string, rows: S[]) => ({ id, title: "Row 169", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows })
 
 beforeAll(async () => {

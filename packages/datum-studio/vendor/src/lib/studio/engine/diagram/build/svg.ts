@@ -65,7 +65,9 @@ import {
   type BandOptions,
   figureSourceText,
   type FigureBands,
+  keyDefaultRowsDroppedNote,
   keyLayoutNote,
+  keyLegacyFallbackEntries,
   keySampleFallbackEntries,
   keySampleTextOnlyNote,
   noteBandLines,
@@ -821,16 +823,31 @@ function withPoolNotes(s: StudioDiagramV1, r: DiagramSvgResult): DiagramSvgResul
  * Swarm 1.3.7 IP-3a (decision C41): one render; when the sampled key makes the figure refuse (`DATUM-33-pita`) and the
  * text-only key may fit, render once more with the text-only key and add the KEY_SAMPLE_TEXT_ONLY notice. A refusal of
  * the retry (the text key does not fit either) is the figure's refusal. core/estimate.ts applies the same fallback.
+ * W3F-3 (C51, principle C21/C41): when the text key is refused too (or there is no text fallback), one last render with
+ * the 1.3.6 key (author and symbol rows, without the automatic default rows; `keyLegacyFallbackEntries`) and the
+ * KEY_DEFAULT_ROWS_DROPPED notice, so a figure that fitted in 1.3.6 still fits. Its refusal is the figure's refusal.
  */
 function buildOnce(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramBuildDeps): DiagramSvgResult {
+  const withNote = (r: DiagramSvgResult, note: DiagramGeometryIssue): DiagramSvgResult => ({ ...r, report: { ...r.report, geometry: [...(r.report.geometry ?? []), note] } });
+  const legacy = (err: unknown): DiagramSvgResult => {
+    const o = bandOptionsOf(s, opts, resolveDiagramGrid(opts.grid));
+    const entries = keyLegacyFallbackEntries(s, o, err);
+    if (!entries || !(err instanceof DiagramOverCapacity)) throw err;
+    return withNote(buildOnceWith(s, opts, deps, entries), keyDefaultRowsDroppedNote(s, o, err));
+  };
   try {
     return buildOnceWith(s, opts, deps);
   } catch (e) {
     const grid = resolveDiagramGrid(opts.grid);
     const textOnly = keySampleFallbackEntries(s, bandOptionsOf(s, opts, grid), e);
-    if (!textOnly || !(e instanceof DiagramOverCapacity)) throw e;
-    const r = buildOnceWith(s, opts, deps, textOnly);
-    return { ...r, report: { ...r.report, geometry: [...(r.report.geometry ?? []), keySampleTextOnlyNote(e)] } };
+    if (!textOnly || !(e instanceof DiagramOverCapacity)) return legacy(e);
+    let r: DiagramSvgResult;
+    try {
+      r = buildOnceWith(s, opts, deps, textOnly);
+    } catch (e2) {
+      return legacy(e2);
+    }
+    return withNote(r, keySampleTextOnlyNote(e));
   }
 }
 
@@ -1242,9 +1259,25 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
       // Swarm 1.3.7 row 69: notices of this render (KEY_LAYOUT, TIER_NUMBER_DROPPED); `buildDiagramSvgWith` carries them
       // past the fit pass into `report.geometry`.
       // Row 86: plus validateSpec's DATUM-40/41 REPORT entries (C28).
-      ...(buildNotices(bands, place, vIssues).length ? { geometry: buildNotices(bands, place, vIssues) } : {}),
+      // W3F-4 (C57): plus CAPTION_WRAP when the title wrapped outside the fit pass (`captionWrapNote`).
+      ...(buildNotices(bands, place, vIssues, fitOn ? undefined : captionWrapNote(capLines.length, srcLines.length, W)).length
+        ? { geometry: buildNotices(bands, place, vIssues, fitOn ? undefined : captionWrapNote(capLines.length, srcLines.length, W)) }
+        : {}),
     },
   };
+}
+
+/**
+ * Swarm 1.3.7 W3F-4 (C57, F102-2): the title band now wraps in every render (core/bands.ts `textBand`), so a long title
+ * no longer needs the fit pass, whose `diagramFitNote("CAPTION_WRAP", ...)` is the only place the notice was written.
+ * Outside the fit pass the render carries the same REPORT itself (same checkId, detail and suggest, so a fit render's
+ * note and this one are one entry); undefined when caption and SUMBER are one line each, as before.
+ */
+function captionWrapNote(capLines: number, srcLines: number, W: number): DiagramGeometryIssue | undefined {
+  if (capLines + srcLines <= 2) return undefined;
+  const suggest = "persingkat judul gambar (maks ~100 karakter)";
+  const detail = `caption ${capLines} baris, SUMBER ${srcLines} baris (dibungkus ke lebar ${W} mm)`;
+  return { checkId: "CAPTION_WRAP", status: "REPORT", detail: `${detail}; saran: ${suggest}`, suggest };
 }
 
 /** Row 96 (F3): sample box height (corpus 6 x 3 mm; html/tables/apparatus.ts `KEY_SAMPLE_H_MM`). */
@@ -1326,8 +1359,8 @@ function furnitureBands(b: FigureBands): NonNullable<NonNullable<DiagramBuildRep
 }
 
 /** Row 69: REPORT notices of one render: KEY_LAYOUT (key on more than one line) and row 98b's TIER_NUMBER_DROPPED. */
-function buildNotices(b: FigureBands, place: Placement, vIssues: readonly LintIssue[] = []): DiagramGeometryIssue[] {
-  return [keyLayoutNote(b.key), tierNumberingNote((place.layout as TierLabelLayoutExtras).tierBand)]
+function buildNotices(b: FigureBands, place: Placement, vIssues: readonly LintIssue[] = [], captionWrap?: DiagramGeometryIssue): DiagramGeometryIssue[] {
+  return [captionWrap, keyLayoutNote(b.key), tierNumberingNote((place.layout as TierLabelLayoutExtras).tierBand)]
     .flatMap((n): DiagramGeometryIssue[] => (n ? [n] : []))
     .concat(specNotices(vIssues));
 }

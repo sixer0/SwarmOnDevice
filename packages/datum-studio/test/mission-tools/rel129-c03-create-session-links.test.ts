@@ -49,7 +49,7 @@ async function call(name: string, args: S, meta?: S): Promise<S & { text: string
   return { ...(r.structuredContent as S), text: (r.content as Array<{ text: string }>).map((c) => c.text).join("\n") }
 }
 const withCaller = { "studio/callerSession": CALLER }
-const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass" })
 const mission = (id: string, sessions: S[]) => ({ id, title: "Rel 1.2.9 C03", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [row("1")], sessions })
 const linksOf = async (id: string) => ((await call("studio_mission_get", { mission: id })).mission.sessions as S[]).map((s) => `${s.client}:${s.ref}`).sort()
 const notesOf = (r: S) => (r.sessionNotes ?? []) as string[]

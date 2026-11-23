@@ -137,11 +137,14 @@ const FIXTURE_TYPE: Record<string, OldType> = { ...Object.fromEntries(OLD_TYPES.
 /** A running mission with rows in every status (spec D 6.2 step 1); used for M-run-<type> and the T6 design mission. */
 async function buildRunning(s: Store, id: string, type: string, rows: Array<[string, MissionRowInput["kind"]]>, lock: string, request: boolean) {
   const M = s.missions
-  await tx(s, (t) => M.create(t, mission(id, type, rows.map(([p, k], i) => row(String(i + 1), p, k, i === 5 ? { deps: ["1:B"] } : {})), { decisions: [U1, C1] }), PERSON))
+  // 1.3.7 (TM-1a): this tree's MissionStore builds the fixture, so it follows the 1.3.7 plan rules where they refuse
+  // the 1.3.6 call shape: the gate row's agent is controller (PV-07), and row 1 is closed in a later job than its
+  // start (DONE_WITHOUT_START). The stored content is still a mission a 1.3.5/1.3.6 store writes and reads.
+  await tx(s, (t) => M.create(t, mission(id, type, rows.map(([p, k], i) => row(String(i + 1), p, k, { ...(i === 5 ? { deps: ["1:B"] } : {}), ...(k === "gate" ? { agent: "controller" } : {}) })), { decisions: [U1, C1] }), PERSON))
   await tx(s, (t) => M.approve(t, id, "U1"))
+  await tx(s, (t) => M.updateRows(t, id, [{ id: "1", status: "running" }]))
   await tx(s, (t) =>
     M.updateRows(t, id, [
-      { id: "1", status: "running" },
       { id: "1", status: "done", note: "fixture: done" },
       { id: "2", status: "running" },
       { id: "2", status: "needs-review" },
@@ -179,7 +182,8 @@ async function buildStageA(lib: StoreLib, dir: string) {
   await tx(s, (t) => M.setStatus(t, M_PAUSED, "paused", { note: "fixture: owner pause" }))
   await tx(s, (t) => M.create(t, mission(M_DONE, "research", [row("1", "identification", "intake")], { decisions: [U1] }), PERSON))
   await tx(s, (t) => M.approve(t, M_DONE, "U1"))
-  await tx(s, (t) => M.updateRows(t, M_DONE, [{ id: "1", status: "running" }, { id: "1", status: "done", note: "fixture: done" }]))
+  await tx(s, (t) => M.updateRows(t, M_DONE, [{ id: "1", status: "running" }]))
+  await tx(s, (t) => M.updateRows(t, M_DONE, [{ id: "1", status: "done", note: "fixture: done" }])) // TM-1a: later job
   await tx(s, (t) => M.setStatus(t, M_DONE, "done"))
   await tx(s, (t) => M.create(t, mission(M_CANCELLED, "document", [row("1", "brief", "intake")], { decisions: [U1, C1] }), PERSON))
   await tx(s, (t) => M.setStatus(t, M_CANCELLED, "cancelled", { decision: "C1" }))

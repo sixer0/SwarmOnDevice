@@ -58,7 +58,7 @@ async function call(name: string, args: S, opts: { c?: Client; meta?: S } = {}):
   const r = await (opts.c ?? swarm).callTool({ name, arguments: args, ...(opts.meta ? { _meta: opts.meta } : {}) })
   return { ...(r.structuredContent as S), text: (r.content as Array<{ text: string }>).map((c) => c.text).join("\n") }
 }
-const row = (id: string, over: S = {}) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", ...over })
+const row = (id: string, over: S = {}) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", ...over })
 const mission = (id: string, over: S = {}) => ({ id, title: "Row 188", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [row("1"), row("2")], ...over })
 const sessionsOf = async (id: string) => ((await call("studio_mission_get", { mission: id })).mission.sessions as S[]).map((s) => `${s.client}:${s.ref}`)
 

@@ -12,7 +12,6 @@
 import type { StudioDiagramV1 } from "../../../contract";
 import { measure, wrap } from "../../chart/core/textfit";
 import { DiagramOverCapacity } from "../../figure-capacity";
-import { diagramFitActive } from "../fit/state";
 import { DiagramDefect } from "./defect";
 import { type KeyEntry, autoKeyEntries, keyGroupRefusal } from "./key"; // key.ts reads bands.ts constants only inside functions: the cycle is safe
 import { KEY_ROW_SEP, drawsSvgKeyRow, legendRows } from "./sheet";
@@ -180,7 +179,7 @@ const SUGGEST = Object.freeze({
 
 /**
  * U5: reserve the title, notes, key and source bands of a figure from the spec alone, before any node is placed.
- * Pure (reads the fit switch like `footLines`); build and estimate call it with the same options. Throws
+ * Pure (W3F-4: no longer reads the fit switch; title and source wrap in every render); build and estimate call it with the same options. Throws
  * `DiagramOverCapacity` (`DATUM-33-pita`) when a band cannot be printed whole: a key group over 7 symbols, a key
  * over 6 lines, a label word wider than its cell, a title over 4 lines. Never cuts or drops text.
  */
@@ -337,10 +336,7 @@ export const KEY_SAMPLE_TEXT_ONLY = "KEY_SAMPLE_TEXT_ONLY" as const;
  * the retry throws its own `DATUM-33-pita`.
  */
 export function keySampleFallbackEntries(spec: StudioDiagramV1, o: BandOptions, err: unknown): KeyEntry[] | undefined {
-  if (o.keyEntries !== undefined || !(err instanceof DiagramOverCapacity)) return undefined;
-  const d = err.details as { checkId?: string; band?: string; reason?: string };
-  if (d.checkId !== BAND_OVERFLOW_CHECK || d.reason === "entries") return undefined;
-  if (d.band !== "key" && d.reason !== "height") return undefined;
+  if (!keyFallbackApplies(o, err)) return undefined;
   const entries = sampledKeyEntries(spec, o.keyRowText, o.keyLang);
   if (!entries.some((e) => e.sample.kind !== "none")) return undefined;
   return entries.map((e) => (e.sample.kind === "none" ? e : { ...e, sample: { kind: "none" as const } }));
@@ -354,6 +350,58 @@ export function keySampleTextOnlyNote(err: DiagramOverCapacity): { checkId: type
     status: "REPORT",
     detail: `kunci dicetak tanpa contoh garis/kotak: dengan contoh, pita ${d.band ?? "kunci"} tidak muat (${d.reason ?? "?"}: ${d.measured ?? "?"} > ${d.limit ?? "?"}); teks kunci tetap utuh`,
     suggest: SUGGEST.key,
+  };
+}
+
+/** The gate both key fallbacks share: a band refusal (not the OQ-8 group cap) of the key, or of any band for height. */
+function keyFallbackApplies(o: BandOptions, err: unknown): err is DiagramOverCapacity {
+  if (o.keyEntries !== undefined || !(err instanceof DiagramOverCapacity)) return false;
+  const d = err.details as { checkId?: string; band?: string; reason?: string };
+  if (d.checkId !== BAND_OVERFLOW_CHECK || d.reason === "entries") return false;
+  return d.band === "key" || d.reason === "height";
+}
+
+/** Notice code (REPORT) of a figure whose automatic default key rows were left out so the 1.3.6 key fits (W3F-3). */
+export const KEY_DEFAULT_ROWS_DROPPED = "KEY_DEFAULT_ROWS_DROPPED" as const;
+
+/** The key rows 1.3.6 printed (`legendRows` 1.3.6: author rows plus library symbol rows), text-only. */
+function legacyKeyEntries(entries: readonly KeyEntry[]): KeyEntry[] {
+  return entries
+    .filter((e) => e.labelSource === "author" || e.group === "symbols")
+    .map((e) => (e.sample.kind === "none" ? e : { ...e, sample: { kind: "none" as const } }));
+}
+
+/**
+ * Swarm 1.3.7 W3F-3 (decision C51, principle C21/C41: the automatic key must not reduce 1.3.6 capacity). The row 87
+ * automatic key adds default rows (line, box and mark meanings the author did not label) that 1.3.6 never printed, and
+ * each costs a whole lattice row: a figure that filled its height in 1.3.6 (e.g. a 10-row graph at 242.89 mm against
+ * 247 mm) was refused `DATUM-33-pita` even with the text-only key. When the text-only fallback (`keySampleFallbackEntries`)
+ * is refused too, or does not apply, this returns the 1.3.6 key for one last try: the author's rows and the library
+ * symbol rows, text-only, without the default rows ([] = no key band when 1.3.6 printed none). Undefined = no fallback
+ * (same gate as C41, or nothing would be left out). build/svg.ts and core/estimate.ts both call it, so estimate == build.
+ */
+export function keyLegacyFallbackEntries(spec: StudioDiagramV1, o: BandOptions, err: unknown): KeyEntry[] | undefined {
+  if (!keyFallbackApplies(o, err)) return undefined;
+  const entries = sampledKeyEntries(spec, o.keyRowText, o.keyLang);
+  const kept = legacyKeyEntries(entries);
+  return kept.length < entries.length ? kept : undefined;
+}
+
+/** W3F-3: the REPORT notice of a figure printed with the 1.3.6 key (`keyLegacyFallbackEntries`), naming the rows left out. */
+export function keyDefaultRowsDroppedNote(
+  spec: StudioDiagramV1,
+  o: BandOptions,
+  err: DiagramOverCapacity,
+): { checkId: typeof KEY_DEFAULT_ROWS_DROPPED; status: "REPORT"; detail: string; suggest: string } {
+  const d = err.details as { reason?: string; measured?: number; limit?: number };
+  const entries = sampledKeyEntries(spec, o.keyRowText, o.keyLang);
+  const kept = new Set(legacyKeyEntries(entries).map((e) => e.label));
+  const left = entries.filter((e) => !kept.has(e.label)).map((e) => e.label);
+  return {
+    checkId: KEY_DEFAULT_ROWS_DROPPED,
+    status: "REPORT",
+    detail: `baris kunci otomatis tidak dicetak: ${left.join(", ")}; dengan baris itu gambar tidak muat (${d.reason ?? "?"}: ${d.measured ?? "?"} > ${d.limit ?? "?"}); baris kunci penulis dan simbol tetap utuh (kapasitas 1.3.6)`,
+    suggest: "isi legend[] dengan {symbol, label} untuk makna yang perlu dijelaskan, atau pecah gambar",
   };
 }
 
@@ -402,14 +450,18 @@ function notesBand(s: Pick<StudioDiagramV1, "notes">, W: number, label: string):
 }
 
 /**
- * Title and source: one line; while the fit pass is active (as `footLines`, build/footwrap.ts) a line wider than
- * the sheet wraps to at most `maxLines` lines, else it is refused (`lines`, or `word` when one word is wider than
- * the sheet). Outside the fit pass the line stays one line (1.3.6; the geometry lint then triggers the fit pass).
+ * Title and source: one line; a line wider than the sheet wraps to at most `maxLines` lines, else it is refused
+ * (`lines`, or `word` when one word is wider than the sheet). W3F-4 (C57, owner decision U5 "wrap, then grow, then
+ * refuse; never cut"; finding F102-2; controller ruling W3F4-1 for the source) wraps in every render, fit pass or not.
+ * Before, the wrap ran only in the fit pass (as `footLines`, build/footwrap.ts): a fit pass that was refused
+ * (DATUM-33-pita) left build/autofit.ts with the first render, whose one-line title or SUMBER ran past the sheet edge
+ * and was clipped by the viewBox (only GEOM_TEXT_OUTSIDE). Now the first render already carries the wrapped lines, so
+ * the figure either grows to hold them or is refused (`assertBandsFit`, reason height). A line that fits is unchanged.
  */
 function textBand(kind: "title" | "source", text: string, roleName: "caption" | "source_line", W: number, maxLines: number, family: string): BandPlan {
   const pt = role(roleName).size;
   const maxW = W - 0.5;
-  if (!diagramFitActive() || measure(text, pt) <= maxW) return plan(kind, [text], ["pack"]);
+  if (measure(text, pt) <= maxW) return plan(kind, [text], ["pack"]);
   const tried: BandEscape[] = ["pack", "wrap", "grow", "refuse"];
   const wide = text.split(/\s+/).find((w) => measure(w, pt) > maxW + 1e-9);
   if (wide !== undefined) {

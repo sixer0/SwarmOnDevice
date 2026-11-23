@@ -156,6 +156,10 @@ describe("row 20 AC-T15-2..4: DELIVERABLE_NOT_BOUND, then the existing gate", ()
     expect(rowOf(m, "3").output).toBe(RD.OUTPUT_DEFAULT)
     const r = await move(m, "3", "needs-review")
     expect(r.changed).toEqual(["3"])
+    // 1.3.7 (TM-1a, pin_debt l.116): row 4 is planned under 1.3.7, so the document its output names (row 2's key) is
+    // now checked to exist (F3, else OUTPUT_MISSING). Bind row 2's document to the mission, as studio_write does; row 4
+    // still names no key of its own, so it still moves without DELIVERABLE_NOT_BOUND, which is what this test proves.
+    await tx((t) => seedDocument(t, { mission: m, docKey: "row-2-doc" }))
     for (const id of ["4", "5", "6"]) expect((await move(m, id, "done")).changed).toEqual([id])
   })
 

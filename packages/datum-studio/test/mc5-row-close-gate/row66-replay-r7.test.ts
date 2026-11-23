@@ -116,7 +116,9 @@ describe("row 66 replay R7 through the new gate", () => {
       expect(o.result).toMatchObject({ id: "4", ok: true, awaitingHumanCheck: { checks: ["labels_verified"], figures: ["2.1.2", "2.2.2", "3.1.2", "3.2.2"] } })
       expect(o.rowAfter).toMatchObject({ status: "done", awaitingHumanCheck: { checks: ["labels_verified"] } })
       expect((o.rowAfter!.awaitingHumanCheck as Rec).clearedBy).toBeUndefined()
-      expect(o.result!.closed).toBeUndefined() // verified PDF and HTML exist: nothing to note about the layout file
+      // verified PDF and HTML exist: nothing to note about the layout file. 1.3.7 (TM-1a): the only note left is the
+      // output-resolution line, because the seeded row declares the prose output `implementation/4.md` (_seed.ts row()).
+      expect(o.result!.closed).toEqual(["OUTPUT_UNRESOLVED: row 4 declares no file or document this mission can check; closed unproven"])
     }
     const last = of(U1, "4")[1]!
     console.log(`[row66 replay] u1 row 4, call 2/2 (${last.time}): CLOSED ${JSON.stringify(last.result)}\n  row after: status ${last.rowAfter!.status}, awaitingHumanCheck ${JSON.stringify(last.rowAfter!.awaitingHumanCheck)}`)

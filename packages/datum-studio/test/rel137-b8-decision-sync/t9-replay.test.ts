@@ -46,7 +46,7 @@ const clockAt = (ms: number) => {
 }
 
 const KINDS: Record<string, string> = { "40": "release", "39": "gate" }
-const row = (id: string): MissionRowInput => ({ id, phase: id === "40" ? "release" : "implementation", kind: (KINDS[id] ?? "implementation") as MissionRowInput["kind"], title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string): MissionRowInput => ({ id, phase: id === "40" ? "release" : "implementation", kind: (KINDS[id] ?? "implementation") as MissionRowInput["kind"], title: `Row ${id}`, agent: KINDS[id] === "gate" ? "controller" : "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
 const ROWS = Array.from({ length: 40 }, (_, i) => row(String(i + 1)))
 const mission = (id: string): NewMission => ({ id, title: `T9 ${id}`, type: "feature-release", owner: "master-controller", project: { dir: path.join(RUN, "project") }, rows: ROWS })
 

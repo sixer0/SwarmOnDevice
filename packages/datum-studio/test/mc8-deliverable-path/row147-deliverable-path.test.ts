@@ -2,7 +2,8 @@
 //
 // S9: one deliverable path rule (src/store/mission/deliverable-path.ts) for the done gate, the copier and the panel. A
 // symbolic link at `deliverables/` or `deliverables/<mission>/` whose target holds files with the right sha256 is
-// refused by all three alike (before: the gate passed it, the panel showed the file as present).
+// refused by all three alike (before: the gate passed it, the panel showed the file as present). 1.3.7 TM-1c: the
+// links are now at the copier's folder, `docs/<mission>/` and `docs/<mission>/11_deliverables/` (row 62).
 // M1 (copy time): the render hook copies only into a project folder that is the calling session's folder or inside it.
 // S6: `mayClose` on the deliverables projection is the store's whole done verdict (output, project copy, knowledge).
 // Real SqliteStudioStore with missionGuard: true (row 66's seeding helper, read-only); no port, no render engine.
@@ -43,13 +44,16 @@ async function deliverable(m: string, r: string) {
     return { ...d, docNumber: t.get<{ doc_number: string }>("SELECT doc_number FROM document WHERE id = ?", [d.documentId])!.doc_number }
   })
 }
-/** The file written into `folder` (a real folder somewhere) and the row item that names it under deliverables/<m>/. */
-async function record(m: { id: string }, r: string, d: { documentId: string; docNumber: string; revisionNo: number }, folder: string): Promise<RowDeliverable> {
+/**
+ * The file written into `folder` (a real folder somewhere) and the row item that names it under `base` (the legacy
+ * deliverables/<m>/ by default; TM-1c passes the 1.3.7 copier folder docs/<m>/11_deliverables/).
+ */
+async function record(m: { id: string }, r: string, d: { documentId: string; docNumber: string; revisionNo: number }, folder: string, base = `deliverables/${m.id}`): Promise<RowDeliverable> {
   const name = projectFileName({ docNumber: d.docNumber, docRev: "A", revisionNo: d.revisionNo }, "PDF")
   const bytes = `${d.documentId}-${d.revisionNo}`
   mkdirSync(folder, { recursive: true })
   writeFileSync(join(folder, name), bytes)
-  const item: RowDeliverable = { path: `deliverables/${m.id}/${name}`, format: "PDF", docRev: "A", revisionNo: d.revisionNo, sha256: sha256Hex(bytes), latest: true, documentId: d.documentId }
+  const item: RowDeliverable = { path: `${base}/${name}`, format: "PDF", docRev: "A", revisionNo: d.revisionNo, sha256: sha256Hex(bytes), latest: true, documentId: d.documentId }
   await tx((t) => store.missions.setRowDeliverables(t, m.id, r, [item]))
   return item
 }
@@ -74,21 +78,28 @@ describe("S9: one rule, the same verdict in the gate, the copier and the panel",
     expect(parseRowDeliverables("not json")).toEqual([])
   })
 
-  for (const linked of ["deliverables", "mission"] as const) {
-    test(`a symbolic link at ${linked === "deliverables" ? "deliverables/" : "deliverables/<mission>/"} whose target holds the right bytes: gate refuses, panel shows nothing present, copier refuses`, async () => {
+  // 1.3.7 TM-1c (row 62, C-02; NEW-5): the copier now writes only into docs/<m>/11_deliverables/, so a link at the
+  // legacy deliverables/ or deliverables/<m>/ is no longer on its path (it made a real docs/... folder and wrote 1 file).
+  // The same three-way case moves to the copier's folder: a link at docs/<m>/ and at docs/<m>/11_deliverables/. The
+  // copier's ensureChildDir lstat refusal and its real-path equality are what keep `target` untouched; a copier that
+  // followed either link would write the fresh copy into `target` and fail both the PATH_OUTSIDE_ROOT and the count check.
+  for (const linked of ["mission", "folder"] as const) {
+    test(`a symbolic link at ${linked === "mission" ? "docs/<mission>/" : "docs/<mission>/11_deliverables/"} whose target holds the right bytes: gate refuses, panel shows nothing present, copier refuses`, async () => {
       const m = await mission()
       const d = await deliverable(m.id, "1")
       const elsewhere = join(RUN, `elsewhere-${n}`)
-      const target = linked === "deliverables" ? join(elsewhere, m.id) : elsewhere
-      const item = await record(m, "1", d, target)
-      if (linked === "deliverables") symlinkSync(elsewhere, join(m.dir, "deliverables"))
-      else {
-        mkdirSync(join(m.dir, "deliverables"))
-        symlinkSync(elsewhere, join(m.dir, "deliverables", m.id))
+      const target = linked === "mission" ? join(elsewhere, "11_deliverables") : elsewhere
+      const item = await record(m, "1", d, target, `docs/${m.id}/11_deliverables`)
+      if (linked === "mission") {
+        mkdirSync(join(m.dir, "docs"))
+        symlinkSync(elsewhere, join(m.dir, "docs", m.id))
+      } else {
+        mkdirSync(join(m.dir, "docs", m.id), { recursive: true })
+        symlinkSync(elsewhere, join(m.dir, "docs", m.id, "11_deliverables"))
       }
       // the shared rule
       const at = deliverablePath(m.dir, m.id, item.path)
-      expect(at).toMatchObject({ ok: false, reason: "link", at: linked === "deliverables" ? "deliverables" : `deliverables/${m.id}` })
+      expect(at).toMatchObject({ ok: false, reason: "link", at: linked === "mission" ? `docs/${m.id}` : `docs/${m.id}/11_deliverables` })
       // gate (done): DELIVERABLE_NOT_IN_PROJECT, the row stays running
       const det = await refused(done(m.id, "1"), "DELIVERABLE_NOT_IN_PROJECT")
       expect((det.expected as Rec[])[0]).toMatchObject({ path: item.path })
