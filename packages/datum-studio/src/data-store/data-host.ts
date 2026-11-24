@@ -30,10 +30,20 @@
  *   and job); an `exclusive` turn before its job. When it changed (another program, or a turn of ours that changed
  *   the schema), schema-check.ts runs again; a foreign object is `DATA_FILE_FOREIGN` reason `schema`, rolled back,
  *   nothing written. A `write` stores the cookie of its own schema before COMMIT; an `exclusive` turn leaves it stale.
- * - SQLite errors in a turn: a driver error (not a refusal code of ours) is logged in full (message, stack, the
+ * - SQLite errors in a turn: a driver error (not a refusal code of ours) is logged at error (code, stack frames, the
  *   statement kind) and becomes `DATA_FILE_INVALID` with `details.statement` (the first keyword of the statement that
  *   failed: insert, update, create, ...; never its text). Busy stays `DATA_BUSY`.
+ *
+ * 1.3.7 G-V5 (ISSUE G13-1, R-G11): log lines of a failing open, write or exclusive turn.
+ * - A refusal (a coded `DataToolError` / `StoreError`: expected, the agent or the person acts on it) is logged at
+ *   `warn` with its code, the numbers of its details (`counts`) and the data file relative to the project folder;
+ *   never its message (it may name the file or the agent's words), never the absolute path. The no-DELETE trigger's
+ *   refusal is one of these.
+ * - A SQLite driver error that is not ours stays `error`, with the statement kind; the logged error keeps SQLite's
+ *   message only when it is value-free (`sqliteLogError`), otherwise the message is withheld. A bug stays `error`
+ *   with the error itself.
  */
+import path from "node:path"
 import type { SqliteDb } from "../store/driver-types.ts"
 import { isStoreError } from "../store/errors.ts"
 import { DataToolError, isDataToolError } from "./codes.ts"
@@ -41,6 +51,7 @@ import { DATA_BUSY_TIMEOUT_MS, DATA_HANDLE_IDLE_MS } from "./constants.ts"
 import { dataBusy, isSqliteBusy, openDataFile, schemaCookieOf, schemaForeign, type DataFileOptions, type OpenedDataFile } from "./data-file.ts"
 import { dataPathForMission, type DataPath, type MissionPathDeps } from "./data-path.ts"
 import { findForeignSchema } from "./schema-check.ts"
+import { NO_DELETE_TEXT } from "./schema-contract.ts"
 
 export { isSqliteBusy }
 
@@ -72,6 +83,48 @@ function isSqliteDriverError(e: unknown): boolean {
   return code === "ERR_SQLITE_ERROR" || e.name === "SQLiteError" || (typeof code === "string" && code.startsWith("SQLITE_"))
 }
 
+/** G-V5 (G13-1): the data file of `p` for a log line, relative to its project folder (R-G11: never absolute). */
+function logFile(p: DataPath): string {
+  const rel = path.relative(p.projectDir, p.file)
+  return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel.split(path.sep).join("/") : path.basename(p.file)
+}
+
+/** G-V5 (G13-1): the numbers of a refusal's details (a number, or a map of numbers such as `objects`); no text. */
+function countsOf(e: unknown): Record<string, unknown> | undefined {
+  const details = (e as { details?: unknown }).details
+  if (!details || typeof details !== "object") return undefined
+  const out: Record<string, unknown> = {}
+  const isCount = (v: unknown) => typeof v === "number" && Number.isFinite(v)
+  for (const [k, v] of Object.entries(details as Record<string, unknown>)) {
+    if (isCount(v)) out[k] = v
+    else if (v && typeof v === "object" && !Array.isArray(v) && Object.values(v).length > 0 && Object.values(v).every(isCount)) out[k] = { ...(v as Record<string, number>) }
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+/**
+ * SQLite messages that carry no SQL text and no values: constraint kinds with `table.column` names, missing objects,
+ * file states. Any other message (a syntax error quotes the SQL near it; a CHECK names its expression) is withheld.
+ */
+const VALUE_FREE_SQLITE_MESSAGE =
+  /^(?:(?:UNIQUE|NOT NULL) constraint failed: [a-z][a-z0-9_]*\.[a-z][a-z0-9_]*(?:, [a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)*|FOREIGN KEY constraint failed|no such (?:table|column): [a-z][a-z0-9_.]*|database is locked|database disk image is malformed|disk I\/O error|attempt to write a readonly database|database or disk is full)$/
+
+/** G-V5 (G13-1): the SQLite driver error as logged: its code and stack frames; its message only when value-free. */
+function sqliteLogError(e: unknown): Error {
+  const raw = e as { name?: unknown; message?: unknown; stack?: unknown; code?: unknown; errcode?: unknown; errstr?: unknown }
+  const code = typeof raw.code === "string" && raw.code.startsWith("SQLITE_") ? raw.code : typeof raw.errstr === "string" ? raw.errstr : typeof raw.code === "string" ? raw.code : undefined
+  const message = String(raw.message ?? "")
+  const shown = VALUE_FREE_SQLITE_MESSAGE.test(message) ? message : `SQLite error${code ? ` ${code}` : ""}${typeof raw.errcode === "number" ? ` (${raw.errcode})` : ""}; message withheld: it may hold SQL text or values`
+  const out = new Error(shown)
+  out.name = typeof raw.name === "string" ? raw.name : "SQLiteError"
+  const frames = String(raw.stack ?? "")
+    .split("\n")
+    .filter((l) => /^\s+at /.test(l))
+  out.stack = [`${out.name}: ${shown}`, ...frames].join("\n")
+  if (code !== undefined) (out as { code?: string }).code = code
+  return out
+}
+
 /** G-FIX3: the job's view of the handle, noting the kind of each statement before it runs. */
 function tracked(db: SqliteDb, last: { kind: string }): SqliteDb {
   return {
@@ -97,9 +150,6 @@ function tracked(db: SqliteDb, last: { kind: string }): SqliteDb {
     },
   }
 }
-
-/** The text of Swarm's own no-DELETE triggers (D0001, migrate-steps.ts, import-core.ts): fixed words and a table name. */
-const NO_DELETE_TEXT = /no delete on ([a-z][a-z0-9_]{0,127}): rows are kept; (?:retire a row through its status instead|a re-import marks older rows obsolete)/
 
 /**
  * G-FIX3 (ISSUE G-12b-2): a SQLite error inside a data write, named; the message carries no SQL text or values. The
@@ -390,7 +440,7 @@ export class DataStoreHost {
       try {
         h.db.exec(`PRAGMA busy_timeout = ${Math.trunc(this.busyTimeoutMs)}`)
       } catch (e) {
-        this.emit("warn", "DataStoreHost.readMission", e, { file: p.file, restore: "busy_timeout" })
+        this.emit("warn", "DataStoreHost.readMission", e, { file: logFile(p), restore: "busy_timeout" })
       }
     }
   }
@@ -423,9 +473,22 @@ export class DataStoreHost {
   }
 
   private refusal(source: string, e: unknown, context: Record<string, unknown>): void {
-    const code = isDataToolError(e) || isStoreError(e) ? e.code : "UNEXPECTED"
-    // A known refusal is logged by code only (its message may name the file); an unexpected error keeps its stack.
-    this.emit("error", source, code === "UNEXPECTED" ? e : null, { ...context, code })
+    if (!isDataToolError(e) && !isStoreError(e)) {
+      // a bug, not a refusal: the error keeps its message and stack
+      this.emit("error", source, e, { ...context, code: "UNEXPECTED" })
+      return
+    }
+    // G-V5 (G13-1): an expected refusal, by code and counts only (its message may name the file or the agent's words)
+    const counts = countsOf(e)
+    this.emit("warn", source, null, { ...context, code: e.code, ...(counts ? { counts } : {}) })
+  }
+
+  /** G-FIX3 / G-V5: a SQLite driver error of a turn; the no-DELETE refusal is a refusal, any other stays an error. */
+  private sqliteFailure(source: string, p: DataPath, turn: "write" | "exclusive", statement: string, e: unknown, context: Record<string, unknown>): DataToolError {
+    const named = sqliteRefusal(p.file, statement, turn, e)
+    if (named.details.trigger === "no-delete") this.refusal(source, named, { ...context, statement })
+    else this.emit("error", source, sqliteLogError(e), { ...context, statement })
+    return named
   }
 
   /**
@@ -444,7 +507,7 @@ export class DataStoreHost {
     try {
       r = openDataFile(p, { create: o.create, busyTimeoutMs: o.busyTimeoutMs ?? this.busyTimeoutMs, openDb: this.openDb })
     } catch (e) {
-      this.refusal("DataStoreHost.open", e, { file: p.file, mission: ctx.mission ?? null, create: o.create })
+      this.refusal("DataStoreHost.open", e, { file: logFile(p), mission: ctx.mission ?? null, create: o.create })
       throw e
     }
     if ("missing" in r) return r
@@ -454,7 +517,7 @@ export class DataStoreHost {
         r.db.exec(`PRAGMA busy_timeout = ${Math.trunc(this.busyTimeoutMs)}`)
       } catch (e) {
         r.db.close()
-        this.refusal("DataStoreHost.open", e, { file: p.file, mission: ctx.mission ?? null, restore: "busy_timeout" })
+        this.refusal("DataStoreHost.open", e, { file: logFile(p), mission: ctx.mission ?? null, restore: "busy_timeout" })
         throw e
       }
     }
@@ -504,18 +567,15 @@ export class DataStoreHost {
             // SQLite already rolled the transaction back
           }
         }
-        const context = { file: p.file, mission: ctx.mission ?? null, row: ctx.row ?? null, waitedMs: Date.now() - t0 }
+        const context = { file: logFile(p), mission: ctx.mission ?? null, row: ctx.row ?? null, waitedMs: Date.now() - t0 }
         if (isSqliteBusy(e)) {
           const busy = dataBusy(p.file, this.busyTimeoutMs)
           this.refusal("DataStoreHost.write", busy, context)
           throw busy
         }
-        // G-FIX3 (ISSUE G-12b-2): a SQLite error is logged in full and answered with a named code.
-        if (isSqliteDriverError(e)) {
-          this.emit("error", "DataStoreHost.write", e, { ...context, statement: last.kind })
-          throw sqliteRefusal(p.file, last.kind, "write", e)
-        }
-        this.emit("error", "DataStoreHost.write", e, context)
+        // G-FIX3 (ISSUE G-12b-2): a SQLite error is answered with a named code; G-V5: logged without SQL or values.
+        if (isSqliteDriverError(e)) throw this.sqliteFailure("DataStoreHost.write", p, "write", last.kind, e, context)
+        this.refusal("DataStoreHost.write", e, context)
         throw e
       }
       return { value, checkpointed: this.checkpoint(p) }
@@ -553,17 +613,14 @@ export class DataStoreHost {
         } catch {
           // no transaction was left open
         }
-        const context = { file: p.file, mission: ctx.mission ?? null, row: ctx.row ?? null, waitedMs: Date.now() - t0, turn: "exclusive" }
+        const context = { file: logFile(p), mission: ctx.mission ?? null, row: ctx.row ?? null, waitedMs: Date.now() - t0, turn: "exclusive" }
         if (isSqliteBusy(e) || (isStoreError(e) && isSqliteBusy((e as { cause?: unknown }).cause))) {
           const busy = dataBusy(p.file, this.busyTimeoutMs)
           this.refusal("DataStoreHost.exclusive", busy, context)
           throw busy
         }
-        // G-FIX3 (ISSUE G-12b-2): a SQLite error the job did not name is logged in full and answered with a named code.
-        if (isSqliteDriverError(e)) {
-          this.emit("error", "DataStoreHost.exclusive", e, { ...context, statement: last.kind })
-          throw sqliteRefusal(p.file, last.kind, "exclusive", e)
-        }
+        // G-FIX3 (ISSUE G-12b-2): a SQLite error the job did not name is answered with a named code; G-V5: logged without SQL or values.
+        if (isSqliteDriverError(e)) throw this.sqliteFailure("DataStoreHost.exclusive", p, "exclusive", last.kind, e, context)
         this.refusal("DataStoreHost.exclusive", e, context)
         throw e
       } finally {

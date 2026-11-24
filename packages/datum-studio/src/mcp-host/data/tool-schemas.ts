@@ -12,6 +12,7 @@
 import { IMPORT_ENCODINGS, IMPORT_FORMATS, MIGRATION_STEPS_MAX, NATURAL_KEY_MAX, ADD_INDEX_COLUMNS_MAX, SCAN_ROOTS_MAX, UPSERT_RECORDS_MAX, SOURCE_REF_MAX } from "../../data-store/constants.ts"
 import type { DataToolName } from "../../data-store/constants.ts"
 import { RESOLVE_KEEP_MAX, RESOLVE_REASON_MAX } from "../../data-store/upsert-conflicts.ts"
+import { NAME_MAX_LENGTH, NAME_PATTERN } from "../../data-store/names.ts"
 import { OBSOLETE_REASON_MAX } from "../../data-store/upsert.ts"
 import { MISSION_ID_PATTERN, ROW_ID_PATTERN } from "../mission/schemas.ts"
 import { DATA_CHECK_INPUT_SCHEMA } from "./check-tool.ts"
@@ -23,7 +24,7 @@ import { DATA_QUERY_INPUT_SCHEMA } from "./query-tool.ts"
 export const DATA_DESCRIPTION_MAX_CHARS = 450
 
 /** Entity, dataset and concept-part names (register 4: lower snake case, at most 30 characters). */
-const NAME = { type: "string", maxLength: 30, pattern: "^[a-z][a-z0-9]*(_[a-z0-9]+)*$" } as const
+const NAME = { type: "string", maxLength: NAME_MAX_LENGTH, pattern: NAME_PATTERN.source } as const
 const str = (maxLength: number) => ({ type: "string", minLength: 1, maxLength }) as const
 const mission = { type: "string", pattern: MISSION_ID_PATTERN } as const
 const row = { type: "string", pattern: ROW_ID_PATTERN } as const

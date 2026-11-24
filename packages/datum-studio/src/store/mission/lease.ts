@@ -115,7 +115,7 @@ export function matchHolder(holder: MissionHolder | null, caller: LeaseCaller): 
 interface LeaseHolderDetails {
   session: string
   /** ISO time of the holder's last activity (`seenAt`). */
-  "lastSeen": string
+  lastSeen: string
   stale: boolean
 }
 
@@ -140,7 +140,7 @@ export function leaseOnCreate(r: MissionReader, input: LeaseCaller & { mission: 
     code: "MISSION_ID_TAKEN",
     details: {
       mission: input.mission,
-      holder: holder ? { session: holder.session, "lastSeen": new Date(holder.seenAt).toISOString(), stale: holderStale(holder, input.now) } : null,
+      holder: holder ? { session: holder.session, lastSeen: new Date(holder.seenAt).toISOString(), stale: holderStale(holder, input.now) } : null,
     },
   }
 }

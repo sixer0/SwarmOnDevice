@@ -145,6 +145,7 @@ function rootOf(schemaPath: string): S | undefined {
 }
 
 /** Agent-settable property names of an object schema (`not: {}` = internal, never listed). */
+/** @internal test seam */
 export function propertyNames(node: S | null): string[] {
   if (node === null || !isObj(node.properties)) return [];
   return Object.entries(node.properties as S)

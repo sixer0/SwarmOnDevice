@@ -1,12 +1,16 @@
-// Swarm 1.3.7 group G row G-C1: the G code contract equals register revision 2.
+// Swarm 1.3.7 group G row G-C1: the G code contract equals register revision 3 (G-V5 V5-G refreshed it from revision 2,
+// senior finding G4-1).
 // (a) Every code of register 2.1 is in DS/src/data-store/codes.ts exactly once, with its kind and owner, and nothing
 //     else is (no DATA_PLACEMENT_PENDING, none of the three store codes of 2.2).
-// (b) Every cap of register section 5 equals the constant in DS/src/data-store/constants.ts; values are parsed
-//     from the register table, not retyped here.
+// (b) Every cap of register section 5 equals the constant in DS/src/data-store/constants.ts (rows 53-54: the module
+//     constants of query-process.ts and query-guard.ts); values are parsed from the register table, not retyped here.
+// (d) Register 3.1 names the 19 fixed tables in `DATA_FIXED_TABLES` order, and each row's column list equals the
+//     columns D0001 creates; register 4's release abbreviation list equals `RELEASE_ABBREVIATIONS`.
 // The register lives in the task docs, outside the release tree, so the test reads an in-tree verbatim copy of
-// sections 2.1 and 5 (register_g_rev2_fixture.md) and, when the live register is reachable, checks the copy still
-// equals it.
+// sections 2.1, 3.1, 4 and 5 (register_g_rev2_fixture.md, revision 3 despite its name) and, when the live register is
+// reachable, checks the copy still equals it.
 import { describe, expect, test } from "bun:test"
+import { Database } from "bun:sqlite"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import * as C from "../../src/data-store/constants.ts"
@@ -20,8 +24,11 @@ import {
   isDataCode,
   QUERY_UNAVAILABLE_REASONS,
 } from "../../src/data-store/codes.ts"
-import { DATA_HANDLER_OWNERS, DATA_HANDLERS, DataNotImplementedError, type DataToolContext } from "../../src/mcp-host/data/handlers.ts"
 import { STORE_BUSY_TIMEOUT_MS } from "../../src/store/studio-store.ts"
+import { D0001_SQL, DATA_FIXED_TABLES } from "../../src/data-store/d0001-data-init.ts"
+import { RELEASE_ABBREVIATIONS } from "../../src/data-store/names.ts"
+import { QUERY_CONNECTION_LIMITS } from "../../src/data-store/query-guard.ts"
+import { QUERY_HASH_INPUT_MAX_BYTES } from "../../src/data-store/query-process.ts"
 import { STORE_ERROR_CODES } from "../../src/store/errors.ts"
 
 const FIXTURE = readFileSync(join(import.meta.dir, "register_g_rev2_fixture.md"), "utf8")
@@ -47,6 +54,16 @@ function section5(text: string): string {
   while (lines[end - 1] === "") end--
   return lines.slice(0, end).join("\n")
 }
+
+/** From `heading` up to (not including) the next level-2 or level-3 heading, trailing blank lines dropped. */
+function untilNextHeading(text: string, heading: string): string {
+  const start = text.indexOf(heading)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const next = /\n#{2,3} /.exec(text.slice(start + 1))
+  return (next ? text.slice(start, start + 1 + next.index) : text.slice(start)).trimEnd()
+}
+const section31 = (text: string) => untilNextHeading(text, "### 3.1 ")
+const section4 = (text: string) => untilNextHeading(text, "## 4. ")
 
 /** Table rows `| # | ...` split on unescaped pipes. */
 function rows(section: string): string[][] {
@@ -78,6 +95,8 @@ describe("G-C1 (a): register 2.1 codes", () => {
     if (!existsSync(LIVE_REGISTER)) return
     const live = readFileSync(LIVE_REGISTER, "utf8")
     expect(section21(FIXTURE)).toBe(section21(live))
+    expect(section31(FIXTURE)).toBe(section31(live))
+    expect(section4(FIXTURE)).toBe(section4(live))
     expect(section5(FIXTURE)).toBe(section5(live))
   })
 
@@ -137,8 +156,8 @@ describe("G-C1 (b): register section 5 caps", () => {
   const table = rows(section5(FIXTURE))
   const value = (n: number) => table.find((r) => Number(r[0]) === n)![2]
 
-  test("50 rows, numbered 1-50", () => {
-    expect(table.map((r) => Number(r[0]))).toEqual(Array.from({ length: 50 }, (_, i) => i + 1))
+  test("54 rows, numbered 1-54", () => {
+    expect(table.map((r) => Number(r[0]))).toEqual(Array.from({ length: 54 }, (_, i) => i + 1))
   })
 
   // register row -> constants in the order their numbers appear in the value cell
@@ -187,6 +206,11 @@ describe("G-C1 (b): register section 5 caps", () => {
     48: [C.CARRY_QUIET_WAIT_MS],
     49: [C.RAW_TABLE_ROWS_WARN],
     50: [C.RAW_TABLE_READ_MAX_BYTES],
+    // revision 3 (C99, C104, C129, C130)
+    51: [C.XLSX_TAG_MAX_CHARS],
+    52: [C.IMPORT_TIME_BUDGET_MS],
+    53: [QUERY_HASH_INPUT_MAX_BYTES, QUERY_HASH_INPUT_MAX_BYTES],
+    54: [QUERY_CONNECTION_LIMITS.length, QUERY_CONNECTION_LIMITS.sqlLength, QUERY_CONNECTION_LIMITS.exprDepth, QUERY_CONNECTION_LIMITS.compoundSelect],
   }
 
   for (const [n, expected] of Object.entries(NUMERIC)) {
@@ -235,34 +259,67 @@ describe("G-C1 (b): register section 5 caps", () => {
     expect(value(38)).toBe(`\`${C.CONFLICT_FINDING_SEVERITY}\``)
   })
 
+  test("rows 51-54 name the constants verbatim; QUERY_CONNECTION_LIMITS keys in register order", () => {
+    expect(table.find((r) => Number(r[0]) === 51)![1]).toBe("`XLSX_TAG_MAX_CHARS`")
+    expect(table.find((r) => Number(r[0]) === 52)![1]).toBe("`IMPORT_TIME_BUDGET_MS`")
+    expect(table.find((r) => Number(r[0]) === 53)![1]).toBe("`QUERY_HASH_INPUT_MAX_BYTES`")
+    expect(table.find((r) => Number(r[0]) === 54)![1]).toBe("`QUERY_CONNECTION_LIMITS`")
+    expect([...value(54).matchAll(/`([a-zA-Z]+)`/g)].map((m) => m[1])).toEqual(Object.keys(QUERY_CONNECTION_LIMITS))
+  })
+
   test("every section 5 row is checked", () => {
     const checked = new Set([...Object.keys(NUMERIC).map(Number), 1, 2, 3, 4, 18, 21, 38])
-    expect([...checked].sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1))
+    expect([...checked].sort((a, b) => a - b)).toEqual(Array.from({ length: 54 }, (_, i) => i + 1))
   })
 })
 
-describe("G-C1 (c): tools and handler stubs", () => {
-  test("7 data tools in the missions toolset, one stub each, owners from register section 1", () => {
+describe("G-C1 (c): tools", () => {
+  // 1.3.7 G-V5E (G4-3): the stub table and its owner map were scaffolding until G-9a; the extension now registers the
+  // real handlers (rel137-g-9a), so only the tool list is pinned here.
+  test("7 data tools in the missions toolset", () => {
     expect(C.DATA_TOOL_NAMES.length).toBe(7)
     expect(C.DATA_TOOLSET).toBe("missions")
-    expect(Object.keys(DATA_HANDLERS)).toEqual([...C.DATA_TOOL_NAMES])
-    expect(DATA_HANDLER_OWNERS).toEqual({
-      studio_data_open: "G-1c",
-      studio_data_import: "G-3a",
-      studio_data_concept: "G-2c",
-      studio_data_migrate: "G-4a",
-      studio_data_upsert: "G-5a",
-      studio_data_query: "G-6c",
-      studio_data_check: "G-8",
-    })
+  })
+})
+
+describe("G-C1 (d): register 3.1 fixed tables and 4 release abbreviations (revision 3)", () => {
+  const table = rows(section31(FIXTURE))
+  const tableName = (r: string[]) => /^`([a-z_]+)`$/.exec(r[1])![1]
+
+  test("19 rows, numbered 1-19, in DATA_FIXED_TABLES order", () => {
+    expect(table.map((r) => Number(r[0]))).toEqual(Array.from({ length: 19 }, (_, i) => i + 1))
+    expect(table.map(tableName)).toEqual([...DATA_FIXED_TABLES])
   })
 
-  test("every stub throws DataNotImplementedError naming its owner", async () => {
-    const ctx = { tool: "studio_data_open", session: {}, log: () => {}, correlationId: "t" } as unknown as DataToolContext
-    for (const tool of C.DATA_TOOL_NAMES) {
-      const run = (DATA_HANDLERS[tool] as (i: unknown, c: DataToolContext) => Promise<unknown>)({ mission: "m" }, ctx)
-      await expect(run).rejects.toBeInstanceOf(DataNotImplementedError)
-      await expect(run).rejects.toThrow(DATA_HANDLER_OWNERS[tool])
+  test("each row's column list equals the columns D0001 creates (values in the list are D0001 CHECK literals)", () => {
+    const db = new Database(":memory:")
+    try {
+      db.exec(D0001_SQL)
+      for (const r of table) {
+        const name = tableName(r)
+        const columns = (db.query(`PRAGMA table_info("${name}")`).all() as { name: string }[]).map((c) => c.name)
+        // name prefixes such as `ent_` describe values, not columns
+        const tokens = [...r[3].matchAll(/`([a-z][a-z0-9_]*)`/g)].map((m) => m[1]).filter((t) => !t.endsWith("_"))
+        // every column is listed
+        for (const c of columns) expect({ table: name, column: c, listed: tokens.includes(c) }).toEqual({ table: name, column: c, listed: true })
+        // every other listed token is a CHECK literal of D0001 or a fixed table name (FK target)
+        for (const t of tokens.filter((t) => !columns.includes(t))) {
+          const known = D0001_SQL.includes(`'${t}'`) || (DATA_FIXED_TABLES as readonly string[]).includes(t)
+          expect({ table: name, token: t, known }).toEqual({ table: name, token: t, known: true })
+        }
+      }
+    } finally {
+      db.close()
     }
+  })
+
+  test("release abbreviation list equals RELEASE_ABBREVIATIONS (36, register order)", () => {
+    const row = section4(FIXTURE)
+      .split("\n")
+      .find((l) => l.startsWith("| release abbreviation list |"))!
+    const list = /\| `([a-z, ]+)` \((\d+):/.exec(row)!
+    expect(list[1].split(", ")).toEqual([...RELEASE_ABBREVIATIONS])
+    expect(Number(list[2])).toBe(RELEASE_ABBREVIATIONS.length)
+    expect(RELEASE_ABBREVIATIONS.length).toBe(36)
   })
 })

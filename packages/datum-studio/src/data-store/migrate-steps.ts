@@ -45,16 +45,13 @@
 import type { SqliteDb } from "../store/driver-types.ts"
 import { DataToolError } from "./codes.ts"
 import { ADD_INDEX_COLUMNS_MAX, CONCEPT_DESCRIPTION_MAX, CONCEPT_DESCRIPTION_MIN, ENTITY_ROW_ID_MAX, NATURAL_KEY_MAX, NATURAL_KEY_MIN, SOURCE_REF_MAX } from "./constants.ts"
-import { noDeleteTriggerName } from "./d0001-data-init.ts"
 import { checkName, checkNameForType, parseConceptId, quoteIdentifier } from "./names.ts"
+import { noDeleteTriggerName, noDeleteTriggerSql } from "./schema-contract.ts"
 import type { DataMigrationStep } from "./types.ts"
 
 /** Mandatory columns of every `ent_` table besides the natural key (register 3.3). A key attribute may not take one. */
 /** @internal test seam */
 export const ENTITY_MANDATORY_COLUMNS = ["id", "source_ref", "mission", "mission_row", "created_at", "updated_at", "status"] as const
-
-/** Columns of every `rel_` table besides `<a>_id` and `<b>_id` (register 3.2). */
-const RELATION_COLUMNS = ["id", "role", "source_ref", "mission", "mission_row", "created_at", "updated_at", "status"] as const
 
 /** Tables a `createView` select may read (spec 3.5): the mapped layer only. `src_` is `DATA_VIEW_READS_RAW`. */
 export function viewMayRead(table: string): "yes" | "raw" | "no" {
@@ -270,7 +267,7 @@ function createEntity(state: PlanState, s: Extract<DataMigrationStep, { step: "c
   ${STATUS_COL},
   UNIQUE (${keyCols.map((c) => q(c)).join(", ")})
 );`,
-    `CREATE TRIGGER ${q(trigger)} BEFORE DELETE ON ${q(table)} BEGIN SELECT RAISE(ABORT, ${sqlString(`no delete on ${table}: rows are kept; retire a row through its status instead`)}); END;`,
+    `${noDeleteTriggerSql(table, "status", q)};`,
   ]
   state.columns.set(table, ["id", ...keyCols, "source_ref", "mission", "mission_row", "created_at", "updated_at", "status"])
   return { index, step: "createEntity", up, down: [`DROP TABLE ${q(table)};`], loss: `(SELECT count(*) FROM ${q(table)})`, meta: { name: table, kind: "entity", description } }
@@ -314,7 +311,7 @@ function createRelation(state: PlanState, s: Extract<DataMigrationStep, { step: 
 );`,
     // the UNIQUE pair indexes <a>_id; <b>_id gets its own index so a lookup or check from ent_<b> is not a scan
     `CREATE INDEX ${q(index2)} ON ${q(table)} (${q(cb)});`,
-    `CREATE TRIGGER ${q(trigger)} BEFORE DELETE ON ${q(table)} BEGIN SELECT RAISE(ABORT, ${sqlString(`no delete on ${table}: rows are kept; retire a row through its status instead`)}); END;`,
+    `${noDeleteTriggerSql(table, "status", q)};`,
   ]
   state.columns.set(table, ["id", ca, cb, "role", "source_ref", "mission", "mission_row", "created_at", "updated_at", "status"])
   return { index, step: "createRelation", up, down: [`DROP TABLE ${q(table)};`], loss: `(SELECT count(*) FROM ${q(table)})`, meta: { name: table, kind: "relation", description } }

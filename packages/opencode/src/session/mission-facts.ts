@@ -204,7 +204,6 @@ export const REV_LETTER_RE =
 // A verb asking for a change, in the same sentence.
 const REV_VERB_RE =
   /(?:^|[^\p{L}])(naik(?:kan)?|terbitkan|ubah|ganti|jadikan|pindah(?:kan)?|lanjut(?:kan)?|issue|raise|bump|move|make|go|upgrade|switch)(?![\p{L}])/iu
-const REV_REQUEST_PATTERN = { letter: REV_LETTER_RE, verb: REV_VERB_RE } as const
 /**
  * Row 110 addition (R-B10-1, false positives): a sentence that says NOT to change the letter is no ask. Plain "tidak"
  * is left out on purpose: "bisa tidak naikkan ke Rev B?" is a polite Indonesian ask.

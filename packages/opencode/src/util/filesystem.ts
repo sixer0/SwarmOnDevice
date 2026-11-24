@@ -45,6 +45,7 @@ export async function readJson<T = unknown>(p: string): Promise<T> {
   return JSON.parse(await readFile(p, "utf-8"))
 }
 
+/** @internal test seam */
 export async function readBytes(p: string): Promise<Buffer> {
   return readFile(p)
 }

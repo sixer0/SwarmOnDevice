@@ -119,6 +119,7 @@ export function heartbeatFlags(rows: ReadonlyArray<HeartbeatRow>, now: number): 
 }
 
 /** SB1 10 `derived.rowActivity`: last activity per `running` row as a UTC instant; rows with no known time are left out. */
+/** @internal test seam */
 export function rowActivity(rows: ReadonlyArray<HeartbeatRow>): Record<string, string> {
   const out: Record<string, string> = {}
   for (const row of rows) {
@@ -140,6 +141,7 @@ function awaitsHumanCheck(check: RowAwaitingHumanCheck | undefined): boolean {
  * never be cleared and would hold the mission "waiting" for good). The app's status line adds its own display condition
  * (spec D I-03); that is not this rule.
  */
+/** @internal test seam */
 export function waitingForPerson(input: WaitingInput): boolean {
   if (!WAITING_MISSION_STATUSES.includes(input.missionStatus)) return false
   if (input.rows.some((row) => row.status === "running")) return false

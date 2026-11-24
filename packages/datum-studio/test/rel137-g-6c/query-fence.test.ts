@@ -17,8 +17,8 @@ import type { QueryClient } from "../../src/data-store/query-client.ts"
 import { resultSha256, type QueryCell } from "../../src/data-store/query-process.ts"
 import { applySystemMigrations } from "../../src/data-store/system-migrations.ts"
 import type { DataQueryInput } from "../../src/data-store/types.ts"
-import { DATA_QUERY_INPUT_SCHEMA, dataQueryHandler, dataQueryResult } from "../../src/mcp-host/data/query-tool.ts"
-import type { DataToolContext } from "../../src/mcp-host/data/handlers.ts"
+import { queryData } from "../../src/mcp-host/data/query.ts"
+import { DATA_QUERY_INPUT_SCHEMA, dataQueryResult } from "../../src/mcp-host/data/query-tool.ts"
 import { UNTRUSTED_TAG } from "../../vendor/scripts/studio/mcp/tool-kit"
 
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), "g6c-fence-")))
@@ -40,15 +40,17 @@ async function setup(client: QueryClient) {
   const host = new DataStoreHost()
   host.openMission(M, paths, { create: true })
   host.readMission(M, paths, (db) => applySystemMigrations(db, { release: "1.3.7-test", now: () => 1_764_000_000_000 }))
-  const handler = dataQueryHandler({ host, paths, query: client, now: () => new Date("2026-11-24T11:00:00.000Z") })
-  const ctx = {} as DataToolContext
-  return { handler, ctx }
+  // 1.3.7 G-V5E (G4-3): the real extension path, `dataQueryResult(await queryData(…))` (extension.ts); the test-only
+  // handler factory that fenced inside the handler is gone.
+  const run = (input: DataQueryInput) => queryData(input, { host, paths, query: client, now: () => new Date("2026-11-24T11:00:00.000Z") })
+  return { run }
 }
 
 describe("G-6c R-G6 fence on returned cells", () => {
-  test("handler output: cells and column names cannot close or open the fence", async () => {
-    const { handler, ctx } = await setup(fakeClient([COLUMN], [[INJECT], ["plain <b>bold</b> < 5"]]))
-    const out = await handler({ mission: M, sql: "SELECT name FROM ent_vendor", row: ROW, save: { purpose: "vendor_name" } } as DataQueryInput, ctx)
+  test("result: cells and column names cannot close or open the fence", async () => {
+    const { run } = await setup(fakeClient([COLUMN], [[INJECT], ["plain <b>bold</b> < 5"]]))
+    const raw = await run({ mission: M, sql: "SELECT name FROM ent_vendor", row: ROW, save: { purpose: "vendor_name" } } as DataQueryInput)
+    const out = dataQueryResult(raw).structuredContent as { columns: string[]; rows: unknown[][] }
     const flat = JSON.stringify([out.columns, out.rows])
     expect(flat.includes(`</${UNTRUSTED_TAG}>`)).toBe(false)
     expect(flat.includes(`<${UNTRUSTED_TAG}>`)).toBe(false)
@@ -58,8 +60,8 @@ describe("G-6c R-G6 fence on returned cells", () => {
   })
 
   test("tool result: rows only inside one fence block, marked untrusted; ids and the log line outside", async () => {
-    const { handler, ctx } = await setup(fakeClient([COLUMN], [[INJECT]]))
-    const out = await handler({ mission: M, sql: "SELECT name FROM ent_vendor", row: ROW, save: { purpose: "vendor_name" } } as DataQueryInput, ctx)
+    const { run } = await setup(fakeClient([COLUMN], [[INJECT]]))
+    const out = await run({ mission: M, sql: "SELECT name FROM ent_vendor", row: ROW, save: { purpose: "vendor_name" } } as DataQueryInput)
     const r = dataQueryResult(out)
     const text = (r.content[0] as { text: string }).text
     expect(text.split(`<${UNTRUSTED_TAG}`).length - 1).toBe(1)

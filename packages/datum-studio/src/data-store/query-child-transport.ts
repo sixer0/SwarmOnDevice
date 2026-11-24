@@ -14,11 +14,12 @@ import { fork, type ChildProcess } from "node:child_process"
 import { isAbsolute } from "node:path"
 import { fileURLToPath } from "node:url"
 import { QUERY_QUEUE_MAX } from "./constants.ts"
+import { DATA_FILE_REL } from "./data-path.ts"
 import type { QueryTransport } from "./query-client.ts"
 import { clampQueryLimits, type QueryFailureCode, type QueryResultPayload, type QueryRunRequest } from "./query-process.ts"
 
-/** delta Q 3.2 `dbPath` rule (= DT protocol.ts QUERY_DB_SUFFIX). */
-const DB_SUFFIX = "/docs/00_register/data/project.sqlite"
+/** delta Q 3.2 `dbPath` rule (= DT protocol.ts QUERY_DB_SUFFIX), built from data-path.ts (G-V5 G4-4). */
+const DB_SUFFIX = `/${DATA_FILE_REL}`
 
 type ChildProcessTransport = QueryTransport & {
   /** Kill the query process; pending and later requests answer DATA_QUERY_UNAVAILABLE `reason stopped`. */

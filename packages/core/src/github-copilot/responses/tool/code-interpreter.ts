@@ -80,7 +80,7 @@ export const codeInterpreterToolFactory = createProviderToolFactoryWithOutputSch
   outputSchema: codeInterpreterOutputSchema,
 })
 
-export const codeInterpreter = (
+const codeInterpreter = (
   args: CodeInterpreterArgs = {}, // default
 ) => {
   return codeInterpreterToolFactory(args)

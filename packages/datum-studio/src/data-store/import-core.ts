@@ -28,18 +28,16 @@ import { StoreError } from "../store/errors.ts"
 import type { SqliteDb } from "../store/driver-types.ts"
 import { DataToolError, isDataToolError } from "./codes.ts"
 import { IMPORT_ENCODINGS, IMPORT_FORMATS, IMPORT_HEADER_ROW_DEFAULT, IMPORT_TABLE_INDEX_BASE, type ImportEncoding, type ImportFormat } from "./constants.ts"
-import { noDeleteTriggerName } from "./d0001-data-init.ts"
 import type { DataLogger, DataStoreHost } from "./data-host.ts"
 import type { MissionPathDeps } from "./data-path.ts"
 import { readImportFile, resolveImportPath } from "./import-file.ts"
 import { formatOf, IMPORT_CAPS, readTable, type ImportTable, type ReadCaps } from "./import-readers.ts"
 import { checkName, quoteIdentifier, RAW_TABLE_SYSTEM_COLUMNS, slugHeaders, SQLITE_RESERVED_COLUMN_NAMES } from "./names.ts"
+import { noDeleteTriggerSql } from "./schema-contract.ts"
 import type { DataImportColumn, DataImportInput, DataImportOutput } from "./types.ts"
 
 /** Register 4 "source id" (spec line 126, as `register-delta.ts:32`). */
 const SOURCE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,39}$/
-/** Register 4 "import" id. */
-const IMPORT_ID_PATTERN = /^I-[0-9]{6}$/
 /** F4 output token prefix of an import (register 4; collection delta 3.2). */
 const IMPORT_TOKEN_PREFIX = "data:import:"
 
@@ -290,7 +288,7 @@ function createRawTable(db: SqliteDb, table: string): void {
     [
       `CREATE TABLE ${t} ("source_row" INTEGER NOT NULL CHECK ("source_row" >= 1), "import_id" TEXT NOT NULL REFERENCES "meta_import" ("id"), ${STATUS_CHECK});`,
       `CREATE INDEX ${quoteIdentifier(`${table}_import_idx`)} ON ${t} ("import_id");`,
-      `CREATE TRIGGER ${quoteIdentifier(noDeleteTriggerName(table))} BEFORE DELETE ON ${t} BEGIN SELECT RAISE(ABORT, 'no delete on ${table}: rows are kept; a re-import marks older rows obsolete'); END;`,
+      `${noDeleteTriggerSql(table, "reimport", quoteIdentifier)};`,
     ].join("\n"),
   )
 }

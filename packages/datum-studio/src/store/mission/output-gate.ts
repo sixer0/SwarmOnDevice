@@ -27,6 +27,10 @@
 import { lstatSync, readdirSync, readFileSync, type Stats } from "node:fs"
 import { isAbsolute, join } from "node:path"
 import { StoreError } from "../errors.ts"
+// 1.3.7 G-V5 (G4-4): register G rev 3 constant #49 has one definition, in data-store/constants.ts. That module imports
+// nothing (its header), so this store-side read pulls in no data-store or host code; the reader stays inverted (the
+// gate owns the `DataEvidenceReader` interface below, data-store implements it).
+import { RAW_TABLE_ROWS_WARN } from "../../data-store/constants.ts"
 import type { OutputUnverifiedReason, RevisionNotFinalReason, RevisionOutputVerification } from "../types.ts"
 import { docRevAuthority, resolveMissionDocKey } from "./doc-authority.ts"
 import type { MissionReader } from "./mission-store.ts"
@@ -579,8 +583,9 @@ export interface DataEvidenceReader {
   /**
    * 1.3.7 G-14c (collection delta 4.1, 4.2): how many `meta_import`, `meta_upsert` and `meta_query_run` records of this
    * mission and row were written at or after `since` (ms). Read-only, bounded, synchronous, never throws for data
-   * reasons. Optional so a G-14b-only reader still type-checks; absent = `unavailable` (a marked collection row of a
-   * database project is then refused, fail closed).
+   * reasons. Optional so a G-14b-only reader still type-checks; absent = the rule is off, as in a project without a
+   * database (no reader wired = no data store wired; C129). A reader that is present but fails answers `unavailable`,
+   * and a marked collection row is then refused (fail closed).
    */
   rowInputs?(projectDir: string, mission: string, row: string, since: number): DataRowInputs
   /**
@@ -611,9 +616,6 @@ export type DataCheckRuns = { state: "no-database" } | { state: "unavailable" } 
 
 /** What the project database says about one row's inputs since its start (`DataEvidenceReader.rowInputs`). */
 export type DataRowInputs = { state: "no-database" } | { state: "unavailable" } | { state: "records"; imports: number; upserts: number; queryRuns: number }
-
-/** Register G rev 2 constant #49: a Markdown output with this many table body rows, and no database input, is flagged. */
-export const RAW_TABLE_ROWS_WARN = 20
 
 /** The mission as the gate needs it. `projectDir` is the native disk path: the caller applies `nativeProjectDir`. */
 interface EvidenceMission {
@@ -1046,6 +1048,17 @@ function analysisRefusal(m: EvidenceMission, rowId: string, projectDir: string, 
       "ANALYSIS_WITHOUT_QUERY",
       `row ${rowId} is an analysis row (resource ${PROJECT_DATABASE_MARKERS.analyse}) of a project with a database, but the project database could not be read to find its query runs; the row stays open (fail closed), report it and retry later`,
       { mission: m.id, row: rowId, startedAt: startAt, cause: "data-unavailable" satisfies DataEvidenceCause },
+    )
+  }
+  // 1.3.7 G-V5 (G-13b-2): a row that ran studio_data_check (its re-runs are `meta_query_run` rows of kind `check`) is
+  // told that those runs are not analysis (C114), instead of only "it ran no query".
+  const checks = typeof data.rowCheckRuns === "function" ? data.rowCheckRuns(projectDir, m.id, rowId) : null
+  const checkRuns = checks?.state === "records" ? checks.runs.length : 0
+  if (checkRuns > 0) {
+    return new StoreError(
+      "ANALYSIS_WITHOUT_QUERY",
+      `row ${rowId} is an analysis row of a project with a database, but it ran no query: its studio_data_check runs (${checkRuns} checked document(s)) re-run cited queries to verify a document and do not count as analysis (C114); ${fix}`,
+      { mission: m.id, row: rowId, startedAt: startAt, queryRuns: 0, checkRuns },
     )
   }
   return new StoreError("ANALYSIS_WITHOUT_QUERY", `row ${rowId} is an analysis row of a project with a database, but it ran no query; ${fix}`, { mission: m.id, row: rowId, startedAt: startAt, queryRuns: 0 })

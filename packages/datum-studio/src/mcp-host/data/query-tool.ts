@@ -1,19 +1,17 @@
 /**
- * Swarm 1.3.7 group G row G-6c: the tool side of `studio_data_query`: its closed input schema, the handler factory
- * with the `DataToolHandler` signature of handlers.ts (G-9a binds it in place of the stub), and the result builder
+ * Swarm 1.3.7 group G row G-6c: the tool side of `studio_data_query`: its closed input schema and the result builder
  * with the R-G6 fence (spec G 3 common rules: "source cell values come back inside the untrusted fence",
- * `UNTRUSTED_TAG` and `neutralizeDeep` of the vendored tool kit).
+ * `UNTRUSTED_TAG` and `neutralizeDeep` of the vendored tool kit). The extension (G-9a) returns
+ * `dataQueryResult(await queryData(…))`.
  *
- * R-G6 (crawled content as instructions): every returned cell and column name is source text. The handler returns
- * them neutralised (`neutralizeDeep`: a text cannot open or close the fence), and `dataQueryResult` puts them in the
+ * R-G6 (crawled content as instructions): every returned cell and column name is source text. The result builder
+ * takes them neutralised (`neutralizeDeep`: a text cannot open or close the fence), and `dataQueryResult` puts them in the
  * text only inside `<data-tak-tepercaya>` with the notice line, and marks `columns` and `rows` as untrusted fields in
  * `structuredContent`. Ids, counts, the token and the `data-log:` line stay outside the block.
  */
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { neutralizeDeep, neutralizeMarkers, untrustedBlock, untrustedFields } from "../../../vendor/scripts/studio/mcp/tool-kit"
 import type { DataQueryOutput } from "../../data-store/types.ts"
-import type { DataToolHandler } from "./handlers.ts"
-import { queryData, type DataQueryDeps } from "./query.ts"
 
 const DATA_QUERY_TOOL = "studio_data_query" as const
 
@@ -37,12 +35,6 @@ export const DATA_QUERY_INPUT_SCHEMA: Record<string, unknown> = {
 /** Columns and rows neutralised (R-G6): a cell can never close or open the untrusted fence. */
 function fenceQueryOutput(out: DataQueryOutput): DataQueryOutput {
   return { ...out, columns: neutralizeDeep(out.columns) as string[], rows: neutralizeDeep(out.rows) as unknown[][] }
-}
-
-/** The handler G-9a binds: the core, then the fence on the returned cells. */
-/** @internal test seam */
-export function dataQueryHandler(deps: DataQueryDeps): DataToolHandler<"studio_data_query"> {
-  return async (input) => fenceQueryOutput(await queryData(input, deps))
 }
 
 /** The tool result: ids, counts, token and log line in the open; columns and rows only inside the fence. */

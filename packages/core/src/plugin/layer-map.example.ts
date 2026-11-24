@@ -32,7 +32,7 @@ import { Npm } from "../npm"
  *   lookup, so mutating an object after it has been used as a key is a bug.
  */
 
-export type RequestContext = {
+type RequestContext = {
   readonly directory: string
   readonly workspace: string
 }

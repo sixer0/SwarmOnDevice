@@ -31,16 +31,16 @@ export type WriteScope = "global" | "project"
 export type Place = { readonly directory: string; readonly worktree: string }
 
 // 01b section 5.6: the codes a refusal carries. The HTTP status is the route's (groups/skill.ts).
-export const SKILL_NAME_INVALID = "SKILL_NAME_INVALID"
-export const SKILL_NAME_RESERVED = "SKILL_NAME_RESERVED"
-export const SKILL_FRONTMATTER_INVALID = "SKILL_FRONTMATTER_INVALID"
+const SKILL_NAME_INVALID = "SKILL_NAME_INVALID"
+const SKILL_NAME_RESERVED = "SKILL_NAME_RESERVED"
+const SKILL_FRONTMATTER_INVALID = "SKILL_FRONTMATTER_INVALID"
 export const SKILL_TOO_LARGE = "SKILL_TOO_LARGE"
 export const SKILL_PATH_UNSAFE = "SKILL_PATH_UNSAFE"
 export const SKILL_SHELL_UNTRUSTED = "SKILL_SHELL_UNTRUSTED"
 export const SKILL_CHANGED = "SKILL_CHANGED"
 export const SKILL_DRAFT_MISSING = "SKILL_DRAFT_MISSING"
 export const SKILL_NOT_FOUND = "SKILL_NOT_FOUND"
-export const SKILL_ARCHIVE_FAILED = "SKILL_ARCHIVE_FAILED"
+const SKILL_ARCHIVE_FAILED = "SKILL_ARCHIVE_FAILED"
 export const SKILL_PERSON_ONLY = "SKILL_PERSON_ONLY"
 export const SKILL_SHELL_UNCONFIRMED = "SKILL_SHELL_UNCONFIRMED"
 export { SKILL_TRIGGERS_INVALID }

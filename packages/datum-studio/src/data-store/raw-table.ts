@@ -1,6 +1,6 @@
 /**
  * Swarm 1.3.7 group G row G-14c: the Markdown table-row counter behind the `DATA_RAW_IN_MARKDOWN` done-reply line
- * (collection delta 4.2; register G rev 2 constants #49 `RAW_TABLE_ROWS_WARN`, #50 `RAW_TABLE_READ_MAX_BYTES`; owner
+ * (collection delta 4.2; register G rev 3 constants #49 `RAW_TABLE_ROWS_WARN`, #50 `RAW_TABLE_READ_MAX_BYTES`; owner
  * rule U16).
  *
  * A row of a database project that names a Markdown output and put nothing into the project database is flagged when
@@ -11,61 +11,24 @@
  *   counted over its first MiB. The file is reached by an lstat walk of plain relative segments under the project
  *   folder (no `..`, no link at any segment), opened with O_NOFOLLOW and O_NONBLOCK where the platform has them, and
  *   re-checked with fstat (a FIFO, device or folder swapped in after the walk is never read).
- * - No store import: the module depends on node only, so the store side may import it without a cycle.
+ * - One scanner (G-V5 V5-B, senior review G4-6): the tables are found by the importer's `markdownTables`
+ *   (import-readers.ts), so the count is the number of body rows an import of each table would load: same line ends
+ *   (`\r\n`, `\n`, lone `\r`), same fences, same cell split.
+ * - No store import: the module depends on node and the data-store readers only (none of which imports the store), so
+ *   the store side may import it without a cycle.
  */
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs"
 import { isAbsolute, join } from "node:path"
-
-/** Register G rev 2 constant #50: the most bytes of one Markdown output the counter reads. */
-export const RAW_TABLE_READ_MAX_BYTES = 1_048_576
+import { RAW_TABLE_READ_MAX_BYTES } from "./constants.ts"
+import { markdownLines, markdownTables } from "./import-readers.ts"
 
 const CONTROL = /[\u0000-\u001f\u007f]/
-const FENCE = /^ {0,3}(`{3,}|~{3,})/
-/** A GFM delimiter cell: optional colons around at least one hyphen. */
-const DELIMITER_CELL = /^:?-+:?$/
 
-/** The cells of one pipe-table line (outer pipes dropped, `\|` kept inside a cell). */
-function cells(line: string): string[] {
-  let s = line.trim()
-  if (s.startsWith("|")) s = s.slice(1)
-  if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1)
-  return s.split(/(?<!\\)\|/).map((c) => c.trim())
-}
-
-function isDelimiterRow(line: string): boolean {
-  // A bare `---` line is a thematic break or a setext underline, never a table delimiter here.
-  if (!line.includes("|")) return false
-  const c = cells(line)
-  return c.length > 0 && c.every((x) => DELIMITER_CELL.test(x))
-}
-
-/**
- * GFM pipe-table body rows in `text`: a header line with a pipe, a delimiter row with the same number of cells, then
- * every following non-blank line that holds a pipe. Lines inside fenced code blocks are not tables.
- */
+/** GFM pipe-table body rows in `text`, summed over every table: what an import of each table would load (G4-6). */
 /** @internal test seam */
 export function markdownTableRows(text: string): number {
-  const lines = text.split(/\r?\n/)
   let rows = 0
-  let fence: string | null = null
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!
-    const f = FENCE.exec(line)
-    if (fence !== null) {
-      if (f && f[1]![0] === fence[0] && f[1]!.length >= fence.length) fence = null
-      continue
-    }
-    if (f) {
-      fence = f[1]!
-      continue
-    }
-    const next = lines[i + 1]
-    if (next === undefined || !line.includes("|") || !isDelimiterRow(next) || cells(line).length !== cells(next).length) continue
-    let j = i + 2
-    while (j < lines.length && lines[j]!.trim() !== "" && lines[j]!.includes("|") && !FENCE.test(lines[j]!)) j++
-    rows += j - (i + 2)
-    i = j - 1
-  }
+  for (const t of markdownTables(markdownLines(text))) rows += t.bodyEnd - t.bodyStart
   return rows
 }
 

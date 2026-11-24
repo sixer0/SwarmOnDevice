@@ -1,7 +1,7 @@
 /**
- * Swarm 1.3.7 group G row G-8: the tool side of `studio_data_check`: its closed input schema, the handler factory
- * with the `DataToolHandler` signature of handlers.ts (G-9a binds it in place of the stub; this row does not register
- * the tool), and the result builder.
+ * Swarm 1.3.7 group G row G-8: the tool side of `studio_data_check`: its closed input schema, the findings fence
+ * (`fenceCheckOutput`) and the result builder. The extension (G-9a) runs `checkData` and calls them; this file does not
+ * register the tool.
  *
  * R-G6: glossary cells (terms, RUMAH) and prose places come from the document, which may hold pasted source text. The
  * handler returns findings neutralised (`neutralizeDeep`); `dataCheckResult` prints codes, counts, register keys and
@@ -12,8 +12,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { neutralizeDeep, neutralizeMarkers, untrustedBlock, untrustedFields } from "../../../vendor/scripts/studio/mcp/tool-kit"
 import { DATA_FINDING_CODES } from "../../data-store/codes.ts"
 import type { DataCheckOutput } from "../../data-store/types.ts"
-import { checkData, CHECK_DOCUMENT_ID_MAX, type DataCheckDeps } from "./check.ts"
-import type { DataToolHandler } from "./handlers.ts"
+import { CHECK_DOCUMENT_ID_MAX } from "./check.ts"
 
 const DATA_CHECK_TOOL = "studio_data_check" as const
 
@@ -33,11 +32,6 @@ export const DATA_CHECK_INPUT_SCHEMA: Record<string, unknown> = {
 /** @internal test seam */
 export function fenceCheckOutput(out: DataCheckOutput): DataCheckOutput {
   return { ...out, findings: neutralizeDeep(out.findings) as DataCheckOutput["findings"] }
-}
-
-/** The handler G-9a binds. */
-function dataCheckHandler(deps: DataCheckDeps): DataToolHandler<"studio_data_check"> {
-  return async (input) => fenceCheckOutput(await checkData(input, deps))
 }
 
 /** The tool result: verdict, counts and run id in the open; finding messages and details only inside the fence. */

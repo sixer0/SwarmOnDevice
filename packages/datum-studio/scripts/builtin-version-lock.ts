@@ -63,7 +63,7 @@ export function writeLock(lock: VersionLock, file = LOCK_FILE): void {
 }
 
 /** The folded payload sha of a built-in (`stable` = the vendored stableStringify). */
-export function payloadSha256(
+function payloadSha256(
   b: { payload: { overrides: unknown; resolvedParams: unknown; paramsSha256: string; roleFormats: unknown; sectionPlan: unknown; assets: unknown }; skeletonSha256: string },
   stable: (v: unknown) => string,
 ): string {

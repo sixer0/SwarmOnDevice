@@ -22,8 +22,6 @@ import { DataToolError } from "./codes.ts"
 import { ENTITY_ROW_ID_MAX, SOURCE_REF_MAX } from "./constants.ts"
 import type { DataConceptTransform } from "./types.ts"
 
-/** Register 4 "upsert" id. */
-const UPSERT_ID_PATTERN = /^U-[0-9]{6}$/
 /** F4 output token prefix of an upsert (register 4; collection delta 3.2). */
 const UPSERT_TOKEN_PREFIX = "data:upsert:"
 /** Register 4 "source id" (same as G-3a's `SOURCE_ID_PATTERN`). */
@@ -150,10 +148,6 @@ export interface TypedValue {
 }
 
 const NUMERIC: ReadonlySet<string> = new Set(["integer", "number", "money"])
-
-function isNumericType(type: string): boolean {
-  return NUMERIC.has(type)
-}
 
 /** True when the value is absent: `undefined`, `null` or blank text. Absent values write nothing (nothing is erased). */
 export function isAbsent(raw: unknown): boolean {

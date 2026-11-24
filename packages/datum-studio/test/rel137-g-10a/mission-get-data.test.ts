@@ -24,7 +24,7 @@ import { DataStoreHost } from "../../src/data-store/data-host.ts"
 import { openDataFile } from "../../src/data-store/data-file.ts"
 import { ensureDataDir, resolveDataPath, type MissionPathDeps } from "../../src/data-store/data-path.ts"
 import { applySystemMigrations } from "../../src/data-store/system-migrations.ts"
-import { migrationSha256 } from "../../src/data-store/migrate.ts"
+import { migrationSha256 } from "../../src/data-store/schema-contract.ts"
 
 const BASE = realpathSync(mkdtempSync(path.join(tmpdir(), "g10a-")))
 let tick = 1_800_000_000_000

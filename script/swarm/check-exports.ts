@@ -8,7 +8,10 @@
  *   (a) it carries the test-seam marker N9-071: the exact line `/** @internal test seam *\/` directly above, or
  *       `@internal test seam` inside the export's own doc block (C91 OP-60-3, both forms accepted);
  *   (b) it is listed in the shrink-only baseline `check-exports.baseline.json` (N9-085; pre-1.2.9 names only);
- *   (c) it lives in the generated SDK `packages/sdk/js/src/v2/gen/**` (C10(g)).
+ *   (c) it lives in the generated SDK `packages/sdk/js/src/v2/gen/**` (C10(g)) or, since 1.3.7 (G4-10), in the client's
+ *       generated `packages/client/src/generated{,-effect}/**` (guarded by its `check:generated` script);
+ *   (d) since 1.3.7 (G4-10), after (b): it is a framework entry, read by a runner by convention: a named export of a
+ *       Storybook `*.stories.ts(x)` file, or `activate` / `deactivate` of `sdks/vscode/src/extension.ts`.
  * Everything else is UNEXPLAINED. A baseline entry is STALE and must be deleted (`--prune-stale` deletes stale entries;
  * nothing ever adds one) when it is no longer an unmarked export of its file, or when a production file reads it through
  * an import binding (1.2.10 row 71, B10-09: a same-named local elsewhere no longer makes an entry stale).
@@ -25,6 +28,16 @@
  * its identifiers count as bindings. An unmarked, non-generated, non-baselined export whose production readers are by
  * name only is listed in `nameOnly`. Report-only in 1.2.10 (C19 D-1): it does not change the classification above or
  * the exit code.
+ *
+ * Property names (1.3.7 G4-10): an identifier in a property-name position (interface / type property or method
+ * signature, object-literal key, class member name, property access `x.A`, qualified type name `X.A`) is not a reader:
+ * it names a member, not the export. It still reads the export when the file reads it through a module binding (`ns.A`
+ * / type `ns.A` after `import * as ns`, after `export * as ns` + `import { ns }`, after `import ns = require()`, and
+ * the dynamic reads above), and a file that keeps name matching still counts its property accesses. A shorthand
+ * property `{ A }` reads the value A and stays a reader. `const E = ns` makes E read like ns. A module local used whole
+ * (`Object.values(ns)`, `typeof ns`, `create({ mod })`, `ns as Record<…>`) reads every export of the file it stands
+ * for: a namespace import by its resolved specifier, a named import X by the target of the `export * as X from` in the
+ * file its specifier resolves to. Package specifiers are not resolved, so such a whole read is not seen.
  *
  * Harness imports (1.2.10 row 77, B10-13, S10-40, N10-117): every specifier a production file loads (static imports and
  * re-exports, `import x = require()`, `import("…")` types, `import()` / `require()` with a string-literal argument) is
@@ -44,7 +57,16 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
 const MARKER = "@internal test seam"
-const GENERATED = /^packages\/sdk\/js\/src\/v2\/gen\//
+// 1.3.7 G4-10: the client's generated folders join the SDK; `packages/client` script `check:generated` re-runs the
+// generator and fails on any diff, so a hand edit (an un-export or a marker) there cannot hold.
+const GENERATED = /^packages\/(sdk\/js\/src\/v2\/gen|client\/src\/generated|client\/src\/generated-effect)\//
+// 1.3.7 G4-10: framework entries, read by a runner through a convention, never through an import: every named export
+// of a Storybook story file (CSF; the indexer loads `*.stories.*` by glob) and the VS Code extension's
+// `activate` / `deactivate` (loaded through `main` in sdks/vscode/package.json).
+const FRAMEWORK_FILE = /\.stories\.(ts|tsx)$/
+const FRAMEWORK_EXPORTS: Readonly<Record<string, readonly string[]>> = {
+  "sdks/vscode/src/extension.ts": ["activate", "deactivate"],
+}
 const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
 const BASELINE_FILE = "script/swarm/check-exports.baseline.json"
 
@@ -131,6 +153,8 @@ interface CheckResult {
   readonly explainedByMarker: number
   readonly explainedByBaseline: number
   readonly explainedByGenerated: number
+  /** 1.3.7 G4-10: Storybook story exports and the VS Code extension entry points (`FRAMEWORK_FILE`, `FRAMEWORK_EXPORTS`). */
+  readonly explainedByFramework: number
   readonly unexplained: Unexplained[]
   readonly stale: BaselineEntry[]
   /** N10-115: unmarked, non-generated, non-baselined exports read in production by name only. Report-only (C19 D-1). */
@@ -213,6 +237,10 @@ function importBindings(sf: ts.SourceFile): {
   names: Set<string>
   members: Map<string, Set<string>>
   namespaceExports: string[]
+  /** `export * as X from "spec"` of this file, with the specifier (G4-10 whole reads). */
+  namespaceSpecs: { name: string; spec: string }[]
+  /** G4-10: module locals used as a whole value or type (`Object.values(ns)`, `typeof ns`, `const E = ns`). */
+  wholeUses: { spec: string; name?: string }[]
   keepsNameMatching: boolean
 } {
   const names = new Set<string>()
@@ -220,18 +248,32 @@ function importBindings(sf: ts.SourceFile): {
   const namedLocals = new Map<string, string>() // local name -> imported export name
   const members = new Map<string, Set<string>>() // imported export name -> members read on it
   const namespaceExports: string[] = []
+  const namespaceSpecs: { name: string; spec: string }[] = []
+  const nsSpec = new Map<string, string>() // namespace local -> specifier (literal only)
+  const namedSpec = new Map<string, { name: string; spec: string }>() // named-import local -> export name, specifier
+  const bindingNodes = new Set<ts.Node>() // the identifiers that declare those locals
   let keepsNameMatching = false
   for (const st of sf.statements) {
     if (ts.isImportDeclaration(st)) {
       const bound = st.importClause?.namedBindings
-      if (bound && ts.isNamespaceImport(bound)) namespaces.add(bound.name.text)
-      else if (bound)
+      const from = ts.isStringLiteralLike(st.moduleSpecifier) ? st.moduleSpecifier.text : undefined
+      if (bound && ts.isNamespaceImport(bound)) {
+        namespaces.add(bound.name.text)
+        bindingNodes.add(bound.name)
+        if (from !== undefined) nsSpec.set(bound.name.text, from)
+      } else if (bound)
         for (const spec of bound.elements) {
           names.add((spec.propertyName ?? spec.name).text)
           namedLocals.set(spec.name.text, (spec.propertyName ?? spec.name).text)
+          if (from !== undefined) namedSpec.set(spec.name.text, { name: (spec.propertyName ?? spec.name).text, spec: from })
+          bindingNodes.add(spec.name)
         }
     } else if (ts.isExportDeclaration(st) && st.moduleSpecifier && st.exportClause) {
-      if (ts.isNamespaceExport(st.exportClause)) namespaceExports.push(st.exportClause.name.text)
+      if (ts.isNamespaceExport(st.exportClause)) {
+        namespaceExports.push(st.exportClause.name.text)
+        if (ts.isStringLiteralLike(st.moduleSpecifier))
+          namespaceSpecs.push({ name: st.exportClause.name.text, spec: st.moduleSpecifier.text })
+      }
       else for (const spec of st.exportClause.elements) names.add((spec.propertyName ?? spec.name).text)
     }
   }
@@ -260,8 +302,11 @@ function importBindings(sf: ts.SourceFile): {
       else keepsNameMatching = true
     } else if (ts.isExternalModuleReference(n)) {
       // `import ns = require("…")`: ns reads like a namespace import.
-      if (ts.isImportEqualsDeclaration(n.parent)) namespaces.add(n.parent.name.text)
-      else keepsNameMatching = true
+      if (ts.isImportEqualsDeclaration(n.parent)) {
+        namespaces.add(n.parent.name.text)
+        bindingNodes.add(n.parent.name)
+        if (ts.isStringLiteralLike(n.expression)) nsSpec.set(n.parent.name.text, n.expression.text)
+      } else keepsNameMatching = true
     }
     ts.forEachChild(n, dynamic)
   }
@@ -277,7 +322,12 @@ function importBindings(sf: ts.SourceFile): {
     if (ts.isElementAccessExpression(use) && use.expression === at && ts.isStringLiteralLike(use.argumentExpression))
       return !!names.add(use.argumentExpression.text)
     if (!ts.isVariableDeclaration(use) || use.initializer !== at) return false
-    if (ts.isIdentifier(use.name)) return !!namespaces.add(use.name.text)
+    if (ts.isIdentifier(use.name)) {
+      bindingNodes.add(use.name)
+      const arg = call.arguments[0]
+      if (arg && ts.isStringLiteralLike(arg)) nsSpec.set(use.name.text, arg.text)
+      return !!namespaces.add(use.name.text)
+    }
     if (!ts.isObjectBindingPattern(use.name)) return false
     for (const el of use.name.elements) {
       const prop = el.propertyName ?? el.name
@@ -286,16 +336,47 @@ function importBindings(sf: ts.SourceFile): {
     }
     return true
   }
+  const wholeUses: { spec: string; name?: string }[] = []
+  const whole = new Set<string>()
   const walk = (n: ts.Node): void => {
     if (ts.isPropertyAccessExpression(n)) read(n.expression, n.name.text)
     else if (ts.isQualifiedName(n)) read(n.left, n.right.text)
     else if (ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression))
       read(n.expression, n.argumentExpression.text)
+    else if (ts.isIdentifier(n) && !bindingNodes.has(n) && !whole.has(n.text) && wholeUse(n)) {
+      whole.add(n.text)
+      const spec = nsSpec.get(n.text)
+      if (spec !== undefined) wholeUses.push({ spec })
+      const named = namedSpec.get(n.text)
+      if (named !== undefined) wholeUses.push(named)
+    }
     ts.forEachChild(n, walk)
   }
+  /** A module local used other than as the target of one member read (`ns.A`, `ns["A"]`, type `ns.A`). */
+  const wholeUse = (id: ts.Identifier): boolean => {
+    if (!nsSpec.has(id.text) && !namedSpec.has(id.text)) return false
+    const p = id.parent
+    if (ts.isPropertyAccessExpression(p) || ts.isQualifiedName(p)) return false
+    if (ts.isElementAccessExpression(p) && p.expression === id) return !ts.isStringLiteralLike(p.argumentExpression)
+    if (ts.isExportSpecifier(p)) return !p.parent.parent.moduleSpecifier
+    if (ts.isImportSpecifier(p) || ts.isNamespaceImport(p) || ts.isImportClause(p)) return false
+    if (propertyPosition(id) !== undefined) return false
+    return true
+  }
+  // G4-10: `const E = ns` (or a named import X) makes E read like ns, so `E.A` still reads A.
+  const alias = (n: ts.Node): void => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isIdentifier(n.initializer)) {
+      const from = n.initializer.text
+      if (namespaces.has(from)) namespaces.add(n.name.text)
+      const named = namedLocals.get(from)
+      if (named !== undefined && !namedLocals.has(n.name.text)) namedLocals.set(n.name.text, named)
+    }
+    ts.forEachChild(n, alias)
+  }
   dynamic(sf)
+  alias(sf)
   walk(sf)
-  return { names, members, namespaceExports, keepsNameMatching }
+  return { names, members, namespaceExports, namespaceSpecs, wholeUses, keepsNameMatching }
 }
 
 /**
@@ -377,6 +458,33 @@ function resolveSpecifier(
   return candidates.find((c) => tracked.has(c))
 }
 
+/**
+ * 1.3.7 G4-10: whether an identifier sits in a property-name position, where it names a member, not a binding: an
+ * interface / type-literal property or method signature, an object-literal key (`{ a: 1 }`, method, accessor), a class
+ * member name, a property access `x.a`, or the right side of a qualified type name `X.a`. `"access"` for the two
+ * access forms, `"name"` for a declared member name, `undefined` otherwise. A shorthand property `{ a }` reads the
+ * value `a`, so it is not a property-name position. Such an identifier is no reader by itself: `scan` counts it only
+ * when the file reads it through a module binding (`ns.a` after `import * as ns` and the other `importBindings` forms).
+ */
+function propertyPosition(n: ts.Identifier | ts.PrivateIdentifier): "access" | "name" | undefined {
+  const p = n.parent
+  if (!p) return undefined
+  if (ts.isPropertyAccessExpression(p) && p.name === n) return "access"
+  if (ts.isQualifiedName(p) && p.right === n) return "access"
+  if (
+    (ts.isPropertySignature(p) ||
+      ts.isMethodSignature(p) ||
+      ts.isPropertyAssignment(p) ||
+      ts.isPropertyDeclaration(p) ||
+      ts.isMethodDeclaration(p) ||
+      ts.isGetAccessorDeclaration(p) ||
+      ts.isSetAccessorDeclaration(p)) &&
+    p.name === n
+  )
+    return "name"
+  return undefined
+}
+
 function trackedFiles(repo: string): string[] {
   const out = spawnSync("git", ["ls-files", "-z"], { cwd: repo, encoding: "utf8", maxBuffer: 1 << 28 })
   if (out.status !== 0) throw new Error(`git ls-files failed (${out.status}): ${out.stderr}`)
@@ -392,6 +500,14 @@ function scan(
 ): { files: number; rows: ExportRow[]; keptByName: number; harnessImports: HarnessImport[]; unresolved: number } {
   const tracked = trackedFiles(repo)
   const files = tracked.filter((f) => SOURCE.test(f))
+  // B10-13: only `git ls-files` candidates count, so nothing outside the repo is read or loaded.
+  const trackedSet = new Set(tracked)
+  const aliases = pathAliases(repo, tracked)
+  // G4-10: whole reads of a module (`Object.values(ns)`, `typeof ns`, `const E = ns`) read every export of the file the
+  // namespace stands for: by resolved specifier, or, for a named import X, every target of an `export * as X from`.
+  // A named import X reads whole only the target of the `export * as X from` its own specifier resolves to.
+  const wholeBySpec: { file: string; target: string; name?: string }[] = []
+  const nsTargets = new Map<string, Set<string>>() // `${file}\0${X}` of an `export * as X from` -> resolved targets
   const loads: { file: string; specifiers: string[] }[] = [] // production importers only (B10-13)
   let unresolved = 0
   const readers = new Map<string, string[]>() // identifier -> files holding it (each file once)
@@ -403,6 +519,8 @@ function scan(
   }
   const namespaceExports = new Set<string>() // `export * as X from` names, any production file
   const memberReads: { file: string; members: Map<string, Set<string>> }[] = []
+  const namespaceExportsAny = new Set<string>() // the same, any file (test files included), for the reader count
+  const memberReadsAny: { file: string; members: Map<string, Set<string>>; seen: Set<string> }[] = []
   const declared: { file: string; exports: Declared[] }[] = []
   let scanned = 0
   let keptByName = 0
@@ -416,11 +534,37 @@ function scan(
     scanned++
     const { sf, exports } = declaredExports(file, src)
     const seen = new Set<string>()
+    // 1.3.7 G4-10: identifiers in a property-name position are kept apart; they read an export only through a module
+    // binding (namespace member, dynamic read) or, for a file that keeps name matching, as a property access.
+    const props = new Set<string>()
+    const accesses = new Set<string>()
     const walk = (n: ts.Node): void => {
-      if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) seen.add(n.text)
+      if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) {
+        const position = propertyPosition(n)
+        if (position === undefined) seen.add(n.text)
+        else {
+          props.add(n.text)
+          if (position === "access") accesses.add(n.text)
+        }
+      }
       ts.forEachChild(n, walk)
     }
     walk(sf)
+    const bound = importBindings(sf)
+    for (const use of bound.wholeUses) {
+      const target = resolveSpecifier(file, use.spec, trackedSet, aliases)
+      if (target !== undefined && target !== "bare") wholeBySpec.push({ file, target, name: use.name })
+    }
+    for (const { name, spec } of bound.namespaceSpecs) {
+      const target = resolveSpecifier(file, spec, trackedSet, aliases)
+      if (target === undefined || target === "bare") continue
+      const set = nsTargets.get(key(file, name))
+      if (set) set.add(target)
+      else nsTargets.set(key(file, name), new Set([target]))
+    }
+    for (const id of props) if (bound.names.has(id) || (bound.keepsNameMatching && accesses.has(id))) seen.add(id)
+    for (const ns of bound.namespaceExports) namespaceExportsAny.add(ns)
+    if (bound.members.size > 0) memberReadsAny.push({ file, members: bound.members, seen })
     for (const id of seen) {
       const list = readers.get(id)
       if (list) list.push(file)
@@ -428,7 +572,6 @@ function scan(
     }
     if (!readsAsTest(file)) {
       // Only production bindings matter for `nameOnly`; test files never make an export production-read.
-      const bound = importBindings(sf)
       if (bound.keepsNameMatching) keptByName++
       for (const id of bound.keepsNameMatching ? seen : bound.names) bind(id, file)
       for (const ns of bound.namespaceExports) namespaceExports.add(ns)
@@ -441,23 +584,47 @@ function scan(
     }
     if (!readsAsTest(file) && exports.length > 0) declared.push({ file, exports })
   }
+  // G4-10: `X.A` on a named import X reads A when any file declares `export * as X` (the self-namespace form).
+  for (const { file, members, seen } of memberReadsAny)
+    for (const [ns, set] of members)
+      if (namespaceExportsAny.has(ns))
+        for (const member of set) {
+          if (seen.has(member)) continue
+          seen.add(member)
+          const list = readers.get(member)
+          if (list) list.push(file)
+          else readers.set(member, [file])
+        }
   // No module resolution: `X.A` on a named import X binds A when any file declares `export * as X`.
   for (const { file, members } of memberReads)
     for (const [ns, set] of members) if (namespaceExports.has(ns)) for (const member of set) bind(member, file)
+  const wholeReaders = new Map<string, Set<string>>() // declaring file -> files reading it whole
+  const addWhole = (target: string, file: string) => {
+    const set = wholeReaders.get(target)
+    if (set) set.add(file)
+    else wholeReaders.set(target, new Set([file]))
+  }
+  for (const { file, target, name } of wholeBySpec)
+    if (name === undefined) addWhole(target, file)
+    else for (const ns of nsTargets.get(key(target, name)) ?? []) addWhole(ns, file)
   const rows: ExportRow[] = []
   for (const { file, exports } of declared) {
+    const wholes = [...(wholeReaders.get(file) ?? [])].filter((other) => other !== file)
     const once = new Set<string>()
     for (const e of exports) {
       if (once.has(e.name)) continue // overloads and declaration merging: one export per (file, name)
       once.add(e.name)
       let prodReaders = 0
       let testReaders = 0
-      for (const other of readers.get(e.name) ?? []) {
+      const named = readers.get(e.name) ?? []
+      for (const other of new Set([...named, ...wholes])) {
         if (other === file) continue
         if (readsAsTest(other)) testReaders++
         else prodReaders++
       }
-      const prodBindings = [...(binders.get(e.name) ?? [])].filter((other) => other !== file).length
+      const prodBindings = [
+        ...new Set([...(binders.get(e.name) ?? []), ...wholes.filter((other) => !readsAsTest(other))]),
+      ].filter((other) => other !== file).length
       rows.push({
         ...e,
         marked: exports.some((x) => x.name === e.name && x.marked),
@@ -469,9 +636,6 @@ function scan(
       })
     }
   }
-  // B10-13: only `git ls-files` candidates count, so nothing outside the repo is read or loaded.
-  const trackedSet = new Set(tracked)
-  const aliases = pathAliases(repo, tracked)
   const harness = new Map<string, HarnessImport>()
   for (const { file, specifiers } of loads)
     for (const specifier of specifiers) {
@@ -526,6 +690,7 @@ function runGuard(opts: {
   let byMarker = 0
   let byBaseline = 0
   let byGenerated = 0
+  let byFramework = 0
   const unexplained: Unexplained[] = []
   const unmarkedOpen = new Set<string>()
   for (const r of open) {
@@ -540,6 +705,10 @@ function runGuard(opts: {
     unmarkedOpen.add(key(r.file, r.name))
     if (listed.has(key(r.file, r.name))) {
       byBaseline++
+      continue
+    }
+    if (FRAMEWORK_FILE.test(r.file) || FRAMEWORK_EXPORTS[r.file]?.includes(r.name)) {
+      byFramework++
       continue
     }
     unexplained.push({ file: r.file, line: r.line, name: r.name, testReaders: r.testReaders })
@@ -566,6 +735,7 @@ function runGuard(opts: {
       explainedByMarker: byMarker,
       explainedByBaseline: byBaseline,
       explainedByGenerated: byGenerated,
+      explainedByFramework: byFramework,
       unexplained,
       stale,
       nameOnly,
@@ -597,7 +767,8 @@ if (import.meta.main) {
   else {
     console.log(
       `files ${result.files}, exports ${result.exports}, without a production reader ${result.withoutProdReader}: ` +
-        `marker ${result.explainedByMarker}, baseline ${result.explainedByBaseline}, generated sdk ${result.explainedByGenerated}, ` +
+        `marker ${result.explainedByMarker}, baseline ${result.explainedByBaseline}, generated ${result.explainedByGenerated}, ` +
+        `framework entry ${result.explainedByFramework}, ` +
         `unexplained ${result.unexplained.length}; stale baseline entries ${result.stale.length}`,
     )
     console.log(

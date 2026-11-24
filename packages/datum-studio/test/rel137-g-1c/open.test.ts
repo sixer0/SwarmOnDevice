@@ -17,7 +17,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DataStoreHost } from "../../src/data-store/data-host.ts"
 import { GLOSSARY_MARKER } from "../../src/data-store/glossary.ts"
-import { DATA_HANDLER_OWNERS, type DataToolContext } from "../../src/mcp-host/data/handlers.ts"
+import type { DataToolContext } from "../../src/mcp-host/data/handlers.ts"
 import { checkScanRoots, scanInventory } from "../../src/mcp-host/data/inventory.ts"
 import { makeDataOpen, openProjectData, readCarriedFrom, type DataOpenDeps, type DataOpenReply } from "../../src/mcp-host/data/open.ts"
 import { dataCallPreamble, type DataMissionLookup, type DataMissionState } from "../../src/mcp-host/data/preamble.ts"
@@ -154,7 +154,6 @@ describe("G-1c studio_data_open: create, missing file, preamble", () => {
     expect(g.paths.projectDirOf(M)).toBe(join(f.root, "moved"))
     expect(g.paths.projectDirOf("other")).toBeNull()
     expect(dataCallPreamble(lookup, { mission: M, row: "R1" }, { write: true, fileRoot: f.root }).row).toBe("R1")
-    expect(DATA_HANDLER_OWNERS.studio_data_open).toBe("G-1c")
   })
 
   test("makeDataOpen binds the session's file root", async () => {

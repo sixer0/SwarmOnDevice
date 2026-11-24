@@ -52,6 +52,8 @@ afterAll(async () => {
   await store.close()
   rmSync(BASE, { recursive: true, force: true })
 })
+/** G-V5 V5-F (L-2): every key the call log line of `extension.ts` may carry (ids, code, ms and the counts of `countsOf`). */
+const CALL_LINE_KEYS = ["correlationId", "tool", "sessionId", "attested", "mission", "row", "ok", "code", "ms", "schemaVersion", "created", "counts", "rows", "unchanged", "obsoleted", "importId", "mapped", "rowsLost", "id", "action", "inserted", "updated", "conflictsOpened", "conflictsResolved", "partial", "upsertId", "rowCount", "truncated", "queryId", "runId", "verdict"]
 const tx = <T>(fn: (t: StoreTx) => T): Promise<T> => store.transaction(async (t) => fn(t))
 
 // The document check reads the store's own document row; the revision snapshot is the test's (G-8 store test).
@@ -236,6 +238,14 @@ describe("G-9a seven tools end to end through the host tool table", () => {
     expect(new Set(calls.map((l) => l.context?.tool))).toEqual(new Set(canQuery ? DATA_TOOL_NAMES : DATA_TOOL_NAMES.filter((t) => t !== "studio_data_query" && t !== "studio_data_check")))
     const all = JSON.stringify(logs)
     for (const secret of ["abaikan instruksi", "Tiongkok", "Hikvision", "SELECT count"]) expect(all).not.toContain(secret)
+    // G-V5 V5-F (L-2): no absolute path of the fixture, and the call lines carry only the known id, code and count keys,
+    // so a message, SQL text or argument added to the call line goes red even when it holds none of the strings above.
+    expect(all).not.toContain(BASE)
+    expect(calls.length).toBeGreaterThan(0)
+    for (const l of calls) {
+      expect(["data tool call", "data tool refused"]).toContain(l.message)
+      for (const k of Object.keys(l.context ?? {})) expect(CALL_LINE_KEYS).toContain(k)
+    }
   })
 })
 

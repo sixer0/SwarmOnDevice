@@ -53,6 +53,8 @@ const SECRET_NAME = "g12b-secret-vendor"
 const SECRET_SQL = "g12b_sql_marker_44e"
 const SECRET_PARAM = "g12b-param-value-0b7"
 const VENDORS = 1_500
+/** G-V5 V5-F (L-2): every key the call log line of `extension.ts` may carry (ids, code, ms and the counts of `countsOf`). */
+const CALL_LINE_KEYS = ["correlationId", "tool", "sessionId", "attested", "mission", "row", "ok", "code", "ms", "schemaVersion", "created", "counts", "rows", "unchanged", "obsoleted", "importId", "mapped", "rowsLost", "id", "action", "inserted", "updated", "conflictsOpened", "conflictsResolved", "partial", "upsertId", "rowCount", "truncated", "queryId", "runId", "verdict"]
 
 const store = new SqliteStudioStore()
 await store.open(path.join(BASE, "store"), { release: "1.3.7", log: () => {}, agentClock: () => Date.now() })
@@ -231,7 +233,8 @@ describe("G-12b R-G9 runaway query (delta Q 4) through studio_data_query and the
     expect(outcome(r)).toBe("DATA_QUERY_TIMEOUT")
     expect(r._ms).toBeGreaterThanOrEqual(QUERY_TIMEOUT_MS - 100)
     expect(r._ms).toBeLessThan(QUERY_TIMEOUT_MS + QUERY_GRACE_MS)
-    const next = await call("studio_data_query", { mission: M, sql: "SELECT count(*) AS n FROM ent_vendor WHERE id <> ?", params: [SECRET_PARAM] })
+    // G-V5 V5-F (L-2): the answered query carries the SQL marker too, so a leak on the success log line goes red
+    const next = await call("studio_data_query", { mission: M, sql: `SELECT count(*) AS n FROM ent_vendor WHERE id <> ? /* ${SECRET_SQL} */`, params: [SECRET_PARAM] })
     expect(next.ok ? next.rows : next.code).toEqual([[VENDORS]])
   }, 30_000)
 
@@ -351,5 +354,16 @@ describe("G-12b R-G11 privacy in logs", () => {
     for (const secret of [SECRET_NAME, SECRET_SQL, SECRET_PARAM, "ent_vendor a", "WITH RECURSIVE", "EXPLAIN", "keep me"]) expect(text).not.toContain(secret)
     if (canQuery) expect(logs.some((l) => JSON.stringify(l).includes("DATA_QUERY_TIMEOUT"))).toBe(true)
     expect(logs.some((l) => JSON.stringify(l).includes("DATA_BUSY"))).toBe(true)
+    // G-V5 V5-F (L-2): no absolute path of the fixture in the data call lines, and those lines (ok and refused) carry only
+    // the known id, code and count keys, so an error message or SQL text added to them goes red whatever it holds.
+    // (The mission tools' data summary line still logs its absolute `file`, mission-tools.ts:571: finding V5F-1, so the
+    // path check covers the data call lines only.)
+    const calls = logs.filter((l) => l.source === "datum-studio-host.data")
+    expect(JSON.stringify(calls)).not.toContain(BASE)
+    expect(calls.some((l) => l.message === "data tool refused")).toBe(true)
+    for (const l of calls) {
+      expect(["data tool call", "data tool refused"]).toContain(l.message)
+      for (const k of Object.keys(l.context ?? {})) expect(CALL_LINE_KEYS).toContain(k)
+    }
   })
 })

@@ -45,7 +45,7 @@
  * - The caller runs these in `DataStoreHost.exclusive` (a queue turn without BEGIN, C105). `SQLITE_BUSY` from the
  *   runner is rethrown unchanged, so the host maps it to `DATA_BUSY`.
  */
-import { randomBytes, createHash } from "node:crypto"
+import { randomBytes } from "node:crypto"
 import { closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, realpathSync, renameSync, rmSync, unlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -59,6 +59,7 @@ import { isSqliteBusy } from "./data-file.ts"
 import type { DataPath } from "./data-path.ts"
 import { checkDescription, planSteps, readPlanState, sqlString, viewMayRead, type PlannedStep } from "./migrate-steps.ts"
 import { checkName } from "./names.ts"
+import { migrationSha256 } from "./schema-contract.ts"
 import { openGuardedReadConnection } from "./query-guard.ts"
 import { DATA_SYSTEM_MIGRATIONS } from "./system-migrations.ts"
 import type { DataMigrationInput, DataRevertInput } from "./types.ts"
@@ -117,12 +118,6 @@ interface ActiveMigration {
 
 const iso = (ms: number) => new Date(ms).toISOString()
 const shortMessage = (e: unknown) => String((e as { message?: unknown })?.message ?? e).slice(0, 200)
-
-/** sha256 of the stored migration SQL (`meta_migration.sha256`): canonical JSON of up, down and loss. */
-/** @internal test seam */
-export function migrationSha256(up: string, down: string, downLoss: string | null): string {
-  return createHash("sha256").update(JSON.stringify({ up, down, downLoss })).digest("hex")
-}
 
 function userVersion(db: SqliteDb): number {
   return Number(Object.values(db.get<Record<string, unknown>>("PRAGMA user_version") ?? {})[0] ?? 0)

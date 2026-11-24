@@ -1,5 +1,5 @@
 /**
- * Swarm 1.3.7 group G row G-6c: the core of `studio_data_query` (spec G 3.7 lines 189-194 and 5.1; register rev 2
+ * Swarm 1.3.7 group G row G-6c: the core of `studio_data_query` (spec G 3.7 lines 189-194 and 5.1; register rev 3
  * sections 1 row 6, 2.1 row 33, 3.1 rows 16-17, 4 "saved query", "query run", "register entry src", "data-log line",
  * 5 rows 11 and 15-16 and 39; delta collection rule 3.2, 3.3 and 4.3; delta query process 3.5; decision U17).
  *
@@ -44,8 +44,6 @@ import type { DataQueryInput, DataQueryOutput, DataRegisterEntry } from "../../d
 
 /** Register 4 "saved query". */
 export const QUERY_ID_PATTERN = /^Q-[0-9]{4}$/
-/** Register 4 "query run". */
-const QUERY_RUN_ID_PATTERN = /^R-[0-9]{6}$/
 /** Register 4 "view" `v_<purpose>`, the purpose under the name rule (pattern and length). */
 export const VIEW_NAME_PATTERN = new RegExp(`^v_${NAME_PATTERN.source.slice(1, -1)}$`)
 /** F4 token and register `src` prefix (register 4; collection delta 3.2). */
@@ -55,6 +53,7 @@ const LOG_SOURCES_SHOWN = 10
 /** View nesting followed when the line names the sources behind a view. */
 const VIEW_DEPTH_MAX = 3
 
+/** @internal test seam */
 export interface DataQueryDeps {
   host: DataStoreHost
   /** Mission -> stored project folder, and the session root (`fileRoot`). */
@@ -192,12 +191,15 @@ function projectAbbreviations(db: SqliteDb): Set<string> {
 /**
  * Register sources behind the SQL, for the `data-log:` line (ids only). Tables and views are found by name in the SQL
  * text (word match against `sqlite_master`), views followed through their own SQL up to `VIEW_DEPTH_MAX`:
- * `src_` tables -> `meta_dataset.source`; `ent_<entity>` -> the sources of the datasets mapped to the entity's concepts.
- * Metadata only, never a scan of data rows (the host thread runs no unbounded read, R-G9).
+ * `src_` tables -> `meta_dataset.source`; `ent_<entity>` -> the sources of the datasets mapped to the entity's concepts;
+ * `attr_value` (G-V5 G13-2) -> the sources of the datasets mapped to the concepts it reads: the active concept ids named
+ * in the SQL or a followed view's SQL (for example `concept_id = 'vendor.price'`), or every active concept when none is
+ * named. Metadata only, never a scan of data rows (the host thread runs no unbounded read, R-G9), so the distinct
+ * `source_ref` of the rows read is not used (verification/08_g_walkthrough.md ISSUE G13-2, suggested fix).
  */
 function querySources(db: SqliteDb, sql: string): string[] {
   const objects = db.all<{ name: string; type: string; sql: string | null }>(
-    `SELECT name, type, sql FROM sqlite_master WHERE type IN ('table', 'view') AND (name GLOB 'src_*' OR name GLOB 'ent_*' OR name GLOB 'v_*')`,
+    `SELECT name, type, sql FROM sqlite_master WHERE type IN ('table', 'view') AND (name GLOB 'src_*' OR name GLOB 'ent_*' OR name GLOB 'v_*' OR name = 'attr_value')`,
   )
   const byName = new Map(objects.map((o) => [o.name, o]))
   const named = (text: string) => {
@@ -205,6 +207,8 @@ function querySources(db: SqliteDb, sql: string): string[] {
     return [...words].filter((w) => byName.has(w))
   }
   const seen = new Set<string>()
+  // the SQL texts read: the query and every followed view (for the concept ids an attr_value read names)
+  const texts = [sql]
   let frontier = named(sql)
   for (let depth = 0; frontier.length > 0 && depth <= VIEW_DEPTH_MAX; depth++) {
     const next: string[] = []
@@ -212,7 +216,10 @@ function querySources(db: SqliteDb, sql: string): string[] {
       if (seen.has(name)) continue
       seen.add(name)
       const o = byName.get(name)!
-      if (o.type === "view" && o.sql) next.push(...named(o.sql))
+      if (o.type === "view" && o.sql) {
+        texts.push(o.sql)
+        next.push(...named(o.sql))
+      }
     }
     frontier = next
   }
@@ -228,9 +235,32 @@ function querySources(db: SqliteDb, sql: string): string[] {
         [entity],
       ))
         sources.add(r.source)
+    } else if (name === "attr_value") {
+      for (const source of attrValueSources(db, texts)) sources.add(source)
     }
   }
   return [...sources].sort()
+}
+
+/**
+ * Sources behind an `attr_value` read (G13-2): the distinct `meta_dataset.source` of the active mappings of the active
+ * concepts named in `texts` (an `<entity>.<attribute>` word that is an active concept id), or of every active concept
+ * when no text names one. Metadata only (R-G9).
+ */
+function attrValueSources(db: SqliteDb, texts: readonly string[]): string[] {
+  const active = new Set(db.all<{ id: string }>(`SELECT "id" FROM "meta_concept" WHERE "status" = 'active'`).map((r) => r.id))
+  const named = new Set<string>()
+  for (const text of texts) for (const w of text.toLowerCase().match(/[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*/g) ?? []) if (active.has(w)) named.add(w)
+  const concepts = named.size > 0 ? [...named] : [...active]
+  const sources = new Set<string>()
+  for (const concept of concepts) {
+    for (const r of db.all<{ source: string }>(
+      `SELECT DISTINCT d."source" AS source FROM "meta_mapping" m JOIN "meta_dataset" d ON d."name" = m."dataset" WHERE m."concept_id" = ? AND m."status" = 'active'`,
+      [concept],
+    ))
+      sources.add(r.source)
+  }
+  return [...sources]
 }
 
 /** The unit of result column `column` when it names exactly one unit across the active concepts it can be. */

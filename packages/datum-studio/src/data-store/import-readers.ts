@@ -17,12 +17,28 @@
  *
  * File text is data, never instructions (R-G6): nothing here interprets a cell; the tool layer fences what it returns.
  *
+ * Time budget (G-V5 V5-B, security review M-1; spec R-G4 "time budget"): `readTable` fixes a deadline when it starts
+ * (`ReadCaps.deadline`, else now + `timeBudgetMs`, default `IMPORT_TIME_BUDGET_MS`) and every reader checks it per row
+ * (and the XLSX reader per inflate chunk and per batch of tags); past it the read is refused `DATA_IMPORT_TOO_LARGE`
+ * `time`, the code of every other import cap. The reads are synchronous on the DS host thread, so this is what bounds
+ * how long one hostile file can hold the host.
+ *
+ * The Markdown table scanner (`markdownTables`) is shared with the `DATA_RAW_IN_MARKDOWN` counter (raw-table.ts,
+ * G-V5 V5-B G4-6), so the warning counts the rows an import would load.
+ *
  * G-3b (writer 2 of 2 of this file) added `readXlsx`: the container, ZIP, XML and cell work is import-xlsx.ts; here the
  * header is shaped from the merged ranges and the same caps and row fitting as the text formats apply.
  */
 import { DataToolError } from "./codes.ts"
-import { IMPORT_CELL_MAX_BYTES, IMPORT_COLUMNS_MAX, IMPORT_ROWS_MAX, type ImportEncoding, type ImportFormat } from "./constants.ts"
-import { readXlsxSheet, XLSX_CAPS, type XlsxMerge } from "./import-xlsx.ts"
+import {
+  IMPORT_CELL_MAX_BYTES,
+  IMPORT_COLUMNS_MAX,
+  IMPORT_ROWS_MAX,
+  IMPORT_TIME_BUDGET_MS,
+  type ImportEncoding,
+  type ImportFormat,
+} from "./constants.ts"
+import { checkImportDeadline, readXlsxSheet, XLSX_CAPS, type ImportDeadline, type XlsxMerge } from "./import-xlsx.ts"
 
 /** One table read from a source file. `rows[i].cells[j]` belongs to `header[j]`; `null` = no value in the source. */
 export interface ImportTable {
@@ -62,6 +78,15 @@ export interface ReadCaps {
   xlsxUncompressedBytes?: number
   /** XLSX declared uncompressed / file size (#20); default `XLSX_RATIO_MAX`. */
   xlsxRatio?: number
+  /** Time budget of one read in ms (R-G4); default `IMPORT_TIME_BUDGET_MS`. */
+  timeBudgetMs?: number
+  /** Absolute deadline on the `performance.now()` clock; wins over `timeBudgetMs` (a caller that already spent time). */
+  deadline?: number
+}
+
+function deadlineOf(caps: ReadCaps): ImportDeadline {
+  const budgetMs = caps.timeBudgetMs ?? IMPORT_TIME_BUDGET_MS
+  return { at: caps.deadline ?? performance.now() + budgetMs, budgetMs }
 }
 
 export const IMPORT_CAPS: Readonly<ReadCaps> = Object.freeze({ rows: IMPORT_ROWS_MAX, columns: IMPORT_COLUMNS_MAX, cellBytes: IMPORT_CELL_MAX_BYTES })
@@ -125,9 +150,16 @@ function byteLength(s: string): number {
 /** Applies the column and cell caps to the header and a row as soon as they are read. */
 class CapGuard {
   readonly caps: ReadCaps
+  readonly deadline: ImportDeadline
   private count = 0
   constructor(caps: ReadCaps) {
     this.caps = caps
+    this.deadline = deadlineOf(caps)
+    checkImportDeadline(this.deadline)
+  }
+  /** The time budget (R-G4): called per row by `row`, and by loops that read lines without making rows. */
+  tick(): void {
+    checkImportDeadline(this.deadline)
   }
   header(labels: readonly string[]): void {
     if (labels.length > this.caps.columns) throw tooLarge("columns", this.caps.columns, { columns: labels.length })
@@ -138,6 +170,7 @@ class CapGuard {
   }
   row(cells: readonly (string | null)[], sourceRow: number): void {
     if (++this.count > this.caps.rows) throw tooLarge("rows", this.caps.rows, { sourceRow })
+    this.tick()
     for (const c of cells) if (c !== null) this.cell(c, sourceRow)
   }
 }
@@ -263,7 +296,10 @@ function readCsv(text: string, opts: ReadOptions, caps: ReadCaps = IMPORT_CAPS):
   let k = 0
   for (const rec of csvRecords(text, delimiter)) {
     k++
-    if (k < opts.headerRow) continue
+    if (k < opts.headerRow) {
+      guard.tick()
+      continue
+    }
     if (k === opts.headerRow) {
       header = rec.cells.map((c) => c.trim())
       guard.header(header)
@@ -310,13 +346,29 @@ function isSeparator(line: string, width: number): boolean {
   return cells.length === width && cells.every((c) => SEPARATOR_CELL.test(c))
 }
 
-/** Table `tableIndex` (1-based) of a Markdown text; tables inside fenced code blocks are not counted. */
-function readMarkdown(text: string, opts: ReadOptions, caps: ReadCaps = IMPORT_CAPS): ImportTable {
-  const guard = new CapGuard(caps)
-  const lines = text.split(/\r\n|\n|\r/)
+/** Markdown text -> lines; `\r\n`, `\n` and a lone `\r` each end a line (line i is source line i + 1). */
+export function markdownLines(text: string): string[] {
+  return text.split(/\r\n|\n|\r/)
+}
+
+/** One GFM pipe table: its header line, its cells, and its body lines `[bodyStart, bodyEnd)` (0-based line indexes). */
+interface MarkdownTable {
+  headerLine: number
+  header: string[]
+  bodyStart: number
+  bodyEnd: number
+}
+
+/**
+ * The GFM pipe tables of `lines` in order (G-V5 V5-B G4-6: the one scanner of the importer and of the
+ * `DATA_RAW_IN_MARKDOWN` counter). A table is a line with a pipe followed by a delimiter row with as many cells; its
+ * body runs until a blank line, a line without a pipe, or a code fence (a new block, as GFM). Tables inside fenced code
+ * blocks are not tables. `tick` is called per line looked at (the importer's time budget).
+ */
+export function* markdownTables(lines: readonly string[], tick: () => void = () => {}): Generator<MarkdownTable> {
   let fence: string | null = null
-  let found = 0
   for (let i = 0; i + 1 < lines.length; i++) {
+    tick()
     const line = lines[i]!
     const f = FENCE.exec(line)
     if (f) {
@@ -328,20 +380,30 @@ function readMarkdown(text: string, opts: ReadOptions, caps: ReadCaps = IMPORT_C
     if (fence !== null || !line.includes("|")) continue
     const header = splitPipeRow(line)
     if (!isSeparator(lines[i + 1]!, header.length)) continue
-    found++
     let j = i + 2
-    if (found !== opts.tableIndex) {
-      while (j < lines.length && lines[j]!.trim() !== "" && lines[j]!.includes("|")) j++
-      i = j - 1
-      continue
+    while (j < lines.length && lines[j]!.trim() !== "" && lines[j]!.includes("|") && !FENCE.test(lines[j]!)) {
+      tick()
+      j++
     }
+    yield { headerLine: i, header, bodyStart: i + 2, bodyEnd: j }
+    i = j - 1
+  }
+}
+
+/** Table `tableIndex` (1-based) of a Markdown text; tables inside fenced code blocks are not counted. */
+function readMarkdown(text: string, opts: ReadOptions, caps: ReadCaps = IMPORT_CAPS): ImportTable {
+  const guard = new CapGuard(caps)
+  const lines = markdownLines(text)
+  let found = 0
+  for (const t of markdownTables(lines, () => guard.tick())) {
+    found++
+    if (found !== opts.tableIndex) continue
+    const header = t.header
     requireHeader(header, `table ${found}`)
     guard.header(header)
     const rows: ImportRow[] = []
-    for (; j < lines.length; j++) {
-      const l = lines[j]!
-      if (l.trim() === "" || !l.includes("|")) break
-      const cells = fitRow(splitPipeRow(l), header.length, j + 1)
+    for (let j = t.bodyStart; j < t.bodyEnd; j++) {
+      const cells = fitRow(splitPipeRow(lines[j]!), header.length, j + 1)
       guard.row(cells, j + 1)
       rows.push({ sourceRow: j + 1, cells })
     }
@@ -413,6 +475,7 @@ export function readJson(text: string, opts: ReadOptions, caps: ReadCaps = IMPOR
     }
   }
   target.forEach((el, k) => {
+    guard.tick()
     const sourceRow = k + 1
     if (!isPlainObject(el)) throw formatError("json-shape", `element ${sourceRow} is not an object; the import reads an array of objects.`, { sourceRow })
     const m = new Map<string, string | null>()
@@ -526,7 +589,7 @@ function readXlsx(bytes: Uint8Array, opts: ReadOptions, caps: ReadCaps = IMPORT_
         rows.push({ sourceRow: r, cells: fitted })
       },
     },
-    { uncompressedBytes: caps.xlsxUncompressedBytes ?? XLSX_CAPS.uncompressedBytes, ratio: caps.xlsxRatio ?? XLSX_CAPS.ratio },
+    { uncompressedBytes: caps.xlsxUncompressedBytes ?? XLSX_CAPS.uncompressedBytes, ratio: caps.xlsxRatio ?? XLSX_CAPS.ratio, deadline: guard.deadline },
   )
   if (!header) header = makeHeader()
   return { header, rows, sheet: result.sheet, formulas: { count: result.formulas, withoutValue: result.formulasWithoutValue } }

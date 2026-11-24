@@ -56,10 +56,17 @@ export const provider = {
   configure,
 }
 
+/** @internal test seam */
 export const baseten = define(profiles.baseten)
+/** @internal test seam */
 export const cerebras = define(profiles.cerebras)
+/** @internal test seam */
 export const deepinfra = define(profiles.deepinfra)
+/** @internal test seam */
 export const deepseek = define(profiles.deepseek)
+/** @internal test seam */
 export const fireworks = define(profiles.fireworks)
+/** @internal test seam */
 export const groq = define(profiles.groq)
+/** @internal test seam */
 export const togetherai = define(profiles.togetherai)

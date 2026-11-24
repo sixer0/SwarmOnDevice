@@ -392,7 +392,7 @@ export async function openProjectData(input: DataOpenInput, deps: DataOpenDeps, 
   }
 }
 
-/** The handler G-9a binds in place of the `handlers.ts` stub: `makeDataOpen({ host, missions, release })`. */
+/** The handler G-9a binds: `makeDataOpen({ host, missions, release })`. */
 export function makeDataOpen(deps: DataOpenDeps): DataToolHandler<"studio_data_open"> {
   return (input, ctx) => openProjectData(input, deps, { fileRoot: ctx.session.fileRoot, log: ctx.log, correlationId: ctx.correlationId })
 }

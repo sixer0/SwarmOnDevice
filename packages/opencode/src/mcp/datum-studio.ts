@@ -28,6 +28,7 @@ import type { ConfigMCPV1 } from "@opencode-ai/core/v1/config/mcp"
 /** Register §5: the one server id, key under `mcp`. Tools reach the model as `datum-studio_<tool>`. */
 export const DATUM_STUDIO_MCP = "datum-studio"
 /** Register §5 / spec §9.3: caller identity recorded on revisions made through Swarm. */
+/** @internal test seam */
 export const STUDIO_AGENT_ID = "swarm"
 
 const RES_FOLDER = "datum-studio"

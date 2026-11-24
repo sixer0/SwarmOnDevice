@@ -86,7 +86,7 @@ export function pList(p: ParamMap, key: string): ParamValue[] | undefined {
 const DEFAULT_LADDER = [5, 6, 8, 10, 11];
 
 /** mm -> `w:sz` (1/8 pt) dikuantisasi ke tangga Word `rules.wordLadderSz` (0,45 -> 10, 0,25 -> 6, 0,20 -> 5). */
-export function ruleSz(p: ParamMap, mm: number): number {
+function ruleSz(p: ParamMap, mm: number): number {
   const raw = (mm / 25.4) * 72 * 8;
   const list = pList(p, "rules.wordLadderSz");
   const ladder = list && list.every((x) => typeof x === "number") ? (list as number[]) : DEFAULT_LADDER;

@@ -552,7 +552,7 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
     }
     if (stamp === null) return undefined
     if (stamp === "refused") {
-      opts.log("warn", source, "project database file is a link or not a regular file", { mission: id, file: p.file })
+      opts.log("warn", source, "project database file is a link or not a regular file", { mission: id, file: path.relative(p.projectDir, p.file) })
       return DATA_UNAVAILABLE
     }
     const hit = dataSummaries.get(p.file)
@@ -561,14 +561,14 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
     try {
       const counts = ds.readMission(id, { projectDirOf: () => projectDir, fileRoot: p.projectDir }, (db) => countMissionData(db, over), { busyTimeoutMs: MC_SUMMARY_BUSY_MS })
       if (counts === "slow") {
-        opts.log("warn", source, "project database summary over budget", { mission: id, file: p.file, budgetMs: MC_SUMMARY_BUDGET_MS, tookMs: now() - t0 })
+        opts.log("warn", source, "project database summary over budget", { mission: id, file: path.relative(p.projectDir, p.file), budgetMs: MC_SUMMARY_BUDGET_MS, tookMs: now() - t0 })
         value = DATA_UNAVAILABLE
       } else value = counts
     } catch (e) {
       const code = (e as { code?: string } | null)?.code
       if (code === "DATA_DB_MISSING") return undefined // removed between the lstat and the open
       // A known refusal is logged by code only; an unexpected error keeps its stack (never SQL text or values, R-G11).
-      opts.log(code ? "warn" : "error", source, code ? `project database not read: ${code}` : "project database summary failed", { mission: id, file: p.file, code: code ?? "UNEXPECTED", ...(code ? {} : { stack: e instanceof Error ? e.stack : String(e) }) })
+      opts.log(code ? "warn" : "error", source, code ? `project database not read: ${code}` : "project database summary failed", { mission: id, file: path.relative(p.projectDir, p.file), code: code ?? "UNEXPECTED", ...(code ? {} : { stack: e instanceof Error ? e.stack : String(e) }) })
       // C101: a held file (DATA_BUSY after MC_SUMMARY_BUSY_MS) is cached for this file state, so polls do not wait again;
       // other errors (foreign, damaged) are tried again on the next get.
       if (code === "DATA_BUSY") dataSummaries.set(p.file, { stamp, value: DATA_UNAVAILABLE })

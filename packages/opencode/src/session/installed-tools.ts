@@ -43,6 +43,7 @@ export function stateFileUnder(home: string): string {
 
 /** The writer resolves HOME, else os.homedir() (packages/setup/src/paths.ts:12-15). OPENCODE_TEST_HOME is only set by
  *  the test preload, and honouring it keeps a developer's real state file out of every test prompt. */
+/** @internal test seam */
 export function stateFilePath(): string {
   const test = process.env.OPENCODE_TEST_HOME
   const home =

@@ -323,6 +323,7 @@ export type FleetLine =
   | { type: "row"; row: FleetRow }
 
 /** Only a blocked agent takes a second line, for the command being asked about. Everything else stays one quiet line. */
+/** @internal test seam */
 export const lineHeight = (line: FleetLine) => (line.type === "row" && line.row.state === "waiting" ? 2 : 1)
 
 export function toLines(rows: ReadonlyArray<FleetRow>): FleetLine[] {

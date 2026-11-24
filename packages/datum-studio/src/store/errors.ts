@@ -132,10 +132,6 @@ export const STORE_ERROR_CODES = [
 /** @internal test seam */
 export const STORE_ERROR_CODES_FX8 = ["GATE_UNDECIDED", "SCOPE_OPEN"] as const
 export const GATE_UNDECIDED_REASONS = ["no-request", "request-open", "not-answered-by-person"] as const
-type StoreErrorDetailsFx8 = {
-  GATE_UNDECIDED: { mission: string; row: string; reason: (typeof GATE_UNDECIDED_REASONS)[number]; requests: string[]; fix: string }
-  SCOPE_OPEN: { mission: string; request: string; open: string[]; fix: "supersedes" }
-}
 
 /** 1.3.7 row 144: the store codes new in 1.3.7, in register 1.2 order (the row 144 test pins this list). */
 /** @internal test seam */

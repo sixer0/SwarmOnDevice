@@ -19,7 +19,6 @@ import { applyMigrations } from "../../src/store/migrations/index.ts"
 import { MissionStore, pinBuiltinMissionTypes } from "../../src/store/mission/index.ts"
 import {
   evidenceTargetOf,
-  RAW_TABLE_ROWS_WARN,
   rowDataCollection,
   type DataCollectionVerdict,
   type DataEvidenceReader,
@@ -27,12 +26,14 @@ import {
   type EvidenceTarget,
 } from "../../src/store/mission/output-gate.ts"
 import { parseRowOutput } from "../../src/store/mission/output-target.ts"
+// G-V5 V5-B (G4-4): RAW_TABLE_READ_MAX_BYTES now lives only in constants.ts; raw-table.ts imports it from there.
+import { RAW_TABLE_READ_MAX_BYTES, RAW_TABLE_ROWS_WARN } from "../../src/data-store/constants.ts"
 import { openDataFile } from "../../src/data-store/data-file.ts"
 import { resolveDataPath } from "../../src/data-store/data-path.ts"
 import { applySystemMigrations } from "../../src/data-store/system-migrations.ts"
 import { ProjectDataEvidence } from "../../src/data-store/data-evidence.ts"
 import { ProjectDataCollection } from "../../src/data-store/data-collection.ts"
-import { markdownFileTableRows, markdownTableRows, RAW_TABLE_READ_MAX_BYTES } from "../../src/data-store/raw-table.ts"
+import { markdownFileTableRows, markdownTableRows } from "../../src/data-store/raw-table.ts"
 import { SqliteStudioStore } from "../../src/store/index.ts"
 import type { StoreTx } from "../../src/store/types.ts"
 import type { MissionWriteOptions, RowPatch } from "../../src/store/mission/types.ts"

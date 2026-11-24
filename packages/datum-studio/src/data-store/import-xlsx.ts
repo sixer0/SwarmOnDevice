@@ -22,18 +22,44 @@
  *     strings, booleans (`TRUE`/`FALSE`), errors (`#DIV/0!`) and numbers as written in the file; a number in a date or
  *     time number format becomes ISO text (`2026-11-24`, `13:30:00`, `2026-11-24T13:30:00`), 1900 and 1904 systems.
  *
+ * Hostile-file time (G-V5 V5-B, security review M-1): every tag and attribute is read by a linear scan (no backtracking
+ * regex over file text); a tag longer than `XLSX_TAG_MAX_CHARS` is refused `DATA_IMPORT_TOO_LARGE` `xlsx-tag`; the
+ * import deadline (`ImportDeadline`, from the read caps) is checked per inflate chunk and every `DEADLINE_EVERY_TAGS`
+ * tags, past it `DATA_IMPORT_TOO_LARGE` `time` (spec R-G4 "time budget").
+ *
  * Cell text is data, never instructions (R-G6): nothing here interprets a value; the tool layer fences what it returns.
  * Header shaping, caps on rows, columns and cells, and the table are `import-readers.ts readXlsx`.
  */
 import { Inflate } from "fflate"
 import { DataToolError } from "./codes.ts"
-import { XLSX_RATIO_MAX, XLSX_UNCOMPRESSED_MAX_BYTES } from "./constants.ts"
+import { XLSX_RATIO_MAX, XLSX_TAG_MAX_CHARS, XLSX_UNCOMPRESSED_MAX_BYTES } from "./constants.ts"
 
 /** The two XLSX caps (register #20); tests may pass smaller values. */
 interface XlsxCaps {
   uncompressedBytes: number
   ratio: number
+  /** The import deadline (R-G4 time budget); absent = none (a direct call of the sheet reader). */
+  deadline?: ImportDeadline
 }
+
+/** The import deadline: `at` on the `performance.now()` clock, `budgetMs` the budget it came from (for the reply). */
+export interface ImportDeadline {
+  at: number
+  budgetMs: number
+}
+
+/** Past the deadline -> `DATA_IMPORT_TOO_LARGE` `time` (R-G4 time budget; the same code as every other import cap). */
+export function checkImportDeadline(d: ImportDeadline | undefined): void {
+  if (d !== undefined && performance.now() >= d.at) {
+    throw new DataToolError("DATA_IMPORT_TOO_LARGE", `reading the file took longer than the import time budget of ${Math.round(d.budgetMs / 1000)} s; split it or import a smaller extract.`, {
+      limit: "time",
+      max: d.budgetMs,
+    })
+  }
+}
+
+/** Tags read between two deadline checks in the XML scan (a clock read per tag would cost more than the tag). */
+const DEADLINE_EVERY_TAGS = 1024
 
 export const XLSX_CAPS: Readonly<XlsxCaps> = Object.freeze({ uncompressedBytes: XLSX_UNCOMPRESSED_MAX_BYTES, ratio: XLSX_RATIO_MAX })
 
@@ -220,7 +246,7 @@ function checkDirectory(entries: Map<string, ZipEntry>, fileBytes: number, caps:
 const INFLATE_CHUNK = 64 * 1024
 
 /** The bytes of one entry; never more than its declared size (a lying entry is stopped mid-stream). */
-function entryBytes(b: Uint8Array, en: ZipEntry): Uint8Array {
+function entryBytes(b: Uint8Array, en: ZipEntry, deadline?: ImportDeadline): Uint8Array {
   const p = en.local
   if (p + 30 > b.length || u32(b, p) !== 0x04034b50) throw zipError("local header")
   const start = p + 30 + u16(b, p + 26) + u16(b, p + 28)
@@ -248,6 +274,7 @@ function entryBytes(b: Uint8Array, en: ZipEntry): Uint8Array {
   try {
     if (data.length === 0) inf.push(data, true)
     for (let i = 0; i < data.length; i += INFLATE_CHUNK) {
+      checkImportDeadline(deadline)
       inf.push(data.subarray(i, Math.min(data.length, i + INFLATE_CHUNK)), i + INFLATE_CHUNK >= data.length)
       if (done) break
     }
@@ -303,13 +330,51 @@ function decodeOoxmlEscapes(s: string): string {
   })
 }
 
-const ATTR = /([A-Za-z_][\w.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+const isNameStart = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 /* _ */
+const isNameChar = (c: number) => isNameStart(c) || (c >= 48 && c <= 57) || c === 46 /* . */ || c === 58 /* : */ || c === 45 /* - */
+/** XML white space as the old `\s` saw it in a tag: space, tab, CR, LF (the rest of `\s` never occurs in Excel tags). */
+const isSpace = (c: number) => c === 32 || c === 9 || c === 10 || c === 13 || c === 12 || c === 11 || c === 0xa0
 
+/**
+ * `name="value"` / `name='value'` pairs of a tag body, in one forward pass (G-V5 V5-B, M-1: the regex this replaces
+ * backtracked over every start position of a long name run, O(n^2)). It reads what the regex read: text that is not a
+ * pair is skipped, a later pair still counts, an unclosed quote does not swallow the pairs after it. Every character is
+ * looked at a bounded number of times: a quote is known closed or not from the last quote of its kind.
+ */
+/** @internal test seam */
 export function parseAttrs(raw: string): Map<string, string> {
   const m = new Map<string, string>()
   if (!raw) return m
-  ATTR.lastIndex = 0
-  for (let a = ATTR.exec(raw); a; a = ATTR.exec(raw)) m.set(a[1]!, decodeXmlText(a[2] ?? a[3] ?? ""))
+  const n = raw.length
+  const lastDq = raw.lastIndexOf('"')
+  const lastSq = raw.lastIndexOf("'")
+  let i = 0
+  while (i < n) {
+    if (!isNameStart(raw.charCodeAt(i))) {
+      i++
+      continue
+    }
+    const ns = i
+    while (i < n && isNameChar(raw.charCodeAt(i))) i++
+    const name = raw.slice(ns, i)
+    let j = i
+    while (j < n && isSpace(raw.charCodeAt(j))) j++
+    if (raw.charCodeAt(j) !== 61 /* = */) continue // no pair here; scanning goes on after the name
+    j++
+    while (j < n && isSpace(raw.charCodeAt(j))) j++
+    const q = raw.charCodeAt(j)
+    if (q !== 34 && q !== 39) {
+      i = j
+      continue
+    }
+    if (j >= (q === 34 ? lastDq : lastSq)) {
+      i = j + 1 // unclosed: as the regex, retry from the next character
+      continue
+    }
+    const end = raw.indexOf(q === 34 ? '"' : "'", j + 1)
+    m.set(name, decodeXmlText(raw.slice(j + 1, end)))
+    i = end + 1
+  }
   return m
 }
 
@@ -327,10 +392,13 @@ interface XmlSink {
 }
 
 /** A minimal pull reader over one XML part (well-formedness is not checked beyond what the read needs). */
-function scanXml(text: string, part: string, sink: XmlSink): void {
+function scanXml(text: string, part: string, sink: XmlSink, deadline?: ImportDeadline): void {
   const n = text.length
   let i = 0
+  let tags = 0
+  checkImportDeadline(deadline)
   while (i < n) {
+    if (++tags % DEADLINE_EVERY_TAGS === 0) checkImportDeadline(deadline)
     const lt = text.indexOf("<", i)
     const stop = lt < 0 ? n : lt
     if (stop > i && sink.wantText()) sink.text(text.slice(i, stop), true)
@@ -362,7 +430,15 @@ function scanXml(text: string, part: string, sink: XmlSink): void {
     // a tag: find its end outside quoted attribute values
     let e = lt + 1
     let quote = 0
+    const tagMax = Math.min(n, lt + XLSX_TAG_MAX_CHARS)
     for (; e < n; e++) {
+      if (e >= tagMax) {
+        throw new DataToolError("DATA_IMPORT_TOO_LARGE", `the workbook part ${part} holds a tag longer than ${XLSX_TAG_MAX_CHARS} characters, which Excel never writes; the file is refused.`, {
+          limit: "xlsx-tag",
+          max: XLSX_TAG_MAX_CHARS,
+          part,
+        })
+      }
       const ch = text.charCodeAt(e)
       if (quote) {
         if (ch === quote) quote = 0
@@ -386,7 +462,7 @@ function scanXml(text: string, part: string, sink: XmlSink): void {
 }
 
 /** Shared strings: the text of each `<si>`, plain or rich runs joined; phonetic runs (`<rPh>`) left out. */
-function readSharedStrings(text: string, part: string): string[] {
+function readSharedStrings(text: string, part: string, deadline?: ImportDeadline): string[] {
   const out: string[] = []
   let inSi = false
   let inT = false
@@ -411,7 +487,7 @@ function readSharedStrings(text: string, part: string): string[] {
       cur += raw ? decodeXmlText(s) : s
     },
     wantText: () => inT,
-  })
+  }, deadline)
   return out
 }
 
@@ -421,7 +497,7 @@ interface Relationship {
   external: boolean
 }
 
-function readRels(text: string, part: string): Map<string, Relationship> {
+function readRels(text: string, part: string, deadline?: ImportDeadline): Map<string, Relationship> {
   const m = new Map<string, Relationship>()
   scanXml(text, part, {
     open(name, raw) {
@@ -433,7 +509,7 @@ function readRels(text: string, part: string): Map<string, Relationship> {
     close() {},
     text() {},
     wantText: () => false,
-  })
+  }, deadline)
   return m
 }
 
@@ -458,21 +534,35 @@ const baseOf = (p: string) => p.slice(p.lastIndexOf("/") + 1)
 /** Built-in number formats that show a date or time (ECMA-376 18.8.30, plus the East Asian date ids). */
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58])
 
+/**
+ * `[...]` sections removed, as `.replace(/\[[^\]]*\]/g, "")` did, in linear time (G-V5 V5-B, M-1: the regex rescanned
+ * to the end from every `[` when no `]` followed). No `]` after a `[` means none after any later `[` either.
+ */
+function dropBrackets(s: string): string {
+  if (!s.includes("[")) return s
+  let out = ""
+  let i = 0
+  for (;;) {
+    const open = s.indexOf("[", i)
+    if (open < 0) break
+    const close = s.indexOf("]", open + 1)
+    if (close < 0) break
+    out += s.slice(i, open)
+    i = close + 1
+  }
+  return out + s.slice(i)
+}
+
 /** A custom format code shows a date or time when, outside quotes, escapes and brackets, it uses y, m, d, h or s. */
 /** @internal test seam */
 export function isDateFormatCode(code: string): boolean {
-  const bare = code
-    .replace(/"[^"]*"/g, "")
-    .replace(/\\./g, "")
-    .replace(/[_*]./g, "")
-    .replace(/\[[^\]]*\]/g, "")
-    .replace(/General/gi, "")
+  const bare = dropBrackets(code.replace(/"[^"]*"/g, "").replace(/\\./g, "").replace(/[_*]./g, "")).replace(/General/gi, "")
   // only the first section (positive numbers) decides
   const first = bare.split(";")[0] ?? ""
   return /[ymdhs]/i.test(first)
 }
 
-function readDateStyles(text: string, part: string): boolean[] {
+function readDateStyles(text: string, part: string, deadline?: ImportDeadline): boolean[] {
   const custom = new Map<number, string>()
   const xfs: boolean[] = []
   let inCellXfs = false
@@ -494,7 +584,7 @@ function readDateStyles(text: string, part: string): boolean[] {
     },
     text() {},
     wantText: () => false,
-  })
+  }, deadline)
   return xfs
 }
 
@@ -552,19 +642,27 @@ function parseMergeRef(ref: string): XlsxMerge | null {
 }
 
 const SHEET_DATA_END = /<\/(?:[A-Za-z_][\w.-]*:)?sheetData\s*>/
-const MERGE_CELL = /<(?:[A-Za-z_][\w.-]*:)?mergeCell\b([^>]*?)\/?>/g
 
-function readMerges(text: string): XlsxMerge[] {
+/**
+ * `<mergeCell ref>` elements after `</sheetData>` (where Excel writes them), read by the same linear XML scan as the
+ * rest (G-V5 V5-B, M-1: the lazy regex this replaces scanned to the end of the part from every `<mergeCell` that had
+ * no `>`). Comments are skipped; a malformed tail is refused here exactly as the sheet scan would refuse it.
+ */
+function readMerges(text: string, part: string, deadline?: ImportDeadline): XlsxMerge[] {
   const end = SHEET_DATA_END.exec(text)
   if (!end) return []
-  const tail = text.slice(end.index)
   const out: XlsxMerge[] = []
-  MERGE_CELL.lastIndex = 0
-  for (let m = MERGE_CELL.exec(tail); m; m = MERGE_CELL.exec(tail)) {
-    const ref = parseAttrs(m[1] ?? "").get("ref")
-    const r = ref ? parseMergeRef(ref) : null
-    if (r) out.push(r)
-  }
+  scanXml(text.slice(end.index), part, {
+    open(name, raw) {
+      if (name !== "mergeCell") return
+      const ref = parseAttrs(raw).get("ref")
+      const r = ref ? parseMergeRef(ref) : null
+      if (r) out.push(r)
+    },
+    close() {},
+    text() {},
+    wantText: () => false,
+  }, deadline)
   return out
 }
 
@@ -590,16 +688,18 @@ export function readXlsxSheet(bytes: Uint8Array, sheetName: string | undefined, 
   checkContainer(bytes)
   const entries = readDirectory(bytes)
   checkDirectory(entries, bytes.length, caps)
+  const deadline = caps.deadline
+  checkImportDeadline(deadline)
   const part = (path: string): string | null => {
     const en = entries.get(path.toLowerCase())
-    return en ? partText(entryBytes(bytes, en), en.name) : null
+    return en ? partText(entryBytes(bytes, en, deadline), en.name) : null
   }
 
   // workbook part from the package relationships (fallback: the usual name)
   let workbookPath = "xl/workbook.xml"
   const pkgRels = part("_rels/.rels")
   if (pkgRels !== null) {
-    for (const r of readRels(pkgRels, "_rels/.rels").values()) {
+    for (const r of readRels(pkgRels, "_rels/.rels", deadline).values()) {
       if (!r.external && r.type.endsWith("/officeDocument")) workbookPath = resolveTarget("", r.target)
     }
   }
@@ -608,7 +708,7 @@ export function readXlsxSheet(bytes: Uint8Array, sheetName: string | undefined, 
   const wbDir = dirOf(workbookPath)
   const relsPath = `${wbDir ? `${wbDir}/` : ""}_rels/${baseOf(workbookPath)}.rels`
   const wbRelsText = part(relsPath)
-  const wbRels = wbRelsText === null ? new Map<string, Relationship>() : readRels(wbRelsText, relsPath)
+  const wbRels = wbRelsText === null ? new Map<string, Relationship>() : readRels(wbRelsText, relsPath, deadline)
 
   const sheets: SheetInfo[] = []
   let date1904 = false
@@ -626,7 +726,7 @@ export function readXlsxSheet(bytes: Uint8Array, sheetName: string | undefined, 
     close() {},
     text() {},
     wantText: () => false,
-  })
+  }, deadline)
   if (sheets.length === 0) throw formatError("sheet-not-found", "the workbook lists no sheets.", { sheets: 0 })
 
   let chosen: SheetInfo | undefined
@@ -661,13 +761,13 @@ export function readXlsxSheet(bytes: Uint8Array, sheetName: string | undefined, 
     else if (r.type.endsWith("/styles")) stylesPath = resolveTarget(wbDir, r.target)
   }
   const ssText = part(ssPath)
-  const shared = ssText === null ? [] : readSharedStrings(ssText, ssPath)
+  const shared = ssText === null ? [] : readSharedStrings(ssText, ssPath, deadline)
   const stylesText = part(stylesPath)
-  const dateXf = stylesText === null ? [] : readDateStyles(stylesText, stylesPath)
+  const dateXf = stylesText === null ? [] : readDateStyles(stylesText, stylesPath, deadline)
 
   const sheetText = part(sheetPath)
   if (sheetText === null) throw formatError("sheet-not-found", "the chosen sheet's part is missing from the archive.", { sheets: sheets.length })
-  visitor.merges(readMerges(sheetText))
+  visitor.merges(readMerges(sheetText, sheetPath, deadline))
 
   let formulas = 0
   let formulasWithoutValue = 0
@@ -785,6 +885,6 @@ export function readXlsxSheet(bytes: Uint8Array, sheetName: string | undefined, 
       else inline += t
     },
     wantText: () => textTarget !== null,
-  })
+  }, deadline)
   return { sheet: chosen.name, formulas, formulasWithoutValue }
 }

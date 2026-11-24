@@ -210,6 +210,7 @@ export function flowRanks(s: Pick<StudioDiagramV1, "nodes" | "edges">): FlowRank
 }
 
 /** Register N-160: REPORT checkId of a legacy flow whose ranks would hold parallel branches. */
+/** @internal test seam */
 export const FLOW_SERIALISED = "FLOW_SERIALISED";
 
 /**

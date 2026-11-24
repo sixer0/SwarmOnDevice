@@ -43,7 +43,7 @@ export const fileSearchOutputSchema = z.object({
     .nullable(),
 })
 
-export const fileSearch = createProviderToolFactoryWithOutputSchema<
+const fileSearch = createProviderToolFactoryWithOutputSchema<
   {},
   {
     /**

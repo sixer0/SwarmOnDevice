@@ -34,6 +34,7 @@
  */
 import { StoreError } from "../../store/errors.ts"
 import type { SqliteDb } from "../../store/driver-types.ts"
+import { dataEvidenceRef } from "../../store/mission/output-target.ts"
 import { DATA_FINDING_CODES, DataToolError, isDataToolError, type DataFindingCode } from "../../data-store/codes.ts"
 import { GLOSSARY_SYNONYM_PLACES_MAX, RESULT_SHA_PREFIX_HEX } from "../../data-store/constants.ts"
 import type { DataLogger, DataStoreHost } from "../../data-store/data-host.ts"
@@ -52,8 +53,19 @@ import type { QueryClient } from "../../data-store/query-client.ts"
 import type { DataCheckFinding, DataCheckInput, DataCheckOutput } from "../../data-store/types.ts"
 import { QUERY_ID_PATTERN, QUERY_TOKEN_PREFIX, sha256Hex, VIEW_NAME_PATTERN, viewQuerySql } from "./query.ts"
 
-/** A register `src` that cites the project database: `data:Q-NNNN#<16 hex>` or `data:v_<purpose>#<16 hex>` (register 4). */
-const DATA_CITATION_PATTERN = /^data:(Q-[0-9]{4}|v_[a-z][a-z0-9_]*)#([0-9a-f]{16})$/
+/**
+ * A register `src` that cites the project database: `data:Q-NNNN#<16 hex>` or `data:v_<purpose>#<16 hex>` (register 4)
+ * -> the cited query id or view name and the hex; null otherwise (`DATA_REF_UNKNOWN` reason `malformed`). 1.3.7 G-V5
+ * (G4-5): parsed by the done gate's F4 parser (`dataEvidenceRef`), so the check and the gate accept the same citations
+ * (the view purpose under the name rule, at most 30 characters). Import and upsert tokens are not citations.
+ * @internal test seam
+ */
+export function dataCitationRef(src: string): { ref: string; hex: string } | null {
+  const r = dataEvidenceRef(src)
+  if (r?.kind === "query") return { ref: r.queryId, hex: r.hash }
+  if (r?.kind === "view") return { ref: r.view, hex: r.hash }
+  return null
+}
 /** documentId length accepted by the core (Studio ids are short; the closed schema of the tool layer repeats it). */
 export const CHECK_DOCUMENT_ID_MAX = 200
 
@@ -72,6 +84,7 @@ export interface DataCheckDocuments {
   getRevision(id: string, n: number): Promise<{ revision: { revision_no: number; snapshot: unknown } } | null>
 }
 
+/** @internal test seam */
 export interface DataCheckDeps {
   host: DataStoreHost
   paths: MissionPathDeps
@@ -206,11 +219,11 @@ export function sameValue(v: number, actual: number, dec: number): boolean {
 }
 
 function citationFindings(c: Citation, runs: Map<string, Rerun | Extract<Resolved, { kind: "unknown" }>>): DataCheckFinding[] {
-  const m = DATA_CITATION_PATTERN.exec(c.src)
+  const m = dataCitationRef(c.src)
   if (!m) {
     return [finding("DATA_REF_UNKNOWN", `register entry ${c.key}: the source is not a database citation (data:Q-NNNN#<16 hex> or data:v_<purpose>#<16 hex>).`, { key: c.key, src: c.src.slice(0, 120), reason: "malformed" })]
   }
-  const [, ref, hex] = m as unknown as [string, string, string]
+  const { ref, hex } = m
   const r = runs.get(ref)!
   if ("reason" in r) {
     const what = r.reason === "view" ? "is not a view of the project database" : "is not an active saved query of the project database"
@@ -381,7 +394,7 @@ async function runCheck(input: DataCheckInput, deps: DataCheckDeps): Promise<Dat
 
   // Step 4: resolve every distinct cited ref once, then re-run it.
   const citations = registerCitations(snap.register)
-  const refs = [...new Set(citations.map((c) => DATA_CITATION_PATTERN.exec(c.src)?.[1]).filter((r): r is string => r !== undefined))]
+  const refs = [...new Set(citations.map((c) => dataCitationRef(c.src)?.ref).filter((r): r is string => r !== undefined))]
   const { resolved, glossary } = deps.host.readMission(mission, deps.paths, (db) => ({
     resolved: new Map(refs.map((ref) => [ref, resolveRef(db, ref)] as const)),
     glossary: currentGlossary(db),

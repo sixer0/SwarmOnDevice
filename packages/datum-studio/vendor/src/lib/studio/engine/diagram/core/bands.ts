@@ -301,22 +301,6 @@ function sourcesOf(s: Pick<StudioDiagramV1, "sources" | "source">): string[] {
 }
 
 /**
- * The key rows the sheet prints (row 124/45: `legendRows`, worded by `keyRowText`) as text-only entries; [] when the
- * SVG draws no key (D-288: the page prints it, or there is no row).
- */
-function printedKeyEntries(spec: Pick<StudioDiagramV1, "legend"> & { nodes?: readonly object[] }, keyRowText?: (row: string) => string): KeyEntry[] {
-  if (!drawsSvgKeyRow(spec)) return [];
-  return legendRows(spec).map((row) => ({
-    symbol: "",
-    group: "symbols" as const,
-    sample: { kind: "none" as const },
-    label: keyRowText ? keyRowText(row) : row,
-    labelSource: "author" as const,
-    used: false,
-  }));
-}
-
-/**
  * Swarm 1.3.7 row 96 (F3, C37; request line 81): the key entries the SVG draws, with their samples: the automatic key
  * (`autoKeyEntries`, row 70; the same entries and order as `legendRows`, so the label texts are the 1.3.6 rows), each
  * label worded by `keyRowText` as the text row is; [] when the SVG draws no key (D-288). Default of

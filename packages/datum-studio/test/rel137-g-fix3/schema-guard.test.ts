@@ -25,8 +25,9 @@ import { DataStoreHost, statementKind } from "../../src/data-store/data-host.ts"
 import { resolveDataPath, type DataPath, type MissionPathDeps } from "../../src/data-store/data-path.ts"
 import { importData, rawTableName } from "../../src/data-store/import-core.ts"
 import { applySystemMigrations } from "../../src/data-store/system-migrations.ts"
-import { applyProjectMigration, migrationSha256, revertProjectMigration, type MigrateContext } from "../../src/data-store/migrate.ts"
-import { noDeleteTriggerSql, projectMigrationObjects } from "../../src/data-store/schema-check.ts"
+import { applyProjectMigration, revertProjectMigration, type MigrateContext } from "../../src/data-store/migrate.ts"
+import { projectMigrationObjects } from "../../src/data-store/schema-check.ts"
+import { migrationSha256, noDeleteTriggerSql } from "../../src/data-store/schema-contract.ts"
 import type { DataImportInput, DataMigrationInput, DataMigrationStep } from "../../src/data-store/types.ts"
 
 const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== "undefined"
@@ -388,7 +389,7 @@ describe("G-FIX3 the re-derivation follows the generators", () => {
           .sort(),
       )
       for (const o of parsed) if (o.sql !== undefined) expect(o.sql).toBe(stored.get(`${o.type}:${o.name}`) as string)
-      expect(stored.get("trigger:ent_vendor_no_delete")).toBe(noDeleteTriggerSql("ent_vendor", "entity"))
+      expect(stored.get("trigger:ent_vendor_no_delete")).toBe(noDeleteTriggerSql("ent_vendor", "status"))
     } finally {
       f.db.close()
     }

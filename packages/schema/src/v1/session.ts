@@ -629,6 +629,7 @@ const events = {
   }),
 }
 
+/** @internal test seam */
 export const PartDelta = define({
   type: "message.part.delta",
   schema: {

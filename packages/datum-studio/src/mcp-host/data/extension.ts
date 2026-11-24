@@ -343,4 +343,3 @@ export function dropDataOnPlace(exts: readonly HostToolExtension[], host: Pick<D
     }
   })
 }
-

@@ -12,6 +12,9 @@
  * Caps (register 5): `rows` returned (default 200, max 1 000); `hashRows` stepped and hashed (100 000); `resultBytes`
  * of the returned rows' JSON text (512 KiB); `cellBytes` per returned text cell (4 KiB, cut on a character boundary and
  * ended with "…"). `truncated` is true when any cap cut anything. `rowCount` = rows stepped (at most `hashRows`).
+ * G-V5 (security L-1): the hash input is also capped at QUERY_HASH_INPUT_MAX_BYTES (64 MiB of row JSON). The row that
+ * would pass it is not hashed and stepping stops, as at the `hashRows` cap (`truncated`), so memory held for hashing
+ * stays bounded and an out-of-memory crash cannot turn the broker off. Below the cap the hash is unchanged.
  *
  * `resultSha256` (register 5 #39, spec line 193) = sha256 of the canonical JSON `{"columns":[...],"rows":[...]}` with
  * the rows sorted by their own canonical JSON (JavaScript string order), over the full cell values of every stepped
@@ -67,6 +70,13 @@ export const QUERY_LIMITS_DEFAULT: QueryLimits = { ...QUERY_LIMITS_MAX, rows: QU
 
 const CUT_MARK = "…"
 
+/**
+ * G-V5 (security L-1): the most UTF-8 bytes of row JSON kept for `resultSha256` (the sort needs every row's text).
+ * Internal to the query process: not a wire limit, so DT protocol.ts and the request shape are unchanged.
+ */
+/** @internal test seam */
+export const QUERY_HASH_INPUT_MAX_BYTES = 64 * 1024 * 1024
+
 /** Run one request in this process (see the module comment). */
 export function runQueryRequest(request: QueryRunRequest): QueryResultPayload {
   const started = performance.now()
@@ -83,6 +93,7 @@ export function runQueryRequest(request: QueryRunRequest): QueryResultPayload {
       return fail(id, "DATA_QUERY_INVALID", "two result columns have the same name; give each column its own name with AS", {})
     }
     const hashed: string[] = []
+    let hashedBytes = 0
     const rows: QueryCell[][] = []
     let bytes = 2 // the enclosing [] of the returned rows' JSON text
     let truncated = false
@@ -94,7 +105,14 @@ export function runQueryRequest(request: QueryRunRequest): QueryResultPayload {
         break
       }
       const full = columns.map((c) => cellOf(record[c]))
-      hashed.push(JSON.stringify(full))
+      const json = JSON.stringify(full)
+      const jsonBytes = Buffer.byteLength(json) + (hashed.length > 0 ? 1 : 0)
+      if (hashedBytes + jsonBytes > QUERY_HASH_INPUT_MAX_BYTES) {
+        truncated = true
+        break
+      }
+      hashedBytes += jsonBytes
+      hashed.push(json)
       if (!showing || rows.length === limits.rows) {
         showing = false
         truncated = true

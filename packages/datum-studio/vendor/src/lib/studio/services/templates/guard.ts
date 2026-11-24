@@ -234,6 +234,7 @@ export interface LintParamDiff {
 }
 
 /** Keys of the lint-parameter set whose resolved value differs (stable JSON compare). Pure. */
+/** @internal test seam */
 export function lintParamDiffs(reference: Readonly<Record<string, unknown>>, candidate: Readonly<Record<string, unknown>>, keys: readonly string[] = lintParameterKeys()): LintParamDiff[] {
   const own = (o: Readonly<Record<string, unknown>>, k: string) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
   const out: LintParamDiff[] = [];

@@ -61,8 +61,12 @@ const DATA_QUERY_RE = new RegExp(`^data:(Q-[0-9]{4})#([0-9a-f]{${DATA_HASH_HEX}}
 const DATA_VIEW_RE = new RegExp(`^data:(v_[a-z][a-z0-9]*(?:_[a-z0-9]+)*)#([0-9a-f]{${DATA_HASH_HEX}})$`)
 const DATA_PURPOSE_MAX = 30
 
-/** The record an F4 token names, or null when the token is not one of the four F4 shapes (then it is no target). */
-/** @internal test seam */
+/**
+ * The record an F4 token names, or null when the token is not one of the four F4 shapes (then it is no target).
+ * 1.3.7 G-V5 (G4-5): the one parser of the `data:` token grammar. `studio_data_check` (mcp-host/data/check.ts) reads
+ * register citations with it too, so a citation the check accepts is one the done gate accepts (the store layer owns
+ * the grammar; mcp-host may import the store, never the reverse).
+ */
 export function dataEvidenceRef(token: string): DataEvidenceRef | null {
   if (!token.startsWith("data:")) return null
   let m = DATA_IMPORT_RE.exec(token)

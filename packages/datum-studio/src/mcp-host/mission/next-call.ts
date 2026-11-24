@@ -24,6 +24,10 @@ export const MISSION_SKILL = "mission-control"
 const AUTONOMOUS_APPROVAL = `only if Swarm's autonomous mode setting is on (the person turns it on): ${AUTONOMOUS_DECISION_SHAPE} then studio_mission_approve {mission, decision: C<n>}`
 const ASK_USER = "request a decision with studio_mission_request_decision and wait for the user's answer"
 
+/** 1.3.7 G-V5 (G-13b-1): the tail of both DATA_CHECK_NOT_CLEAN hints (with and without a refused document). */
+const CHECK_FIX =
+  "correct each DATA_VALUE_MISMATCH number to its query's result and give each DATA_REF_UNKNOWN number a saved query that exists (data:Q-NNNN#<hex>), save the revision, check again, then retry done; DATA_HASH_STALE, glossary findings and source conflicts never block"
+
 const NEXT: Record<string, string> = {
   MISSION_NOT_APPROVED: `the mission is still draft: ${ASK_USER}, or ${AUTONOMOUS_APPROVAL}; then studio_mission_set_status {to: running} and update rows`,
   APPROVAL_NEEDS_USER_DECISION: `${ASK_USER} and approve with the decision it records, or ${AUTONOMOUS_APPROVAL}; never record by: user yourself`,
@@ -97,9 +101,8 @@ const NEXT: Record<string, string> = {
   DATA_COLLECTION_NOT_STORED:
     "this collection row put nothing into the project database since it started: import its sources and upsert its records with mission and row: <this row> (studio_data_import, studio_data_upsert), keep the note to the data-log lines the tools return, then retry done; a narrative-only row was marked by mistake: report it to the controller, who re-plans the row without project-database:collect",
   ANALYSIS_WITHOUT_QUERY:
-    "calculate through the project database: run studio_data_query with mission and row: <this row> (rincian.row), save it to cite it, name data:Q-NNNN#<hex> (or data:v_<purpose>#<hex>) from its reply in the row's output, then retry done; take numbers only from query results, never from Markdown tables",
-  DATA_CHECK_NOT_CLEAN:
-    "run studio_data_check with mission and row: <this row> on the current revision of rincian.documentId; correct each DATA_VALUE_MISMATCH number to its query's result and give each DATA_REF_UNKNOWN number a saved query that exists (data:Q-NNNN#<hex>), save the revision, check again, then retry done; DATA_HASH_STALE, glossary findings and source conflicts never block",
+    "calculate through the project database: run studio_data_query with mission and row: <this row> (rincian.row), save it to cite it, name data:Q-NNNN#<hex> (or data:v_<purpose>#<hex>) from its reply in the row's output, then retry done; take numbers only from query results, never from Markdown tables; studio_data_check runs never count as analysis (C114)",
+  DATA_CHECK_NOT_CLEAN: `run studio_data_check with mission and row: <this row> on the current revision of rincian.documentId; ${CHECK_FIX}`,
   ROW_REWRITE_REFUSED:
     "after approval a row is not rewritten: add a new row with replaces: <old id>, point dependents' deps at it, then drop the old row with a note (one call, with a decision)",
   DECISION_REQUEST_OVERLAP:
@@ -152,13 +155,29 @@ const NEXT_BY_TOOL: Record<string, string> = {
 }
 
 /**
+ * 1.3.7 G-14d: the project database could not be read; the gate failed closed. G-V5 (G4-13): only an F4 token
+ * (`OUTPUT_MISSING:data-unavailable`) also fails closed when the host has no reader; for the three row-done codes no
+ * reader means the rule is off (output-gate.ts `rowDataCollection`, `rowDataAnalysis`), so there the cause is a read
+ * failure only.
+ */
+const DATA_UNAVAILABLE_TAIL = "so the row stays open (fail closed): report it to the controller and retry later; do not work around it"
+const DATA_UNAVAILABLE = `the project database could not be read for this check, ${DATA_UNAVAILABLE_TAIL}`
+const DATA_TOKEN_UNAVAILABLE = `the project database could not be read for this token (or this host has no reader), ${DATA_UNAVAILABLE_TAIL}`
+
+/**
+ * 1.3.7 G-V5 (G-13b-1): hints used instead of NEXT when the refusal's details name the row (the gate's refusals
+ * always do) but carry no `documentId` (the S9 row ran no check yet, or its check runs could not be read), so the hint
+ * never points at an absent field. Without details, or details without `row`, the code's NEXT hint stands.
+ */
+const NEXT_WITHOUT_DOCUMENT: Record<string, string> = {
+  DATA_CHECK_NOT_CLEAN: `no check of this row names a document yet (rincian has no documentId): run studio_data_check with mission, documentId: <the Studio document this row checks, as its output names it> and row: <this row> on that document's current revision; ${CHECK_FIX}`,
+}
+
+/**
  * 1.3.7 row 68 (register 1.2 reason tokens, SEC R-04/R-05/R-06/R-10/R-12, RC-1, RC-5): a clause per `details.reason`
  * (`details.cause` for OUTPUT_MISSING), keyed `<code>:<reason>`, put in front of the code's hint. An unknown or absent
  * reason gives the code's hint alone. No clause tells the agent to answer or record as the person.
  */
-/** 1.3.7 G-14d: the project database could not be read (or the host has no reader); the gate failed closed. */
-const DATA_UNAVAILABLE = "the project database could not be read for this check (or this host has no reader), so the row stays open (fail closed): report it to the controller and retry later; do not work around it"
-
 const NEXT_BY_REASON: Record<string, string> = {
   "APPROVAL_NEEDS_USER_DECISION:person-asked": "the person was already asked (rincian.requests): only their answer approves; self-approval is closed for this mission",
   "APPROVAL_NEEDS_USER_DECISION:unattested": "the decision was not recorded by the person in Mission Control: only an answer they give on the card approves",
@@ -198,7 +217,7 @@ const NEXT_BY_REASON: Record<string, string> = {
   "OUTPUT_MISSING:data-record":
     "the project database holds no record of that token (kind and id, or a query run with that hash), or the project has no database: copy the token exactly from the reply of the data tool you ran for this row",
   "OUTPUT_MISSING:data-foreign": "the record belongs to another mission or row: run the data tool with row: <this row> and name the token of its reply",
-  "OUTPUT_MISSING:data-unavailable": DATA_UNAVAILABLE,
+  "OUTPUT_MISSING:data-unavailable": DATA_TOKEN_UNAVAILABLE,
   "DATA_COLLECTION_NOT_STORED:data-unavailable": DATA_UNAVAILABLE,
   "ANALYSIS_WITHOUT_QUERY:data-unavailable": DATA_UNAVAILABLE,
   "DATA_CHECK_NOT_CLEAN:data-unavailable": DATA_UNAVAILABLE,
@@ -214,13 +233,15 @@ const FALLBACK = "read the mission with studio_mission_get and fix what rincian 
 
 /**
  * The next correct call after a refusal `code` of `tool` (always ends with the skill name). 1.3.7 row 68: `details`
- * (the refusal's rincian) adds the clause of its `reason` (or `cause`) when NEXT_BY_REASON has one.
+ * (the refusal's rincian) adds the clause of its `reason` (or `cause`) when NEXT_BY_REASON has one. G-V5: details
+ * with `row` and without `documentId` pick the NEXT_WITHOUT_DOCUMENT hint of the code, when it has one.
  */
 export function nextCall(code: string, tool?: string, details?: Record<string, unknown>): string {
   const field = details?.reason !== undefined ? "reason" : "cause"
   const reason = details?.[field]
   const clause = typeof reason === "string" ? NEXT_BY_REASON[`${code}:${reason}`] : undefined
-  const hint = (tool !== undefined ? NEXT_BY_TOOL[`${tool}:${code}`] : undefined) ?? NEXT[code] ?? FALLBACK
+  const withoutDocument = details?.row !== undefined && typeof details.documentId !== "string" ? NEXT_WITHOUT_DOCUMENT[code] : undefined
+  const hint = (tool !== undefined ? NEXT_BY_TOOL[`${tool}:${code}`] : undefined) ?? withoutDocument ?? NEXT[code] ?? FALLBACK
   return `${clause !== undefined ? `rincian.${field} ${reason}: ${clause}; ` : ""}${hint} (skill: ${MISSION_SKILL})`
 }
 

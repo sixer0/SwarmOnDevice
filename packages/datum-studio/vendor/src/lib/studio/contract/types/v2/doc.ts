@@ -57,7 +57,7 @@ export interface MonoBlockV2 extends BlockBaseV2 {
 }
 
 /** T2-17 — `asmId` pola P5-63. */
-export type AssumptionInlineV2 = BlockBaseV2 & InlineV2 & { type: "assumptionInline"; asmId: string; impact: string };
+type AssumptionInlineV2 = BlockBaseV2 & InlineV2 & { type: "assumptionInline"; asmId: string; impact: string };
 
 /** T2-19 — tanpa lebar/perataan (KC-6, D-166): lebar dari profil `preset` tabel templat (R-52). */
 export interface ColumnV2 {

@@ -48,7 +48,6 @@ import { writeGlossary } from "../../data-store/glossary.ts"
 import { checkName, checkNameForType, NAME_PATTERN, normaliseUnit, parseConceptId } from "../../data-store/names.ts"
 import type { DataConceptInput, DataConceptMapInput, DataConceptOutput, DataConceptRegisterInput, DataConceptTransform } from "../../data-store/types.ts"
 import { MISSION_ID_PATTERN, ROW_ID_PATTERN } from "../mission/schemas.ts"
-import type { DataToolHandler } from "./handlers.ts"
 import { checkMapValues } from "../../data-store/concept-values.ts"
 
 // ---- closed input schema ----
@@ -515,10 +514,4 @@ async function runConcept(input: DataConceptInput, deps: ConceptDeps): Promise<D
     glossary: { path: glossary.path, terms: glossary.terms },
     sentence: sentence({ abbr: abbr.added.length, added: reg.added.length, updated: reg.updated.length, mapped, terms: glossary.terms, path: glossary.path }),
   }
-}
-
-/** The handler G-9a binds in place of the G-C1 stub (`handlers.ts` `dataConcept`), after the G-1c preamble. */
-/** @internal test seam */
-export function createDataConceptHandler(deps: ConceptDeps): DataToolHandler<"studio_data_concept"> {
-  return (input) => conceptData(input, deps)
 }

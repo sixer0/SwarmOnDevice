@@ -20,7 +20,7 @@ import { importData } from "../../src/data-store/import-core.ts"
 import { applySystemMigrations } from "../../src/data-store/system-migrations.ts"
 import type { DataConceptInput, DataConceptRegisterInput } from "../../src/data-store/types.ts"
 import type { MissionDecision } from "../../src/store/mission/types.ts"
-import { assertConceptInput, conceptData, createDataConceptHandler, DATA_CONCEPT_INPUT_SCHEMA, type ConceptDeps } from "../../src/mcp-host/data/concept.ts"
+import { assertConceptInput, conceptData, DATA_CONCEPT_INPUT_SCHEMA, type ConceptDeps } from "../../src/mcp-host/data/concept.ts"
 import { parseDateText, parseNumberBody, parseNumberText, readConceptValue, unitOfLabel } from "../../src/data-store/concept-values.ts"
 
 const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== "undefined"
@@ -499,10 +499,10 @@ describe("G-2c closed schema: SCHEMA_INVALID before anything is opened", () => {
 })
 
 describe("G-2c handler and log", () => {
-  test("createDataConceptHandler gives the same reply as the core", async () => {
+  // 1.3.7 G-V5E (G4-3): the extension calls `conceptData` directly; the test-only handler factory is gone.
+  test("conceptData, as the extension calls it, gives the reply", async () => {
     const fx = await fixture()
-    const h = createDataConceptHandler({ host: fx.host, paths: fx.deps, decisions: { get: () => null }, now: () => new Date(AT) })
-    const r = await h({ mission: M, row: ROW, register: [NAME] }, {} as never)
+    const r = await conceptData({ mission: M, row: ROW, register: [NAME] }, { host: fx.host, paths: fx.deps, decisions: { get: () => null }, now: () => new Date(AT) })
     expect(r.registered.added).toEqual(["vendor.name"])
     expect(r.glossary.path).toBe(GLOSSARY_REL)
   })

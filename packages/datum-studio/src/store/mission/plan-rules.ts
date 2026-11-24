@@ -19,7 +19,6 @@ export const GATE_AGENT = "controller"
 
 /** Agents that keep the thinker tier (PV-08). Equal to the `thinker` entries of `AGENT_TIERS` (test-pinned). */
 export const THINKER_AGENTS = ["planner", "analyst", "architect", "verifier"] as const
-type ThinkerAgent = (typeof THINKER_AGENTS)[number]
 
 /** PV-08: these model tiers are refused for a thinker agent (`thinker` and `inherit` pass). */
 export const THINKER_REFUSED_TIERS = ["worker", "worker-fast"] as const
@@ -104,6 +103,7 @@ export const EDIT_KINDS = ["draft", "fix", "implementation", "spec", "synthesis"
 export const CLOSE_KINDS = ["gate", "synthesis", "release", "publish"] as const satisfies readonly RowKind[]
 
 /** The store code thrown once for all refuse-level issues of one call (row 33 adds it to `STORE_ERROR_CODES`). */
+/** @internal test seam */
 export const PLAN_INVALID = "PLAN_INVALID"
 /** `PLAN_INVALID.details.rules` holds at most this many entries, then `details.more`. */
 export const PLAN_INVALID_RULES_MAX = 20

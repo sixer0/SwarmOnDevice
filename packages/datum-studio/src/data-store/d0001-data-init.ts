@@ -36,6 +36,8 @@
  * every identifier here is double-quoted. Value checks are defence in depth; the tools validate first.
  */
 
+import { noDeleteTriggerSql } from "./schema-contract.ts"
+
 /** Register 4 "system migration": the only system migration of 1.3.7 (gap X-7). */
 export const D0001_ID = "D0001_data_init"
 
@@ -66,11 +68,6 @@ export const DATA_FIXED_TABLES = [
   "meta_obsolete",
 ] as const
 type DataFixedTable = (typeof DATA_FIXED_TABLES)[number]
-
-/** The trigger that refuses DELETE on a fixed table (R-G8; spec line 228, delta abbreviation section 4). */
-export function noDeleteTriggerName(table: string): string {
-  return `${table}_no_delete`
-}
 
 // ---- column fragments ----
 
@@ -353,12 +350,12 @@ const INDEX_SQL = [
 ]
 
 /**
- * R-G8: one `BEFORE DELETE ... RAISE(ABORT)` per fixed table. A row is retired through its `status`, never deleted.
+ * R-G8: one no-DELETE trigger per fixed table (schema-contract.ts). A row is retired through its `status`, never deleted.
  * `INSERT OR REPLACE` deletes the old row without firing delete triggers unless `PRAGMA recursive_triggers = ON`
  * (SQLite "REPLACE" rule); the data tools never use REPLACE, and the open path is asked to switch it on (G-1b request).
  */
 function noDeleteTrigger(table: DataFixedTable): string {
-  return `CREATE TRIGGER "${noDeleteTriggerName(table)}" BEFORE DELETE ON "${table}" BEGIN SELECT RAISE(ABORT, 'no delete on ${table}: rows are kept; retire a row through its status instead'); END;`
+  return `${noDeleteTriggerSql(table, "status")};`
 }
 
 export const D0001_SQL = [

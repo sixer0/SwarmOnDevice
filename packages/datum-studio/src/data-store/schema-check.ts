@@ -30,10 +30,10 @@
  * recomputed sha256) can at most make an extra `ent_`/`rel_` table, index or `v_` view expected, never a trigger other
  * than the generated one.
  */
-import { createHash } from "node:crypto"
 import { openSqlite } from "#sqlite"
 import type { SqliteDb } from "../store/driver-types.ts"
-import { D0001_ID, D0001_SQL, noDeleteTriggerName } from "./d0001-data-init.ts"
+import { D0001_ID, D0001_SQL } from "./d0001-data-init.ts"
+import { migrationSha256, noDeleteTriggerName, noDeleteTriggerSql } from "./schema-contract.ts"
 
 interface SchemaObject {
   type: string
@@ -56,18 +56,6 @@ interface Expect {
 }
 
 const key = (type: string, name: string) => `${type}\u0000${name.toLowerCase()}`
-
-/** The no-DELETE trigger text of an `ent_` / `rel_` table (migrate-steps.ts) as `sqlite_master` stores it. */
-/** @internal test seam */
-export function noDeleteTriggerSql(table: string, kind: "entity" | "import"): string {
-  const message = kind === "import" ? `no delete on ${table}: rows are kept; a re-import marks older rows obsolete` : `no delete on ${table}: rows are kept; retire a row through its status instead`
-  return `CREATE TRIGGER "${noDeleteTriggerName(table)}" BEFORE DELETE ON "${table}" BEGIN SELECT RAISE(ABORT, '${message.replaceAll("'", "''")}'); END`
-}
-
-/** sha256 of a project migration's stored SQL; the same canonical JSON as `migrationSha256` of migrate.ts. */
-function recordSha256(up: string, down: string, downLoss: string | null): string {
-  return createHash("sha256").update(JSON.stringify({ up, down, downLoss })).digest("hex")
-}
 
 let fixedCache: SchemaObject[] | undefined
 
@@ -98,7 +86,7 @@ export function projectMigrationObjects(upSql: string): { type: string; name: st
   const out: { type: string; name: string; tbl: string; sql?: string }[] = []
   for (const m of upSql.matchAll(TABLE_LINE)) if (/^(ent|rel)_/.test(m[1]!)) out.push({ type: "table", name: m[1]!, tbl: m[1]! })
   for (const m of upSql.matchAll(INDEX_LINE)) out.push({ type: "index", name: m[2]!, tbl: m[3]!, sql: m[1]! })
-  for (const m of upSql.matchAll(TRIGGER_LINE)) if (m[1] === noDeleteTriggerName(m[2]!)) out.push({ type: "trigger", name: m[1]!, tbl: m[2]!, sql: noDeleteTriggerSql(m[2]!, "entity") })
+  for (const m of upSql.matchAll(TRIGGER_LINE)) if (m[1] === noDeleteTriggerName(m[2]!)) out.push({ type: "trigger", name: m[1]!, tbl: m[2]!, sql: noDeleteTriggerSql(m[2]!, "status") })
   for (const m of upSql.matchAll(VIEW_LINE)) if (m[1]!.startsWith("v_")) out.push({ type: "view", name: m[1]!, tbl: m[1]! })
   return out
 }
@@ -142,7 +130,7 @@ export function findForeignSchema(db: SqliteDb): ForeignSchema | null {
           const id = String(m.id)
           const up = typeof m.up_sql === "string" ? m.up_sql : ""
           const loss = typeof m.down_loss_sql === "string" ? m.down_loss_sql : null
-          if (!journal.has(id) || typeof m.down_sql !== "string" || recordSha256(up, m.down_sql, loss) !== m.sha256) {
+          if (!journal.has(id) || typeof m.down_sql !== "string" || migrationSha256(up, m.down_sql, loss) !== m.sha256) {
             records.push(id.slice(0, 60))
             continue
           }
@@ -153,7 +141,7 @@ export function findForeignSchema(db: SqliteDb): ForeignSchema | null {
           if (!/^src_[a-z0-9_]{1,124}$/.test(t)) continue
           add("table", t, { tbl: t })
           add("index", `${t}_import_idx`, { tbl: t, sql: `CREATE INDEX "${t}_import_idx" ON "${t}" ("import_id")` })
-          add("trigger", noDeleteTriggerName(t), { tbl: t, sql: noDeleteTriggerSql(t, "import") })
+          add("trigger", noDeleteTriggerName(t), { tbl: t, sql: noDeleteTriggerSql(t, "reimport") })
         }
       } catch (e) {
         // SQLITE_BUSY (the same test as data-file.ts `isSqliteBusy`, not imported: data-file.ts imports this module)

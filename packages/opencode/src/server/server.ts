@@ -65,6 +65,7 @@ export const Default = lazy(() => {
   return { app }
 })
 
+/** @internal test seam */
 export async function openapi() {
   return OpenApi.fromApi(PublicApi)
 }

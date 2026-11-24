@@ -1,5 +1,5 @@
 /**
- * Swarm 1.3.7 group G row G-C1: caps and constants of the data tools (register revision 2, sections 1 and 5).
+ * Swarm 1.3.7 group G row G-C1: caps and constants of the data tools (register revision 3, sections 1 and 5).
  *
  * Every value is the register's, verbatim; the comment names the register section 5 row (`#n`) and the row that
  * enforces it. Test `DS/test/rel137-g-c1/contract.test.ts` parses the register table and compares. Changing a value
@@ -97,6 +97,18 @@ export const IMPORT_CELL_MAX_BYTES = 32 * KiB
 /** #20 XLSX total uncompressed / compression ratio (G-3b). */
 export const XLSX_UNCOMPRESSED_MAX_BYTES = 200 * MiB
 export const XLSX_RATIO_MAX = 100
+/**
+ * Longest XLSX tag (from `<` to `>`) the reader accepts (G-V5 V5-B; C129, register G rev 3). Excel's longest tags are
+ * the root element with its namespace list and a `<numFmt>` (format code at most 255 characters, escaped), both far
+ * under this; a longer tag is a hostile file, refused as `DATA_IMPORT_TOO_LARGE` with `limit: "xlsx-tag"`.
+ */
+export const XLSX_TAG_MAX_CHARS = 32_768
+/**
+ * Default time budget of one import read, in ms (spec R-G4 "time budget"; G-V5 V5-B; C129, register G rev 3). The same
+ * 10 s as the inventory walk (#18). An ordinary file at the caps reads in well under a second; a file that needs longer
+ * is hostile or belongs in a smaller extract, refused as `DATA_IMPORT_TOO_LARGE` with `limit: "time"`.
+ */
+export const IMPORT_TIME_BUDGET_MS = 10_000
 /** #21 import formats, encodings (first = default), header row default, `tableIndex` base (G-3a). */
 export const IMPORT_FORMATS = ["csv", "xlsx", "md", "json"] as const
 export type ImportFormat = (typeof IMPORT_FORMATS)[number]
