@@ -27,12 +27,13 @@ export const DATA_SYSTEM_MIGRATIONS: readonly Migration[] = [
 ]
 
 /** `user_version` once every system migration is applied. */
+/** @internal test seam */
 export const DATA_SYSTEM_SCHEMA_VERSION = D0001_USER_VERSION
 
 /** Project migration ids (register 4: `P0001_<name>`, G-4a) may share the journal; they are not this module's. */
 const PROJECT_MIGRATION_ID = /^P\d{4}_[a-z][a-z0-9_]*$/
 
-export interface SystemSchemaState {
+interface SystemSchemaState {
   /** System migration ids in the journal, in `seq` order. */
   applied: string[]
   /** System migration ids not yet applied, in `seq` order. */
@@ -44,6 +45,7 @@ export interface SystemSchemaState {
 }
 
 /** Reads the journal (`migration`, absent on a new file) and `user_version`. Writes nothing. */
+/** @internal test seam */
 export function systemSchemaState(db: SqliteDb, list: readonly Migration[] = DATA_SYSTEM_MIGRATIONS): SystemSchemaState {
   const hasJournal = db.get("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'migration'") !== undefined
   const done = new Set(hasJournal ? db.all<{ id: string }>("SELECT id FROM migration").map((r) => r.id) : [])
@@ -81,6 +83,7 @@ export function applySystemMigrations(db: SqliteDb, opts: { release: string; now
  * `not-latest`, `first-migration`, `data-loss`, ...). On a data file D0001 is the first migration, so this refuses
  * with `first-migration`; the reverse step is still declared so a later base or a runner change can use it.
  */
+/** @internal test seam */
 export function revertSystemMigration(db: SqliteDb, opts: { id: string; release: string; now: () => number; acceptDataLoss?: boolean }, list: readonly Migration[] = DATA_SYSTEM_MIGRATIONS): RevertResult {
   return revertMigration(db, opts, list)
 }

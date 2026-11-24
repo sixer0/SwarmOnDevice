@@ -20,7 +20,7 @@ import { clampQueryLimits, QUERY_FAILURE_CODES, QUERY_LIMITS_DEFAULT, requestPro
 /** Structurally = DT protocol.ts `QueryBroker`: resolves one run request; must never reject (a rejection is mapped). */
 export type QueryTransport = { run(request: QueryRunRequest): Promise<QueryResultPayload> }
 
-export type QueryClientInput = {
+type QueryClientInput = {
   /** Absolute path of the project database, computed by the host (spec 2.1); never from tool arguments. */
   dbPath: string
   sql: string
@@ -29,7 +29,7 @@ export type QueryClientInput = {
   limits?: Partial<QueryLimits>
 }
 
-export type QueryClientLog = (level: "info" | "warn" | "error", source: string, message: string, context?: Record<string, unknown>) => void
+type QueryClientLog = (level: "info" | "warn" | "error", source: string, message: string, context?: Record<string, unknown>) => void
 
 export type QueryClient = { run(input: QueryClientInput): Promise<QueryResultPayload> }
 

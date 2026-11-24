@@ -29,17 +29,20 @@ import {
 export const DATA_GUIDE_URI = "studio://guide/data"
 export const DATA_GUIDE_NAME = "guide-data"
 /** Register cap table: the guide text is at most this many UTF-8 bytes. */
+/** @internal test seam */
 export const DATA_GUIDE_MAX_BYTES = 8_000
 /** The guide is listed and readable while this tool is active (register section 1). */
 export const DATA_GUIDE_TOOL = "studio_data_open" as const
 
 /** Mission-store row-done refusals about project data (register 2.2; `STORE_ERROR_CODES`, G-14b). */
+/** @internal test seam */
 export const DATA_ROW_DONE_CODES = ["DATA_COLLECTION_NOT_STORED", "ANALYSIS_WITHOUT_QUERY", "DATA_CHECK_NOT_CLEAN"] as const
-export type DataRowDoneCode = (typeof DATA_ROW_DONE_CODES)[number]
+type DataRowDoneCode = (typeof DATA_ROW_DONE_CODES)[number]
 
 const MiB = 1024 * 1024
 
 /** One fix line per refusal: what to do next, in one sentence. Grouped in the text by the tool that raises it. */
+/** @internal test seam */
 export const DATA_FIX_LINES: Readonly<Record<DataRefusalCode | DataRowDoneCode, string>> = {
   DATA_ROW_NOT_RUNNING: "start the row (studio_mission_update_row running) and name it in `row`.",
   DATA_DB_MISSING: "S0 runs studio_data_open `create: true`; in other missions ask the person.",
@@ -88,7 +91,7 @@ export const DATA_FIX_LINES: Readonly<Record<DataRefusalCode | DataRowDoneCode, 
 }
 
 /** Findings of studio_data_check (`ok: true`): what to do with each. */
-export const DATA_FINDING_LINES: Readonly<Record<DataFindingCode, string>> = {
+const DATA_FINDING_LINES: Readonly<Record<DataFindingCode, string>> = {
   DATA_VALUE_MISMATCH: "the document number differs from the re-run query: take the number from the query reply; blocks the check row.",
   DATA_REF_UNKNOWN: "the cited token names no query or view: save the query and cite its token; blocks the check row.",
   DATA_HASH_STALE: "the data changed since the citation: re-query and update the register entry, or record a finding.",

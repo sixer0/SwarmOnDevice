@@ -78,7 +78,7 @@ afterAll(async () => {
 describe("B6 holder rule (spec B1 9)", () => {
   test("no controller link: the holder is the first `session` event (the creator), lastSeen = its time_linked", async () => {
     const h = await store.transaction(async (t) => readMissionHolder(t, M_CREATOR))
-    expect(h).toEqual({ client: "swarm", session: HOLDER, lastSeen: T0, source: "creator" })
+    expect(h).toEqual({ client: "swarm", session: HOLDER, seenAt: T0, source: "creator" })
   })
   test("a controller link wins over the creator", async () => {
     const h = await store.transaction(async (t) => readMissionHolder(t, M_CTRL))
@@ -91,7 +91,7 @@ describe("B6 holder rule (spec B1 9)", () => {
     const at = now
     await store.transaction(async (t) => store.missions.linkSession(t, M_CREATOR, swarm(HOLDER)))
     const h = await store.transaction(async (t) => readMissionHolder(t, M_CREATOR))
-    expect(h?.lastSeen).toBe(at)
+    expect(h?.seenAt).toBe(at)
   })
   test("a mission with no session link has no holder", async () => {
     expect(await store.transaction(async (t) => readMissionHolder(t, M_NONE))).toBeNull()
@@ -102,7 +102,7 @@ describe("B6 holder rule (spec B1 9)", () => {
 })
 
 describe("B6 caller match (direct parent, bounded parent walk)", () => {
-  const holder = { client: "swarm" as const, session: HOLDER, lastSeen: T0, source: "creator" as const }
+  const holder = { client: "swarm" as const, session: HOLDER, seenAt: T0, source: "creator" as const }
   test("same session", () => {
     expect(matchHolder(holder, { callerSession: swarm(HOLDER) })).toEqual({ own: true, via: "session", depth: 0 })
   })
@@ -200,14 +200,14 @@ describe("B6 leaseOnCreate", () => {
   test("stale flips with the clock at 6 h (OQ-13), strictly greater", async () => {
     const h = (await store.transaction(async (t) => readMissionHolder(t, M_CTRL)))!
     expect(MISSION_LEASE_STALE_MS).toBe(21_600_000)
-    expect(holderStale(h, h.lastSeen + MISSION_LEASE_STALE_MS)).toBe(false)
-    expect(holderStale(h, h.lastSeen + MISSION_LEASE_STALE_MS + 1)).toBe(true)
-    const r = await store.transaction(async (t) => leaseOnCreate(t, { mission: M_CTRL, callerSession: swarm(OTHER), now: h.lastSeen + MISSION_LEASE_STALE_MS + 1 }))
+    expect(holderStale(h, h.seenAt + MISSION_LEASE_STALE_MS)).toBe(false)
+    expect(holderStale(h, h.seenAt + MISSION_LEASE_STALE_MS + 1)).toBe(true)
+    const r = await store.transaction(async (t) => leaseOnCreate(t, { mission: M_CTRL, callerSession: swarm(OTHER), now: h.seenAt + MISSION_LEASE_STALE_MS + 1 }))
     expect(r.kind === "taken" && r.details.holder?.stale).toBe(true)
   })
   test("stale is display only: a stale holder still reuses its own mission", async () => {
     const h = (await store.transaction(async (t) => readMissionHolder(t, M_CTRL)))!
-    const r = await store.transaction(async (t) => leaseOnCreate(t, { mission: M_CTRL, callerSession: swarm(CTRL), now: h.lastSeen + 10 * MISSION_LEASE_STALE_MS }))
+    const r = await store.transaction(async (t) => leaseOnCreate(t, { mission: M_CTRL, callerSession: swarm(CTRL), now: h.seenAt + 10 * MISSION_LEASE_STALE_MS }))
     expect(r.kind).toBe("reuse")
   })
 })

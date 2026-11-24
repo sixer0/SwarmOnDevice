@@ -43,7 +43,7 @@ import type { MissionOpenItem } from "../../store/mission/types.ts"
  * is another call later (DONE_WITHOUT_START), work on the output (OUTPUT_MISSING / OUTPUT_STALE), a re-plan
  * (ROW_REWRITE_REFUSED) or a document repair (CHAPTER_INCOMPLETE). Older codes keep their 1.3.6 result shape.
  */
-export const PATCH_HINT_CODES: ReadonlySet<string> = new Set(["DONE_WITHOUT_START", "OUTPUT_MISSING", "OUTPUT_STALE", "ROW_REWRITE_REFUSED", "CHAPTER_INCOMPLETE"])
+const PATCH_HINT_CODES: ReadonlySet<string> = new Set(["DONE_WITHOUT_START", "OUTPUT_MISSING", "OUTPUT_STALE", "ROW_REWRITE_REFUSED", "CHAPTER_INCOMPLETE"])
 import { fillMissionDefaults, phaseCollapse, withDefaultsNamed, withPhaseCollapseNamed, type MissionTypeLookup } from "./row-defaults.ts"
 export { mergeCheckRefusals } from "./merge-refusals.ts"
 import { finalFileLines, finalFilesOf, readActivityAt, readDeliverables, readFinalFiles, readMessagesTail, type OutputVerificationSource } from "./deliverables.ts"
@@ -93,7 +93,7 @@ export interface MissionToolOptions {
 const MISSION_DATA_KEYS = ["sources", "entities", "rows", "concepts", "openConflicts", "unmappedColumns"] as const
 type MissionDataCounts = Record<(typeof MISSION_DATA_KEYS)[number], number>
 /** `{unavailable: true}` when the file could not be read within the budget or was refused (C89). */
-export type MissionDataSummary = MissionDataCounts | { unavailable: true }
+type MissionDataSummary = MissionDataCounts | { unavailable: true }
 const DATA_UNAVAILABLE: MissionDataSummary = Object.freeze({ unavailable: true as const })
 /** G-10a (C101): the summary waits at most half its budget (250 ms) on a file another program holds. */
 const MC_SUMMARY_BUSY_MS = MC_SUMMARY_BUDGET_MS / 2
@@ -418,10 +418,10 @@ export function writeOptions(args: Record<string, unknown>, s: HostToolSession):
  * (PV-09 refuses prose); without the declaration the store treats the caller as trusted code (D100-1: PV-09 warns).
  */
 const plannedDefaults = new WeakMap<object, string[]>()
-export function notePlanDefaults(args: object, filled: { rows: ReadonlyArray<{ row: string; fields: readonly string[] }> }): void {
+function notePlanDefaults(args: object, filled: { rows: ReadonlyArray<{ row: string; fields: readonly string[] }> }): void {
   plannedDefaults.set(args, filled.rows.filter((r) => r.fields.includes("output")).map((r) => r.row))
 }
-export function planWriteOptions(args: Record<string, unknown>, s: HostToolSession): MissionWriteOptions {
+function planWriteOptions(args: Record<string, unknown>, s: HostToolSession): MissionWriteOptions {
   return { ...writeOptions(args, s), planDefaults: { outputs: plannedDefaults.get(args) ?? [] } }
 }
 
@@ -821,7 +821,7 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
         const finals = has("deliverables") ? finalFilesOf(deliverables) : []
         if (finals.length > 0) extra.finalFiles = finals
         // 1.3.7 G-10a (spec G line 305, R-G12, C89): the project database summary; no key without a database.
-        const dataSummary = missionDataSummary(id, (got.mission as { project?: { dir?: unknown } }).project?.dir)
+        const missionData = missionDataSummary(id, (got.mission as { project?: { dir?: unknown } }).project?.dir)
         const detail = a.detail === true
         const d = got.derived
         const text = [
@@ -847,9 +847,9 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
           // 1.2.8 row 31 (H-MC08): one line per deliverable output, full sha256, no truncation.
           ...deliverables.flatMap((dl) => dl.outputs.map((o) => `  deliverable ${o.finalFileName ?? o.fileName ?? o.fileId} sha256 ${o.sha256}${o.verified ? "" : " (unverified)"}`)),
           ...finalFileLines(finals),
-          ...(dataSummary ? [missionDataLine(dataSummary)] : []),
+          ...(missionData ? [missionDataLine(missionData)] : []),
         ].join("\n")
-        return { text, data: { mission, derived: d, ...extra, ...(dataSummary ? { data: dataSummary } : {}) } }
+        return { text, data: { mission, derived: d, ...extra, ...(missionData ? { data: missionData } : {}) } }
       },
     ),
     tool(

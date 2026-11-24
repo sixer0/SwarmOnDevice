@@ -19,6 +19,7 @@ import type { MissionReader } from "./mission-store.ts"
 export type DocRevAuthority = "owner" | "linked" | "parent"
 
 /** At most this many `parent_id` steps are walked (SB2 4.2). */
+/** @internal test seam */
 export const DOC_AUTHORITY_PARENT_STEPS = 8
 
 /** The ancestors of `mission` in walk order (nearest first), at most DOC_AUTHORITY_PARENT_STEPS, stopping on a cycle. */

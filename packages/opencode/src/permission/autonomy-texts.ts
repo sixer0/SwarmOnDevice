@@ -295,9 +295,11 @@ export function mainAgentDeclined(reason: string) {
  * that could not be used. The text starts with this code and the reason in brackets, so the subagent, the agent that
  * started it and the person can tell a timeout from an unreadable answer.
  */
+/** @internal test seam */
 export const ESCALATION_NO_ANSWER = "ESCALATION_NO_ANSWER"
 
 /** The decider's hold reasons (`autonomy-decider.ts` `HoldReason`), plus `unknown` for anything else. */
+/** @internal test seam */
 export const ESCALATION_REASONS = [
   "timeout",
   "invalid_output",
@@ -309,7 +311,7 @@ export const ESCALATION_REASONS = [
   "no_model",
   "unknown",
 ] as const
-export type EscalationReason = (typeof ESCALATION_REASONS)[number]
+type EscalationReason = (typeof ESCALATION_REASONS)[number]
 
 // The numbers are the decider's defaults (`autonomy-decider.ts` DEFAULTS: 30 s a try, DECIDER_TIMEOUT_RETRIES 3, open
 // 5 min); `rel137-c3-escalation.test.ts` holds the two together. Not imported: this file is a leaf.
@@ -340,6 +342,7 @@ export function escalationNoAnswerText(reason: string | undefined) {
  * 1.1.1 (S0.3): the main agent could not decide on a subagent's call; nothing is held, the call is refused. Since 1.3.7
  * (row 39) the gate sends `escalationNoAnswerText(reason)`; this is its `unknown` form, kept for old imports.
  */
+/** @internal test seam */
 export const MAIN_AGENT_UNAVAILABLE_TEXT = escalationNoAnswerText("unknown")
 
 export * as AutonomyTexts from "./autonomy-texts"

@@ -33,9 +33,10 @@ import { CHILD_ID_RE, MISSION_ROW_CHILDREN_MAX } from "./plan-rules.ts"
 import { assertActor } from "./validate.ts"
 
 export const CHILD_STATUSES = ["pending", "running", "done", "dropped"] as const
-export type ChildStatus = (typeof CHILD_STATUSES)[number]
+type ChildStatus = (typeof CHILD_STATUSES)[number]
 
 /** One entry of `rowPatch.children` (RC-5). */
+/** @internal test seam */
 export interface ChildPatch {
   id: string
   label?: string
@@ -45,7 +46,7 @@ export interface ChildPatch {
 }
 
 /** A stored child (read model for `get` with `include: ["children"]`, row 100/104). */
-export interface RowChild {
+interface RowChild {
   id: string
   label?: string
   status: ChildStatus
@@ -57,7 +58,7 @@ export interface RowChild {
   timeFinished?: string
 }
 
-export interface ChildrenCount {
+interface ChildrenCount {
   total: number
   done: number
   dropped: number
@@ -73,7 +74,7 @@ export interface ChildEvidenceInput {
   startAt: number
 }
 
-export interface ApplyChildrenOptions {
+interface ApplyChildrenOptions {
   /** Row 55/100 seam: throws (OUTPUT_MISSING / OUTPUT_STALE) when the child's output gives no proof of work. */
   evidence?: (q: MissionReader, input: ChildEvidenceInput) => void
 }
@@ -86,7 +87,7 @@ export interface ChildChange {
 }
 
 /** Open ids listed in a CHILDREN_OPEN refusal; the rest is counted in `more`. */
-export const CHILDREN_OPEN_LIST_MAX = 20
+const CHILDREN_OPEN_LIST_MAX = 20
 
 const LABEL_MAX = 300
 const TEXT_MAX = 4000
@@ -125,7 +126,7 @@ function textOk(v: unknown, max: number): boolean {
 }
 
 /** Shape check of the whole patch list before any write (cap, keys, id pattern, field lengths, status words). */
-export function assertChildPatches(patches: unknown): asserts patches is ChildPatch[] {
+function assertChildPatches(patches: unknown): asserts patches is ChildPatch[] {
   if (!Array.isArray(patches)) throw schemaInvalid("/children", "must be an array")
   if (patches.length > MISSION_ROW_CHILDREN_MAX) throw schemaInvalid("/children", `at most ${MISSION_ROW_CHILDREN_MAX} children per call`, { max: MISSION_ROW_CHILDREN_MAX })
   patches.forEach((p, i) => {

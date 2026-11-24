@@ -32,17 +32,19 @@ import { logPageNearEmpty, pageNearEmptyNotices, type PageFill, type PageNearEmp
 import type { WrapperLang } from "../../engine/front/texts";
 
 /** Log code when the page fill could not be measured (unsupported PDF, no `@page` margins). Info: nothing is refused. */
+/** @internal test seam */
 export const PAGE_FILL_UNMEASURED = "PAGE_FILL_UNMEASURED" as const;
 /** Inflated bytes per stream at most. */
-export const PDF_FILL_MAX_STREAM_BYTES = 32 * 1024 * 1024;
+const PDF_FILL_MAX_STREAM_BYTES = 32 * 1024 * 1024;
 /** Pages read at most; a longer PDF is UNMEASURED (the notice is advice, not worth an unbounded parse). */
-export const PDF_FILL_MAX_PAGES = 2000;
+const PDF_FILL_MAX_PAGES = 2000;
 /** Swarm 1.3.7 row 123-D (SEC-2): input PDF bytes at most; a larger PDF is UNMEASURED without parsing. */
+/** @internal test seam */
 export const PDF_FILL_MAX_PDF_BYTES = 256 * 1024 * 1024;
 /** Swarm 1.3.7 row 123-D (SEC-2): ToUnicode entries per CMap at most (bfchar + every bfrange code), checked before writing. */
-export const PDF_FILL_MAX_CMAP_ENTRIES = 1 << 20;
+const PDF_FILL_MAX_CMAP_ENTRIES = 1 << 20;
 /** Swarm 1.3.7 row 123-D (SEC-2): the error a malformed or oversized CMap throws; readPdfPageGeometry turns it into null. */
-export const PDF_FILL_CMAP_LIMIT = "PDF_FILL_CMAP_LIMIT" as const;
+const PDF_FILL_CMAP_LIMIT = "PDF_FILL_CMAP_LIMIT" as const;
 /** Widest character code a CMap may use (4 bytes, PDF 32000-1 9.7.6.2). */
 const MAX_CMAP_CODE = 0xffffffff;
 /** Content operators interpreted per page at most (form XObjects included). */
@@ -50,14 +52,14 @@ const MAX_OPS_PER_PAGE = 2_000_000;
 const MAX_FORM_DEPTH = 8;
 const MM_PER_PT = 25.4 / 72;
 /** Distance (mm) under the text block top within which a caption counts as opening the page. */
-export const OPENS_PAGE_MM = 15;
+const OPENS_PAGE_MM = 15;
 /** Distance (mm) under the caption line within which the figure's graphic must start. */
-export const GRAPHIC_UNDER_CAPTION_MM = 30;
+const GRAPHIC_UNDER_CAPTION_MM = 30;
 
-export type PdfMarkKind = "text" | "path" | "image";
+type PdfMarkKind = "text" | "path" | "image";
 
 /** One painted mark, in mm from the page's top-left corner. */
-export interface PdfMark {
+interface PdfMark {
   kind: PdfMarkKind;
   x0: number;
   x1: number;
@@ -66,14 +68,14 @@ export interface PdfMark {
 }
 
 /** One text line (runs on one baseline), top-to-bottom order. Text is document text: untrusted. */
-export interface PdfTextLine {
+interface PdfTextLine {
   top: number;
   bottom: number;
   x0: number;
   text: string;
 }
 
-export interface PdfPageGeometry {
+interface PdfPageGeometry {
   /** 1-based. */
   page: number;
   widthMm: number;
@@ -365,6 +367,7 @@ const NO_FONT: FontInfo = { width: 1, map: new Map() };
  * before any loop runs (a code at or above 2^53 never advanced `c++` and hung the host). The caller treats it as
  * an unreadable PDF (null, UNMEASURED).
  */
+/** @internal test seam */
 export function parseToUnicode(cmap: string): Map<number, string> {
   const map = new Map<number, string>();
   let entries = 0;
@@ -691,6 +694,7 @@ function linesOf(runs: readonly Run[]): PdfTextLine[] {
  * Per-page marks and text lines of a PDF, or null when this reader cannot read it (not a PDF, object streams,
  * encryption, a page stream with another filter, over the limits). Never throws.
  */
+/** @internal test seam */
 export function readPdfPageGeometry(pdf: Uint8Array): PdfPageGeometry[] | null {
   try {
     // Row 123-D (SEC-2): an input over the size cap is unknown, never parsed.
@@ -723,6 +727,7 @@ export function readPdfPageGeometry(pdf: Uint8Array): PdfPageGeometry[] | null {
 const LENGTH_MM: Readonly<Record<string, number>> = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, px: 25.4 / 96 };
 
 /** Margins (mm) of the HTML's first unnamed `@page` rule that sets `margin` (shell.ts writes it). */
+/** @internal test seam */
 export function pageMarginsMm(html: string): { top: number; right: number; bottom: number; left: number } | null {
   for (const m of html.matchAll(/@page\s*\{([^{}]*)\}/g)) {
     const mg = /(?:^|;)\s*margin\s*:\s*([^;]+)/.exec(m[1]);
@@ -747,6 +752,7 @@ const ENTITY: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", q
 const unescapeAttr = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|apos);/g, (_, e: string) => ENTITY[e]);
 
 /** Figures of the HTML in document order: printed label (`data-figure`) and block address. Document text: untrusted. */
+/** @internal test seam */
 export function htmlFigures(html: string): Array<{ label: string; address?: string }> {
   const out: Array<{ label: string; address?: string }> = [];
   for (const m of html.matchAll(/<figure\b[^>]*>/g)) {

@@ -162,13 +162,14 @@ function idKeyLine<T extends Inline | undefined>(x: T, ctx: RenderContext): T {
 /** Height (mm) of one key sample box; the width is `KEY_SAMPLE_MM` (spec F 5: 6.0 x 3.0 mm). Row 123-C: core value. */
 export { KEY_SAMPLE_H_MM };
 /** Corpus 12.3: the sample line lies 0.70 mm above the label baseline (row 123-C: core/key-sample.ts value). */
-export const KEY_SAMPLE_RISE_MM = KEY_SAMPLE_LINE_RISE_MM;
+const KEY_SAMPLE_RISE_MM = KEY_SAMPLE_LINE_RISE_MM;
 /** Corpus 12.3 (row 32 note): gap from the KETERANGAN label to the first entry, about 1.75 mm. */
-export const KEY_LABEL_GAP_MM = 1.75;
+const KEY_LABEL_GAP_MM = 1.75;
 /** Distance from the sample's bottom edge down to the baseline, so the line midline sits `KEY_SAMPLE_RISE_MM` above it. */
 const KEY_SAMPLE_DROP_MM = KEY_SAMPLE_H_MM / 2 - KEY_SAMPLE_RISE_MM;
 
 /** One page key entry as compose carries it (`keyEntries`, spec F 5.1, internal block field). */
+/** @internal test seam */
 export type KeyEntryHtml = Pick<KeyEntry, "symbol" | "sample" | "label">;
 
 const f2 = (v: number): string => String(Math.round(v * 100) / 100);
@@ -181,6 +182,7 @@ const f2 = (v: number): string => String(Math.round(v * 100) / 100);
  * hatch, glyph size) is core/key-sample.ts `keySamplePaint`, which the SVG key (build/svg.ts `keySampleSvg`, row 96) and
  * the DOCX key picture (docx/figures/figure.ts `keySamplePng`, row 85) read too; this function only writes the HTML form.
  */
+/** @internal test seam */
 export function keySampleMarkup(sample: KeySample): string {
   try {
     const p = keySamplePaint(sample);
@@ -208,6 +210,7 @@ export function keySampleMarkup(sample: KeySample): string {
 }
 
 /** Inline `<svg class="st-key-sample">` of one entry (6 x 3 mm), "" when the entry has no sample. */
+/** @internal test seam */
 export function keySampleHtml(entry: KeyEntryHtml): string {
   const inner = keySampleMarkup(entry.sample);
   if (!inner) return "";

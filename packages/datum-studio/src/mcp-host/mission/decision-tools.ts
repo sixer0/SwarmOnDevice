@@ -33,7 +33,7 @@ type Run = (a: Args, s: HostToolSession) => Promise<{ text: string; data: Record
 type Issue = { pointer: string; keyword: string; message: string }
 
 /** What missionTools hands over (its closures over the store, the write queue and the session rules). */
-export interface DecisionToolsContext {
+interface DecisionToolsContext {
   store: MissionHostStore
   M: MissionStore
   opts: MissionToolOptions

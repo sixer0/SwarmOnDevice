@@ -298,7 +298,7 @@ export function excelActions(open: ExcelOpen): ExcelActions {
         return Promise.resolve(
           refuse("office_excel_read", "OFFICE_ADDRESS_INVALID", "The address must be one contiguous A1 range on the named sheet."),
         )
-      return open("office_excel_read", (source) => readRange(source, parsed.sheet, area, parsed.include))
+      return open("office_excel_read", (source) => readExcelRange(source, parsed.sheet, area, parsed.include))
     },
   }
 }
@@ -400,7 +400,7 @@ function fit<T extends { sheets: unknown[]; tables: unknown[]; names: unknown[] 
   return { outline, dropped }
 }
 
-async function readRange(source: ExcelSource, name: string, parsed: Parsed, include: Include): Promise<ExcelActionOutcome> {
+async function readExcelRange(source: ExcelSource, name: string, parsed: Parsed, include: Include): Promise<ExcelActionOutcome> {
   const sheets = await source.sheets()
   // Excel sheet names are case-insensitive.
   const sheet = sheets.find((item) => item.name.toLowerCase() === name.toLowerCase())

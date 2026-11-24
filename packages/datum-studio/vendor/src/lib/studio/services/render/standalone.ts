@@ -42,13 +42,14 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Internal signals a composed spec may carry; none of them may reach a stand-alone spec or an exported file. */
+/** @internal test seam */
 export const STANDALONE_STRIPPED_SIGNALS = ["keyRowOnPage", "titleSource", "unnumbered"] as const;
 
 /** Refusal text of a stand-alone figure without a figure number (unchanged from row 165C). */
-export const STANDALONE_NO_NUMBER = "Gambar mandiri butuh nomor gambar (blok tanpa label Gambar n.m)";
+const STANDALONE_NO_NUMBER = "Gambar mandiri butuh nomor gambar (blok tanpa label Gambar n.m)";
 
 /** Row 165C (F56-3): figure number of a block label (`Gambar 4.1` / `Figure 4.1` -> `4.1`), null when it has none. */
-export function figureNumberOf(label: string | null | undefined): string | null {
+export function figureNumberFromLabel(label: string | null | undefined): string | null {
   const m = typeof label === "string" ? /(\d+(?:\.\d+)+)\s*$/.exec(label.trim()) : null;
   return m ? m[1] : null;
 }
@@ -67,7 +68,7 @@ export function standaloneDiagramSpec(spec: StudioDiagramV1, block: NormBlock & 
   const signals = spec as StudioDiagramV1 & { titleSource?: unknown; unnumbered?: unknown };
   if (signals.unnumbered === true) noNumber();
   const c = isRec(block.content) ? block.content : {};
-  const id = figureNumberOf(block.artifactLabel) ?? figureNumberOf(typeof spec.id === "string" ? spec.id : null);
+  const id = figureNumberFromLabel(block.artifactLabel) ?? figureNumberFromLabel(typeof spec.id === "string" ? spec.id : null);
   if (id === null) noNumber();
   const cap = inlineText(c.caption as Parameters<typeof inlineText>[0]).trim();
   const own = typeof spec.title === "string" ? spec.title.trim() : "";
@@ -113,19 +114,19 @@ export function standaloneProvenance(spec: StudioDiagramV1, block: NormBlock, la
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** The figure SVG as the engine returned it (root `<svg>` with a mm viewBox). */
-export interface StandaloneFigureSvg {
+interface StandaloneFigureSvg {
   svg: string;
   widthMm: number;
   heightMm: number;
 }
 
 /** What the framed sheet needs besides the spec: document metadata for the title block fallback, and the tier. */
-export interface FramedSheetInput {
+interface FramedSheetInput {
   meta?: TitleBlockMeta;
   tier?: StudioTier;
 }
 
-export interface FramedSheetResult {
+interface FramedSheetResult {
   svg: string;
   widthMm: number;
   heightMm: number;
@@ -147,6 +148,7 @@ function sheetRefusal(message: string): never {
  * The figure as the sheet measures it: viewBox origin and size (mm), smallest text size (mm, before scaling) and the
  * body between the root `<svg>` tags. The body is engine output (already escaped), never user text. Pure.
  */
+/** @internal test seam */
 export function sheetFigureOf(fig: StandaloneFigureSvg): SheetFigure & { body: string } {
   const open = /<svg\b[^>]*>/.exec(fig.svg);
   const close = fig.svg.lastIndexOf("</svg>");

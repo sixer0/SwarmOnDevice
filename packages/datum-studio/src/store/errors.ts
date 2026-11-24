@@ -129,14 +129,16 @@ export const STORE_ERROR_CODES = [
 ] as const
 
 /** 1.3.7 FX-8 (C77): store codes added after register 1.2; reason tokens of GATE_UNDECIDED. */
+/** @internal test seam */
 export const STORE_ERROR_CODES_FX8 = ["GATE_UNDECIDED", "SCOPE_OPEN"] as const
 export const GATE_UNDECIDED_REASONS = ["no-request", "request-open", "not-answered-by-person"] as const
-export type StoreErrorDetailsFx8 = {
+type StoreErrorDetailsFx8 = {
   GATE_UNDECIDED: { mission: string; row: string; reason: (typeof GATE_UNDECIDED_REASONS)[number]; requests: string[]; fix: string }
   SCOPE_OPEN: { mission: string; request: string; open: string[]; fix: "supersedes" }
 }
 
 /** 1.3.7 row 144: the store codes new in 1.3.7, in register 1.2 order (the row 144 test pins this list). */
+/** @internal test seam */
 export const STORE_ERROR_CODES_1_3_7 = [
   "PLAN_INVALID",
   "APPROVE_BY_SUBAGENT",
@@ -158,6 +160,7 @@ export const STORE_ERROR_CODES_1_3_7 = [
 ] as const satisfies readonly StoreErrorCode[]
 
 /** Register 1.2 reason tokens (SEC R-04/R-05/R-06/R-10/R-12, RC-5). */
+/** @internal test seam */
 export const CHAT_ANSWER_REFUSED_REASONS = [
   "subagent",
   "quote-not-verified",
@@ -169,6 +172,7 @@ export const CHAT_ANSWER_REFUSED_REASONS = [
   "quote-ambiguous",
   "quote-reused",
 ] as const
+/** @internal test seam */
 export const EXTEND_NEEDS_USER_DECISION_REASONS = [
   "subagent",
   "no-person-proof",
@@ -178,14 +182,18 @@ export const EXTEND_NEEDS_USER_DECISION_REASONS = [
   "not-linked",
   "quote-reused", // Swarm 1.3.7 IP-4 (C48): row 106 refuseReusedQuote; next-call hint added by row 66
 ] as const
+/** @internal test seam */
 export const DOC_REV_TARGET_OPEN_REASONS = ["no-request", "request-open", "not-issued"] as const
+/** @internal test seam */
 export const OUTPUT_MISSING_CAUSES = ["missing", "link", "not-file", "empty", "document", "document-foreign"] as const
+/** @internal test seam */
 export const CHILDREN_OPEN_REASONS = ["open", "all-dropped"] as const
 
 /**
  * `details` of each 1.3.7 code, as the raisers build them (SB1 2-7, SB2 2.3/4.3/5, SA 4.5). Type aliases, not
  * interfaces, so each shape stays assignable to the `Record<string, unknown>` that StoreError takes.
  * OPEN_ITEM_CLOSED and EXTENSION_CLOSED come from a trigger and carry no details.
+ * @internal test seam
  */
 export type StoreErrorDetails1_3_7 = {
   PLAN_INVALID: { rules: { rule: string; rows: string[]; message: string }[]; more?: number }

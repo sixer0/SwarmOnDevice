@@ -32,6 +32,7 @@ import {
 } from "./protocol"
 
 /** The part of Electron's UtilityProcess the broker uses (same shape as lifecycle.ts HostChild). */
+/** @internal test seam */
 export type QueryChild = {
   readonly pid: number | undefined
   postMessage(message: QueryProcessCommand): void
@@ -48,9 +49,9 @@ export type ForkQuery = (
   options: { cwd: string; env: Record<string, string>; serviceName: string; stdio: "pipe" },
 ) => QueryChild
 
-export type QueryBrokerLog = (level: "info" | "warn" | "error", source: string, message: string, context?: Record<string, unknown>) => void
+type QueryBrokerLog = (level: "info" | "warn" | "error", source: string, message: string, context?: Record<string, unknown>) => void
 
-export type QueryBrokerOptions = {
+type QueryBrokerOptions = {
   fork: ForkQuery
   /** Absolute path of the built entry (`out/main/datum-query.js`). */
   entryPath: string
@@ -64,9 +65,9 @@ export type QueryBrokerOptions = {
   readyTimeoutMs?: number
 }
 
-export type QueryBrokerState = "idle" | "on" | "off"
+type QueryBrokerState = "idle" | "on" | "off"
 
-export type MainQueryBroker = {
+type MainQueryBroker = {
   /** Forks the warm process (called when the host is ready). A missing entry turns the broker off. */
   start(): void
   /** Always resolves; the result's `id` is the request's. */
@@ -92,7 +93,7 @@ function unavailable(id: string, reason: QueryUnavailableReason, message: string
 }
 
 /** Delta Q 3.2: absolute, normalised, ends with the register data file, `lstat` is a regular file (not a link). */
-export function queryPathAllowed(dbPath: string): boolean {
+function queryPathAllowed(dbPath: string): boolean {
   if (!dbPath.startsWith("/") || resolve(dbPath) !== dbPath || !dbPath.endsWith(QUERY_DB_SUFFIX)) return false
   try {
     return lstatSync(dbPath).isFile()

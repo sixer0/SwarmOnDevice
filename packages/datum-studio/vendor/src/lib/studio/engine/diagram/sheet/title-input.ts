@@ -24,10 +24,10 @@ import type { TitleBlockMeta } from "./title-block";
 /** Catalogue default of `org.shortName` (params/render.ts P-27), "GSP". */
 const ORG_SHORT_DEFAULT = String(PARAMS_RENDER.find((d) => d.key === "org.shortName")?.default ?? "GSP");
 /** A stand-alone export is one sheet. */
-export const STANDALONE_SHEET = "1/1";
+const STANDALONE_SHEET = "1/1";
 
 /** The title-block input of `framedSheetSvg` (FramedSheetInput: meta and tier). */
-export interface SheetTitleInput {
+interface SheetTitleInput {
   meta: TitleBlockMeta;
   tier: StudioTier;
 }

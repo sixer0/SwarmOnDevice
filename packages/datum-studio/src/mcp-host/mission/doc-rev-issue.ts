@@ -294,16 +294,16 @@ export interface DocRevAsk {
 }
 
 /** Why nothing was filed (a successful call; nothing written, no target). */
-export type DocRevAskReason = "no-document" | "document-ambiguous" | "already-at-letter" | typeof DOC_REV_NOT_ISSUED
+type DocRevAskReason = "no-document" | "document-ambiguous" | "already-at-letter" | typeof DOC_REV_NOT_ISSUED
 
 /** The read-only plan of one ask (`expandDocRevAsk`). */
-export type DocRevAskPlan =
+type DocRevAskPlan =
   | { kind: "skip"; letter: string; reason: DocRevAskReason; candidates?: string[]; documentId?: string; from?: string }
   | { kind: "reuse"; letter: string; requestId: string; documentId: string; from: string; to: string }
   | { kind: "build"; letter: string; request: NewDecisionRequest; documentId: string; from: string; to: string }
 
 /** The reply of one ask (`fileDocRevAsk`). */
-export interface DocRevAskResult {
+interface DocRevAskResult {
   filed: boolean
   reused?: true
   reason?: DocRevAskReason
@@ -343,6 +343,7 @@ function nextRequestId(tx: MissionReader, mission: string): string {
 /**
  * The read-only plan of an ask (SB2 4.3 steps Candidates, Letters, Issued, Reuse, Build). Throws SCHEMA_INVALID for a
  * malformed ask or a named document without authority, DOC_REV_LETTER_EXHAUSTED when the current letter has no next one.
+ * @internal test seam
  */
 export function expandDocRevAsk(tx: MissionReader, mission: string, ask: DocRevAsk): DocRevAskPlan {
   const letter = ask?.letter

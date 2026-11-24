@@ -31,12 +31,12 @@ export const CHAT_QUOTE_MIN_CHARS = 2
 export const CHAT_QUOTE_SHORT_CHARS = 12
 export const CHAT_QUOTE_MAX_CHARS = 500
 /** Row kinds that are a person's sign-off: an approve answer on a request blocking one is never taken from chat (SEC R-04b). */
-export const CHAT_GATE_KINDS = ["gate", "release", "publish"] as const satisfies readonly RowKind[]
+const CHAT_GATE_KINDS = ["gate", "release", "publish"] as const satisfies readonly RowKind[]
 /** `chat_message_id` and the host meta `messageID` (spec B2 2.3, DS host side). */
-export const CHAT_MESSAGE_ID_RE = /^[A-Za-z0-9_]{1,128}$/
+const CHAT_MESSAGE_ID_RE = /^[A-Za-z0-9_]{1,128}$/
 
 const REQUEST_ID_RE = /^D-[0-9]{1,5}$/
-const OPTION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/
+const CHAT_OPTION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/
 const SHA256_RE = /^[0-9a-f]{64}$/
 const CTRL = /[\u0000-\u001f\u007f]/
 const REASON_MAX = 300
@@ -45,18 +45,18 @@ const DECISION_TEXT_MAX = 8000
 // ── kernel ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Read side the module needs; MissionStore's MissionReader and StoreTx both satisfy it. */
-export interface SyncReader {
+interface SyncReader {
   get<T = Row>(sql: string, params?: readonly SqlParam[]): T | undefined
   all<T = Row>(sql: string, params?: readonly SqlParam[]): T[]
 }
 
 /** The mission columns the module reads (a structural subset of mission-store.ts MissionDbRow). */
-export interface SyncMissionRow {
+interface SyncMissionRow {
   id: string
   status: string
 }
 
-export interface SyncEventInput {
+interface SyncEventInput {
   mission: string
   verb: string
   actor?: string
@@ -93,6 +93,7 @@ export function normaliseQuote(s: string): string {
   return s.normalize("NFC").replace(/\s+/gu, " ").trim()
 }
 
+/** @internal test seam */
 export function chatQuoteSha256(quote: string): string {
   return sha256Hex(normaliseQuote(quote))
 }
@@ -139,16 +140,17 @@ export function verifyChatQuote(session: { callerParent?: string; userQuote?: Us
 // ── request kinds ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A carrier request (issue letter, label check): its context starts with one of the RC-1 excluded marks. */
-export function isCarrierRequest(r: Pick<NewDecisionRequest, "context">): boolean {
+function isCarrierRequest(r: Pick<NewDecisionRequest, "context">): boolean {
   return typeof r.context === "string" && APPROVAL_EXCLUDED_MARKS.some((mark) => r.context!.startsWith(mark))
 }
 
 /** A plain request: no topic and not a carrier. Only plain requests count for, and are refused by, the overlap rule. */
-export function isPlainRequest(r: Pick<NewDecisionRequest, "context" | "topic">): boolean {
+function isPlainRequest(r: Pick<NewDecisionRequest, "context" | "topic">): boolean {
   return !r.topic && !isCarrierRequest(r)
 }
 
 /** Open plain requests whose blocking rows intersect `blockingRows` (ids in the given order). */
+/** @internal test seam */
 export function overlapOf(open: readonly DecisionRequest[], blockingRows: readonly string[]): string[] {
   const want = new Set(blockingRows)
   return open.filter((r) => r.status === "open" && isPlainRequest(r) && (r.blockingRows ?? []).some((x) => want.has(x))).map((r) => r.id)
@@ -166,6 +168,7 @@ function openRequests(k: DecisionSyncKernel, q: SyncReader, mission: string): De
  * A scope request is recognised by its option ids, narrowly: it offers `SCOPE_ACCEPT_OPTION` (the shipped
  * enterprise-mission skill section 1 asks the S0 scope question with options `scope-accept` and `scope-revise`; no
  * other shipped text uses that id). Topic and context are not read: a scope request has neither.
+ * @internal test seam
  */
 export function isScopeRequest(r: Pick<NewDecisionRequest, "options">): boolean {
   return Array.isArray(r.options) && r.options.some((o) => o?.id === SCOPE_ACCEPT_OPTION)
@@ -173,7 +176,7 @@ export function isScopeRequest(r: Pick<NewDecisionRequest, "options">): boolean 
 
 // ── FX-8 (C77 F-2): a gate row closes only on the person's answer ───────────────────────────────────────────────
 
-export type GateUndecidedReason = (typeof GATE_UNDECIDED_REASONS)[number]
+type GateUndecidedReason = (typeof GATE_UNDECIDED_REASONS)[number]
 
 /**
  * The decision requests that name `rowId` in `blockingRows`, read for the gate done check. A gate row may go done only
@@ -345,7 +348,7 @@ export function answerRequest(
 // ── answer from chat (spec B2 2.2 rule 3; RC-1; SEC R-04, R-05, R-06) ───────────────────────────────────────────
 
 function assertChatAnswer(a: ChatAnswer): string {
-  if (typeof a?.option !== "string" || !OPTION_ID_RE.test(a.option)) schemaInvalid("chat answer", "/option", "must be an option id")
+  if (typeof a?.option !== "string" || !CHAT_OPTION_ID_RE.test(a.option)) schemaInvalid("chat answer", "/option", "must be an option id")
   const quote = typeof a?.quote === "string" ? normaliseQuote(a.quote) : ""
   if (quote.length < 1 || quote.length > CHAT_QUOTE_MAX_CHARS || CTRL.test(quote)) schemaInvalid("chat answer", "/quote", `1-${CHAT_QUOTE_MAX_CHARS} characters after normalisation`)
   if (typeof a.messageID !== "string" || !CHAT_MESSAGE_ID_RE.test(a.messageID)) schemaInvalid("chat answer", "/messageID", "1-128 characters [A-Za-z0-9_]")
@@ -354,7 +357,7 @@ function assertChatAnswer(a: ChatAnswer): string {
 }
 
 /** Next free `U<n>` of the mission (max + 1; the same rule as Swarm's `nextUserDecision`). */
-export function nextUserDecisionId(q: SyncReader, mission: string): string {
+function nextUserDecisionId(q: SyncReader, mission: string): string {
   let max = 0
   for (const r of q.all<{ decision_id: string }>("SELECT decision_id FROM mission_decision WHERE mission_id = ? AND decision_id GLOB 'U[1-9]*'", [mission])) {
     const n = Number(r.decision_id.slice(1))
@@ -370,7 +373,7 @@ const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
  * `-` and `_`, so those join a token: "b" is not named by "approve-b"); the label only as whole words, any run of
  * spaces between them. Case-insensitive. A substring is never enough ("ya" does not name `a`, "ok" does not name `o`).
  */
-export function quoteNamesOption(quote: string, option: { id: string; label: string }): boolean {
+function quoteNamesOption(quote: string, option: { id: string; label: string }): boolean {
   const q = normaliseQuote(quote)
   const id = new RegExp(`(?<![\\p{L}\\p{N}_-])${escapeRe(option.id)}(?![\\p{L}\\p{N}_-])`, "iu")
   if (id.test(q)) return true
@@ -384,6 +387,7 @@ export function quoteNamesOption(quote: string, option: { id: string; label: str
  * 1.3.7 row 123-D (C67 SEC-3): "names" is `quoteNamesOption` (whole token or label words, not a substring). With the
  * request's `options` given: a quote that names exactly one option binds that option only (not the recommended one);
  * a quote that names two or more binds nothing (ambiguous); a quote that names none binds the recommended option.
+ * @internal test seam
  */
 export function shortQuoteBinds(quote: string, option: { id: string; label: string }, recommended: string | undefined, options?: ReadonlyArray<{ id: string; label: string }>): boolean {
   const q = normaliseQuote(quote)

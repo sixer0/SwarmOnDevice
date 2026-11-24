@@ -26,8 +26,8 @@ import { isRevealablePath, type RevealPathDeps } from "./reveal-path"
 export const PROJECT_DELIVERABLES_DIR = "deliverables"
 
 /** 1.3.7 row 81 (B9, A-06): render copies final files to `<project>/docs/<mission id>/11_deliverables/`. */
-export const PROJECT_DOCS_DIR = "docs"
-export const MISSION_FINALS_DIR = "11_deliverables"
+const PROJECT_DOCS_DIR = "docs"
+const MISSION_FINALS_DIR = "11_deliverables"
 
 /** Document types only (the app's FOLDER_OPEN list, mission-deliverables-model.ts): nothing that runs. */
 /** @internal test seam */

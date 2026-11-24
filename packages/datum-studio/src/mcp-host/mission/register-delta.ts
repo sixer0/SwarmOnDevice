@@ -23,8 +23,11 @@ import { projectDirOutsideRoot } from "../../store/mission/deliverable-path.ts"
 /** The register file, relative to the project folder (spec A 6.1). */
 export const REGISTER_REL_PATH = "docs/00_register/sources.md"
 /** RC-14 limits (SEC R-14 values; SA 6.3's 512 MiB and no time budget are overridden). */
+/** @internal test seam */
 export const REGISTER_MAX_FILES = 2000
+/** @internal test seam */
 export const REGISTER_MAX_BYTES = 67_108_864
+/** @internal test seam */
 export const REGISTER_TIME_BUDGET_MS = 10_000
 export const REGISTER_FILE_READ_MAX_BYTES = 1_048_576
 
@@ -46,11 +49,11 @@ export interface ParsedRegister {
   sources: RegisterSource[]
   malformed: number[]
 }
-export interface RegisterFile {
+interface RegisterFile {
   path: string
   sha256: string
 }
-export interface RegisterDelta {
+interface RegisterDelta {
   changed: { id: string; path: string; old: string; new: string }[]
   missing: { id: string; path: string }[]
   new: RegisterFile[]
@@ -112,6 +115,7 @@ export function parseRegister(text: string): ParsedRegister {
  * Pure delta (spec A 6.3 `registerDelta(registerText, files)`). `files` are the hashed files on disk. `notChecked` names
  * listed paths whose state is unknown (not a regular file, or not reached before truncation): they are left out of
  * `missing`, `changed` and `unchanged`.
+ * @internal test seam
  */
 export function registerDelta(registerText: string, files: readonly RegisterFile[], opts: { notChecked?: Iterable<string> } = {}): RegisterDelta {
   const parsed = parseRegister(registerText)
@@ -132,9 +136,9 @@ export function registerDelta(registerText: string, files: readonly RegisterFile
   return out
 }
 
-export type NotFileKind = "link" | "fifo" | "device" | "socket" | "directory" | "other" | "unreadable"
+type NotFileKind = "link" | "fifo" | "device" | "socket" | "directory" | "other" | "unreadable"
 /** The `register` reply block (RC-14). Row 106 puts it in the extend / create reply. */
-export interface RegisterReply {
+interface RegisterReply {
   path: string
   changed: RegisterDelta["changed"]
   missing: RegisterDelta["missing"]
@@ -148,13 +152,13 @@ export interface RegisterReply {
 /** `registerReason`: project-outside-root (M1), register-absent, register-not-file, register-too-large, register-unreadable. */
 export type RegisterReason = "project-outside-root" | "register-absent" | "register-not-file" | "register-too-large" | "register-unreadable"
 export type RegisterResult = { register: RegisterReply; registerReason?: undefined } | { register: null; registerReason: RegisterReason }
-export interface RegisterLimits {
+interface RegisterLimits {
   maxFiles: number
   maxBytes: number
   timeBudgetMs: number
   registerMaxBytes: number
 }
-export interface ComputeRegisterInput {
+interface ComputeRegisterInput {
   /** The mission's project folder (absolute). */
   projectDir: string
   /** The calling session's file root; M1 is judged against it. */

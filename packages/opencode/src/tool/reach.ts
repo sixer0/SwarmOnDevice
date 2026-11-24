@@ -800,6 +800,7 @@ function missionRootHit(file: string, instance: InstanceContext): MissionRootHit
  * folder of the manual workflow has the same shape and gets the same rule. Shell writes are not covered here (the skill
  * text covers them), as for the vault inbox.
  */
+/** @internal test seam */
 export function missionRootWrite(file: string, instance: InstanceContext): "root" | "deliverables" | undefined {
   return missionRootHit(file, instance)?.kind
 }
@@ -808,7 +809,7 @@ export function missionRootWrite(file: string, instance: InstanceContext): "root
  * Row 65: an edit tool's write refused by `missionRootWrite`, before anything is asked, in every mode. `code` is the
  * stable refusal code; the text names the fix.
  */
-export class MissionRootWriteRefused extends Error {
+class MissionRootWriteRefused extends Error {
   readonly editClass = "mission_root" as const
   readonly code = "MISSION_ROOT_WRITE" as const
   constructor(hit: MissionRootHit) {

@@ -47,6 +47,7 @@ export const DATA_PRAGMAS = {
 } as const
 
 /** #4 checkpoint after every write (G-1a); retried when the file's queue is next idle (G-P2). */
+/** @internal test seam */
 export const DATA_CHECKPOINT_MODE = "TRUNCATE" as const
 
 /** #5 pre-revert backups kept, newest first (G-4a). */
@@ -63,6 +64,7 @@ export const QUERY_GRACE_MS = 1_000
 export const QUERY_QUEUE_MAX = 8
 /** #10 query process restarts per window (G-6b2). */
 export const QUERY_RESTARTS_MAX = 3
+/** @internal test seam */
 export const QUERY_RESTARTS_WINDOW_MS = 60_000
 
 /** #11 rows returned: default and max (G-6b1). */
@@ -133,6 +135,7 @@ export const MIGRATION_STEPS_MAX = 20
 export const NATURAL_KEY_MIN = 1
 export const NATURAL_KEY_MAX = 3
 /** #34 promote needs values from this many sources, or a `createView` of the same migration reading it (G-4b). */
+/** @internal test seam */
 export const PROMOTE_MIN_SOURCES = 2
 /** #35 `addIndex` columns (G-4a). */
 export const ADD_INDEX_COLUMNS_MAX = 3

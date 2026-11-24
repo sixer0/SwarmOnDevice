@@ -22,7 +22,7 @@ import {
 import type { KeyEntry } from "./key";
 
 /** The apparatus words the bands are measured with (build options of the same names; estimate `opts.apparatus`). */
-export interface KeyBandWords {
+interface KeyBandWords {
   figureLabel?: string;
   keyLabel?: string;
   noteLabel?: string;
@@ -52,7 +52,7 @@ export function keyBandOptions(s: StudioDiagramV1, words: KeyBandWords, maxHeigh
 }
 
 /** The REPORT notice a fallback render carries (KEY_SAMPLE_TEXT_ONLY or KEY_DEFAULT_ROWS_DROPPED). */
-export type KeyFallbackNotice = ReturnType<typeof keySampleTextOnlyNote> | ReturnType<typeof keyDefaultRowsDroppedNote>;
+type KeyFallbackNotice = ReturnType<typeof keySampleTextOnlyNote> | ReturnType<typeof keyDefaultRowsDroppedNote>;
 
 /**
  * The key fallback chain. `run(undefined)` renders with the automatic sampled key; `run(entries)` with the fallback

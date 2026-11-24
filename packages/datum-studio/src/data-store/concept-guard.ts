@@ -46,7 +46,7 @@ export interface GuardConcept {
   synonyms?: readonly string[]
 }
 
-export interface GuardDistinctFrom {
+interface GuardDistinctFrom {
   concept: string
   reason: string
 }
@@ -58,7 +58,7 @@ export interface GuardInput extends GuardConcept {
 /** The project's abbreviations (`meta_abbreviation`: abbreviation -> expansion), read once per call. */
 export type ProjectAbbreviations = ReadonlyMap<string, string>
 
-export type GuardMatch =
+type GuardMatch =
   /** new attribute = existing attribute (strict) */
   | "attribute"
   /** new attribute = existing synonym */
@@ -75,7 +75,7 @@ export type GuardMatch =
   | "description"
 
 /** One candidate of a refusal (spec 3.3 step 3: id, term, unit, description; plus why). */
-export interface GuardCandidate {
+interface GuardCandidate {
   id: string
   term: string
   unit: string | null
@@ -87,7 +87,7 @@ export interface GuardCandidate {
   via: { new: string; existing: string }
 }
 
-export interface GuardAccepted {
+interface GuardAccepted {
   id: string
   /** Candidates of steps 2-3 that `distinctFrom` covered, sorted. */
   overridden: string[]
@@ -104,7 +104,7 @@ export interface GuardAccepted {
  * name are kept, including the naming conventions `is`, `has`, `at`, `on` (spec 4.2), so `is_certified` stays apart
  * from `certified` and `created_at` from `created_on`.
  */
-export const GUARD_STOP_WORDS: ReadonlySet<string> = new Set([
+const GUARD_STOP_WORDS: ReadonlySet<string> = new Set([
   // English
   "a", "an", "the", "of", "for", "and", "or", "in", "to", "by", "with", "from", "per", "as", "into", "its", "this",
   "that", "these", "those", "be", "are", "was", "were", "which", "each", "any", "all", "according", "based",
@@ -149,6 +149,7 @@ function expansionOf(token: string, project: ProjectAbbreviations): string | und
  * singular; stop words (English, Indonesian) and unit tokens dropped ("the unit is never part of the name", so the
  * header "Harga Satuan (Rp)" meets "harga satuan"). A text made only of stop words or units keeps its tokens.
  */
+/** @internal test seam */
 export function normaliseTokens(text: string, project: ProjectAbbreviations): string[] {
   const split = String(text)
     .replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2")
@@ -189,6 +190,7 @@ const UNIT_DIMENSIONS: Readonly<Record<string, string>> = Object.freeze({
  * Equal units are compatible; for `money` every currency is (one meaning, another currency); for numbers, units of
  * one dimension (kg and ton). No unit on both sides is compatible; a unit on one side only is not.
  */
+/** @internal test seam */
 export function unitsCompatible(type: string, a: string | null | undefined, b: string | null | undefined): boolean {
   const ua = a == null || a.trim() === "" ? undefined : normaliseUnit(a).toLowerCase()
   const ub = b == null || b.trim() === "" ? undefined : normaliseUnit(b).toLowerCase()
@@ -230,7 +232,7 @@ function overlap(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
 const EDIT_TEXT_MAX = 60
 
 /** Levenshtein distance, or `limit + 1` as soon as it exceeds `limit`. */
-function editDistance(a: string, b: string, limit: number): number {
+function boundedEditDistance(a: string, b: string, limit: number): number {
   if (Math.abs(a.length - b.length) > limit) return limit + 1
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j)
   for (let i = 1; i <= a.length; i++) {
@@ -259,7 +261,7 @@ function nameScore(a: readonly string[], b: readonly string[]): number {
   if (ta.length > EDIT_TEXT_MAX || tb.length > EDIT_TEXT_MAX) return 0
   const limit = Math.min(GUARD_EDIT_DISTANCE_MAX, Math.floor(Math.min(ta.length, tb.length) / 3))
   if (limit < 1) return 0
-  const d = editDistance(ta, tb, limit)
+  const d = boundedEditDistance(ta, tb, limit)
   return d <= limit ? 1 - d / Math.max(ta.length, tb.length) : 0
 }
 
@@ -348,6 +350,7 @@ function candidateOf(p: Prepared, match: GuardMatch, score: number, via: { new: 
  * entity"), and an entry with the input's own id is an update, not a candidate. Throws `DataToolError` with
  * `DATA_CONCEPT_UNKNOWN`, `DATA_CONCEPT_DUPLICATE`, `DATA_SYNONYM_TAKEN` or `DATA_CONCEPT_SIMILAR`.
  */
+/** @internal test seam */
 export function guardConcept(input: GuardInput, existing: readonly GuardConcept[], project: ProjectAbbreviations): GuardAccepted {
   const entity = entityOf(input.id)
   const others = existing.filter((c) => c.id !== input.id && entityOf(c.id) === entity).map((c) => prepare(c, project))

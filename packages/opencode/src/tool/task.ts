@@ -177,13 +177,13 @@ export function subagentOutputMissingText(sessionID: SessionID, missing: readonl
   ].join("\n\n")
 }
 
-/** 1.3.7 C2 (row 37): a researcher output path the task tool will not save to, or a save that failed. */
+/** 1.3.7 C2 (row 37): a researcher output path the task tool will not save to, or a save that failed. @internal test seam (source pinned by rel137-enterprise-mission-names) */
 export const RESEARCH_OUTPUT_PATH_REFUSED = "RESEARCH_OUTPUT_PATH_REFUSED"
 /** 1.3.7 C2 (row 37, REC 1.1): the most answer bytes saved to the file; the task result always keeps the full answer. */
-export const RESEARCH_OUTPUT_MAX_BYTES = 262_144
+const RESEARCH_OUTPUT_MAX_BYTES = 262_144
 
-export type ResearchOutputReason = "count" | "shape" | "outside-root" | "link" | "exists" | "no-docs-folder"
-export type ResearchOutputTarget =
+type ResearchOutputReason = "count" | "shape" | "outside-root" | "link" | "exists" | "no-docs-folder"
+type ResearchOutputTarget =
   | { type: "none" }
   | { type: "refused"; refused: ResearchOutputReason; given: string }
   | { type: "save"; file: string; relative: string; dirs: readonly string[] }
@@ -196,6 +196,7 @@ const RESEARCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,123}\.md$/
  * one shape `<root>/docs/<mission>/02_research/<name>.md`, inside `root` (never `/`), no link on the way (lstat), the
  * file not there yet. `root` is the session directory, never the worktree, so a folder without Git works the same.
  */
+/** @internal test seam */
 export function researchOutputTarget(root: string, expected: readonly string[] | undefined): ResearchOutputTarget {
   if (!expected || expected.length === 0) return { type: "none" }
   const given = expected.join(", ")
@@ -233,7 +234,7 @@ export function researchOutputTarget(root: string, expected: readonly string[] |
 }
 
 /** The task error for a refused researcher output path (spec C 3.2 step 1). */
-export function researchOutputRefusedText(reason: ResearchOutputReason, given: string) {
+function researchOutputRefusedText(reason: ResearchOutputReason, given: string) {
   return `${RESEARCH_OUTPUT_PATH_REFUSED} ${reason}: ${shownPath(given)}. Task not started. Declare one path docs/<mission>/02_research/<name>.md inside this project, or leave expected_outputs out and save the answer yourself.`
 }
 
@@ -249,7 +250,7 @@ const shownPath = (given: string) => {
  * create-exclusive (`wx`), so an existing file or a planted link is never written through. A provenance line comes first;
  * an answer over the cap is cut on a whole character. Returns the bytes written, or undefined when nothing was saved.
  */
-export function saveResearchOutput(
+function saveResearchOutput(
   root: string,
   target: { file: string; dirs: readonly string[] },
   answer: string,
@@ -287,7 +288,7 @@ function wholeCharacterEnd(bytes: Buffer, max: number) {
 }
 
 /** The task error when the answer could not be saved after the run: the code, the path, the task_id and the answer. */
-export function researchOutputWriteFailedText(sessionID: SessionID, relative: string, answer: string) {
+function researchOutputWriteFailedText(sessionID: SessionID, relative: string, answer: string) {
   return [
     `${RESEARCH_OUTPUT_PATH_REFUSED} write-failed: ${relative} (task_id: ${sessionID})`,
     "The researcher finished but Swarm could not save its answer there (the file or a link appeared, or a folder changed, after the check). Nothing was overwritten. Save the answer below yourself, or mark the row blocked with this note.",

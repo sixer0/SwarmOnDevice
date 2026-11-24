@@ -49,6 +49,7 @@ function isPlainSegment(s: unknown): s is string {
  * 1.3.7 row 30 (security review 3.9, p13/p14): true when `name` can be the last segment of a new deliverable path
  * (one plain segment). The DATUM name comes from document metadata; a format or number that would smuggle a separator,
  * a `..` or a control character into it is refused here before any path is built.
+ * @internal test seam
  */
 export function isSafeDeliverableName(name: string): boolean {
   return isPlainSegment(name)
@@ -70,6 +71,7 @@ export function deliverableFileName(docNumber: string, docRev: string, revisionN
 }
 
 /** Legacy form (before 1.3.7): `deliverables/<mission id>/<name>`. New copies use `missionDeliverableRelPath`. */
+/** @internal test seam */
 export function deliverableRelPath(mission: string, name: string): string {
   return `${PROJECT_DELIVERABLES_DIR}/${mission}/${name}`
 }

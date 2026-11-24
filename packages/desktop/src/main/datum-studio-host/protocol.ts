@@ -57,7 +57,7 @@ export type QueryParam = string | number | null
 
 /** host -> main (and, as `run`, main -> query). */
 export type QueryRunRequest = { id: string; dbPath: string; sql: string; params: QueryParam[]; limits: QueryLimits }
-export type QueryRunMessage = { type: "query-run" } & QueryRunRequest
+type QueryRunMessage = { type: "query-run" } & QueryRunRequest
 
 export type QueryFailureCode =
   | "DATA_QUERY_MULTI"
@@ -95,7 +95,7 @@ export type QueryResultOk = {
 export type QueryResultFail = { id: string; ok: false; code: QueryFailureCode; message: string; details?: Record<string, unknown> }
 export type QueryResultPayload = QueryResultOk | QueryResultFail
 /** main -> host. */
-export type QueryResultCommand = { type: "query-result" } & QueryResultPayload
+type QueryResultCommand = { type: "query-result" } & QueryResultPayload
 
 /** main -> query process. */
 export type QueryProcessCommand = { type: "run" } & QueryRunRequest
@@ -128,7 +128,7 @@ function isQueryParam(value: unknown): value is QueryParam {
   return value === null || typeof value === "string" || (typeof value === "number" && Number.isFinite(value))
 }
 
-export function isQueryId(value: unknown): value is string {
+function isQueryId(value: unknown): value is string {
   return typeof value === "string" && QUERY_ID_RE.test(value)
 }
 
@@ -156,7 +156,7 @@ function isQueryCell(value: unknown): value is QueryCell {
 }
 
 /** A result payload (with or without its `type`): ok with typed columns/rows/hash, or a failure with a listed code. */
-export function isQueryResultPayload(value: unknown): value is QueryResultPayload {
+function isQueryResultPayload(value: unknown): value is QueryResultPayload {
   if (!value || typeof value !== "object") return false
   const v = value as Record<string, unknown>
   if (!isQueryId(v.id)) return false

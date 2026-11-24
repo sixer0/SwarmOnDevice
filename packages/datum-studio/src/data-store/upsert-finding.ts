@@ -39,7 +39,7 @@ export const CONFLICT_FINDING_SEVERITY = "medium" as const
 const FINDING_ID_PREFIX = "data-conflict-"
 
 /** `data-conflict-<upsert id>` (F-2), e.g. `data-conflict-U-000034`. */
-export function conflictFindingId(upsertId: string): string {
+function conflictFindingId(upsertId: string): string {
   return `${FINDING_ID_PREFIX}${upsertId}`
 }
 
@@ -62,7 +62,7 @@ export function conflictFindingSink(store: ConflictFindingStore, opts?: MissionW
 }
 
 /** What the reply adds (F-5, F-7). */
-export interface ConflictFindingResult {
+interface ConflictFindingResult {
   /** `data-conflict-U-n` when recorded; `not recorded (<code>)` when the write failed; absent when none was due. */
   finding?: string
   /** One line per finding the call's `resolve` would close: `finding <id> fixed` or `finding <id> of <mission> not updated`. */
@@ -71,7 +71,7 @@ export interface ConflictFindingResult {
   sentences: string[]
 }
 
-export interface ConflictFindingCall {
+interface ConflictFindingCall {
   mission: string
   row: string
   upsertId: string
@@ -80,7 +80,7 @@ export interface ConflictFindingCall {
   resolved: readonly string[]
 }
 
-export interface ConflictFindingDeps {
+interface ConflictFindingDeps {
   host: DataStoreHost
   paths: MissionPathDeps
   findings: ConflictFindingSink

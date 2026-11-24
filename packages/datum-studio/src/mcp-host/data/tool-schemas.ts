@@ -19,6 +19,7 @@ import { CONCEPT_TYPE_PATTERN, DATA_CONCEPT_INPUT_SCHEMA } from "./concept.ts"
 import { DATA_QUERY_INPUT_SCHEMA } from "./query-tool.ts"
 
 /** Register 7: each data tool description is at most this many characters. */
+/** @internal test seam */
 export const DATA_DESCRIPTION_MAX_CHARS = 450
 
 /** Entity, dataset and concept-part names (register 4: lower snake case, at most 30 characters). */
@@ -28,7 +29,7 @@ const mission = { type: "string", pattern: MISSION_ID_PATTERN } as const
 const row = { type: "string", pattern: ROW_ID_PATTERN } as const
 
 /** G-1c request: mission (required), row, create, scanRoots (max `SCAN_ROOTS_MAX`), glossaryBlock. */
-export const DATA_OPEN_INPUT_SCHEMA: Record<string, unknown> = {
+const DATA_OPEN_INPUT_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
   required: ["mission"],
@@ -42,7 +43,7 @@ export const DATA_OPEN_INPUT_SCHEMA: Record<string, unknown> = {
 }
 
 /** G-3a / G-3b requests: `sheet` 1-31 characters; `headerRow` is the sheet row number as Excel shows it. */
-export const DATA_IMPORT_INPUT_SCHEMA: Record<string, unknown> = {
+const DATA_IMPORT_INPUT_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
   required: ["mission", "row", "path", "source", "dataset"],
@@ -68,7 +69,7 @@ const names = (max: number) => ({ type: "array", minItems: 1, maxItems: max, ite
  * {id, acceptDataLoss?}. A step is one closed object; which fields each `step` needs is checked by the core
  * (migrate-steps.ts) with its own refusal codes, so the schema names the fields once.
  */
-export const DATA_MIGRATE_INPUT_SCHEMA: Record<string, unknown> = {
+const DATA_MIGRATE_INPUT_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
   required: ["mission", "row"],
@@ -119,7 +120,7 @@ export const DATA_MIGRATE_INPUT_SCHEMA: Record<string, unknown> = {
 }
 
 /** G-5a / G-5b requests (C113: `source_ref` also takes the locator `json=<RFC 6901 pointer>`; the core checks it). */
-export const DATA_UPSERT_INPUT_SCHEMA: Record<string, unknown> = {
+const DATA_UPSERT_INPUT_SCHEMA: Record<string, unknown> = {
   type: "object",
   additionalProperties: false,
   required: ["mission", "row", "entity"],
@@ -164,7 +165,7 @@ export const DATA_UPSERT_INPUT_SCHEMA: Record<string, unknown> = {
   },
 }
 
-export interface DataToolListing {
+interface DataToolListing {
   title: string
   description: string
   /** The full closed schema: the extension validates every call against it (SCHEMA_INVALID with issues). */

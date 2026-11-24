@@ -97,6 +97,7 @@ export function figureStoreFromMap(map: ReadonlyMap<string, FigureStoreEntry>): 
  * Swarm 1.3.7 row WS-2 (request WS-1, C64): a framed A3/A1 sheet (services/render/standalone.ts `framedSheetSvg`) carries
  * `data-sheet-size` on its ROOT `<svg>`. Only the root tag is read; the nested figure body never decides.
  */
+/** @internal test seam */
 export function isFramedSheetSvg(svg: string): boolean {
   const open = /<svg\b[^>]*>/.exec(svg);
   return open !== null && /\sdata-sheet-size="/.test(open[0]);

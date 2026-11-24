@@ -30,7 +30,7 @@ import { DataToolError } from "./codes.ts"
 import { XLSX_RATIO_MAX, XLSX_UNCOMPRESSED_MAX_BYTES } from "./constants.ts"
 
 /** The two XLSX caps (register #20); tests may pass smaller values. */
-export interface XlsxCaps {
+interface XlsxCaps {
   uncompressedBytes: number
   ratio: number
 }
@@ -46,16 +46,16 @@ export interface XlsxMerge {
 }
 
 /** One cell with a value: 1-based column and its text. */
-export type XlsxCell = readonly [col: number, value: string]
+type XlsxCell = readonly [col: number, value: string]
 
-export interface XlsxVisitor {
+interface XlsxVisitor {
   /** Called once, before the first row, with the sheet's merged ranges. */
   merges(list: readonly XlsxMerge[]): void
   /** Called per `<row>` in file order (row numbers strictly rising) with the cells that hold a value. */
   row(rowNumber: number, cells: readonly XlsxCell[]): void
 }
 
-export interface XlsxSheetResult {
+interface XlsxSheetResult {
   /** The sheet that was read (its name as written in the workbook). */
   sheet: string
   /** Cells with a formula (`<f>`); their cached value was taken, the formula never evaluated (R-G5). */
@@ -283,7 +283,7 @@ const ENTITY = /&(?:(amp|lt|gt|quot|apos)|#([0-9]{1,7})|#x([0-9A-Fa-f]{1,6}));|&
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }
 
 /** The five XML entities and character references; anything else with `&` is refused (no DTD, no expansion). */
-export function decodeXmlText(s: string): string {
+function decodeXmlText(s: string): string {
   if (!s.includes("&")) return s
   return s.replace(ENTITY, (m: string, named: string | undefined, dec: string | undefined, hex: string | undefined) => {
     if (m === "&") throw formatError("xlsx-xml", "the workbook holds an entity reference that XML does not define; the file is refused (no entity expansion).")
@@ -327,7 +327,7 @@ interface XmlSink {
 }
 
 /** A minimal pull reader over one XML part (well-formedness is not checked beyond what the read needs). */
-export function scanXml(text: string, part: string, sink: XmlSink): void {
+function scanXml(text: string, part: string, sink: XmlSink): void {
   const n = text.length
   let i = 0
   while (i < n) {
@@ -459,6 +459,7 @@ const baseOf = (p: string) => p.slice(p.lastIndexOf("/") + 1)
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58])
 
 /** A custom format code shows a date or time when, outside quotes, escapes and brackets, it uses y, m, d, h or s. */
+/** @internal test seam */
 export function isDateFormatCode(code: string): boolean {
   const bare = code
     .replace(/"[^"]*"/g, "")
@@ -502,6 +503,7 @@ const pad = (n: number, w = 2) => String(n).padStart(w, "0")
 const SERIAL_MAX = 2958465
 
 /** A date-formatted serial as ISO text; values Excel cannot show as a date stay as written. */
+/** @internal test seam */
 export function serialToIso(raw: string, date1904: boolean): string {
   const v = Number(raw)
   if (!Number.isFinite(v) || v < 0 || v > SERIAL_MAX) return raw
@@ -541,7 +543,7 @@ function parseRef(ref: string): [row: number, col: number] {
   return [row, col]
 }
 
-export function parseMergeRef(ref: string): XlsxMerge | null {
+function parseMergeRef(ref: string): XlsxMerge | null {
   const [a, b] = ref.split(":")
   if (!a) return null
   const [r0, c0] = parseRef(a)

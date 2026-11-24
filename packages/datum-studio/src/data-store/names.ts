@@ -23,16 +23,20 @@ export const NAME_PATTERN = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/
 export const NAME_MAX_LENGTH = 30
 
 /** Raw column slug cap (spec 3.2 line 128). */
+/** @internal test seam */
 export const RAW_COLUMN_SLUG_MAX_LENGTH = 40
 
 /** System columns of every `src_` table (spec 3.2 line 128); a header slug never takes one of these. */
 export const RAW_TABLE_SYSTEM_COLUMNS = ["source_row", "import_id", "status"] as const
 
 /** Project abbreviation (delta abbreviation 3): one token, 2-10 chars, no `_`. */
+/** @internal test seam */
 export const ABBREVIATION_PATTERN = /^[a-z][a-z0-9]{1,9}$/
 
 /** Expansion of a project abbreviation (delta abbreviation 3): 1-6 English words. */
+/** @internal test seam */
 export const EXPANSION_PATTERN = /^[a-z]+( [a-z]+){0,5}$/
+/** @internal test seam */
 export const EXPANSION_MAX_LENGTH = 60
 
 /** Identifier shape `quoteIdentifier` accepts: tool-built names (`ent_`, `src_`, `rel_`, `v_`, `meta_`, columns). */
@@ -157,6 +161,7 @@ export const ABBREVIATION_EXPANSIONS: Readonly<Record<string, string>> = Object.
 // ---- SQLite keywords (spec 4.2 line 236: "list compiled in DS") ----
 
 /** The 147 keywords of https://sqlite.org/lang_keywords.html, lower case. A name equal to one is refused. */
+/** @internal test seam */
 export const SQLITE_KEYWORDS: ReadonlySet<string> = new Set(
   (
     "abort action add after all alter always analyze and as asc attach autoincrement before begin between by " +
@@ -175,6 +180,7 @@ export const SQLITE_KEYWORDS: ReadonlySet<string> = new Set(
 /** Implicit rowid aliases: a column of one of these names would shadow the rowid, so names and slugs avoid them. */
 export const SQLITE_RESERVED_COLUMN_NAMES: ReadonlySet<string> = new Set(["rowid", "oid", "_rowid_"])
 
+/** @internal test seam */
 export function isSqliteKeyword(name: string): boolean {
   return SQLITE_KEYWORDS.has(name.toLowerCase())
 }
@@ -215,7 +221,7 @@ export function normaliseUnit(unit: string): string {
 
 // ---- Abbreviation recognition (delta abbreviation 5) ----
 
-export type TokenClass = "release" | "project" | "expansion" | "no-vowel" | "word"
+type TokenClass = "release" | "project" | "expansion" | "no-vowel" | "word"
 
 const RELEASE_SET: ReadonlySet<string> = new Set(RELEASE_ABBREVIATIONS)
 const NO_VOWEL_SHORT = /^[b-df-hj-np-tv-xz]{2,5}$/
@@ -224,6 +230,7 @@ const NO_VOWEL_SHORT = /^[b-df-hj-np-tv-xz]{2,5}$/
  * Steps 2-5 of delta abbreviation 5 for one `_`-separated token: release list or project list accepted; compiled list
  * refused with a suggestion; 2-5 letters with no `a e i o u y` refused; anything else is a word.
  */
+/** @internal test seam */
 export function classifyToken(token: string, projectAbbreviations: ReadonlySet<string>): TokenClass {
   if (RELEASE_SET.has(token)) return "release"
   if (projectAbbreviations.has(token)) return "project"
@@ -360,6 +367,7 @@ export function quoteIdentifier(identifier: string): string {
  * Deterministic snake_case ASCII slug of a source header: accents folded, camelCase split, every other character a
  * separator, max 40. Empty -> `column`; a leading digit gets `col_`.
  */
+/** @internal test seam */
 export function slugHeader(label: string): string {
   const folded = String(label)
     .normalize("NFKD")

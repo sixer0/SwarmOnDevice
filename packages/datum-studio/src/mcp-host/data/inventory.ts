@@ -29,7 +29,7 @@ import { isPlainRelPath } from "../mission/register-delta.ts"
 import { MissionToolError } from "../mission/tool-result.ts"
 
 /** Project-relative folder of the database itself: never part of the inventory. */
-export const INVENTORY_EXCLUDED_DIR = DATA_DIR_SEGMENTS.join("/")
+const INVENTORY_EXCLUDED_DIR = DATA_DIR_SEGMENTS.join("/")
 
 const OPEN_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 const CHUNK = 65_536
@@ -40,7 +40,7 @@ export interface InventoryLimits {
   maxMs: number
 }
 
-export interface InventoryFile {
+interface InventoryFile {
   /** Project-relative, `/`-separated. */
   path: string
   sha256: string
@@ -81,7 +81,7 @@ export function checkScanRoots(roots: unknown): string[] {
 }
 
 /** True when `rel` is `root` or below it. */
-export function underRoot(rel: string, root: string): boolean {
+function underRoot(rel: string, root: string): boolean {
   return rel === root || rel.startsWith(`${root}/`)
 }
 

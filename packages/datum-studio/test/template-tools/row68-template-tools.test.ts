@@ -175,10 +175,12 @@ describe("row 68: tool list (row 63 as amended by row 79)", () => {
     const HOST_1_3_3 = ["studio_witness_list", "studio_library_read"]
     // 1.3.5 CS-7c: studio_text_check (documents toolset) is a host tool beside them.
     const HOST_1_3_5 = ["studio_text_check"]
-    expect(extra.filter((n) => !n.startsWith("studio_mission_") && n !== "studio_asset_put" && !HOST_1_3_3.includes(n) && !HOST_1_3_5.includes(n))).toEqual(TEMPLATE_TOOLS)
+    // 1.3.7 group G (G-9a, U12): project database host tools
+    const HOST_1_3_7_DATA = ["studio_data_open", "studio_data_import", "studio_data_concept", "studio_data_migrate", "studio_data_upsert", "studio_data_query", "studio_data_check"]
+    expect(extra.filter((n) => !n.startsWith("studio_mission_") && n !== "studio_asset_put" && !HOST_1_3_3.includes(n) && !HOST_1_3_5.includes(n) && !HOST_1_3_7_DATA.includes(n))).toEqual(TEMPLATE_TOOLS)
     expect(extra.slice(0, 5)).toEqual(TEMPLATE_TOOLS)
     expect(ext.TEMPLATE_TOOL_NAMES).toEqual(TEMPLATE_TOOLS as never)
-    expect(names.length).toBe(23 + 5 + missions.length + assets.length + HOST_1_3_3.length + HOST_1_3_5.length)
+    expect(names.length).toBe(23 + 5 + missions.length + assets.length + HOST_1_3_3.length + HOST_1_3_5.length + HOST_1_3_7_DATA.length)
     const pv = list.tools.find((t) => t.name === "studio_template_preview")!.inputSchema as unknown as { properties: { formats: { items: { enum: string[] }; maxItems: number; default: string[] } } }
     expect(pv.properties.formats.items.enum).toEqual(["docx", "html", "pdf"])
     expect(pv.properties.formats.maxItems).toBe(3)

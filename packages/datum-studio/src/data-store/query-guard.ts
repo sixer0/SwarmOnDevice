@@ -40,6 +40,7 @@ import { DATA_APPLICATION_ID, DATA_LIMIT_ATTACH } from "./constants.ts"
 type SqliteModule = typeof import("node:sqlite")
 
 /** The SQLite authorizer action codes the guard decides on (sqlite3.h); checked against node:sqlite on open. */
+/** @internal test seam */
 export const QUERY_AUTH_ACTION = { SQLITE_READ: 20, SQLITE_SELECT: 21, SQLITE_FUNCTION: 31, SQLITE_RECURSIVE: 33 } as const
 const SQLITE_OK = 0
 const SQLITE_DENY = 1
@@ -54,6 +55,7 @@ const SQLITE_TOOBIG = 18
  * before the 5 s kill; `sqlLength` 100 KiB is above the 20 000-char `sql` cap at 4 bytes a char; `exprDepth` and
  * `compoundSelect` pin SQLite's compiled defaults so a build with larger defaults cannot widen them.
  */
+/** @internal test seam */
 export const QUERY_CONNECTION_LIMITS = { length: 1_048_576, sqlLength: 102_400, exprDepth: 1_000, compoundSelect: 500 } as const
 
 /**
@@ -61,6 +63,7 @@ export const QUERY_CONNECTION_LIMITS = { length: 1_048_576, sqlLength: 102_400, 
  * Left out on purpose: `load_extension`, `sqlite_*` (build details), `random`, `randomblob`, `zeroblob` (non-repeatable
  * results break `resultSha256`, large blobs), `changes`, `last_insert_rowid`, `total_changes`, FTS helpers.
  */
+/** @internal test seam */
 export const QUERY_FUNCTIONS_ALLOWED: ReadonlySet<string> = new Set([
   // scalar
   "abs", "char", "coalesce", "concat", "concat_ws", "format", "glob", "hex", "if", "ifnull", "iif", "instr", "length",
@@ -85,12 +88,13 @@ export const QUERY_FUNCTIONS_ALLOWED: ReadonlySet<string> = new Set([
 export type QueryParam = string | number | null
 
 /** The first action the authorizer refused during one prepare or one step. */
-export interface QueryDenial {
+interface QueryDenial {
   action: string
   function?: string
 }
 
 /** The authorizer's decision (pure): true allows, false denies. */
+/** @internal test seam */
 export function queryAuthorize(action: number, arg2: string | null): boolean {
   if (action === QUERY_AUTH_ACTION.SQLITE_SELECT || action === QUERY_AUTH_ACTION.SQLITE_READ) return true
   if (action === QUERY_AUTH_ACTION.SQLITE_FUNCTION) return typeof arg2 === "string" && QUERY_FUNCTIONS_ALLOWED.has(arg2.toLowerCase())
@@ -125,12 +129,14 @@ function skipFiller(s: string, i: number, semicolons: boolean): number {
  * The one-statement rule (delta Q 2): "one" when `input` starts with `sourceSQL` and the rest holds only blanks, `;`
  * and comments; "multi" otherwise, including a `sourceSQL` that is empty, not a string or not a prefix (fail closed).
  */
+/** @internal test seam */
 export function statementTail(input: string, sourceSQL: unknown): "one" | "multi" {
   if (typeof sourceSQL !== "string" || sourceSQL.length === 0 || !input.startsWith(sourceSQL)) return "multi"
   return skipFiller(input, sourceSQL.length, true) === input.length ? "one" : "multi"
 }
 
 /** True when the first keyword after blanks and comments is SELECT or WITH (spec 3.7). */
+/** @internal test seam */
 export function isSelectOrWith(sql: string): boolean {
   const i = skipFiller(sql, 0, false)
   const m = /^[A-Za-z_]+/.exec(sql.slice(i, i + 16))
@@ -138,7 +144,7 @@ export function isSelectOrWith(sql: string): boolean {
   return word === "select" || word === "with"
 }
 
-export interface GuardedStatement {
+interface GuardedStatement {
   /** The compiled text (`StatementSync.sourceSQL`). */
   readonly sourceSQL: string
   columnNames(): string[]
@@ -146,7 +152,7 @@ export interface GuardedStatement {
   iterate(params?: readonly QueryParam[]): IterableIterator<Record<string, unknown>>
 }
 
-export interface GuardedReadConnection {
+interface GuardedReadConnection {
   readonly file: string
   /** `PRAGMA user_version` read before the authorizer was set. */
   readonly schemaVersion: number

@@ -111,6 +111,7 @@ export const MISSION_LIFECYCLE = [
  * 1.3.7 row 94 (BC-52): the I48-5 re-plan path (SB1 6, B5) as one update_row call. After approval a row's agent,
  * title, output, phase and kind are locked (ROW_REWRITE_REFUSED); the row is replaced, not rewritten. Row ids and the
  * decision id are placeholders; the shape is the rowPatch the update_row schema takes (`replaces` from row 101).
+ * @internal test seam
  */
 export const MISSION_REPLAN_EXAMPLE = {
   mission: "2026-11-08_example-mission",
@@ -131,7 +132,7 @@ export const MISSION_REPLAN_EXAMPLE = {
  * (SB1 9), B8 decision sync and B3 reopen and B10 revision letter (SB2 8, RC-8), A4 merge check (SA 4.3, RC-6),
  * C2 research output (SC 3, SEC 3.11), C4 render jobs (SC 5).
  */
-export const MISSION_INTEGRITY_LINES = [
+const MISSION_INTEGRITY_LINES = [
   // G3 pointer (SA 7).
   "- G3 enterprise missions (one scoped mission from inventory to issue): load the skill enterprise-mission.",
   // A5 (SB1 2.2, RC-16).

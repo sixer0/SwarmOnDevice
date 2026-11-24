@@ -44,15 +44,15 @@ export { APPROVAL_EXCLUDED_MARKS, APPROVE_OPTION_RE }
  * REQUEST_ID), so the pattern takes the same digits (spec text had `[1-9][0-9]{0,4}`, which would miss `D-07`).
  * Not global: callers build their own global copy, so no `lastIndex` state is shared.
  */
-export const CLAIM_REQUEST_RE = /\bD-[0-9]{1,5}\b/
+const CLAIM_REQUEST_RE = /\bD-[0-9]{1,5}\b/
 
 /** RC-1 `reason` values this guard adds to APPROVAL_NEEDS_USER_DECISION. */
-export type ApprovalNeedsUserReason = "person-asked" | "unattested" | "extension" | "stale-decision"
+type ApprovalNeedsUserReason = "person-asked" | "unattested" | "extension" | "stale-decision"
 /** RC-1 R2b `reason` on APPROVAL_ANSWER_NOT_APPROVE. */
-export const NOT_AN_APPROVAL_REQUEST = "not-an-approval-request"
+const NOT_AN_APPROVAL_REQUEST = "not-an-approval-request"
 
 /** One request of the mission, with the event seqs the epoch rule needs. */
-export interface ApprovalRequestFact {
+interface ApprovalRequestFact {
   request: string
   status: string
   option: string | null
@@ -98,6 +98,7 @@ export function isApprovalRequestContext(context: string | null | undefined): bo
 }
 
 /** RC-1 `E`: seq of the newest `status` event to draft of this mission, or null when it was never reopened. */
+/** @internal test seam */
 export function draftEpoch(q: MissionReader, mission: string): number | null {
   return num(q.get<{ e: number | null }>("SELECT max(seq) AS e FROM mission_event WHERE mission_id = ? AND verb = 'status' AND to_status = 'draft'", [mission])?.e)
 }
@@ -106,7 +107,7 @@ export function draftEpoch(q: MissionReader, mission: string): number | null {
  * Every request of the mission with its request/answer event seqs and whether it is an approval request under `E`.
  * Event `detail` is store-written JSON; `json_valid` keeps a damaged row from aborting the read.
  */
-export function approvalRequestFacts(q: MissionReader, mission: string, epoch: number | null = draftEpoch(q, mission)): ApprovalRequestFact[] {
+function approvalRequestFacts(q: MissionReader, mission: string, epoch: number | null = draftEpoch(q, mission)): ApprovalRequestFact[] {
   const rows = q.all<RequestDbRow>(
     `SELECT r.request_id, r.context, r.topic, r.status, r.answer_option, r.answer_decision_id, r.time_closed,
        (SELECT min(e.seq) FROM mission_event e WHERE e.mission_id = r.mission_id AND e.verb = 'decision' AND e.decision_id IS NULL
@@ -209,6 +210,7 @@ export function approvalRefusal(q: MissionReader, mission: string, decision: str
  * Spec B1 3.3: a controller decision whose text names an open request of this mission (`D-<n>`) reports a person's answer
  * that does not exist yet: DECISION_CLAIMS_PERSON. A free-text claim without a request id is not judged (SEC 3.1: the
  * heuristic is narrow by design; R4 is the control).
+ * @internal test seam
  */
 export function personClaimRefusal(q: MissionReader, mission: string, d: Pick<MissionDecision, "id" | "by" | "text">): StoreError | null {
   if (d?.by !== "controller" || typeof d.text !== "string") return null

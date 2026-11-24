@@ -19,7 +19,7 @@ export const GATE_AGENT = "controller"
 
 /** Agents that keep the thinker tier (PV-08). Equal to the `thinker` entries of `AGENT_TIERS` (test-pinned). */
 export const THINKER_AGENTS = ["planner", "analyst", "architect", "verifier"] as const
-export type ThinkerAgent = (typeof THINKER_AGENTS)[number]
+type ThinkerAgent = (typeof THINKER_AGENTS)[number]
 
 /** PV-08: these model tiers are refused for a thinker agent (`thinker` and `inherit` pass). */
 export const THINKER_REFUSED_TIERS = ["worker", "worker-fast"] as const
@@ -118,7 +118,7 @@ export const PV11_COLLECTION_AGENTS = ["data-collector", "researcher", "vendor-c
 export const PV11_ANALYSIS_AGENTS = ["data-analyst", "market-analyst"] as const
 export const PV11_ANALYST_TITLE = /\b(data|market)[- ]analyst\b/i
 export type PlanRuleId = (typeof PLAN_RULE_IDS)[number]
-export type PlanRuleLevel = "refuse" | "warn"
+type PlanRuleLevel = "refuse" | "warn"
 
 export interface PlanIssue {
   rule: PlanRuleId
@@ -127,7 +127,7 @@ export interface PlanIssue {
   message: string
 }
 
-export interface PlanRuleDef {
+interface PlanRuleDef {
   id: PlanRuleId
   /** Level for a sent value. */
   level: PlanRuleLevel

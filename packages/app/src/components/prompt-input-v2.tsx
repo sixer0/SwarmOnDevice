@@ -69,7 +69,7 @@ export type PromptInputV2ControllerProps = Omit<PromptInputProps, "class" | "sub
 }
 
 /** The parts of the Mission Control poll state the marker counts from (structural: no import of the swarm page). */
-export type ComposerMissionDecisionsSource = {
+type ComposerMissionDecisionsSource = {
   options: ReadonlyArray<{ id: string; openDecisions: number }>
   mission: { id: string; openDecisions: number } | null
 }
@@ -94,6 +94,7 @@ export function missionDecisionsWaiting(state: ComposerMissionDecisionsSource | 
  * 1.3.7 row 113 (B8): the one marker slot carries both facts. The autonomy text (or its re-consent line) comes first,
  * as in 1.3.6; the decisions count follows, only while it is above zero. Nothing to say: no marker.
  */
+/** @internal test seam */
 export function composerMarkerText(input: {
   autonomy?: string
   decisions: number
@@ -108,6 +109,7 @@ export function composerMarkerText(input: {
  * 1.3.7 row 113 (B8): what a click on the marker does. Re-consent first (1.3.6); then the autonomy decisions while
  * the autonomy text shows (1.3.6); a decisions-only marker opens the Mission Control decision. A draft only reads.
  */
+/** @internal test seam */
 export function composerMarkerAction(input: {
   notBypassed: boolean
   agree: () => void

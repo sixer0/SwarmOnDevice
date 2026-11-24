@@ -18,15 +18,18 @@ import type { MissionGetWire, MissionOption, MissionStatus, MissionVM } from "./
 import type { MissionSource } from "./mission-poll"
 import { deliverableLinks, latestLinks, missionFinalFile, newestFinalFile } from "./mission-deliverables-model"
 
+/** @internal test seam */
 export const MISSION_ALERTS_KEY = "swarm.missionAlerts.v1"
+/** @internal test seam */
 export const MISSION_ALERTS_MAX = 200
 /** SEC 3.10 (`n09_title_truncated`): the agent-written title is cut to 80 characters in a notice. */
+/** @internal test seam */
 export const MISSION_ALERT_TITLE_MAX = 80
 /** Longer than one list interval (DISCOVER_MS 15 s, plus decisions-mode reuse) with slack. */
-export const MISSION_ALERT_RECENT_MS = 60_000
+const MISSION_ALERT_RECENT_MS = 60_000
 
-export type MissionAlertKind = "done" | "waiting" | "reopened"
-export type MissionAlertEdge = {
+type MissionAlertKind = "done" | "waiting" | "reopened"
+type MissionAlertEdge = {
   kind: MissionAlertKind
   mission: string
   title: string
@@ -35,9 +38,9 @@ export type MissionAlertEdge = {
   /** waiting: the request ids that are new in this list */
   requests: string[]
 }
-export type MissionAlertSeen = Map<string, { status: MissionStatus; requests: string[] }>
+type MissionAlertSeen = Map<string, { status: MissionStatus; requests: string[] }>
 
-export type MissionAlertTextKey =
+type MissionAlertTextKey =
   | "notification.mission.done.title"
   | "notification.mission.done.description"
   | "notification.mission.waiting.title"
@@ -45,11 +48,13 @@ export type MissionAlertTextKey =
   | "notification.mission.reopened.title"
   | "notification.mission.reopened.description"
 
+/** @internal test seam */
 export function missionAlertSnapshot(options: readonly MissionOption[]): MissionAlertSeen {
   return new Map(options.map((option) => [option.id, { status: option.status, requests: [...(option.requests ?? [])] }]))
 }
 
 /** SD N-04 + RC-11. `prev` undefined = the first list after mount: nothing. */
+/** @internal test seam */
 export function missionAlertEdges(prev: MissionAlertSeen | undefined, next: readonly MissionOption[]): MissionAlertEdge[] {
   if (!prev) return []
   const edges: MissionAlertEdge[] = []
@@ -67,6 +72,7 @@ export function missionAlertEdges(prev: MissionAlertSeen | undefined, next: read
 }
 
 /** Plain text, one line, at most MISSION_ALERT_TITLE_MAX characters (control and format characters removed). */
+/** @internal test seam */
 export function alertTitle(title: string): string {
   const flat = title
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
@@ -80,6 +86,7 @@ export function alertTitle(title: string): string {
  * Done notice facts from the row 79 model, when this window holds the done mission: the number of final Studio files
  * present in their latest revision, and the absolute path of the one the header names. Otherwise 0 and no path.
  */
+/** @internal test seam */
 export function missionDoneFacts(
   mission: Pick<MissionVM, "id" | "deliverables"> | null | undefined,
   id: string,
@@ -99,17 +106,17 @@ export function missionDoneFacts(
 
 // ── Row 80b (C44, C80-2 follow-up): the done facts from one `studio_mission_get` when the window holds no model
 
-export type MissionDoneFacts = { count: number; path?: string }
+type MissionDoneFacts = { count: number; path?: string }
 /** Row 66 host `FinalFileWire` (the fields the notice reads). Typed here: mission-model.ts does not carry it. */
-export type MissionFinalFileWire = { documentId: string; format: "PDF" | "DOCX" | "HTML"; absolutePath: string }
+type MissionFinalFileWire = { documentId: string; format: "PDF" | "DOCX" | "HTML"; absolutePath: string }
 /** A get answer; `finalFiles` is row 66's key (absent while the desktop client picks only the 1.3.6 keys). */
-export type MissionGetWithFinalFiles = MissionGetWire & { finalFiles?: unknown }
+type MissionGetWithFinalFiles = MissionGetWire & { finalFiles?: unknown }
 
 /** Row 66 FINAL_FILE_SAFE_PATH: one plain line, no markup or control characters; plus absolute (POSIX or drive). */
 const FINAL_PATH_SAFE = /^[A-Za-z0-9 _.,()@:/\\-]{1,512}$/
 const FINAL_PATH_ABSOLUTE = /^(\/|[A-Za-z]:[\\/])/
 const FINAL_FORMATS = ["PDF", "DOCX", "HTML"] as const
-export const MISSION_ALERT_GET_TIMEOUT_MS = 20_000
+const MISSION_ALERT_GET_TIMEOUT_MS = 20_000
 
 const isFinalFile = (v: unknown): v is MissionFinalFileWire => {
   if (!v || typeof v !== "object") return false
@@ -121,7 +128,7 @@ const isFinalFile = (v: unknown): v is MissionFinalFileWire => {
  * The get's final files: the host's `finalFiles` when it is a list, else the same rule as the host's `finalFilesOf`
  * over `deliverables[].projectFiles` (latest, present, with an absolute path; one per format; PDF, DOCX, HTML).
  */
-export function missionFinalFilesOf(get: MissionGetWithFinalFiles): MissionFinalFileWire[] {
+function missionFinalFilesOf(get: MissionGetWithFinalFiles): MissionFinalFileWire[] {
   if (Array.isArray(get.finalFiles)) return get.finalFiles.filter(isFinalFile)
   return (get.deliverables ?? []).flatMap((d) =>
     FINAL_FORMATS.flatMap((format): MissionFinalFileWire[] => {
@@ -136,6 +143,7 @@ export function missionFinalFilesOf(get: MissionGetWithFinalFiles): MissionFinal
  * count); path = the newest final file (`newestFinalFile`, the header's rule; finalFiles[0] in the host's order) when
  * it is a safe absolute path, else none (never another revision, never a lookup).
  */
+/** @internal test seam */
 export function missionDoneFactsOfGet(get: MissionGetWithFinalFiles): MissionDoneFacts {
   const count = (get.deliverables ?? []).filter(
     (d) => d.final === true && (d.projectFiles ?? []).some((p) => p.latest && p.present),
@@ -147,6 +155,7 @@ export function missionDoneFactsOfGet(get: MissionGetWithFinalFiles): MissionDon
 }
 
 /** The alerter's `fetchDone` over the existing mission client (no new host tool): one get, no folder lookups. */
+/** @internal test seam */
 export function missionDoneFetcher(source: Pick<MissionSource, "get">) {
   return async (mission: string): Promise<MissionDoneFacts | undefined> => {
     try {
@@ -160,13 +169,14 @@ export function missionDoneFetcher(source: Pick<MissionSource, "get">) {
 
 // ── Store (SD N-06)
 
-export type MissionAlertStore = {
+type MissionAlertStore = {
   /** key -> time it was notified (or recorded silently) */
   read(): Record<string, number>
   add(keys: readonly string[], at: number): void
 }
 type StorageLike = { getItem(key: string): string | null; setItem(key: string, value: string): void }
 
+/** @internal test seam */
 export function storageAlertStore(storage: StorageLike | undefined): MissionAlertStore {
   const read = (): Record<string, number> => {
     try {
@@ -200,12 +210,13 @@ export function storageAlertStore(storage: StorageLike | undefined): MissionAler
   }
 }
 
+/** @internal test seam */
 export function memoryAlertStore(): MissionAlertStore {
   const data = new Map<string, string>()
   return storageAlertStore({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) })
 }
 
-export function localAlertStore(): MissionAlertStore {
+function localAlertStore(): MissionAlertStore {
   try {
     return storageAlertStore(typeof localStorage === "undefined" ? undefined : localStorage)
   } catch {
@@ -239,9 +250,10 @@ function recentReopen(mission: string, rec: Record<string, number>, at: number) 
 
 // ── Alerter (SD N-05; the Solid hook below drives it)
 
-export type MissionAlertNotify = (title: string, description: string, onClick: () => void) => void
-export type MissionAlertT = (key: MissionAlertTextKey, params?: Record<string, string | number>) => string
+type MissionAlertNotify = (title: string, description: string, onClick: () => void) => void
+type MissionAlertT = (key: MissionAlertTextKey, params?: Record<string, string | number>) => string
 
+/** @internal test seam */
 export function createMissionAlerter(input: {
   enabled: () => boolean
   notify: MissionAlertNotify

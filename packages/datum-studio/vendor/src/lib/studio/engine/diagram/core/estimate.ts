@@ -180,7 +180,7 @@ function estimateWith(
  * Swarm 1.3.7 row 69: the words the build prints in the apparatus (build options of the same names). Absent = the
  * build defaults (`BAND_DEFAULT_LABELS`). Row 57's `noteLineCount` is replaced by the notes band (`noteBandLines`).
  */
-export interface EstimateApparatusWords {
+interface EstimateApparatusWords {
   figureLabel?: string;
   keyLabel?: string;
   noteLabel?: string;
@@ -190,8 +190,8 @@ export interface EstimateApparatusWords {
   keyLang?: "ID" | "EN";
 }
 
-/** W3F-4: build/svg.ts `GRAPH_SHEET_PAD_BASELINES` (D-290; core does not import build). */
-const GRAPH_SHEET_PAD_BASELINES = 1;
+/** W3F-4: build/svg.ts `ESTIMATE_SHEET_PAD_BASELINES` (D-290; core does not import build). */
+const ESTIMATE_SHEET_PAD_BASELINES = 1;
 
 /**
  * Swarm 1.3.7 W3F-4 (decision C57, finding F102-1): the graph sheet of build/svg.ts `graphFit` (D-290: the sheet fits the
@@ -203,7 +203,7 @@ const GRAPH_SHEET_PAD_BASELINES = 1;
  * estimate <= build). A graph's foot never drops (`footDropMm`): its zone frames are inside the box.
  */
 function graphFitMm(s: StudioDiagramV1, sheet: Sheet): { contentBottom: number; pad: number } {
-  const pad = LATTICE_Y * GRAPH_SHEET_PAD_BASELINES;
+  const pad = LATTICE_Y * ESTIMATE_SHEET_PAD_BASELINES;
   const ys: number[] = [];
   for (const nd of sheet.nodes.values()) ys.push(nd.y, nd.y + nd.h);
   for (const z of s.zones ?? []) {

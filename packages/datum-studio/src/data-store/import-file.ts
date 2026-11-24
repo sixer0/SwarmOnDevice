@@ -30,14 +30,14 @@ import { IMPORT_FILE_MAX_BYTES } from "./constants.ts"
 const OPEN_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_NONBLOCK ?? 0)
 const CHUNK = 1 << 20
 
-export interface ImportFileRef {
+interface ImportFileRef {
   /** Absolute path that was read (no link on it below the root). */
   absolute: string
   /** Path relative to the project folder when inside it (POSIX separators), else the absolute path. */
   recorded: string
 }
 
-export interface ImportFileBytes extends ImportFileRef {
+interface ImportFileBytes extends ImportFileRef {
   bytes: Uint8Array
   sha256: string
   size: number
@@ -63,6 +63,7 @@ const DEVICE_NAME_RE = /^(con|prn|aux|nul|conin\$|conout\$|clock\$|com[0-9¹²³
  * TypeScript parameter properties, which Node's strip-only mode refuses, and the data store runs under Node too.
  * No file system call. Returns the resolved absolute path; throws the reason text.
  */
+/** @internal test seam */
 export function lexicalImportPath(raw: string): string {
   if (raw.includes("\u0000")) throw new Error("the path holds a NUL byte")
   if (/^[\\/]{2}/.test(raw) || /^\\\?\?\\/.test(raw)) throw new Error("UNC and device paths are refused; use a local path inside the session folder")

@@ -38,6 +38,7 @@ export interface AbbreviationDecisionSource {
   get(mission: string): { mission: { decisions?: readonly MissionDecision[] } } | null
 }
 
+/** @internal test seam */
 export interface AbbreviationAddContext {
   /** The call's mission: the only mission whose decisions count (delta section 2 #1). */
   mission: string
@@ -48,7 +49,7 @@ export interface AbbreviationAddContext {
   decisions: AbbreviationDecisionSource
 }
 
-export interface AbbreviationAddResult {
+interface AbbreviationAddResult {
   /** Abbreviations written by this call, in input order. */
   added: string[]
   /** Already in the project with the same expansion: nothing written (reply says "sudah ada"). */
@@ -58,7 +59,7 @@ export interface AbbreviationAddResult {
 }
 
 /** One `meta_abbreviation` row (delta section 4), for the glossary (G-7) and the check (G-8). */
-export interface ProjectAbbreviationRecord {
+interface ProjectAbbreviationRecord {
   abbreviation: string
   expansion: string
   description: string
@@ -84,6 +85,7 @@ export function projectAbbreviationSet(project: ProjectAbbreviations): ReadonlyS
 }
 
 /** Every project abbreviation with its decision, sorted by abbreviation (the glossary order, delta section 6). */
+/** @internal test seam */
 export function listProjectAbbreviations(db: SqliteDb): ProjectAbbreviationRecord[] {
   const rows = db.all<Record<string, unknown>>('SELECT * FROM "meta_abbreviation" ORDER BY "abbreviation"')
   return rows.map((r) => ({
@@ -102,6 +104,7 @@ export function listProjectAbbreviations(db: SqliteDb): ProjectAbbreviationRecor
 // ---- Decision check (delta section 2) ----
 
 /** Condition 3: the text names the abbreviation as a whole word, case-insensitive. `abbreviation` is pattern-checked. */
+/** @internal test seam */
 export function decisionNamesAbbreviation(text: string, abbreviation: string): boolean {
   if (typeof text !== "string" || !/^[a-z0-9]+$/.test(abbreviation)) return false
   return new RegExp(`\\b${abbreviation}\\b`, "i").test(text)
@@ -126,6 +129,7 @@ function decisionRefusal(reason: AbbreviationDecisionReason, abbreviation: strin
  * `DATA_ABBREVIATION_DECISION` with `details.reason` `unknown | superseded | not_named`. A malformed id is simply not
  * found (`unknown`); the tool schema (G-2c) refuses it earlier with `SCHEMA_INVALID`.
  */
+/** @internal test seam */
 export function checkAbbreviationDecision(decisions: readonly MissionDecision[], decisionId: string, abbreviation: string, mission: string): MissionDecision {
   const found = decisions.find((d) => d.id === decisionId)
   if (found === undefined) throw decisionRefusal("unknown", abbreviation, decisionId, mission)

@@ -15,9 +15,11 @@ import type { RenderContext } from "../../../contract";
 import type { WrapperLang } from "../../front/texts";
 import { FIGURES_MODULE } from "./log";
 
+/** @internal test seam */
 export const PAGE_NEAR_EMPTY = "PAGE_NEAR_EMPTY" as const;
 
 /** Fill of the text block (0..1) under which a page before a figure page is reported (SF 12.2). */
+/** @internal test seam */
 export const PAGE_FILL_MIN = 0.5;
 
 /** One laid-out page: its fill of the text block, and the figure that opens the NEXT page, if any. */

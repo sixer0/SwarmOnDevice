@@ -225,6 +225,7 @@ export function nextCall(code: string, tool?: string, details?: Record<string, u
 }
 
 /** 1.3.7 row 68: the reason keys that have a clause (for the error-code test). */
+/** @internal test seam */
 export const NEXT_REASON_KEYS: readonly string[] = Object.keys(NEXT_BY_REASON)
 
 // ── 1.3.3 row 17 (MC-4 items 2-3, register section 2): `corrected` or `fields` on SCHEMA_INVALID / STATUS_TRANSITION ──

@@ -29,10 +29,10 @@ import { issuedRevisionOf } from "./output-gate.ts"
 /** A target letter: one letter B-Z (A is the first issue letter and never a target; column CHECK is GLOB '[A-Z]'). */
 export const TARGET_REV_RE = /^[B-Z]$/
 
-export type RevTargetReason = "no-request" | "request-open" | "not-issued"
+type RevTargetReason = "no-request" | "request-open" | "not-issued"
 
 /** The newest well-formed issue-letter request of a mission, as the close guard reads it. */
-export interface RevIssueRequestFact {
+interface RevIssueRequestFact {
   id: string
   status: "open" | "answered" | "withdrawn"
   naming: DocRevIssueNaming
@@ -106,6 +106,7 @@ export function revTargetRefusal(q: MissionReader, m: { id: string; target_rev: 
 }
 
 /** Convenience: the guard for a mission by id (reads `target_rev`); null also when the mission does not exist. */
+/** @internal test seam */
 export function revTargetRefusalOf(q: MissionReader, mission: string): StoreError | null {
   const m = q.get<{ id: string; target_rev: string | null }>("SELECT id, target_rev FROM mission WHERE id = ?", [mission])
   return m ? revTargetRefusal(q, m) : null

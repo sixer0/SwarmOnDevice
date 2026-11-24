@@ -98,7 +98,7 @@ export function normaliseQuote(s: string): string {
 }
 
 /** The `studio/userQuote` value: the person message the quote comes from, and the hash of the normalised quote. */
-export interface ChatQuoteProof {
+interface ChatQuoteProof {
   messageID: string
   time: number
   sha256: string

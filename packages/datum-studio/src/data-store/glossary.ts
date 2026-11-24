@@ -32,16 +32,18 @@ import { DataToolError } from "./codes.ts"
 import { ensureDataDir, type DataPath } from "./data-path.ts"
 
 /** Register rev 2 section 6: the first line of a generated glossary. */
+/** @internal test seam */
 export const GLOSSARY_MARKER = "<!-- swarm:glossary generated; do not edit -->"
 /** Register rev 2 section 6: project-relative path (forward slashes, as replies name it). */
 export const GLOSSARY_REL = "docs/00_register/glossary.md"
-export const GLOSSARY_FILE_NAME = "glossary.md"
+const GLOSSARY_FILE_NAME = "glossary.md"
 /** Register rev 2 section 6: the abbreviation section of glossary.md (delta abbreviation 6). */
-export const GLOSSARY_ABBREVIATION_SECTION = "Singkatan"
+const GLOSSARY_ABBREVIATION_SECTION = "Singkatan"
 /** Register rev 2 section 6 "Glossary block": the Studio block type and its three column heads (S25). */
 export const GLOSSARY_BLOCK_TYPE = "glossary"
 export const GLOSSARY_BLOCK_HEADS = ["ISTILAH", "ARTI", "RUMAH"] as const
 /** Register rev 2 section 6: the `TableBlock.x` key of the block. */
+/** @internal test seam */
 export const GLOSSARY_BLOCK_X_KEY = "swarm/glossary"
 /** Register rev 2 section 4: RUMAH of an abbreviation row. */
 export const GLOSSARY_ABBREVIATION_RUMAH_PREFIX = "abbr:"
@@ -52,12 +54,13 @@ export const GLOSSARY_ABBREVIATION_RUMAH_PREFIX = "abbr:"
 const FORMULA_START = /^[=+\-@]/
 
 /** R-G5: a value starting with `= + - @` gets a leading apostrophe; anything else is returned unchanged. */
+/** @internal test seam */
 export function escapeCellStart(value: string): string {
   return FORMULA_START.test(value) ? `'${value}` : value
 }
 
 /** One line (every whitespace run, newlines included, becomes one space; trimmed), then R-G5. */
-export function glossaryText(value: string | null | undefined): string {
+function glossaryText(value: string | null | undefined): string {
   return escapeCellStart(String(value ?? "").replace(/\s+/g, " ").trim())
 }
 
@@ -73,13 +76,13 @@ function cmp(a: string, b: string): number {
 
 // ---- model ----
 
-export interface GlossaryDistinction {
+interface GlossaryDistinction {
   /** The other concept id. */
   concept: string
   reason: string
 }
 
-export interface GlossaryConcept {
+interface GlossaryConcept {
   id: string
   term: string
   type: string
@@ -91,7 +94,7 @@ export interface GlossaryConcept {
   usedIn: string[]
 }
 
-export interface GlossaryAbbreviation {
+interface GlossaryAbbreviation {
   abbreviation: string
   expansion: string
   description: string
@@ -100,7 +103,7 @@ export interface GlossaryAbbreviation {
   decisionBy: string
 }
 
-export interface GlossaryModel {
+interface GlossaryModel {
   /** Sorted by term (code-unit order of the lower-case term, then the term, then the id). */
   concepts: GlossaryConcept[]
   /** Sorted by abbreviation. */
@@ -120,6 +123,7 @@ function byTerm(a: GlossaryConcept, b: GlossaryConcept): number {
 const str = (v: unknown): string => (typeof v === "string" ? v : v === null || v === undefined ? "" : String(v))
 
 /** Reads the dictionary (active concepts only) from a migrated data file (D0001). Read-only. */
+/** @internal test seam */
 export function readGlossaryModel(db: SqliteDb): GlossaryModel {
   const conceptRows = db.all<Record<string, unknown>>(
     `SELECT "id", "entity", "attribute", "term", "type", "unit", "description", "promoted" FROM "meta_concept" WHERE "status" = 'active'`,
@@ -214,6 +218,7 @@ function decidedBy(by: string): string {
 }
 
 /** glossary.md for a model: deterministic text, `\n` line ends, one trailing newline. */
+/** @internal test seam */
 export function renderGlossaryMarkdown(model: GlossaryModel): string {
   const out: string[] = [
     GLOSSARY_MARKER,
@@ -254,7 +259,7 @@ export function renderGlossaryMarkdown(model: GlossaryModel): string {
   return out.join("\n")
 }
 
-export function glossarySha256(text: string): string {
+function glossarySha256(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex")
 }
 
@@ -273,7 +278,7 @@ export function currentGlossary(db: SqliteDb): CurrentGlossary {
 
 // ---- block ----
 
-export interface GlossaryBlockCell {
+interface GlossaryBlockCell {
   text: string
 }
 
@@ -284,7 +289,7 @@ export interface GlossaryBlockCell {
  * rides in the source line, which survives the paste and the render: "... glossary.md, sha256 <16 hex>." (ISSUE
  * G-7-1 in the row note; register 6 names `x`). `glossaryBlockSha` reads either form.
  */
-export interface GlossaryTableBlock {
+interface GlossaryTableBlock {
   [key: string]: unknown
   type: typeof GLOSSARY_BLOCK_TYPE
   columns: Array<{ role: "text" | "id" }>
@@ -294,7 +299,7 @@ export interface GlossaryTableBlock {
 }
 
 /** Hex digits of the glossary sha256 printed in the block's source line (as the register's `#<16 hex>` tokens). */
-export const GLOSSARY_BLOCK_SHA_HEX = 16
+const GLOSSARY_BLOCK_SHA_HEX = 16
 const SOURCE_SHA = /sha256 ([0-9a-f]{16,64})\.?\s*$/
 
 /**
@@ -313,7 +318,7 @@ export function glossaryBlockSha(block: unknown): string | null {
 }
 
 /** The Studio `glossary` table block of a model; `sha256` is the glossary.md text of the same model. */
-export function buildGlossaryBlock(model: GlossaryModel, sha256: string): GlossaryTableBlock {
+function buildGlossaryBlock(model: GlossaryModel, sha256: string): GlossaryTableBlock {
   const rows: GlossaryTableBlock["rows"] = [{ kind: "header", cells: GLOSSARY_BLOCK_HEADS.map((h) => ({ text: h })) }]
   for (const c of model.concepts) rows.push({ cells: [{ text: glossaryText(c.term) }, { text: glossaryArti(c) }, { text: c.id }] })
   for (const a of model.abbreviations) {
@@ -339,6 +344,7 @@ export function glossaryBlockOf(db: SqliteDb): GlossaryTableBlock {
 // ---- file ----
 
 /** `<project>/docs/00_register/glossary.md` (the data folder's parent; real folders checked by `ensureDataDir`). */
+/** @internal test seam */
 export function glossaryFilePath(p: DataPath): string {
   return path.join(path.dirname(p.dir), GLOSSARY_FILE_NAME)
 }
@@ -357,7 +363,7 @@ const O_NOFOLLOW = (fsConstants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0
  * The current file's text when it is ours; null when absent. Throws `DATA_GLOSSARY_HANDWRITTEN` for a link, a
  * non-file, or a first line that is not the marker.
  */
-export function readOwnedGlossary(file: string): string | null {
+function readOwnedGlossary(file: string): string | null {
   const st = lstatSync(file, { throwIfNoEntry: false })
   if (!st) return null
   if (st.isSymbolicLink()) throw handWritten(file, "it is a link")
@@ -387,7 +393,7 @@ export function readOwnedGlossary(file: string): string | null {
   }
 }
 
-export interface GlossaryWriteResult {
+interface GlossaryWriteResult {
   /** Project-relative, as the replies name it. */
   path: typeof GLOSSARY_REL
   /** Number of concepts (the reply's "N terms"). */

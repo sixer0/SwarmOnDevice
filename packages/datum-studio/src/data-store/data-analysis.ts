@@ -27,6 +27,7 @@ import { projectDataFile, type ProjectDataEvidenceOptions } from "./data-evidenc
 import type { DataLogger } from "./data-host.ts"
 
 /** At most this many checked documents of one row are read (a check row checks a handful; the cap bounds the read). */
+/** @internal test seam */
 export const CHECK_RUN_DOCUMENTS_MAX = 50
 
 /** The `MissionStoreHost.dataEvidence` reader with every G-14 question (F4 tokens, inputs, raw tables, check runs). */

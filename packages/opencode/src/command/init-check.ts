@@ -30,13 +30,13 @@ export const AGENT = "init-check"
 /** @internal test seam */
 export type Rule = "R1" | "R2" | "R3" | "R4" | "C1"
 /** A piece of text and where it is, in words the person can find (`AGENTS.md line 4`, `memory note <id>`). @internal test seam */
-export type Unit = { text: string; where: string; heading?: boolean }
+export type TextUnit = { text: string; where: string; heading?: boolean }
 /** /init's own text: a block line, an init note's line or one line of its body. @internal test seam */
-export type Own = Unit & { kind: "block" | "note-line" | "note-body"; key?: string; id?: string }
+export type Own = TextUnit & { kind: "block" | "note-line" | "note-body"; key?: string; id?: string }
 /** @internal test seam */
-export type Finding = { rule: Rule; action: "drop" | "report"; own?: Own; person: Unit; proposal: string }
+export type Finding = { rule: Rule; action: "drop" | "report"; own?: Own; person: TextUnit; proposal: string }
 /** @internal test seam */
-export type Input = { own: Own[]; person: Unit[]; keys: { key: string; where: string }[] }
+export type Input = { own: Own[]; person: TextUnit[]; keys: { key: string; where: string }[] }
 
 const STOP = new Set(
   (
@@ -124,7 +124,7 @@ export function compare(input: Input): Finding[] {
       if (person) out.push({ rule: "R3", action: "report", own, person, proposal: PROPOSAL.R3 })
       continue
     }
-    let best: { rule: "R1" | "C1" | "R2"; person: Unit } | undefined
+    let best: { rule: "R1" | "C1" | "R2"; person: TextUnit } | undefined
     for (const person of input.person) {
       if (person.heading) continue
       const found = similar(own.text, person.text)
@@ -177,7 +177,7 @@ const lineUnits = (text: string, first: number, where: (line: number) => string)
  */
 export function collect(file: { name: string; text: string } | undefined, notes: readonly Note[], kept: readonly string[] = []): Input {
   const own: Own[] = []
-  const person: Unit[] = []
+  const person: TextUnit[] = []
   const keys: Input["keys"] = []
   const split = file ? InitBlock.split(file.text) : undefined
   if (file && split) {

@@ -31,14 +31,14 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
 export const VENDOR = path.resolve(import.meta.dir, "..", "vendor")
-export const PROVENANCE = path.join(VENDOR, "provenance.json")
+const PROVENANCE_JSON = path.join(VENDOR, "provenance.json")
 const STATUSES = ["copied", "patched", "replaced", "added"] as const
 
 type Entry = { path: string; status: string; bytes: number; sha256: string; source_sha256?: string | null }
 type Provenance = { counts: Record<string, number>; files: Entry[]; patch_rows?: unknown[] }
 type Disk = { bytes: number; sha256: string }
 
-export interface ProvenanceReport {
+interface ProvenanceReport {
   changed: { path: string; listed: Disk; disk: Disk }[]
   missing: string[]
   unlisted: string[]
@@ -47,7 +47,7 @@ export interface ProvenanceReport {
 }
 
 /** Compares provenance.json with the files on disk. Pure read. */
-export function checkProvenance(text = readFileSync(PROVENANCE, "utf8"), vendor = VENDOR): ProvenanceReport {
+function checkProvenance(text = readFileSync(PROVENANCE_JSON, "utf8"), vendor = VENDOR): ProvenanceReport {
   const prov = JSON.parse(text) as Provenance
   const disk = new Map(vendorFiles(vendor).map((p) => [p, measure(path.join(vendor, p))]))
   const listed = new Set(prov.files.map((e) => e.path))
@@ -69,7 +69,7 @@ export function checkProvenance(text = readFileSync(PROVENANCE, "utf8"), vendor 
 }
 
 /** Returns the regenerated provenance.json text (not written). Throws when a listed file is missing on disk. */
-export function regenerateProvenance(text: string, opts: { row: string; note?: string; vendor?: string }): string {
+function regenerateProvenance(text: string, opts: { row: string; note?: string; vendor?: string }): string {
   const vendor = opts.vendor ?? VENDOR
   if (!/^[A-Za-z0-9-]+$/.test(opts.row)) throw new Error(`--row must match [A-Za-z0-9-]+, got "${opts.row}"`)
   const report = checkProvenance(text, vendor)
@@ -183,7 +183,7 @@ function withPatchRow(text: string, row: string): string {
 }
 
 function printReport(r: ProvenanceReport) {
-  console.log(`provenance: ${r.stale ? "STALE" : "fresh"} (${PROVENANCE})`)
+  console.log(`provenance: ${r.stale ? "STALE" : "fresh"} (${PROVENANCE_JSON})`)
   for (const c of r.changed) console.log(`  changed  ${c.path}: listed ${c.listed.bytes} B ${c.listed.sha256.slice(0, 12)}, disk ${c.disk.bytes} B ${c.disk.sha256.slice(0, 12)}`)
   for (const p of r.missing) console.log(`  missing  ${p}`)
   for (const p of r.unlisted) console.log(`  unlisted ${p}`)
@@ -205,10 +205,10 @@ if (import.meta.main) {
       console.error("--write needs --row <key> (the row that owns this provenance run)")
       process.exit(2)
     }
-    const before = readFileSync(PROVENANCE, "utf8")
+    const before = readFileSync(PROVENANCE_JSON, "utf8")
     const out = regenerateProvenance(before, { row, note: arg("--note") })
     if (out === before) console.log("provenance: already fresh, nothing written")
-    if (out !== before) writeFileSync(PROVENANCE, out)
+    if (out !== before) writeFileSync(PROVENANCE_JSON, out)
     printReport(checkProvenance())
     process.exit(0)
   }

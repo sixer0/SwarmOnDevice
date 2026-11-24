@@ -277,7 +277,7 @@ export function linkGroups(links: readonly DeliverableLink[]) {
 export const latestLinks = (links: readonly DeliverableLink[]) => links.filter((link) => link.latest)
 
 /** The Mission Control header's final-file line (1.3.7 row 79, B9 / SD 3.9 A-05). */
-export type MissionFinalFile = {
+type MissionFinalFile = {
   documentId: string
   /** the file's name (last path segment), display-safe */
   name: string

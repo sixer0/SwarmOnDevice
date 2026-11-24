@@ -28,7 +28,7 @@ const KEY_BOX_HATCH: Readonly<Record<BoxStyle, 45 | 135 | null>> = { accent: nul
 const KEY_BOX_STROKE_MM: Readonly<Record<BoxStyle, number>> = { accent: ACCENT_NODE_STROKE_MM, secondary: STROKE_PRIMARY, external: STROKE_PRIMARY };
 
 /** The paint of one sample: sizes in mm, colours as diagram tokens (each renderer resolves and formats them). */
-export type KeySamplePaint =
+type KeySamplePaint =
   | {
       kind: "line";
       widthMm: number;

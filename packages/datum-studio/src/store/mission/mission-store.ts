@@ -340,7 +340,7 @@ export interface RowPatchJobResult {
  * (absent when none, so a clean plan keeps the 1.3.6 reply). A B6 reuse (spec B1 9): the existing mission's status
  * and live row count, `reused: true` and the top-level fields sent (`ignored`); nothing was written.
  */
-export interface MissionCreateResult {
+interface MissionCreateResult {
   id: string
   status: MissionStatus
   rows: number
@@ -360,7 +360,7 @@ export interface MissionCreateResult {
  * (`extension`, `decision`, `proof`, `carried`, `targetRev?`), an abandon or a close of an extension adds `extension` and
  * `outcome`, and a done close lists the open items (`openItems`, only when there are any, after `carryFindings`).
  */
-export interface MissionStatusResult {
+interface MissionStatusResult {
   id: string
   from: MissionStatus
   to: MissionStatus
@@ -376,7 +376,7 @@ export interface MissionStatusResult {
 }
 
 /** 1.3.7 row 103: host-read facts of a B3 chat reopen (row 106 passes them from `_meta` and the session); never tool arguments. */
-export type ReopenHostFacts = Omit<ReopenContext, "quote">
+type ReopenHostFacts = Omit<ReopenContext, "quote">
 
 /** 1.3.7 row 100 (A5 on `set` in draft, spec B1 2.1): the set fields any of the onSet rules PV-06..PV-09 reads. */
 const PLAN_SET_FIELDS = ["title", "agent", "kind", "model", "output"] as const

@@ -34,17 +34,21 @@ import { SHEET_OVERFLOW_CHECK, SHEET_PAD_MM, SHEET_TEXT_MIN_MM, type SheetFrame,
 import type { SheetTitleBlock } from "./title-block";
 
 /** Reason carried by every register refusal (spec F 11, F9c: `DATUM-37-lembar` reason "register"). */
-export const REGISTER_REFUSAL_REASON = "register" as const;
+const REGISTER_REFUSAL_REASON = "register" as const;
 /** Contract limits (row 31). */
+/** @internal test seam */
 export const REGISTER_MAX_COLUMNS = FIGURE_BOUNDS.sheetRegister.columns;
+/** @internal test seam */
 export const REGISTER_MAX_ROWS = FIGURE_BOUNDS.sheetRegister.rows;
-export const REGISTER_MAX_CELL = FIGURE_BOUNDS.sheetRegister.cell;
+const REGISTER_MAX_CELL = FIGURE_BOUNDS.sheetRegister.cell;
 /** Widest panel on A3 (ISO 7200 block width, as the title block of row 90); A1 scales by 1.4. */
-export const REGISTER_PANEL_MAX_WIDTH_MM = 180.0;
+const REGISTER_PANEL_MAX_WIDTH_MM = 180.0;
 /** Share of the drawing-area width the figure keeps at least. */
-export const REGISTER_DRAWING_MIN_SHARE = 0.5;
+const REGISTER_DRAWING_MIN_SHARE = 0.5;
 /** Printed heading of the panel and the prefix of the source line. */
+/** @internal test seam */
 export const REGISTER_HEADING = "REGISTER";
+/** @internal test seam */
 export const REGISTER_SOURCE_PREFIX = "Sumber: ";
 
 /** Average advance of a glyph in em, condensed face (same estimate as title-block.ts). */
@@ -60,7 +64,7 @@ const COL_WORD_CHARS = 24;
 const HEAD_RULE_MM = 0.4;
 const ROW_RULE_MM = 0.2;
 
-export interface RegisterPanelColumn {
+interface RegisterPanelColumn {
   heading: string;
   /** Heading as printed (wrapped). */
   lines: string[];
@@ -68,7 +72,7 @@ export interface RegisterPanelColumn {
   width: number;
 }
 
-export interface RegisterPanelCell {
+interface RegisterPanelCell {
   /** 0-based register row and column. */
   row: number;
   col: number;
@@ -114,6 +118,7 @@ function clean(v: unknown): string {
 /**
  * Wrap at spaces inside `room` mm. A word wider than `room` is broken between characters (never cut). Deterministic.
  */
+/** @internal test seam */
 export function wrapRegisterText(text: string, room: number, sizeMm: number, caps = false): string[] {
   if (!text) return [];
   const per = Math.max(1, Math.floor((room + 1e-9) / adv(sizeMm, caps)));

@@ -457,6 +457,7 @@ export function decisionTargetOf(
  * 1.3.7 row 138 (RC-20): what the last list says about this window's linked missions, for pollModeOf. The list holds
  * only missions linked to the window's sessions (1.2.7 U-1), so every option is a linked mission.
  */
+/** @internal test seam */
 export function missionPollFacts(options: readonly Pick<MissionOption, "openDecisions">[]): {
   linked: boolean
   openRequest: boolean

@@ -55,6 +55,7 @@ function inLibrary(file: string) {
  * 1.3.7 C1c (row 136): appended to the "Instructions from:" header of a file that lies outside the project, so an agent
  * does not take that file's folder for the project root (C1: a swarm.jsonc `instructions` entry in another folder).
  */
+/** @internal test seam */
 export const OUTSIDE_SUFFIX = " (a file outside this project; its folder is not your working directory)"
 
 /**

@@ -23,13 +23,13 @@ import { ENTITY_ROW_ID_MAX, SOURCE_REF_MAX } from "./constants.ts"
 import type { DataConceptTransform } from "./types.ts"
 
 /** Register 4 "upsert" id. */
-export const UPSERT_ID_PATTERN = /^U-[0-9]{6}$/
+const UPSERT_ID_PATTERN = /^U-[0-9]{6}$/
 /** F4 output token prefix of an upsert (register 4; collection delta 3.2). */
-export const UPSERT_TOKEN_PREFIX = "data:upsert:"
+const UPSERT_TOKEN_PREFIX = "data:upsert:"
 /** Register 4 "source id" (same as G-3a's `SOURCE_ID_PATTERN`). */
 const REGISTER_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,39}$/
 /** Resume cursor of a `partial: true` reply (owner G-5a names it): `<import id>:<last source row written>`. */
-export const UPSERT_CURSOR_PATTERN = /^(I-[0-9]{6}):([0-9]{1,9})$/
+const UPSERT_CURSOR_PATTERN = /^(I-[0-9]{6}):([0-9]{1,9})$/
 
 export function upsertToken(upsertId: string): string {
   return `${UPSERT_TOKEN_PREFIX}${upsertId}`
@@ -120,6 +120,7 @@ export function sourceOfRef(ref: string): string {
 // ---- entity row id (spec 3.6 line 184, 4.1) ----
 
 /** Slug `[a-z0-9-]` of one key value: accents folded, lower case, any other run a single `-`, no `-` at the ends. */
+/** @internal test seam */
 export function keySlug(text: string): string {
   return text
     .normalize("NFKD")
@@ -150,7 +151,7 @@ export interface TypedValue {
 
 const NUMERIC: ReadonlySet<string> = new Set(["integer", "number", "money"])
 
-export function isNumericType(type: string): boolean {
+function isNumericType(type: string): boolean {
   return NUMERIC.has(type)
 }
 
@@ -233,7 +234,7 @@ export function groupedId(n: number): string {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".")
 }
 
-export interface UpsertLogFacts {
+interface UpsertLogFacts {
   upsertId: string
   table: string
   inserted: number

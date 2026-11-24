@@ -65,9 +65,9 @@ export type DecisionRequestWire = {
  * 1.3.7 row 150 (B8, SEC R-01; host `MissionDecision`): only the fields read here. `provenance: "chat"` = a person
  * decision stored from verified chat words (unattested); absent = attested person, controller, or a 1.3.6 store.
  */
-export type MissionDecisionWire = { id: string; by: string; text: string; provenance?: string }
+type MissionDecisionWire = { id: string; by: string; text: string; provenance?: string }
 /** 1.3.7 row 152 (B3): one reopen as the host sends it (`message` = chat message id of a chat-proved reopen). */
-export type MissionExtensionWire = {
+type MissionExtensionWire = {
   seq: number
   kind: string
   decision: string
@@ -891,7 +891,7 @@ export function missionDriftLine(
  * is not a whole number >= 0 counts as unreadable. `concepts` and `unmappedColumns` stay in the host data (not shown).
  * `warning` = open conflicts, rendered in the warning colour.
  */
-export type MissionDataLine = { sources: number; entities: number; rows: number; openConflicts: number; warning: boolean }
+type MissionDataLine = { sources: number; entities: number; rows: number; openConflicts: number; warning: boolean }
 export function missionDataLine(data: MissionDataSummaryWire | undefined | null): MissionDataLine | null {
   if (!data || typeof data !== "object" || "unavailable" in data) return null
   const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null)

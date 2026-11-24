@@ -46,13 +46,14 @@ import { checkScanRoots, scanInventory, storeInventory, type InventoryLimits, ty
 import { dataCallPreamble, type DataMissionLookup } from "./preamble.ts"
 
 /** Delta placement P-3: the carry record G-P1 writes last into the group's register folder. */
-export const CARRY_REL_PATH = "docs/00_register/carry.json"
+const CARRY_REL_PATH = "docs/00_register/carry.json"
 /** G-P1 journal ids (`rehome.ts`: `rh-<ms>-<8 hex>`). */
 const JOURNAL_ID_RE = /^rh-\d+-[0-9a-f]{8}$/
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/
 const LOG_SOURCE = "datum-studio-host.data.studio_data_open"
 const O_NOFOLLOW = (fsConstants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0
 
+/** @internal test seam */
 export interface DataOpenDeps {
   /** The host's one data store (G-P2). */
   host: DataStoreHost
@@ -64,7 +65,7 @@ export interface DataOpenDeps {
   inventoryLimits?: Partial<InventoryLimits>
 }
 
-export interface DataOpenCallContext {
+interface DataOpenCallContext {
   /** The calling session's file root (`HostToolSession.fileRoot`). */
   fileRoot: string
   log?: MissionLog
@@ -96,7 +97,7 @@ function lstatSegments(projectDir: string, rel: string): { st: Stats } | { reaso
 }
 
 /** Reads `<projectDir>/<rel>` when it is a regular file reached without a link and at most `max` bytes. */
-export function readSmallProjectFile(projectDir: string, rel: string, max: number): SmallFile {
+function readSmallProjectFile(projectDir: string, rel: string, max: number): SmallFile {
   const at = lstatSegments(projectDir, rel)
   if ("reason" in at) return at
   if (at.st.size > max) return { reason: "too-large" }
@@ -128,6 +129,7 @@ export function readSmallProjectFile(projectDir: string, rel: string, max: numbe
 /**
  * `carriedFrom` (delta placement P-7): from `docs/00_register/carry.json` when it is a regular file that parses as the
  * P-3 record (`version` 1, `from`, `carriedAt`, `journalId`). Anything else is undefined (the reply then has no field).
+ * @internal test seam
  */
 export function readCarriedFrom(projectDir: string): DataCarriedFrom | undefined {
   const f = readSmallProjectFile(projectDir, CARRY_REL_PATH, REGISTER_FILE_READ_MAX_BYTES)
@@ -149,7 +151,7 @@ export function readCarriedFrom(projectDir: string): DataCarriedFrom | undefined
 
 // ---- meta_source ----
 
-export interface SourceSync {
+interface SourceSync {
   added: number
   updated: number
   retired: number
@@ -161,7 +163,7 @@ export interface SourceSync {
  * `meta_source` synced from the parsed register inside the caller's write turn: listed sources inserted or updated
  * (and made active again), active rows no longer listed become `obsolete` (never deleted, R-G8). Bound parameters only.
  */
-export function syncSources(db: SqliteDb, reg: ParsedRegister, who: { mission: string; row: string | null; at: string }): SourceSync {
+function syncSources(db: SqliteDb, reg: ParsedRegister, who: { mission: string; row: string | null; at: string }): SourceSync {
   const res: SourceSync = { added: 0, updated: 0, retired: 0, malformed: reg.malformed.length }
   const have = new Map(
     db.all<{ id: string; path: string; sha256: string; register_line: number; status: string }>(`SELECT "id", "path", "sha256", "register_line", "status" FROM "meta_source"`).map((r) => [r.id, r]),
@@ -208,7 +210,7 @@ export function syncSources(db: SqliteDb, reg: ParsedRegister, who: { mission: s
 const ZERO_COUNTS: DataOpenCounts = { sources: 0, datasets: 0, entities: 0, rows: 0, concepts: 0, promoted: 0, views: 0, openConflicts: 0, unmappedColumns: 0 }
 
 /** The nine counts of the reply (spec 3.1); zero before D0001. The six shared with G-10a use the same SQL. */
-export function countOpenData(db: SqliteDb): DataOpenCounts {
+function countOpenData(db: SqliteDb): DataOpenCounts {
   const version = Number(db.get<{ user_version: number }>("PRAGMA user_version")?.user_version ?? 0)
   if (version < D0001_USER_VERSION) return { ...ZERO_COUNTS }
   const one = (sql: string) => Number(db.get<{ n: number }>(sql)?.n ?? 0)
@@ -243,7 +245,7 @@ function mib(bytes: number): string {
 }
 
 /** One plain Indonesian sentence (spec 3 common rules): counts and fixed words only, never project text (R-G6). */
-export function openSentence(o: {
+function openSentence(o: {
   created: boolean
   counts: DataOpenCounts
   register: RegisterOutcome
@@ -283,6 +285,7 @@ export function openSentence(o: {
 // ---- the handler ----
 
 /** `studio_data_open` (spec 3.1). Refusals: `DATA_DB_MISSING`, `DATA_ROW_NOT_RUNNING`, G-1a's file codes, `PATH_OUTSIDE_ROOT`. */
+/** @internal test seam */
 export async function openProjectData(input: DataOpenInput, deps: DataOpenDeps, ctx: DataOpenCallContext): Promise<DataOpenReply> {
   const log = ctx.log ?? (() => {})
   const now = deps.now ?? Date.now

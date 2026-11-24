@@ -23,6 +23,7 @@
  */
 
 /** Forms of SB1 2.3 plus F1R (RC-16) and F4 (G-14b). */
+/** @internal test seam */
 export type OutputForm = "F1" | "F1R" | "F1L" | "F2" | "F3" | "F4"
 
 /** The project-database record an F4 token names (collection delta 3.2). `hash` = the first 16 hex of `result_sha256`. */
@@ -61,6 +62,7 @@ const DATA_VIEW_RE = new RegExp(`^data:(v_[a-z][a-z0-9]*(?:_[a-z0-9]+)*)#([0-9a-
 const DATA_PURPOSE_MAX = 30
 
 /** The record an F4 token names, or null when the token is not one of the four F4 shapes (then it is no target). */
+/** @internal test seam */
 export function dataEvidenceRef(token: string): DataEvidenceRef | null {
   if (!token.startsWith("data:")) return null
   let m = DATA_IMPORT_RE.exec(token)
@@ -83,7 +85,7 @@ export const PROJECT_DATABASE_MARKERS = {
   analyse: "project-database:analyse",
   check: "project-database:check",
 } as const
-export type ProjectDatabaseRole = keyof typeof PROJECT_DATABASE_MARKERS
+type ProjectDatabaseRole = keyof typeof PROJECT_DATABASE_MARKERS
 
 /**
  * The markers a row carries. `resources` is the row's list, or its stored JSON text (`mission_row.resources`); an
@@ -114,7 +116,9 @@ const DOCUMENT_ID_RE = /^[a-z0-9]{25}$/
 const NN_FOLDER_RE = /^\d\d_[a-z0-9_]+$/
 /** Mission id pattern of the mission schema (`$defs/MissionId`). */
 const MISSION_ID_RE = /^\d{4}-\d{2}-\d{2}[_-][a-z0-9][a-z0-9_-]{0,80}$/
+/** @internal test seam */
 export const REGISTER_FOLDER = "00_register"
+/** @internal test seam */
 export const DELIVERABLES_FOLDER = "11_deliverables"
 
 const TOKEN_SPLIT = /[\s,;+`()]+/
@@ -225,6 +229,7 @@ export function parseRowOutput(output: string, missionId: string, rowId: string,
 /**
  * Tokens that point into another mission's `docs/<id>/` or `deliverables/<id>/` folder (audit O5). Not targets; the
  * done gate and messages may cite them.
+ * @internal test seam
  */
 export function foreignMissionPaths(output: string, missionId: string): string[] {
   const out: string[] = []

@@ -901,7 +901,7 @@ function titleWords(text: string): string[] {
 }
 
 /** Row 97 (spec F 6.3 (d)): a title with fewer words than this is a label, not a conclusion sentence. */
-export const TITLE_MIN_WORDS = 6;
+const TITLE_MIN_WORDS = 6;
 
 /**
  * Swarm 1.3.7 row 97 (spec F 6.3, GD-02-01 / GD-06-24): DATUM-41 report texts for an authored figure title against

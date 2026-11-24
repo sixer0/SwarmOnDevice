@@ -558,9 +558,10 @@ export type EvidenceTarget =
  * - `data-record`: no project database, or no record of that kind and key (a query/view run: none with that hash).
  * - `data-foreign`: the record exists, but no record of it belongs to this mission and row.
  * - `data-unavailable`: the store has no reader (`MissionStoreHost.dataEvidence` absent) or the reader failed.
+ * @internal test seam
  */
 export const DATA_EVIDENCE_CAUSES = ["data-record", "data-foreign", "data-unavailable"] as const
-export type DataEvidenceCause = (typeof DATA_EVIDENCE_CAUSES)[number]
+type DataEvidenceCause = (typeof DATA_EVIDENCE_CAUSES)[number]
 
 /**
  * What the project database says about one F4 record (`DataEvidenceReader.facts`). `records`: `own` = the newest
@@ -615,7 +616,7 @@ export type DataRowInputs = { state: "no-database" } | { state: "unavailable" } 
 export const RAW_TABLE_ROWS_WARN = 20
 
 /** The mission as the gate needs it. `projectDir` is the native disk path: the caller applies `nativeProjectDir`. */
-export interface EvidenceMission {
+interface EvidenceMission {
   id: string
   projectDir: string | null
 }
@@ -625,6 +626,7 @@ export interface EvidenceRow {
   kind: string
 }
 
+/** @internal test seam */
 export type OutputEvidence =
   | {
       ok: true
@@ -643,21 +645,26 @@ export type OutputEvidence =
   | { ok: false; error: StoreError }
 
 /** A declared folder is searched this deep below it (its own entries are depth 1). */
+/** @internal test seam */
 export const OUTPUT_EVIDENCE_FOLDER_MAX_DEPTH = 3
 /** At most this many entries of a declared folder are looked at. */
+/** @internal test seam */
 export const OUTPUT_EVIDENCE_FOLDER_MAX_ENTRIES = 500
+/** @internal test seam */
 export const OUTPUT_UNRESOLVED_PLANNED_BEFORE = "OUTPUT_UNRESOLVED: row planned before 1.3.7; output not checked"
 
 /**
  * OQ-12: a close less than FAST_CLOSE_MS (10 s) after the dispatch (`startAt`, OQ-9). The derived `fastClose` and
  * `stuckRunning` (STUCK_RUNNING_MS, 30 min) lists of `studio_mission_get` are row 61's (heartbeat.ts); this is the
  * close-time judgement only, for the done reply.
+ * @internal test seam
  */
 export function closedFast(startAt: number, finishedAt: number): boolean {
   return finishedAt - startAt < FAST_CLOSE_MS
 }
 
 /** The reply line of a fast close (same wording as heartbeat.ts `fastCloseNote`); undefined when not fast. */
+/** @internal test seam */
 export function closedFastNote(rowId: string, startAt: number, finishedAt: number): string | undefined {
   if (!closedFast(startAt, finishedAt)) return undefined
   const s = (finishedAt - startAt) / 1000
@@ -928,10 +935,11 @@ export function rowOutputEvidence(q: MissionReader, m: EvidenceMission, row: Evi
 // ── 1.3.7 G-14c: collection rows store their data (U16; collection delta 4.1, 4.2) ─────────────────────────────
 
 /** The row as the collection check needs it: `resources` is the stored JSON text or the list (row markers). */
-export interface DataCollectionRow extends EvidenceRow {
+interface DataCollectionRow extends EvidenceRow {
   resources: unknown
 }
 
+/** @internal test seam */
 export type DataCollectionVerdict = { ok: true; lines: string[] } | { ok: false; error: StoreError }
 
 /**
@@ -987,7 +995,7 @@ export function rowDataCollection(q: MissionReader, m: EvidenceMission, row: Dat
 
 // ── 1.3.7 G-14d: analysis rows query, S9 check rows are clean (U17, CD-7; collection delta 5.1, 5.2) ──────────────
 
-export type DataAnalysisVerdict = { ok: true } | { ok: false; error: StoreError }
+type DataAnalysisVerdict = { ok: true } | { ok: false; error: StoreError }
 
 /**
  * G-14d, after `rowOutputEvidence` and `rowDataCollection` passed: may `row` close as far as U17 is concerned?

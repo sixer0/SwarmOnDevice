@@ -59,6 +59,7 @@ export const missionDocsExporter: MissionExporter = async ({ mission, files, sto
  * docs/<mission>/11_deliverables/ (the final files of the verified renders live there). Every rendered path's first
  * segment, after normalisation and compared without case (macOS folders ignore case), must differ from
  * MISSION_DELIVERABLES_FOLDER; otherwise PATH_OUTSIDE_ROOT before any write (the tool's write loop is unchanged).
+ * @internal test seam
  */
 export function assertExportOutsideDeliverables(rendered: readonly { path: string }[]): void {
   const hit = rendered.find((f) => path.normalize(f.path).split(/[\\/]/)[0]!.toLowerCase() === MISSION_DELIVERABLES_FOLDER.toLowerCase())

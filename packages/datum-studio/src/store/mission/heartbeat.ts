@@ -14,7 +14,7 @@ import { FAST_CLOSE_MS, STUCK_RUNNING_MS } from "./plan-rules.ts"
 import type { MissionFlags, MissionStatus, RowAwaitingHumanCheck, RowStatus } from "./types.ts"
 
 /** A time as the store holds it (integer ms) or as the contract reads it (ISO instant). Absent / unparsable = unknown. */
-export type HeartbeatTime = number | string | null | undefined
+type HeartbeatTime = number | string | null | undefined
 
 /** The facts of one row the heartbeat needs. Row 92 fills it from `mission_row`, checkpoints, children and events. */
 export interface HeartbeatRow {
@@ -43,30 +43,30 @@ export interface HeartbeatRow {
   awaitingHumanCheck?: RowAwaitingHumanCheck
 }
 
-export interface WaitingInput {
+interface WaitingInput {
   missionStatus: MissionStatus
   rows: ReadonlyArray<Pick<HeartbeatRow, "status" | "awaitingHumanCheck">>
   /** open decision requests of the mission (`MissionListItem.openRequests.length`) */
   openRequests: number
 }
 
-export interface HeartbeatInput extends Omit<WaitingInput, "rows"> {
+interface HeartbeatInput extends Omit<WaitingInput, "rows"> {
   rows: ReadonlyArray<HeartbeatRow>
   /** clock value in ms (`host.now?.() ?? Date.now()`) */
   now: number
 }
 
-export interface HeartbeatDerived {
+interface HeartbeatDerived {
   flags: MissionFlags
   waitingForPerson: boolean
   rowActivity: Record<string, string>
 }
 
 /** Mission statuses in which the mission can wait for its owner (RC-7: SB1 10, not SD I-01's `running` only). */
-export const WAITING_MISSION_STATUSES: readonly MissionStatus[] = ["draft", "approved", "running"]
+const WAITING_MISSION_STATUSES: readonly MissionStatus[] = ["draft", "approved", "running"]
 
 /** Integer ms of a heartbeat time; undefined when absent or not a finite instant. */
-export function toMs(t: HeartbeatTime): number | undefined {
+function toMs(t: HeartbeatTime): number | undefined {
   if (t === null || t === undefined) return undefined
   if (typeof t === "number") return Number.isFinite(t) ? t : undefined
   const ms = Date.parse(t)
@@ -76,6 +76,7 @@ export function toMs(t: HeartbeatTime): number | undefined {
 /**
  * SB1 10 `lastActivity(row)`: the newest of `time_updated`, the latest checkpoint, the latest child update and the latest
  * `row-change` / `row-status` event. Falls back to `time_started` when none of those is known. Undefined = no time at all.
+ * @internal test seam
  */
 export function lastActivity(row: HeartbeatRow): number | undefined {
   const times = [row.updatedAt, row.lastCheckpointAt, row.lastChildUpdatedAt, row.lastEventAt]
@@ -89,7 +90,7 @@ export function lastActivity(row: HeartbeatRow): number | undefined {
  * SB1 4.4 `fastClose`: a `done` row with `time_finished - dispatch < FAST_CLOSE_MS`, dispatch = `dispatchedAt` (latest move
  * to running, OQ-9) or `time_started` when that is unknown. Rows without both times are not judged.
  */
-export function isFastClose(row: Pick<HeartbeatRow, "status" | "startedAt" | "dispatchedAt" | "finishedAt">): boolean {
+function isFastClose(row: Pick<HeartbeatRow, "status" | "startedAt" | "dispatchedAt" | "finishedAt">): boolean {
   if (row.status !== "done") return false
   const start = toMs(row.dispatchedAt) ?? toMs(row.startedAt)
   const end = toMs(row.finishedAt)
@@ -98,7 +99,7 @@ export function isFastClose(row: Pick<HeartbeatRow, "status" | "startedAt" | "di
 }
 
 /** SB1 4.4 `stuckRunning`: a `running` row with `now - lastActivity > STUCK_RUNNING_MS` (strictly greater). */
-export function isStuckRunning(row: HeartbeatRow, now: number): boolean {
+function isStuckRunning(row: HeartbeatRow, now: number): boolean {
   if (row.status !== "running") return false
   const last = lastActivity(row)
   if (last === undefined) return false
@@ -106,6 +107,7 @@ export function isStuckRunning(row: HeartbeatRow, now: number): boolean {
 }
 
 /** SB1 4.4 flags, row ids in input order; empty arrays when none. */
+/** @internal test seam */
 export function heartbeatFlags(rows: ReadonlyArray<HeartbeatRow>, now: number): MissionFlags {
   const flags: MissionFlags = { fastClose: [], stuckRunning: [], unproven: [] }
   for (const row of rows) {
@@ -163,6 +165,7 @@ export function deriveHeartbeat(input: HeartbeatInput): HeartbeatDerived {
  * SB1 4.4 reply line for a `done` close under FAST_CLOSE_MS (row 92 appends it to `RowPatchResult.message`); undefined
  * when the close is not fast or a time is unknown. Seconds with one decimal. `startedAt` here is the dispatch time
  * (output-gate.ts `rowDispatchedAt`, OQ-9), falling back to `time_started` only when no dispatch event is known.
+ * @internal test seam
  */
 export function fastCloseNote(rowId: string, startedAt: HeartbeatTime, finishedAt: HeartbeatTime): string | undefined {
   if (!isFastClose({ status: "done", startedAt, finishedAt })) return undefined

@@ -25,7 +25,7 @@ import { type BandRefusalDetails, BAND_OVERFLOW_CHECK, KEY_GROUP_MAX } from "./b
 import { MARKS } from "./tokens";
 
 /** Key groups (GD-02-12: at most `KEY_GROUP_MAX` distinct symbols per group). */
-export type KeyGroup = "lines" | "boxes" | "symbols" | "marks";
+type KeyGroup = "lines" | "boxes" | "symbols" | "marks";
 
 /** What is drawn left of the label. `none` = text-only entry (legacy string row, unknown or unused symbol). */
 export type KeySample =
@@ -49,10 +49,11 @@ export interface KeyEntry {
 }
 
 /** Line meanings in printed order (spec F 3.4: data, control, sync, accent, alert, verify). */
+/** @internal test seam */
 export const KEY_LINE_ORDER: readonly DiagramEdgeKind[] = Object.freeze(["data", "control", "sync", "accent", "alert", "verify"] as const);
 
 /** Box meanings in printed order. */
-export const KEY_BOX_ORDER = Object.freeze(["accent-box", "secondary", "external"] as const);
+const KEY_BOX_ORDER = Object.freeze(["accent-box", "secondary", "external"] as const);
 type BoxSymbol = (typeof KEY_BOX_ORDER)[number];
 const BOX_STYLE: Readonly<Record<BoxSymbol, "accent" | "secondary" | "external">> = {
   "accent-box": "accent",
@@ -61,6 +62,7 @@ const BOX_STYLE: Readonly<Record<BoxSymbol, "accent" | "secondary" | "external">
 };
 
 /** Default labels for a detected meaning the author did not label (spec F 3.4 rule 5). */
+/** @internal test seam */
 export const DEFAULT_KEY_LABEL: Readonly<Record<"ID" | "EN", Readonly<Record<string, string>>>> = Object.freeze({
   ID: Object.freeze({
     data: "aliran data",
@@ -147,7 +149,7 @@ function namesMeaning(row: string, symbol: string): boolean {
  * write (utuh, putus, titik, aksen, amber, tebal); EN: solid, dashed, dotted, thick, long-dash, dash-dot. Matched whole
  * word, case-insensitive; when several kinds match one row the longest word wins ("putus panjang" is alert, not control).
  */
-export const KEY_LINE_PATTERN_WORDS: Readonly<Record<DiagramEdgeKind, readonly string[]>> = Object.freeze({
+const KEY_LINE_PATTERN_WORDS: Readonly<Record<DiagramEdgeKind, readonly string[]>> = Object.freeze({
   data: Object.freeze(["utuh", "penuh", "garis utuh", "garis penuh", "solid"]),
   control: Object.freeze(["putus", "putus-putus", "garis putus", "garis putus-putus", "dashed"]),
   sync: Object.freeze(["titik", "titik-titik", "garis titik", "garis titik-titik", "dotted"]),

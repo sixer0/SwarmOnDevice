@@ -23,18 +23,21 @@ import type { MissionRowInput, MissionStatus, RowPatch } from "./types.ts"
 export { REWRITE_LOCKED_FIELDS, type RewriteLockedField }
 
 /** SB1 11 next-call text of `ROW_REWRITE_REFUSED` (row 68 carries it as the hint). */
+/** @internal test seam */
 export const ROW_REWRITE_REFUSED_TEXT =
   "after approval a row is not rewritten: add a new row with replaces: <old id>, point dependents' deps at it, then drop the old row with a note (one call, with a decision)"
 
 /** The mission facts the guards read. */
-export interface RetireAddMission {
+interface RetireAddMission {
   status: MissionStatus
 }
 
 /** A stored row as the re-plan check reads it. */
+/** @internal test seam */
 export type RetireAddRow = Pick<MissionRowInput, "id" | "status" | "deps">
 
 /** The locked fields a `set` holds (value not undefined, as `setRow` judges STRUCTURAL_FIELDS), in lock-list order. */
+/** @internal test seam */
 export function lockedFieldsIn(set: Readonly<Record<string, unknown>> | null | undefined): RewriteLockedField[] {
   if (!set || typeof set !== "object") return []
   return REWRITE_LOCKED_FIELDS.filter((f) => Object.prototype.hasOwnProperty.call(set, f) && set[f] !== undefined)
@@ -44,6 +47,7 @@ export function lockedFieldsIn(set: Readonly<Record<string, unknown>> | null | u
  * B5 guard for `setRow`: null when the set may proceed, else the `ROW_REWRITE_REFUSED` error to throw. A draft mission
  * is free (PV-06..09 re-run on the row there). Any other status refuses a locked field, even when the value sent equals
  * the stored one: the spec judges what the set holds, and a no-op rewrite is no reason to send the field.
+ * @internal test seam
  */
 export function rewriteRefusal(m: RetireAddMission, rowId: string, set: Readonly<Record<string, unknown>> | null | undefined): StoreError | null {
   if (m.status === "draft") return null
@@ -78,7 +82,7 @@ export function replacesDetail(patch: Pick<RowPatch, "replaces">): { replaces?: 
 }
 
 /** One replacement in a call and what it still leaves open. */
-export interface ReplanGap {
+interface ReplanGap {
   /** The new row. */
   row: string
   /** The row it replaces. */
@@ -93,6 +97,7 @@ export interface ReplanGap {
  * Guidance check over one update_row call (SB1 6 steps 2 and 3): for every `add` with `replaces`, which live `:B`
  * dependents of the old row are not repointed and whether the old row is dropped. The store does not refuse on this
  * (DEP_DROPPED already refuses dropping a row with live `:B` dependents); the reply and guide use it to name the step.
+ * @internal test seam
  */
 export function replanGaps(rows: readonly RetireAddRow[], patches: readonly Pick<RowPatch, "id" | "add" | "set" | "status" | "replaces">[]): ReplanGap[] {
   const depsAfter = new Map<string, readonly string[]>()

@@ -45,7 +45,7 @@ import type { DataQueryInput, DataQueryOutput, DataRegisterEntry } from "../../d
 /** Register 4 "saved query". */
 export const QUERY_ID_PATTERN = /^Q-[0-9]{4}$/
 /** Register 4 "query run". */
-export const QUERY_RUN_ID_PATTERN = /^R-[0-9]{6}$/
+const QUERY_RUN_ID_PATTERN = /^R-[0-9]{6}$/
 /** Register 4 "view" `v_<purpose>`, the purpose under the name rule (pattern and length). */
 export const VIEW_NAME_PATTERN = new RegExp(`^v_${NAME_PATTERN.source.slice(1, -1)}$`)
 /** F4 token and register `src` prefix (register 4; collection delta 3.2). */
@@ -81,6 +81,7 @@ interface Checked {
 const invalid = (message: string, details: Record<string, unknown> = {}) => new DataToolError("DATA_QUERY_INVALID", message, details)
 
 /** Step 1 (the closed schema of `query-tool.ts` runs first; these checks hold for any caller). */
+/** @internal test seam */
 export function checkQueryInput(input: DataQueryInput): Checked {
   if (!input || typeof input !== "object") throw invalid("the query input is not an object.")
   const raw = input as unknown as Record<string, unknown>
@@ -134,6 +135,7 @@ export function viewQuerySql(view: string): string {
 }
 
 /** `data:Q-NNNN#<16 hex>` or `data:v_<purpose>#<16 hex>` (register 4; one form for a register `src` and an F4 token). */
+/** @internal test seam */
 export function queryToken(ref: { queryId: string } | { view: string }, resultSha256: string): string {
   const name = "queryId" in ref ? ref.queryId : ref.view
   return `${QUERY_TOKEN_PREFIX}${name}#${resultSha256.slice(0, RESULT_SHA_PREFIX_HEX)}`
@@ -149,6 +151,7 @@ function groupedId(n: number): string {
 }
 
 /** `data-log: query <token> <what> | <n> rows | sources <ids> | <mission>/<row>` (collection delta 4.3; R-G11). */
+/** @internal test seam */
 export function queryLogLine(o: { token: string; what: string; rows: number; sources: readonly string[]; mission: string; row: string }): string {
   const shown = o.sources.slice(0, LOG_SOURCES_SHOWN)
   const rest = o.sources.length - shown.length
@@ -192,7 +195,7 @@ function projectAbbreviations(db: SqliteDb): Set<string> {
  * `src_` tables -> `meta_dataset.source`; `ent_<entity>` -> the sources of the datasets mapped to the entity's concepts.
  * Metadata only, never a scan of data rows (the host thread runs no unbounded read, R-G9).
  */
-export function querySources(db: SqliteDb, sql: string): string[] {
+function querySources(db: SqliteDb, sql: string): string[] {
   const objects = db.all<{ name: string; type: string; sql: string | null }>(
     `SELECT name, type, sql FROM sqlite_master WHERE type IN ('table', 'view') AND (name GLOB 'src_*' OR name GLOB 'ent_*' OR name GLOB 'v_*')`,
   )

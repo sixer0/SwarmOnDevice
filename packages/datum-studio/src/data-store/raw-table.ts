@@ -43,6 +43,7 @@ function isDelimiterRow(line: string): boolean {
  * GFM pipe-table body rows in `text`: a header line with a pipe, a delimiter row with the same number of cells, then
  * every following non-blank line that holds a pipe. Lines inside fenced code blocks are not tables.
  */
+/** @internal test seam */
 export function markdownTableRows(text: string): number {
   const lines = text.split(/\r?\n/)
   let rows = 0

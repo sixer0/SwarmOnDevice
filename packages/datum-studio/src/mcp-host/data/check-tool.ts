@@ -15,7 +15,7 @@ import type { DataCheckOutput } from "../../data-store/types.ts"
 import { checkData, CHECK_DOCUMENT_ID_MAX, type DataCheckDeps } from "./check.ts"
 import type { DataToolHandler } from "./handlers.ts"
 
-export const DATA_CHECK_TOOL = "studio_data_check" as const
+const DATA_CHECK_TOOL = "studio_data_check" as const
 
 /** Closed input schema (spec 3.9: `mission`, `documentId`, optional `row`). */
 export const DATA_CHECK_INPUT_SCHEMA: Record<string, unknown> = {
@@ -30,12 +30,13 @@ export const DATA_CHECK_INPUT_SCHEMA: Record<string, unknown> = {
 }
 
 /** Findings neutralised (R-G6): a document text can never close or open the untrusted fence. */
+/** @internal test seam */
 export function fenceCheckOutput(out: DataCheckOutput): DataCheckOutput {
   return { ...out, findings: neutralizeDeep(out.findings) as DataCheckOutput["findings"] }
 }
 
 /** The handler G-9a binds. */
-export function dataCheckHandler(deps: DataCheckDeps): DataToolHandler<"studio_data_check"> {
+function dataCheckHandler(deps: DataCheckDeps): DataToolHandler<"studio_data_check"> {
   return async (input) => fenceCheckOutput(await checkData(input, deps))
 }
 

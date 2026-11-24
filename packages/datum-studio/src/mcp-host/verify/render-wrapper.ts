@@ -152,6 +152,7 @@ export interface RenderVerifyOptions {
 }
 
 /** 1.3.7 row 40 (C4 40a): the shortest time between two retention marks of one wrapper (one per host). */
+/** @internal test seam */
 export const RETENTION_MARK_MIN_INTERVAL_MS = 600_000
 
 /**
@@ -180,9 +181,13 @@ export function retentionMarker(store: Pick<RenderVerifyStore, "markRevisionsFor
 }
 
 /** 1.3.7 row 91 (C4b): background renders per host, the longest wait of one poll call (inside the 600 s MCP ceiling), and how long an unread finished job is kept. */
+/** @internal test seam */
 export const RENDER_JOBS_MAX = 4
+/** @internal test seam */
 export const RENDER_POLL_WAIT_MS = 120_000
+/** @internal test seam */
 export const RENDER_JOB_KEEP_MS = 1_800_000
+/** @internal test seam */
 export const RENDER_JOB_ID_PATTERN = "^rj_[0-9a-f]{32}$"
 const JOB_ID_RE = new RegExp(RENDER_JOB_ID_PATTERN)
 
@@ -193,6 +198,7 @@ const strList = (v: unknown): string[] | null => (Array.isArray(v) ? v.filter((x
 /**
  * 1.3.7 row 137 (B9 62a; row 91 appends `wait`, `jobId`): arguments of the wrapper only. Stripped in one place
  * (`stripWrapperOnlyArgs`) before `next`, because the vendored studio_render refuses unknown properties.
+ * @internal test seam
  */
 export const RENDER_WRAPPER_ONLY_ARGS: readonly string[] = ["mission", "row", "wait", "jobId"]
 
@@ -211,7 +217,7 @@ function wrapperInputSchema(vendored: Record<string, unknown>): Record<string, u
 }
 
 /** A copy of `args` without the wrapper-only keys (the caller's object is not changed). */
-export function stripWrapperOnlyArgs(args: Sc): Sc {
+function stripWrapperOnlyArgs(args: Sc): Sc {
   const a: Sc = { ...(args ?? {}) }
   for (const k of RENDER_WRAPPER_ONLY_ARGS) delete a[k]
   return a

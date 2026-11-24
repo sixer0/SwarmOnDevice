@@ -37,10 +37,12 @@ import { SHEET_OVERFLOW_CHECK, SHEET_TEXT_MIN_MM, type SheetFrame, type SheetRec
 /** Notice raised for every title-block cell that has no value. */
 export const SHEET_FIELD_MISSING = "SHEET_FIELD_MISSING" as const;
 /** Longest `judul` (manual p.102, ISO 7200; OQ-6). */
+/** @internal test seam */
 export const TITLE_JUDUL_MAX = 25;
 
 /** The eight title-block fields of the contract (`DiagramFramedSheetTitleBlock`). */
-export type TitleFieldKey = keyof DiagramFramedSheetTitleBlock;
+type TitleFieldKey = keyof DiagramFramedSheetTitleBlock;
+/** @internal test seam */
 export const TITLE_FIELD_KEYS: readonly TitleFieldKey[] = Object.freeze([
   "judul",
   "nomor",
@@ -56,6 +58,7 @@ export const TITLE_FIELD_KEYS: readonly TitleFieldKey[] = Object.freeze([
  * Printed label of each field in the title block (OQ-6: "JUDUL", a noun phrase, not "judul satu kalimat"). The names
  * are the field names of Bab 07 Tabel 7.3 (FX-6: "Tanggal terbit", as in Gambar 7.1 TANGGAL TERBIT).
  */
+/** @internal test seam */
 export const TITLE_FIELD_LABEL: Readonly<Record<TitleFieldKey, string>> = Object.freeze({
   judul: "JUDUL",
   nomor: "NOMOR GAMBAR",
@@ -96,7 +99,7 @@ type StripField = TitleFieldKey | "owner" | "sheet";
  * the classification ends at the right edge in seal colour. `REG_LABEL` is the printed prefix of each segment.
  */
 const REG_SEGMENT_SHARE = Object.freeze([0, 44 / 166, 88 / 166]);
-export const REG_LABEL = Object.freeze({ rev: "REV", lembar: "LEMBAR", sep: "·", of: "DARI" });
+const REG_LABEL = Object.freeze({ rev: "REV", lembar: "LEMBAR", sep: "·", of: "DARI" });
 /** Mono advance in em (Gambar 7.1 generator: len(label) * 0.6 * size). */
 const ADV_MONO_EM = 0.6;
 /** Seal colour of the register rule and classification (DATUM §4a; template catalogue `color.wrapper.seal`). */
@@ -105,12 +108,12 @@ const SEAL = `#${String(PARAMS_COLOR_TYPE.find((d) => d.key === "color.wrapper.s
 const REG_RULE_MM = 0.35;
 
 /** Strip height on A3 (prior art TITLE_H); A1 multiplies every size by SHEET_TEXT_MIN_MM.A1 / A3 (1.4). */
-export const TITLE_STRIP_MM = 11.0;
+const TITLE_STRIP_MM = 11.0;
 /** Title block: least width on A3 (sample 21.5: 88 mm) and greatest width (ISO 7200: 180 mm). */
-export const TITLE_BLOCK_MIN_WIDTH_MM = 88.0;
-export const TITLE_BLOCK_MAX_WIDTH_MM = 180.0;
+const TITLE_BLOCK_MIN_WIDTH_MM = 88.0;
+const TITLE_BLOCK_MAX_WIDTH_MM = 180.0;
 /** Label column least width on A3 (sample 21.5: 324.0 - 303.5). */
-export const TITLE_BLOCK_LABEL_COL_MM = 20.5;
+const TITLE_BLOCK_LABEL_COL_MM = 20.5;
 /** Row pitch as a multiple of the value size (sample 21.5: 5.89 mm at 2.29 mm). */
 const ROW_PITCH_EM = 2.4;
 /** Label size as a share of the value size (sample 21.5: 1.976 / 2.293). */
@@ -122,7 +125,7 @@ const ADV_CAPS_EM = 0.62;
 const BOX_STROKE_MM = 0.4;
 const RULE_STROKE_MM = 0.2;
 
-export interface TitleBlockCell {
+interface TitleBlockCell {
   /** Contract field, or `owner` / `sheet` (document metadata), or `kertas` (derived from the size). */
   field: string;
   label: string;
@@ -141,7 +144,7 @@ export interface SheetFieldNotice {
   message: string;
 }
 
-export interface TitleBlockInput {
+interface TitleBlockInput {
   titleBlock?: DiagramFramedSheetTitleBlock;
   meta?: TitleBlockMeta;
   /** Delivery tier of the document; TERBIT and SERAH turn a missing P10-12 field into `fail`. */
@@ -179,6 +182,7 @@ function catalogueFields(): readonly string[] {
  * Map the P10-12 entries ("judul satu kalimat", "nomor gambar", "skala atau tanpa skala", ...) to contract fields by
  * their first word. An entry that names no contract field is refused: the parameter and the contract disagree.
  */
+/** @internal test seam */
 export function titleBlockFieldKeys(fields: readonly string[] = catalogueFields()): TitleFieldKey[] {
   const out: TitleFieldKey[] = [];
   for (const entry of fields) {
@@ -218,13 +222,13 @@ export function buildTitleBlock(sheet: Pick<SheetFrame, "size" | "frame">, input
   // Resolve every value once: spec, then document metadata, else missing.
   const resolved = new Map<StripField, { value: string; source: TitleBlockCell["source"] }>();
   for (const k of TITLE_FIELD_KEYS) {
-    const fromSpec = clean(tb[k]);
+    const specValue = clean(tb[k]);
     const metaKey = META_FALLBACK[k];
     const fromMeta = metaKey ? clean(meta[metaKey]) : "";
     resolved.set(
       k,
-      fromSpec
-        ? { value: fromSpec, source: "spec" }
+      specValue
+        ? { value: specValue, source: "spec" }
         : fromMeta
           ? { value: fromMeta, source: "document" }
           : { value: "", source: "missing" },

@@ -53,7 +53,7 @@ import type { DataCheckFinding, DataCheckInput, DataCheckOutput } from "../../da
 import { QUERY_ID_PATTERN, QUERY_TOKEN_PREFIX, sha256Hex, VIEW_NAME_PATTERN, viewQuerySql } from "./query.ts"
 
 /** A register `src` that cites the project database: `data:Q-NNNN#<16 hex>` or `data:v_<purpose>#<16 hex>` (register 4). */
-export const DATA_CITATION_PATTERN = /^data:(Q-[0-9]{4}|v_[a-z][a-z0-9_]*)#([0-9a-f]{16})$/
+const DATA_CITATION_PATTERN = /^data:(Q-[0-9]{4}|v_[a-z][a-z0-9_]*)#([0-9a-f]{16})$/
 /** documentId length accepted by the core (Studio ids are short; the closed schema of the tool layer repeats it). */
 export const CHECK_DOCUMENT_ID_MAX = 200
 
@@ -84,6 +84,7 @@ export interface DataCheckDeps {
 }
 
 /** The `meta_check_run` column of a finding code (D0001: the code in lower case). */
+/** @internal test seam */
 export function checkRunColumn(code: DataFindingCode): string {
   return code.toLowerCase()
 }
@@ -191,7 +192,7 @@ function resolveRef(db: SqliteDb, ref: string): Resolved {
 }
 
 /** Data citations of the register, in key order. */
-export function registerCitations(register: Snapshot["register"]): Citation[] {
+function registerCitations(register: Snapshot["register"]): Citation[] {
   return Object.keys(register)
     .sort()
     .map((key) => ({ key, e: register[key] }))

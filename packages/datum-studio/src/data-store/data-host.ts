@@ -48,6 +48,7 @@ export { isSqliteBusy }
 const STATEMENT_KINDS = new Set(["select", "insert", "update", "delete", "replace", "create", "drop", "alter", "pragma", "begin", "commit", "rollback", "savepoint", "release", "with", "vacuum"])
 
 /** G-FIX3: the first keyword of `sql` after comments, lower case, from `STATEMENT_KINDS` (never the text itself). */
+/** @internal test seam */
 export function statementKind(sql: string): string {
   let s = typeof sql === "string" ? sql : ""
   for (;;) {
@@ -65,7 +66,7 @@ export function statementKind(sql: string): string {
 }
 
 /** G-FIX3: an error raised by the SQLite driver (node:sqlite `ERR_SQLITE_ERROR`, bun:sqlite `SQLiteError`). */
-export function isSqliteDriverError(e: unknown): boolean {
+function isSqliteDriverError(e: unknown): boolean {
   if (!(e instanceof Error) || isDataToolError(e) || isStoreError(e)) return false
   const code = (e as { code?: unknown }).code
   return code === "ERR_SQLITE_ERROR" || e.name === "SQLiteError" || (typeof code === "string" && code.startsWith("SQLITE_"))
@@ -117,11 +118,11 @@ function sqliteRefusal(file: string, statement: string, turn: "write" | "exclusi
   })
 }
 
-export type DataLogLevel = "error" | "warn" | "info"
+type DataLogLevel = "error" | "warn" | "info"
 /** Same shape as the store's emitter (`StudioStore.emit`): the host wires it to its persistent log. */
 export type DataLogger = (level: DataLogLevel, source: string, err: unknown, context: Record<string, unknown>) => void
 
-export interface DataHostOptions {
+interface DataHostOptions {
   /** Default `DATA_BUSY_TIMEOUT_MS`. */
   busyTimeoutMs?: number
   log?: DataLogger
@@ -180,20 +181,20 @@ interface Handle {
   schemaCookie?: number
 }
 
-export interface DataOpenResult {
+interface DataOpenResult {
   file: string
   created: boolean
   schemaVersion: number
 }
 
-export interface DataWriteResult<T> {
+interface DataWriteResult<T> {
   value: T
   /** False when a reader kept `wal_checkpoint(TRUNCATE)` from resetting the WAL. */
   checkpointed: boolean
 }
 
 /** Context of a call, for the handle's mission set and the log (never values). */
-export interface DataCallContext {
+interface DataCallContext {
   mission?: string
   row?: string
 }

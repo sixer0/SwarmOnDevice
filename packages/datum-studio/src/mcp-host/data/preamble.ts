@@ -20,6 +20,7 @@ import { DataToolError } from "../../data-store/codes.ts"
 import type { MissionPathDeps } from "../../data-store/data-path.ts"
 
 /** What the data tools need to know about a mission: its status, stored project folder and row statuses. */
+/** @internal test seam */
 export interface DataMissionState {
   id: string
   /** `MissionStatus` (`draft`, `approved`, `running`, `paused`, `done`, `cancelled`). */
@@ -45,7 +46,7 @@ export function missionLookupFromStore(missions: Pick<MissionStore, "get">): Dat
   }
 }
 
-export interface DataCallPreambleOptions {
+interface DataCallPreambleOptions {
   /** The call writes to the project database (a write call of spec line 104). */
   write: boolean
   /** `studio_data_open` with `create`: a draft mission may write without a running row (S0). */

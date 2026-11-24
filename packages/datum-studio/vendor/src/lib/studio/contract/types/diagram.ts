@@ -82,7 +82,7 @@ export interface DiagramTierLabel {
  * Swarm 1.3.7 row 31 (SF 4, F2): one key entry in the `{ symbol, label }` form. `symbol` names the sample (an edge
  * kind such as `data`, a provenance mark or a library symbol id); `label` is the printed meaning.
  */
-export interface DiagramLegendEntry {
+interface DiagramLegendEntry {
   symbol: string;
   label: string;
 }

@@ -37,12 +37,13 @@ import { checkName, quoteIdentifier, RAW_TABLE_SYSTEM_COLUMNS, slugHeaders, SQLI
 import type { DataImportColumn, DataImportInput, DataImportOutput } from "./types.ts"
 
 /** Register 4 "source id" (spec line 126, as `register-delta.ts:32`). */
-export const SOURCE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,39}$/
+const SOURCE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,39}$/
 /** Register 4 "import" id. */
-export const IMPORT_ID_PATTERN = /^I-[0-9]{6}$/
+const IMPORT_ID_PATTERN = /^I-[0-9]{6}$/
 /** F4 output token prefix of an import (register 4; collection delta 3.2). */
-export const IMPORT_TOKEN_PREFIX = "data:import:"
+const IMPORT_TOKEN_PREFIX = "data:import:"
 
+/** @internal test seam */
 export interface ImportDeps {
   host: DataStoreHost
   /** Mission -> stored project folder, and the session root (`fileRoot`). */
@@ -58,16 +59,18 @@ export interface ImportDeps {
 }
 
 /** Register 4 "source slug": register id lowercased, `-` removed (`SRC-013` -> `src013`). */
+/** @internal test seam */
 export function sourceSlug(source: string): string {
   return source.toLowerCase().replace(/-/g, "")
 }
 
 /** `src_<source slug>_<dataset>` (spec line 127). */
+/** @internal test seam */
 export function rawTableName(source: string, dataset: string): string {
   return `src_${sourceSlug(source)}_${dataset}`
 }
 
-export function importToken(importId: string): string {
+function importToken(importId: string): string {
   return `${IMPORT_TOKEN_PREFIX}${importId}`
 }
 
@@ -84,6 +87,7 @@ function groupedId(n: number): string {
  * `data-log: import <token> <table> | <n> rows, <m> columns | sources <id> | <mission>/<row>` (collection delta 4.3).
  * An unchanged re-import (C104) names the import that holds the rows: `| reuses I-000001, unchanged, 3 rows, ...`.
  */
+/** @internal test seam */
 export function importLogLine(o: {
   importId: string
   table: string
@@ -255,6 +259,7 @@ function columnsOf(db: SqliteDb, dataset: string): ColumnRow[] {
  * next column with that label, in position order), so a re-import of the same header reuses every column. A new label
  * gets a slug that collides with no existing column, no system column and no rowid alias (`_2`, `_3`, ...).
  */
+/** @internal test seam */
 export function planColumns(header: readonly string[], existing: readonly ColumnRow[]): { names: string[]; added: { name: string; label: string }[] } {
   const byLabel = new Map<string, string[]>()
   for (const c of existing) {

@@ -92,7 +92,7 @@ function plain(input: unknown, keys: readonly string[], optional: readonly strin
 const isString = (v: unknown): v is string => typeof v === "string"
 
 /** 1.3.7 G-10b: the six counts of studio_mission_get's `data` (register rev 2 section 6), in wire order. */
-export const MISSION_DATA_COUNT_KEYS = ["sources", "entities", "rows", "concepts", "openConflicts", "unmappedColumns"] as const
+const MISSION_DATA_COUNT_KEYS = ["sources", "entities", "rows", "concepts", "openConflicts", "unmappedColumns"] as const
 
 /**
  * 1.3.7 G-10b (S306): the host's optional data summary for the wire. Absent or null -> undefined (no key); the six

@@ -79,7 +79,7 @@ import {
 } from "./upsert-values.ts"
 
 /** Failing items listed in a `DATA_TYPE_INVALID` refusal. */
-export const UPSERT_SAMPLES_SHOWN = 5
+const UPSERT_SAMPLES_SHOWN = 5
 /** Characters kept of an `obsolete` reason in `attr_value.note`. */
 export const OBSOLETE_REASON_MAX = 500
 
@@ -118,6 +118,7 @@ export interface UpsertConflictHooks {
  * Test seam (the G-5a behaviour before G-5b): a differing value stays a `candidate` without a `meta_conflict` row, and
  * every conflict a `resolve` names is unknown. `upsertData` uses `CONFLICT_HOOKS` (upsert-conflicts.ts) by default.
  */
+/** @internal test seam */
 export const NO_CONFLICT_HOOKS: UpsertConflictHooks = {
   differing: () => false,
   resolve: (_ctx, list) => {
@@ -126,6 +127,7 @@ export const NO_CONFLICT_HOOKS: UpsertConflictHooks = {
   },
 }
 
+/** @internal test seam */
 export interface UpsertDeps {
   host: DataStoreHost
   paths: MissionPathDeps
@@ -685,7 +687,7 @@ export async function upsertData(input: DataUpsertInput, deps: UpsertDeps): Prom
  * G-5c: the reply plus `findingNotes` (F-7 lines: `finding <id> fixed` / `finding <id> of <mission> not updated`), until
  * `DataUpsertOutput` in types.ts carries the field (request line G-5c -> types.ts owner).
  */
-export type UpsertDataOutput = DataUpsertOutput & { findingNotes?: string[] }
+type UpsertDataOutput = DataUpsertOutput & { findingNotes?: string[] }
 
 async function runUpsert(input: DataUpsertInput, deps: UpsertDeps): Promise<UpsertDataOutput> {
   checkInput(input)

@@ -209,8 +209,8 @@ export interface MissionDecision {
 }
 
 /** 1.3.7 row 145 (SEC R-01): the only stored decision provenance value (NULL in SQLite = attested, controller or legacy). */
-export const DECISION_PROVENANCES = ["chat"] as const
-export type DecisionProvenance = (typeof DECISION_PROVENANCES)[number]
+const DECISION_PROVENANCES = ["chat"] as const
+type DecisionProvenance = (typeof DECISION_PROVENANCES)[number]
 
 /** Row 188: who approved the mission; `label` is what Mission Control shows. */
 export interface MissionApproval {
@@ -403,7 +403,7 @@ export interface MissionFlags {
 }
 
 /** 1.3.7 A4 (spec B1 7): `derived.children[row]`. */
-export interface RowChildCounts {
+interface RowChildCounts {
   total: number
   done: number
   dropped: number
@@ -411,8 +411,8 @@ export interface RowChildCounts {
 }
 
 /** 1.3.7 A4 (spec B1 8.1 `mission_row_child.status`, RC-5). */
-export const ROW_CHILD_STATUSES = ["pending", "running", "done", "dropped"] as const
-export type RowChildStatus = (typeof ROW_CHILD_STATUSES)[number]
+const ROW_CHILD_STATUSES = ["pending", "running", "done", "dropped"] as const
+type RowChildStatus = (typeof ROW_CHILD_STATUSES)[number]
 
 /** 1.3.7 A4 (spec B1 7, RC-5): one child of a fan-out row as read back (`get` with include `children`). */
 export interface MissionRowChild {

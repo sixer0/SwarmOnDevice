@@ -705,8 +705,8 @@ export const CAPTION_MARK_ATTR = 'data-st-caption="1"';
  * Swarm 1.3.7 row 86 (U5, spec F 2.3 step 6 / 2.8 register): the group that holds one band of a figure, or the drawing.
  * The attribute carries no style, so a reader that ignores groups sees the same texts in the same order.
  */
-export type BandGroup = "title" | "drawing" | "notes" | "key" | "source";
-export function bandOpen(kind: BandGroup): string {
+type BandGroup = "title" | "drawing" | "notes" | "key" | "source";
+function bandOpen(kind: BandGroup): string {
   return `<g data-band="${kind}">`;
 }
 const BAND_CLOSE = "</g>";

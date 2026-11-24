@@ -24,7 +24,7 @@ import {
  * `query-result` with the same id arrives; a result with an unknown id is dropped and logged (id only). The host-side
  * deadline (timeoutMs + QUERY_GRACE_MS) belongs to G-6b1's client; main always answers by its own 5 s timer.
  */
-export function createParentPortQueryBroker(port: ParentPortLike, log: (level: "warn", source: string, message: string, context?: Record<string, unknown>) => void) {
+function createParentPortQueryBroker(port: ParentPortLike, log: (level: "warn", source: string, message: string, context?: Record<string, unknown>) => void) {
   const pending = new Map<string, (result: QueryResultPayload) => void>()
   const broker: QueryBroker = {
     run(request) {

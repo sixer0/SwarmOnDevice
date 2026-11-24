@@ -91,7 +91,7 @@ const FENCE_OPEN = /^```(?:json)?[ \t]*\r?\n/
 const FENCE_CLOSE = /\r?\n```$/
 
 /** The decider's answer from a model's reply, or none. Exported for the row 39 tests. */
-export function readAnswer(reply: string) {
+function readAnswer(reply: string) {
   if (reply.length > MAX_ANSWER) return Option.none()
   const trimmed = reply.trim()
   const open = FENCE_OPEN.exec(trimmed)
@@ -109,7 +109,7 @@ export function readAnswer(reply: string) {
  * What the log may say about a reply that could not be read: its shape, never its text (it can quote a repository's
  * content, or a secret the model was shown). Closes H-C3: the next `invalid_output` says what kind of reply it was.
  */
-export function replyShape(reply: string) {
+function replyShape(reply: string) {
   const trimmed = reply.trim()
   return {
     length: reply.length,
@@ -119,10 +119,10 @@ export function replyShape(reply: string) {
     hasDecisionWord: reply.includes("decision"),
   }
 }
-export type ReplyShape = ReturnType<typeof replyShape>
+type ReplyShape = ReturnType<typeof replyShape>
 
 /** 1.3.7 row 39: the one corrective retry's addition to the same data message. Fixed text: the reply is never echoed. */
-export const RETRY_SUFFIX = "\n\nYour previous reply could not be read. Answer with only the JSON object."
+const RETRY_SUFFIX = "\n\nYour previous reply could not be read. Answer with only the JSON object."
 
 type HoldReason =
   | "no_model"

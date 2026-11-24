@@ -5,7 +5,7 @@
  * mission-store.ts `create`) is row 100.
  *
  * Holder: the session with `role = 'controller'` linked most recently, else the `ref` of the mission's first `session`
- * event (the creator). `lastSeen` = that session's `mission_session.time_linked`, which every write carrying the
+ * event (the creator). `seenAt` = that session's `mission_session.time_linked`, which every write carrying the
  * session refreshes. No new column (0012 adds none for B6).
  *
  * A caller owns the mission when it is the holder session, or a descendant of it. `callerParent` is the DIRECT parent
@@ -24,23 +24,25 @@ import type { MissionStatus, SessionClient, SessionLink, SessionRole } from "./t
 export { MISSION_LEASE_STALE_MS }
 
 /** Ancestors examined above the caller: depth 1 = the direct parent. A design value (no data source). */
+/** @internal test seam */
 export const LEASE_PARENT_WALK_MAX = 8
 /** Sessions a ParentMemo remembers before it forgets the oldest. */
+/** @internal test seam */
 export const LEASE_PARENT_MEMO_MAX = 4096
 
-export interface MissionHolder {
+interface MissionHolder {
   client: SessionClient
   session: string
   role?: SessionRole
   /** epoch ms: mission_session.time_linked of the holder (falls back to its `session` event time). */
-  lastSeen: number
+  seenAt: number
   source: "controller" | "creator"
 }
 
 /** Direct parent of a session, or undefined when unknown. */
-export type ParentOf = (session: string) => string | undefined
+type ParentOf = (session: string) => string | undefined
 
-export interface LeaseCaller {
+interface LeaseCaller {
   /** The calling session as the host knows it (opts.session); undefined = caller unknown. */
   callerSession?: SessionLink
   /** Direct parent session id from `_meta["studio/callerParent"]` (MissionWriteOptions.callerParent). */
@@ -49,7 +51,7 @@ export interface LeaseCaller {
   parentOf?: ParentOf
 }
 
-export interface HolderMatch {
+interface HolderMatch {
   own: boolean
   via: "session" | "parent" | "ancestor" | null
   /** 0 = the holder itself (or no match), 1 = direct parent, 2+ = ancestor. */
@@ -57,12 +59,13 @@ export interface HolderMatch {
 }
 
 /** The holder of `mission`, or null when the mission has no session link and no `session` event (or does not exist). */
+/** @internal test seam */
 export function readMissionHolder(r: MissionReader, mission: string): MissionHolder | null {
   const ctrl = r.get<{ client: SessionClient; ref: string; tl: number }>(
     "SELECT client, session_ref AS ref, time_linked AS tl FROM mission_session WHERE mission_id = ? AND role = 'controller' ORDER BY time_linked DESC, session_ref DESC LIMIT 1",
     [mission],
   )
-  if (ctrl) return { client: ctrl.client, session: ctrl.ref, role: "controller", lastSeen: ctrl.tl, source: "controller" }
+  if (ctrl) return { client: ctrl.client, session: ctrl.ref, role: "controller", seenAt: ctrl.tl, source: "controller" }
 
   const ev = r.get<{ detail: string | null; t: number }>("SELECT detail, time_created AS t FROM mission_event WHERE mission_id = ? AND verb = 'session' ORDER BY seq LIMIT 1", [mission])
   if (!ev?.detail) return null
@@ -74,15 +77,17 @@ export function readMissionHolder(r: MissionReader, mission: string): MissionHol
   }
   if ((d.client !== "swarm" && d.client !== "claude") || typeof d.ref !== "string" || d.ref.length === 0) return null
   const link = r.get<{ role: SessionRole | null; tl: number }>("SELECT role, time_linked AS tl FROM mission_session WHERE mission_id = ? AND client = ? AND session_ref = ?", [mission, d.client, d.ref])
-  return { client: d.client, session: d.ref, ...(link?.role ? { role: link.role } : {}), lastSeen: link?.tl ?? ev.t, source: "creator" }
+  return { client: d.client, session: d.ref, ...(link?.role ? { role: link.role } : {}), seenAt: link?.tl ?? ev.t, source: "creator" }
 }
 
 /** OQ-13: stale when not seen for more than MISSION_LEASE_STALE_MS. Display only. */
-export function holderStale(holder: Pick<MissionHolder, "lastSeen">, now: number, staleMs: number = MISSION_LEASE_STALE_MS): boolean {
-  return now - holder.lastSeen > staleMs
+/** @internal test seam */
+export function holderStale(holder: Pick<MissionHolder, "seenAt">, now: number, staleMs: number = MISSION_LEASE_STALE_MS): boolean {
+  return now - holder.seenAt > staleMs
 }
 
 /** Whether the caller is the holder or a descendant of it (bounded, cycle-safe walk). */
+/** @internal test seam */
 export function matchHolder(holder: MissionHolder | null, caller: LeaseCaller): HolderMatch {
   const none: HolderMatch = { own: false, via: null, depth: 0 }
   if (!holder) return none
@@ -107,14 +112,14 @@ export function matchHolder(holder: MissionHolder | null, caller: LeaseCaller): 
   return none
 }
 
-export interface LeaseHolderDetails {
+interface LeaseHolderDetails {
   session: string
-  /** ISO time of lastSeen. */
-  lastSeen: string
+  /** ISO time of the holder's last activity (`seenAt`). */
+  "lastSeen": string
   stale: boolean
 }
 
-export type LeaseResult =
+type LeaseResult =
   | { kind: "reuse"; via: "session" | "parent" | "ancestor"; depth: number; holder: MissionHolder; status: MissionStatus; rows: number }
   | { kind: "taken"; code: "MISSION_ID_TAKEN"; details: { mission: string; holder: LeaseHolderDetails | null } }
 
@@ -135,12 +140,12 @@ export function leaseOnCreate(r: MissionReader, input: LeaseCaller & { mission: 
     code: "MISSION_ID_TAKEN",
     details: {
       mission: input.mission,
-      holder: holder ? { session: holder.session, lastSeen: new Date(holder.lastSeen).toISOString(), stale: holderStale(holder, input.now) } : null,
+      holder: holder ? { session: holder.session, "lastSeen": new Date(holder.seenAt).toISOString(), stale: holderStale(holder, input.now) } : null,
     },
   }
 }
 
-export interface ReuseReply {
+interface ReuseReply {
   id: string
   status: MissionStatus
   rows: number

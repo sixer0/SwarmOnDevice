@@ -55,6 +55,7 @@ export interface PlanRow {
 /** Which call is validated: `create` also judges PV-10; `set` (draft) judges only the `onSet` rules PV-06..PV-09. */
 export type PlanCallMode = "create" | "add" | "set"
 
+/** @internal test seam */
 export interface PlanInput {
   /** Phase order of the mission type (`MissionTypeDoc.phases`). */
   type: { phases: ReadonlyArray<{ id: string; order: number }> }
@@ -293,6 +294,7 @@ function pv09(input: PlanInput, g: Graph): PlanIssue[] {
 }
 
 /** PV-10: a `docs` segment in project.dir (split on `/` and `\`). */
+/** @internal test seam */
 export function projectDirInDocs(dir: string): boolean {
   return dir.split(/[/\\]/).some((s) => s === "docs")
 }
@@ -304,7 +306,7 @@ function pv10(input: PlanInput): PlanIssue[] {
 }
 
 /** PV-11: `collection`, `analysis` or null for one row by its agent (and, for `analyst`, a role word in its title). */
-export function dataWorkOf(agent: string, title: string): "collection" | "analysis" | null {
+function dataWorkOf(agent: string, title: string): "collection" | "analysis" | null {
   if ((PV11_COLLECTION_AGENTS as readonly string[]).includes(agent)) return "collection"
   if ((PV11_ANALYSIS_AGENTS as readonly string[]).includes(agent)) return "analysis"
   if (agent === "analyst" && PV11_ANALYST_TITLE.test(title)) return "analysis"
@@ -339,6 +341,7 @@ const RULE_FNS: Record<PlanRuleId, (input: PlanInput, g: Graph) => PlanIssue[]> 
 }
 
 /** The rules a call judges: `set` only the onSet rules; PV-10 only on create. */
+/** @internal test seam */
 export function rulesFor(mode: PlanCallMode): PlanRuleId[] {
   return PLAN_RULE_IDS.filter((id) => {
     const def = PLAN_RULES[id]

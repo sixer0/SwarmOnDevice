@@ -24,6 +24,8 @@ import { Server } from "../../../src/server/server"
 import { DesktopNonce } from "../../../src/server/desktop-nonce"
 import { setRehomeDecisionForTests } from "../../../src/server/routes/instance/httpapi/handlers/project"
 import { DatumStudioMcp } from "../../../src/mcp/datum-studio"
+import { Config } from "../../../src/config/config"
+import { AppRuntime } from "../../../src/effect/app-runtime"
 import { resetDatabase } from "../../fixture/db"
 import { disposeAllInstances } from "../../fixture/fixture"
 
@@ -47,6 +49,13 @@ let G = ""
 let out = ""
 let case_ = 0
 
+// ISSUE G-V2F F-1 (G-V2 I-1): the global config layer is memoized process-wide (core memoMap) and caches loadGlobal
+// with an infinite TTL, so DatumStudioMcp.current() is read only on the first load. In the full opencode run an earlier
+// file has already loaded it with no built-in entry, the stub is never spawned and /mcp never reports "connected".
+// Drop that cache once the spy is in place, and again after restoring it, so neither this file's entry nor an earlier
+// file's absence of one leaks across the file boundary.
+const invalidateGlobalConfig = () => AppRuntime.runPromise(Config.Service.use((config) => config.invalidate()))
+
 beforeAll(async () => {
   home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "rh137g12c-")))
   homeSpy = spyOn(os, "homedir").mockReturnValue(home)
@@ -54,10 +63,12 @@ beforeAll(async () => {
   currentSpy = spyOn(DatumStudioMcp, "current").mockReturnValue({ kind: "available", launcher: LAUNCHER })
   rootEnv = process.env.SWARM_DEFAULT_PROJECT_DIR
   process.env.G12C_BUN = process.execPath
+  await invalidateGlobalConfig()
 })
 afterAll(async () => {
   homeSpy?.mockRestore()
   currentSpy?.mockRestore()
+  await invalidateGlobalConfig()
   if (rootEnv === undefined) delete process.env.SWARM_DEFAULT_PROJECT_DIR
   else process.env.SWARM_DEFAULT_PROJECT_DIR = rootEnv
   for (const name of ["G12C_BUN", "G12C_STORE", "G12C_MISSION", "G12C_PROJECT", "G12C_OUT"]) delete process.env[name]

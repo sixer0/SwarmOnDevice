@@ -15,6 +15,7 @@ import type { DataToolIO } from "../../data-store/types.ts"
 /**
  * What every data handler receives besides its input. Rows that need more (the mission store, the query broker of
  * G-6b1, the session root) add members here by a file request to this module.
+ * @internal test seam
  */
 export interface DataToolContext {
   tool: DataToolName
@@ -25,9 +26,10 @@ export interface DataToolContext {
 
 export type DataToolHandler<N extends DataToolName> = (input: DataToolIO[N]["input"], ctx: DataToolContext) => Promise<DataToolIO[N]["output"]>
 
-export type DataToolHandlers = { [N in DataToolName]: DataToolHandler<N> }
+type DataToolHandlers = { [N in DataToolName]: DataToolHandler<N> }
 
 /** Thrown by a stub until its owner row lands. Not a refusal code: the host reports it as INTERNAL_ERROR. */
+/** @internal test seam */
 export class DataNotImplementedError extends Error {
   readonly tool: DataToolName
   readonly owner: string
@@ -40,6 +42,7 @@ export class DataNotImplementedError extends Error {
 }
 
 /** The owner row of each handler (register section 1). */
+/** @internal test seam */
 export const DATA_HANDLER_OWNERS: Readonly<Record<DataToolName, string>> = {
   studio_data_open: "G-1c",
   studio_data_import: "G-3a",
@@ -56,14 +59,15 @@ function stub<N extends DataToolName>(tool: N): DataToolHandler<N> {
   }
 }
 
-export const dataOpen: DataToolHandler<"studio_data_open"> = stub("studio_data_open")
-export const dataImport: DataToolHandler<"studio_data_import"> = stub("studio_data_import")
-export const dataConcept: DataToolHandler<"studio_data_concept"> = stub("studio_data_concept")
-export const dataMigrate: DataToolHandler<"studio_data_migrate"> = stub("studio_data_migrate")
-export const dataUpsert: DataToolHandler<"studio_data_upsert"> = stub("studio_data_upsert")
-export const dataQuery: DataToolHandler<"studio_data_query"> = stub("studio_data_query")
-export const dataCheck: DataToolHandler<"studio_data_check"> = stub("studio_data_check")
+const dataOpen: DataToolHandler<"studio_data_open"> = stub("studio_data_open")
+const dataImport: DataToolHandler<"studio_data_import"> = stub("studio_data_import")
+const dataConcept: DataToolHandler<"studio_data_concept"> = stub("studio_data_concept")
+const dataMigrate: DataToolHandler<"studio_data_migrate"> = stub("studio_data_migrate")
+const dataUpsert: DataToolHandler<"studio_data_upsert"> = stub("studio_data_upsert")
+const dataQuery: DataToolHandler<"studio_data_query"> = stub("studio_data_query")
+const dataCheck: DataToolHandler<"studio_data_check"> = stub("studio_data_check")
 
+/** @internal test seam */
 export const DATA_HANDLERS: DataToolHandlers = {
   studio_data_open: dataOpen,
   studio_data_import: dataImport,

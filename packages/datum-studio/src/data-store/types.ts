@@ -12,23 +12,23 @@ import type { ImportEncoding, ImportFormat } from "./constants.ts"
 // ---- Shared ----
 
 /** Every call names its mission (spec 3 common rules); write calls also name a `running` row. */
-export interface DataCallBase {
+interface DataCallBase {
   mission: string
   row?: string
 }
 
 /** A write call: `row` required (`DATA_ROW_NOT_RUNNING` unless running). */
-export interface DataWriteCallBase extends DataCallBase {
+interface DataWriteCallBase extends DataCallBase {
   row: string
 }
 
 /** Every reply ends with one plain Indonesian sentence for the person (spec 3 common rules). */
-export interface DataReplyBase {
+interface DataReplyBase {
   sentence: string
 }
 
 /** Evidence the collection and analysis rules read (collection delta 3.3, 4.3). */
-export interface DataEvidence {
+interface DataEvidence {
   /** F4 output token: `data:import:I-NNNNNN`, `data:upsert:U-NNNNNN`, `data:Q-NNNN#<16 hex>` or `data:v_<purpose>#<16 hex>`. */
   evidence: string
   /** `data-log: <tool> <evidence token> <what> | <counts> | sources <ids> | <mission>/<row>` */
@@ -36,7 +36,7 @@ export interface DataEvidence {
 }
 
 /** Concept types (spec line 142): `text, integer, number, money, date, datetime, boolean, enum:<v1|v2..>, url, ref:<entity>`. */
-export type ConceptType = "text" | "integer" | "number" | "money" | "date" | "datetime" | "boolean" | "url" | `enum:${string}` | `ref:${string}`
+type ConceptType = "text" | "integer" | "number" | "money" | "date" | "datetime" | "boolean" | "url" | `enum:${string}` | `ref:${string}`
 
 /** A register entry ready for a Studio document register (spec 3.7, 5.1). `src` = `data:Q-NNNN#<16 hex>` or `data:v_<purpose>#<16 hex>`. */
 export interface DataRegisterEntry {
@@ -135,7 +135,7 @@ export interface DataAbbreviationInput {
   decision: string
 }
 
-export interface DataDistinctFrom {
+interface DataDistinctFrom {
   concept: string
   /** Min `DISTINCT_REASON_MIN` chars. */
   reason: string
@@ -256,7 +256,7 @@ export interface DataUpsertOutput extends DataReplyBase, DataEvidence {
 // ---- 6. studio_data_query (G-6c; client and guards G-6a, G-6b1) ----
 
 /** One of `sql`, `view`, `queryId`. */
-export type DataQuerySource = { sql: string; view?: never; queryId?: never } | { view: string; sql?: never; queryId?: never } | { queryId: string; sql?: never; view?: never }
+type DataQuerySource = { sql: string; view?: never; queryId?: never } | { view: string; sql?: never; queryId?: never } | { queryId: string; sql?: never; view?: never }
 
 export type DataQueryInput = DataCallBase &
   DataQuerySource & {

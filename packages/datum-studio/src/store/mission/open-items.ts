@@ -19,15 +19,16 @@ import type { SqlParam } from "../driver-types.ts"
 import type { MissionOpenItem, OpenItemOwner } from "./types.ts"
 
 /** What the module needs of a transaction: `StoreTx` satisfies it. */
+/** @internal test seam */
 export interface OpenItemTx {
   readonly now: number
   run(sql: string, params?: readonly SqlParam[]): unknown
   get<T = Record<string, unknown>>(sql: string, params?: readonly SqlParam[]): T | undefined
   all<T = Record<string, unknown>>(sql: string, params?: readonly SqlParam[]): T[]
 }
-export type OpenItemReader = Pick<OpenItemTx, "get" | "all">
+type OpenItemReader = Pick<OpenItemTx, "get" | "all">
 
-export interface OpenItemWriteOptions {
+interface OpenItemWriteOptions {
   /** event actor; default `swarm` (the store's DEFAULT_ACTOR) */
   actor?: string
   /** set by the host per request from the attested Mission Control session, never from tool arguments */
@@ -50,9 +51,10 @@ export interface OpenItemClose {
   decision?: string
 }
 
-export const OPEN_ITEM_TEXT_MAX = 1000
-export const OPEN_ITEM_NOTE_MAX = 4000
+const OPEN_ITEM_TEXT_MAX = 1000
+const OPEN_ITEM_NOTE_MAX = 4000
 /** Items named in the reply line of spec B1 5.2 before the rest is given as a count. */
+/** @internal test seam */
 export const OPEN_ITEMS_LINE_MAX = 5
 /** `I-<n>` with n >= 1 and at most 7 characters in all (DDL CHECK). */
 const ITEM_ID_RE = /^I-[1-9][0-9]{0,4}$/

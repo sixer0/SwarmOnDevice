@@ -14,29 +14,34 @@ import { DatumStudioMcp } from "@/mcp/datum-studio"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
 import { Effect } from "effect"
 
+/** @internal test seam */
 export const STUDIO_FACTS_TIMEOUT_MS = 1_500
 
 /** The list's `sessions` filter takes at most 50 refs (DS schemas.ts studio_mission_list). */
-export const MAX_FACT_SESSIONS = 50
+const MAX_FACT_SESSIONS = 50
 /** Missions read per turn (`take`). */
+/** @internal test seam */
 export const MAX_FACT_MISSIONS = 20
 /** Request ids named per mission; the rest are counted. */
-export const MAX_FACT_REQUESTS_PER_MISSION = 8
+const MAX_FACT_REQUESTS_PER_MISSION = 8
 /** Upper bound of the whole line, instruction included. */
+/** @internal test seam */
 export const MAX_FACT_LINE_CHARS = 1_200
 
 /** Mission statuses that can hold an open request the person may still answer. */
-export const FACT_MISSION_STATUSES = ["draft", "approved", "running", "paused"] as const
+const FACT_MISSION_STATUSES = ["draft", "approved", "running", "paused"] as const
 
 /** Same shape as DS MISSION_ID_PATTERN (schemas.ts:11); anything else is dropped, never written into the facts. */
 const MISSION_ID_RE = /^\d{4}-\d{2}-\d{2}[_-][a-z0-9][a-z0-9_-]{0,80}$/
 /** A decision request id (`D-<n>`). */
 const REQUEST_ID_RE = /^D-[1-9]\d{0,5}$/
 
+/** @internal test seam */
 export const OPEN_DECISIONS_INSTRUCTION =
   `If the person's newest message answers one, record it: studio_mission_answer_decision {via: "chat", quote: "<their exact words>"}; ` +
   `if it changes the question, withdraw it or open a new request with supersedes.`
 
+/** @internal test seam */
 export type StudioCallResult =
   /** the tool answered `ok: true`; `data` is its structured content */
   | { ok: true; data: Record<string, unknown> }
@@ -101,7 +106,7 @@ export function studioCall(
 }
 
 /** One mission of the list as this module reads it. */
-export interface FactMission {
+interface FactMission {
   id: string
   status: string
   openRequests: string[]
@@ -111,6 +116,7 @@ export interface FactMission {
  * The turn-facts line for missions with open requests, or `undefined` when none has one. Ids only; an id of any other
  * shape is dropped. Bounded: MAX_FACT_REQUESTS_PER_MISSION ids per mission and MAX_FACT_LINE_CHARS for the line.
  */
+/** @internal test seam */
 export function openDecisionsLine(items: ReadonlyArray<FactMission>): string | undefined {
   const statuses: readonly string[] = FACT_MISSION_STATUSES
   const parts: string[] = []
@@ -141,7 +147,7 @@ export function openDecisionsLine(items: ReadonlyArray<FactMission>): string | u
 }
 
 /** Reads `studio_mission_list` items into FactMission, dropping any item of another shape. */
-export function factMissionsOf(data: Record<string, unknown>): FactMission[] {
+function factMissionsOf(data: Record<string, unknown>): FactMission[] {
   if (!Array.isArray(data.items)) return []
   return data.items.flatMap((item) =>
     isRecord(item) &&
@@ -189,20 +195,21 @@ export function openDecisionsFact(input: {
 // turn-facts line reports the outcome with ids, letters and codes only, never text written by the agent or the person.
 
 /** The host call that files the issue-letter request (SB2 4.1 step 3). */
+/** @internal test seam */
 export const REV_ASK_TIMEOUT_MS = 3_000
 
 // A letter B-Z after rev / rev. / revisi / revision / huruf (terbit) / issue letter, not part of a revision label (Rev A.104).
 export const REV_LETTER_RE =
   /(?:^|[^\p{L}\p{N}])(?:rev(?:isi|ision)?\.?|huruf(?:\s+terbit)?|issue\s+letter)\s*([B-Z])(?![\p{L}\p{N}]|\.\d)/iu
 // A verb asking for a change, in the same sentence.
-export const REV_VERB_RE =
+const REV_VERB_RE =
   /(?:^|[^\p{L}])(naik(?:kan)?|terbitkan|ubah|ganti|jadikan|pindah(?:kan)?|lanjut(?:kan)?|issue|raise|bump|move|make|go|upgrade|switch)(?![\p{L}])/iu
-export const REV_REQUEST_PATTERN = { letter: REV_LETTER_RE, verb: REV_VERB_RE } as const
+const REV_REQUEST_PATTERN = { letter: REV_LETTER_RE, verb: REV_VERB_RE } as const
 /**
  * Row 110 addition (R-B10-1, false positives): a sentence that says NOT to change the letter is no ask. Plain "tidak"
  * is left out on purpose: "bisa tidak naikkan ke Rev B?" is a polite Indonesian ask.
  */
-export const REV_NEGATION_RE =
+const REV_NEGATION_RE =
   /(?:^|[^\p{L}])(?:jangan|jgn|(?:tidak|tak|gak|ga|nggak|ngga)\s+(?:usah|perlu)|don'?t|do\s+not|never|not)(?![\p{L}])/iu
 
 /** Sentence ends: `!`, `?`, a line break, or a `.` that is neither before a digit (Rev A.104) nor right after "rev". */
@@ -263,12 +270,14 @@ const reopenCall = (letter: string) =>
   `studio_mission_set_status {to: "draft", extend: {kind: "revise", reason, targetRev: "${letter}"}, quote: "<their exact words>"}`
 
 /** What the rev ask came to, as the turn-facts line reads it. */
+/** @internal test seam */
 export type RevAskOutcome =
   | { kind: "no-mission"; letter: string }
   | { kind: "several"; letter: string; missions: string[]; done: boolean }
   | { kind: "reply"; letter: string; mission: string; result: StudioCallResult }
 
 /** The turn-facts line of a rev ask (SB2 4.1 step 4): ids, letters and codes only. */
+/** @internal test seam */
 export function revAskLine(outcome: RevAskOutcome): string | undefined {
   const L = outcome.letter
   if (!LETTER_RE.test(L)) return undefined
@@ -325,6 +334,7 @@ export function revAskLine(outcome: RevAskOutcome): string | undefined {
 }
 
 /** The call port of the rev ask: studioCall with its services provided (a stub in tests). */
+/** @internal test seam */
 export type RevAskCall = (
   name: string,
   args: Record<string, unknown>,

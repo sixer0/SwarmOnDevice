@@ -20,7 +20,7 @@ import { clampQueryLimits, type QueryFailureCode, type QueryResultPayload, type 
 /** delta Q 3.2 `dbPath` rule (= DT protocol.ts QUERY_DB_SUFFIX). */
 const DB_SUFFIX = "/docs/00_register/data/project.sqlite"
 
-export type ChildProcessTransport = QueryTransport & {
+type ChildProcessTransport = QueryTransport & {
   /** Kill the query process; pending and later requests answer DATA_QUERY_UNAVAILABLE `reason stopped`. */
   close(): void
   /** pid of the current query process (tests: proves a replacement after a kill). */
@@ -29,6 +29,7 @@ export type ChildProcessTransport = QueryTransport & {
 
 type Waiting = { request: QueryRunRequest; resolve: (result: QueryResultPayload) => void }
 
+/** @internal test seam */
 export function childProcessTransport(opts: { execPath: string; entry?: string }): ChildProcessTransport {
   const entry = opts.entry ?? fileURLToPath(new URL("./query-child.ts", import.meta.url))
   const queue: Waiting[] = []

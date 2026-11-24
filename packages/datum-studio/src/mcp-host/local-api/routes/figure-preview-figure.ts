@@ -34,7 +34,7 @@ import { ArtifactSpecReader, LABELS_UNCHECKED_TEXT, LABELS_VERIFIED_CHECK, LABEL
 import { capacityMessage, figureBytesIssues, figureCapacityIssuesFor, type CapacityIssue } from "@/lib/studio/services/render/figure-limits";
 import { renderVegaFigure, vegaCodeOf } from "@/lib/studio/services/render/vega-figure";
 import { figureFileName } from "@/lib/studio/services/render/naming";
-import { documentSheetNotice, figureNumberOf, framedSheetSvg, standaloneDiagramSpec, standaloneProvenance } from "@/lib/studio/services/render/standalone";
+import { documentSheetNotice, figureNumberFromLabel as figureNumberOf, framedSheetSvg, standaloneDiagramSpec, standaloneProvenance } from "@/lib/studio/services/render/standalone";
 import { SHEET_IN_DOCUMENT } from "@/lib/studio/engine/diagram/sheet/frame";
 import { SHEET_FIELD_MISSING } from "@/lib/studio/engine/diagram/sheet/title-block";
 import { sheetTitleInput } from "@/lib/studio/engine/diagram/sheet/title-input";

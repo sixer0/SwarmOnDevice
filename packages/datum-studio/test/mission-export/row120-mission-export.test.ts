@@ -169,9 +169,18 @@ function doneOrder(rows: Array<{ id: string; deps: string[] }>, seed: Iterable<s
  * must exist, non-empty, and be newer than the row's start, so the start is its own call and the file is written after it.
  * The path is the row's Expected Output with the numbered folder, under docs/<mission>/ in the project.
  */
+const GATE_ROWS = new Set<string>()
+let gateRequestSeq = 0
 async function closeRow(mission: string, id: string) {
   await ok(swarm, "studio_mission_update_row", { mission, rows: [{ id, status: "running" }] })
   writeRowOutput(PROJECT, mission, id, numberedOutput(handById.get(id)!.bp[3]!))
+  // 1.3.7 FX-8 (C77): a gate row closes only after a decision recorded by the person: a request naming it in
+  // blockingRows, answered by the person's own client (as the FX-8 tests' cardAnswer). The gate rows (kind gate, e.g. 14 and 18) are collected from the mission rows.
+  if (GATE_ROWS.has(id)) {
+    const req = `D-${++gateRequestSeq}`
+    await ok(swarm, "studio_mission_request_decision", { mission, request: { id: req, question: `Gerbang ${id} lulus?`, options: [{ id: "pass", label: "Lulus", consequence: "Gerbang ditutup" }, { id: "hold", label: "Tahan", consequence: "Gerbang tetap terbuka" }], blockingRows: [id] } })
+    await ok(person, "studio_mission_answer_decision", { mission, request: req, option: "pass", by: "user", decisionId: `U${900 + gateRequestSeq}` })
+  }
   await ok(swarm, "studio_mission_update_row", { mission, rows: [{ id, status: "needs-review" }, { id, status: "done" }] })
 }
 
@@ -444,6 +453,7 @@ describe("row 120: this task's whole blueprint and decisions as one mission (§1
       },
     })
     await ok(swarm, "studio_mission_approve", { mission: FULL, decision: "U14" })
+    for (const r of rows) if ((r as S).kind === "gate") GATE_ROWS.add(r.id)
     const order = doneOrder(rows, sizeless)
     for (const id of order) await closeRow(FULL, id)
     await ok(swarm, "studio_mission_update_row", { mission: FULL, decision: "C19", rows: sizeless.map((id) => ({ id, set: { size: null } })) })
@@ -508,7 +518,8 @@ describe("row 120: this task's whole blueprint and decisions as one mission (§1
     const gen = tableAfter(decisionsMd, DECISIONS_HEADER)
     const hand = [...dec.header.map((h) => h.line), ...dec.decisions.map((x) => x.line.line)]
     const d = diff("full_decisions", hand, gen)
-    const genById = new Map(gen.slice(2).map((l) => [lineId(l), l]))
+    // 1.3.7 FX-8: the fixture's own gate-closing decisions (U901.., recorded by closeRow) are not hand-written ones.
+    const genById = new Map(gen.slice(2).map((l) => [lineId(l), l] as [string, string]).filter(([id]) => !/^U9\d\d$/.test(id) || dec.decisions.some((x) => x.id === id)))
     const missing = dec.decisions.filter((x) => !genById.has(x.id)).map((x) => x.id)
     const differing = dec.decisions.filter((x) => genById.has(x.id) && genById.get(x.id) !== x.line.line).map((x) => x.id)
     quote(`full decisions: ${dec.decisions.length - missing.length - differing.length} of ${dec.decisions.length} lines byte-equal; missing`, missing)

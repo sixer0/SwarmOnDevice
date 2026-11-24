@@ -34,13 +34,14 @@ import { EXTEND_KINDS, type ExtendKind, type FindingSeverity, type MissionDecisi
 export type { ExtendKind } from "./types.ts"
 
 /** The only status a mission is reopened from (MISSION_TRANSITIONS stays unchanged: done has no ordinary exit). */
-export const MISSION_EXTEND_FROM = ["done"] as const
+const MISSION_EXTEND_FROM = ["done"] as const
 /** SEC R-05 / RC-8: a reopen quote has at least this many characters after normalising (= OC CHAT_QUOTE_SHORT_CHARS). */
+/** @internal test seam */
 export const REOPEN_QUOTE_MIN_CHARS = 12
 /** = OC CHAT_QUOTE_MAX_CHARS and the MCP schema bound of `quote`. */
-export const REOPEN_QUOTE_MAX_CHARS = 500
-export const EXTEND_REASON_MAX = 1000
-export const EXTEND_FINDINGS_MAX = 40
+const REOPEN_QUOTE_MAX_CHARS = 500
+const EXTEND_REASON_MAX = 1000
+const EXTEND_FINDINGS_MAX = 40
 const TARGET_REV_RE = /^[B-Z]$/
 
 export interface ExtendArgs {
@@ -71,7 +72,7 @@ export interface ReopenContext {
   home?: string
 }
 
-export type PersonProof = { kind: "attested" } | { kind: "chat"; quote: string; messageID: string; messageTime: number }
+type PersonProof = { kind: "attested" } | { kind: "chat"; quote: string; messageID: string; messageTime: number }
 
 export interface CarriedFinding {
   id: string
@@ -79,12 +80,12 @@ export interface CarriedFinding {
   title: string
   status: "open" | "deferred"
 }
-export interface CarriedOpenItem {
+interface CarriedOpenItem {
   id: string
   text: string
   owner: OpenItemOwner
 }
-export interface Carried {
+interface Carried {
   findings: CarriedFinding[]
   openItems: CarriedOpenItem[]
 }
@@ -147,6 +148,7 @@ function refuse(reason: string, mission: string, message: string): StoreError {
 }
 
 /** Spec B2 2.3 normalisation is the one `normaliseQuote` of decision-sync.ts; the old name stays as an alias (IP-2). */
+/** @internal test seam */
 export { normaliseQuote as normaliseReopenQuote }
 
 const iso = (ms: number | null | undefined): string | undefined => (ms === null || ms === undefined ? undefined : new Date(Number(ms)).toISOString())
@@ -172,7 +174,7 @@ function assertExtendArgs(mission: string, a: ExtendArgs): void {
 }
 
 /** Steps 1-6 of the person proof (see the file comment). Throws EXTEND_NEEDS_USER_DECISION; writes nothing. */
-export function personProof(m: Pick<MissionFacts, "id" | "time_closed">, ctx: ReopenContext, opts: MissionWriteOptions | undefined): PersonProof {
+function personProof(m: Pick<MissionFacts, "id" | "time_closed">, ctx: ReopenContext, opts: MissionWriteOptions | undefined): PersonProof {
   if (opts?.callerParent !== undefined) throw refuse("subagent", m.id, "only the person reopens a closed mission; a subagent cannot")
   if (opts?.attested === true) return { kind: "attested" }
   const meta = ctx.userQuote
@@ -187,7 +189,7 @@ export function personProof(m: Pick<MissionFacts, "id" | "time_closed">, ctx: Re
 }
 
 /** SEC R-10: the calling session is linked to the mission, or its file root contains the mission's project folder. */
-export function sessionLinked(q: MissionReader, m: Pick<MissionFacts, "id" | "project_dir">, ctx: ReopenContext, opts: MissionWriteOptions | undefined): boolean {
+function sessionLinked(q: MissionReader, m: Pick<MissionFacts, "id" | "project_dir">, ctx: ReopenContext, opts: MissionWriteOptions | undefined): boolean {
   const s = opts?.session
   if (s && q.get("SELECT 1 FROM mission_session WHERE mission_id = ? AND client = ? AND session_ref = ?", [m.id, s.client, s.ref])) return true
   if (typeof ctx.fileRoot !== "string" || ctx.fileRoot.length === 0) return false
@@ -285,6 +287,7 @@ export function closeExtension(tx: StoreTx, mission: string, outcome: "closed" |
 }
 
 /** An extension draft (draft with an open extension) whose rows are all done or dropped: `set_status done` abandons it. */
+/** @internal test seam */
 export function abandonable(q: MissionReader, mission: string): boolean {
   const m = q.get<{ status: string }>("SELECT status FROM mission WHERE id = ?", [mission])
   if (!m || m.status !== "draft" || !openExtension(q, mission)) return false

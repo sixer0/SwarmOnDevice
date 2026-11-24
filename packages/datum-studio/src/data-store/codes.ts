@@ -17,15 +17,16 @@
  */
 
 /** R = refusal of a data tool; F = finding of `studio_data_check`. */
-export type DataCodeKind = "R" | "F"
+type DataCodeKind = "R" | "F"
 
-export interface DataCodeEntry {
+interface DataCodeEntry {
   readonly kind: DataCodeKind
   /** The G row that raises the code and owns its test (register section 8). */
   readonly owner: string
 }
 
 /** Register 2.1, rows 1-48, in register order. */
+/** @internal test seam */
 export const DATA_CODES = {
   DATA_ABBREVIATION_DECISION: { kind: "R", owner: "G-2d" },
   DATA_ABBREVIATION_LIMIT: { kind: "R", owner: "G-2d" },
@@ -77,7 +78,7 @@ export const DATA_CODES = {
   GLOSSARY_TERM_UNKNOWN: { kind: "F", owner: "G-8" },
 } as const satisfies Record<string, DataCodeEntry>
 
-export type DataCode = keyof typeof DATA_CODES
+type DataCode = keyof typeof DATA_CODES
 
 type KindOf<K extends DataCodeKind> = { [C in DataCode]: (typeof DATA_CODES)[C]["kind"] extends K ? C : never }[DataCode]
 
@@ -87,21 +88,26 @@ export type DataRefusalCode = KindOf<"R">
 export type DataFindingCode = KindOf<"F">
 
 /** Every code, register order. */
+/** @internal test seam */
 export const DATA_CODE_LIST = Object.keys(DATA_CODES) as DataCode[]
 
+/** @internal test seam */
 export const DATA_REFUSAL_CODES = DATA_CODE_LIST.filter((c) => DATA_CODES[c].kind === "R") as DataRefusalCode[]
 
 export const DATA_FINDING_CODES = DATA_CODE_LIST.filter((c) => DATA_CODES[c].kind === "F") as DataFindingCode[]
 
+/** @internal test seam */
 export function isDataCode(code: unknown): code is DataCode {
   return typeof code === "string" && Object.prototype.hasOwnProperty.call(DATA_CODES, code)
 }
 
 /** `details.reason` of `DATA_ABBREVIATION_DECISION` (register 2.1 row 1; delta abbreviation section 2). */
+/** @internal test seam */
 export const ABBREVIATION_DECISION_REASONS = ["unknown", "superseded", "not_named"] as const
 export type AbbreviationDecisionReason = (typeof ABBREVIATION_DECISION_REASONS)[number]
 
 /** `details.reason` of `DATA_QUERY_UNAVAILABLE` (register 2.1 row 32; delta query process 3.5). */
+/** @internal test seam */
 export const QUERY_UNAVAILABLE_REASONS = ["no-broker", "queue", "crashed", "stopped", "path"] as const
 export type QueryUnavailableReason = (typeof QUERY_UNAVAILABLE_REASONS)[number]
 

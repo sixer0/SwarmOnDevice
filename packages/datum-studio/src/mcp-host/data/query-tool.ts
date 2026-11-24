@@ -15,7 +15,7 @@ import type { DataQueryOutput } from "../../data-store/types.ts"
 import type { DataToolHandler } from "./handlers.ts"
 import { queryData, type DataQueryDeps } from "./query.ts"
 
-export const DATA_QUERY_TOOL = "studio_data_query" as const
+const DATA_QUERY_TOOL = "studio_data_query" as const
 
 /** Closed input schema (spec 3.7; caps checked again by `checkQueryInput`, which also enforces "exactly one source"). */
 export const DATA_QUERY_INPUT_SCHEMA: Record<string, unknown> = {
@@ -35,11 +35,12 @@ export const DATA_QUERY_INPUT_SCHEMA: Record<string, unknown> = {
 }
 
 /** Columns and rows neutralised (R-G6): a cell can never close or open the untrusted fence. */
-export function fenceQueryOutput(out: DataQueryOutput): DataQueryOutput {
+function fenceQueryOutput(out: DataQueryOutput): DataQueryOutput {
   return { ...out, columns: neutralizeDeep(out.columns) as string[], rows: neutralizeDeep(out.rows) as unknown[][] }
 }
 
 /** The handler G-9a binds: the core, then the fence on the returned cells. */
+/** @internal test seam */
 export function dataQueryHandler(deps: DataQueryDeps): DataToolHandler<"studio_data_query"> {
   return async (input) => fenceQueryOutput(await queryData(input, deps))
 }

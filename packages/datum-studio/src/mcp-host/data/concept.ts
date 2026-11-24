@@ -54,7 +54,7 @@ import { checkMapValues } from "../../data-store/concept-values.ts"
 // ---- closed input schema ----
 
 /** Decision ids of the mission store (`DS/src/mcp-host/mission/schemas.ts:16`, not exported there): `U<n>` or `C<n>`. */
-export const CONCEPT_DECISION_ID_PATTERN = "^[UC][1-9][0-9]{0,3}$"
+const CONCEPT_DECISION_ID_PATTERN = "^[UC][1-9][0-9]{0,3}$"
 
 /** Register 4 "concept types" (spec line 142). Enum values: 1-60 characters without `|` or control characters. */
 export const CONCEPT_TYPE_PATTERN =
@@ -158,6 +158,7 @@ function issues(errors: ErrorObject[] | null | undefined) {
  * The closed schema check of the tool: `SCHEMA_INVALID` as a `StoreError` (a store code; the mission envelope's
  * `errorResult` turns it into the same refusal as the mission tools' own). Not `MissionToolError`: its module pulls in
  * the vendored tool kit by an extensionless path, which the Node test runner cannot load.
+ * @internal test seam
  */
 export function assertConceptInput(input: unknown): asserts input is DataConceptInput {
   if (!validate(input)) {
@@ -167,6 +168,7 @@ export function assertConceptInput(input: unknown): asserts input is DataConcept
 
 // ---- dependencies ----
 
+/** @internal test seam */
 export interface ConceptDeps {
   host: DataStoreHost
   /** Mission -> stored project folder, and the session root (`fileRoot`). */
@@ -516,6 +518,7 @@ async function runConcept(input: DataConceptInput, deps: ConceptDeps): Promise<D
 }
 
 /** The handler G-9a binds in place of the G-C1 stub (`handlers.ts` `dataConcept`), after the G-1c preamble. */
+/** @internal test seam */
 export function createDataConceptHandler(deps: ConceptDeps): DataToolHandler<"studio_data_concept"> {
   return (input) => conceptData(input, deps)
 }

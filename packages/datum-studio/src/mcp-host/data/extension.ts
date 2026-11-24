@@ -61,15 +61,15 @@ import { dataQueryResult } from "./query-tool.ts"
 import { DATA_TOOL_LISTING, listedSchema } from "./tool-schemas.ts"
 
 /** Log source of the extension (the cores log under their own function names, prefixed the same way). */
-export const DATA_LOG_SOURCE = "datum-studio-host.data"
+const DATA_LOG_SOURCE = "datum-studio-host.data"
 
 /** Refusal detail keys that carry source or caller text (G-2c: samples, column; G-3b: sheetNames): fenced (R-G6). */
-export const DATA_UNTRUSTED_DETAIL_KEYS = ["samples", "column", "sheetNames"] as const
+const DATA_UNTRUSTED_DETAIL_KEYS = ["samples", "column", "sheetNames"] as const
 
 /** What the data tools read from the Studio store: the mission store (lookup, abbreviation decisions) and documents. */
 export type DataExtensionStore = { missions: Pick<MissionStore, "get" | "recordFinding"> } & DataCheckDocuments & Pick<ConflictFindingStore, "transaction">
 
-export interface DataExtensionOptions {
+interface DataExtensionOptions {
   /** The host's one data store (G-P2); start.ts passes the same instance to missionTools and the place wrapper. */
   host: DataStoreHost
   /** `queryClient(opts.queryBroker, { log })` (G-6b1). */
@@ -103,12 +103,13 @@ function issues(errors: ErrorObject[] | null | undefined) {
 }
 
 /** The full closed schema of `tool`: `SCHEMA_INVALID` (a store code, the mission envelope's refusal) with pointers. */
-export function assertDataInput(tool: DataToolName, input: unknown): void {
+function assertDataInput(tool: DataToolName, input: unknown): void {
   const v = VALIDATORS.get(tool)!
   if (!v(input)) throw new StoreError("SCHEMA_INVALID", "arguments do not match the tool input schema", { def: `${tool} input`, issues: issues(v.errors) })
 }
 
 /** A data refusal: the mission envelope, with source-text details only inside the untrusted fence (R-G6). */
+/** @internal test seam */
 export function dataRefusal(tool: string, e: DataToolError, args?: Record<string, unknown>): CallToolResult {
   const details: Record<string, unknown> = { ...e.details }
   const fenced: Record<string, unknown> = {}
@@ -161,7 +162,7 @@ function importResult(tool: string, out: DataImportOutput): CallToolResult {
 }
 
 /** The Indonesian sentence of a migrate reply (counts and names of the objects only, R-G11). */
-export function migrateSentence(r: MigrateResult): string {
+function migrateSentence(r: MigrateResult): string {
   const objects = r.objects.length > 0 ? ` (${r.objects.join(", ")})` : ""
   if (r.action === "applied") return `Migrasi ${r.id} diterapkan; ${r.objects.length} objek dibuat${objects}; versi skema ${r.schemaVersion}.`
   const lost = r.rowsLost ? `; ${r.rowsLost} baris dibuang` : ""

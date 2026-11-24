@@ -18,9 +18,11 @@ import { KEY_ROW_SEP, drawsSvgKeyRow, legendRows } from "./sheet";
 import { LATTICE_Y, MARKS, TRACK, pt2mm, role } from "./tokens";
 
 /** Band kinds. Draw order in the figure: title, drawing, notes, key, source (the drawing is not a band). */
+/** @internal test seam */
 export type BandKind = "title" | "notes" | "key" | "source";
 
 /** The bands in draw order (the drawing sits between `title` and `notes`). */
+/** @internal test seam */
 export const BAND_ORDER: readonly BandKind[] = Object.freeze(["title", "notes", "key", "source"] as const);
 
 /**
@@ -30,9 +32,11 @@ export const BAND_ORDER: readonly BandKind[] = Object.freeze(["title", "notes", 
 export type BandEscape = "pack" | "columns" | "wrap" | "grow" | "refuse";
 
 /** The full escape order (the key band). */
+/** @internal test seam */
 export const BAND_ESCAPE_ORDER: readonly BandEscape[] = Object.freeze(["pack", "columns", "wrap", "grow", "refuse"] as const);
 
 /** Escape order per band: title, notes and source skip `columns` (RC-18; spec F 2.5 last paragraph). */
+/** @internal test seam */
 export const BAND_ESCAPES: Readonly<Record<BandKind, readonly BandEscape[]>> = Object.freeze({
   title: Object.freeze(["pack", "wrap", "grow", "refuse"] as const),
   notes: Object.freeze(["pack", "wrap", "grow", "refuse"] as const),
@@ -44,8 +48,9 @@ export const BAND_ESCAPES: Readonly<Record<BandKind, readonly BandEscape[]>> = O
 export const BAND_OVERFLOW_CHECK = "DATUM-33-pita" as const;
 
 /** Why a band was refused (RC-18: `details.reason`). */
-export type BandRefusalReason = "entries" | "lines" | "word" | "height";
+type BandRefusalReason = "entries" | "lines" | "word" | "height";
 
+/** @internal test seam */
 export const BAND_REFUSAL_REASONS: readonly BandRefusalReason[] = Object.freeze(["entries", "lines", "word", "height"] as const);
 
 /** `details` of a `DATUM-33-pita` refusal (RC-18 final shape; REG's `details.band` is the subset). */
@@ -61,8 +66,10 @@ export interface BandRefusalDetails {
 }
 
 /** Title band line ceiling; equals `FOOT_MAX_LINES` (build/footwrap.ts) so no 1.3.6 caption that printed is refused. */
+/** @internal test seam */
 export const TITLE_MAX_LINES = 4;
 /** Key band line ceiling (guard against an unreadable key). */
+/** @internal test seam */
 export const KEY_MAX_LINES = 6;
 /** At most 7 distinct entries per key group: lines, boxes, symbols, marks (GD-02-12, manual p.22). */
 export const KEY_GROUP_MAX = 7;
@@ -82,6 +89,7 @@ export const KEY_ENTRY_GAP_MM = 6.3;
  * Measured corpus band geometry (02b section 3; samples 12.3, 18.2, 20.4, identical constants). These are visual
  * targets with a tolerance of one lattice row per band, NOT layout inputs: bands are whole lattice rows.
  */
+/** @internal test seam */
 export const CORPUS_BAND_MM = Object.freeze({
   titleBaseline: 2.68,
   titlePitch: 3.89,
@@ -107,7 +115,7 @@ export interface KeyCell {
 }
 
 /** A reserved band: whole lattice rows (`heightMm = lines * LATTICE_Y`). */
-export interface BandPlan {
+interface BandPlan {
   kind: BandKind;
   lines: number;
   heightMm: number;
@@ -258,7 +266,7 @@ export function keyLayoutNote(key: BandPlan | undefined): { checkId: "KEY_LAYOUT
 }
 
 /** The caption line of an `apparatus: "figure"` SVG: `<LABEL> <id>  <title>` (row 124). */
-export function figureCaptionText(spec: Pick<StudioDiagramV1, "id" | "title">, figureLabel?: string): string {
+function figureCaptionText(spec: Pick<StudioDiagramV1, "id" | "title">, figureLabel?: string): string {
   return `${figureLabel ?? BAND_DEFAULT_LABELS.figure} ${spec.id}  ${spec.title}`;
 }
 
@@ -296,7 +304,7 @@ function sourcesOf(s: Pick<StudioDiagramV1, "sources" | "source">): string[] {
  * The key rows the sheet prints (row 124/45: `legendRows`, worded by `keyRowText`) as text-only entries; [] when the
  * SVG draws no key (D-288: the page prints it, or there is no row).
  */
-export function printedKeyEntries(spec: Pick<StudioDiagramV1, "legend"> & { nodes?: readonly object[] }, keyRowText?: (row: string) => string): KeyEntry[] {
+function printedKeyEntries(spec: Pick<StudioDiagramV1, "legend"> & { nodes?: readonly object[] }, keyRowText?: (row: string) => string): KeyEntry[] {
   if (!drawsSvgKeyRow(spec)) return [];
   return legendRows(spec).map((row) => ({
     symbol: "",
@@ -314,6 +322,7 @@ export function printedKeyEntries(spec: Pick<StudioDiagramV1, "legend"> & { node
  * label worded by `keyRowText` as the text row is; [] when the SVG draws no key (D-288). Default of
  * `BandOptions.keyEntries`, so build and estimate reserve the same sampled key.
  */
+/** @internal test seam */
 export function sampledKeyEntries(
   spec: Pick<StudioDiagramV1, "legend"> & { nodes?: readonly object[]; edges?: readonly object[] },
   keyRowText?: (row: string) => string,
@@ -362,6 +371,7 @@ function keyFallbackApplies(o: BandOptions, err: unknown): err is DiagramOverCap
 }
 
 /** Notice code (REPORT) of a figure whose automatic default key rows were left out so the 1.3.6 key fits (W3F-3). */
+/** @internal test seam */
 export const KEY_DEFAULT_ROWS_DROPPED = "KEY_DEFAULT_ROWS_DROPPED" as const;
 
 /** The key rows 1.3.6 printed (`legendRows` 1.3.6: author rows plus library symbol rows), text-only. */

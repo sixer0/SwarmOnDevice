@@ -845,6 +845,7 @@ export const HATCH_STROKE_MM = 0.3;
 export const ACCENT_NODE_STROKE_MM = Math.round(STROKE_PRIMARY * 1.6 * 100) / 100;
 
 /** Row FX-5: outline weight of a box-like node (`nodeSvg`): `ACCENT_NODE_STROKE_MM` for the accent node, else primary. */
+/** @internal test seam */
 export function nodeOutlineStrokeMm(nd: Pick<SheetNode, "spec">): number {
   return nd.spec.class?.accent ? ACCENT_NODE_STROKE_MM : STROKE_PRIMARY;
 }
@@ -854,6 +855,7 @@ export function nodeOutlineStrokeMm(nd: Pick<SheetNode, "spec">): number {
  * prints the subject label at 600 (datum_diagram.py and Gambar 12.3: the Switch Inti label is semibold); every other
  * node label stays at the caption weight (400).
  */
+/** @internal test seam */
 export const SUBJECT_LABEL_WEIGHT = 600;
 
 /**
@@ -862,6 +864,7 @@ export const SUBJECT_LABEL_WEIGHT = 600;
  * line, measured semibold, still fits the width the planner allows a 400 line (`fitsOneLine`: inner + half the caption
  * pad). Otherwise the label keeps 400 (the outline still marks the subject), so a bold label never runs out of its box.
  */
+/** @internal test seam */
 export function nodeLabelWeight(nd: Pick<SheetNode, "spec" | "w" | "h">, lines: ReadonlyArray<string>): number | undefined {
   if (!nd.spec.class?.accent) return undefined;
   const pt = role("caption").size;

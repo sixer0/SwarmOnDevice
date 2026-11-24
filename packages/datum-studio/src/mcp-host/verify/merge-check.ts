@@ -32,20 +32,23 @@
  */
 import { StoreError } from "../../store/errors.ts"
 
+/** @internal test seam */
 export const MERGE_CHECK_TOKEN = "merge-check" as const
+/** @internal test seam */
 export const CLOSING_CHAPTERS_TOKEN = "closing-chapters" as const
+/** @internal test seam */
 export const CLOSING_CHAPTER_TERMS = ["RENCANA IMPLEMENTASI", "SPESIFIKASI"] as const
 
-export type MergeCheckRule = "MC-1" | "MC-2" | "MC-3" | "MC-4"
-export interface MergeCheckFinding {
+type MergeCheckRule = "MC-1" | "MC-2" | "MC-3" | "MC-4"
+interface MergeCheckFinding {
   chapter: string
   rule: MergeCheckRule
 }
-export interface MergeCheckOptions {
+interface MergeCheckOptions {
   /** Apply MC-4 (row `checks` contain `closing-chapters`). Default false. */
   closingChapters?: boolean
 }
-export type MergeCheckResult =
+type MergeCheckResult =
   | { ok: true; chapters: [] }
   | { ok: false; code: "CHAPTER_INCOMPLETE"; chapters: MergeCheckFinding[] }
 
@@ -58,6 +61,7 @@ const ANNEX_TITLE_RE = /^(LAMPIRAN|ANNEX|APPENDIX)\b/
 // ── Row checks tokens (RC-6) ─────────────────────────────────────────────────────────────────────────────
 
 /** Tokens of a row's free-text `checks` field: split on whitespace, comma, semicolon or bar; lower-cased. */
+/** @internal test seam */
 export function checksTokens(checks: string | null | undefined): Set<string> {
   if (typeof checks !== "string") return new Set()
   return new Set(
@@ -98,7 +102,7 @@ export function inlineText(v: unknown): string | null {
  * Removes a leading chapter number: optional "BAB"/"CHAPTER", then an arabic numeral, or a roman numeral that is
  * either after "BAB"/"CHAPTER" or followed by `.`/`:`/`)` (so a title word such as "DI" or "CIVIL" is kept).
  */
-export function stripChapterNumber(title: string): string {
+function stripChapterNumber(title: string): string {
   const t = title.trim()
   const out = t
     .replace(/^(?:(?:BAB|CHAPTER)\s+)?\d+(?:\.\d+)*(?=[\s.:)\-–—]|$)[\s.:)\-–—]*/i, "")
@@ -108,6 +112,7 @@ export function stripChapterNumber(title: string): string {
 }
 
 /** Upper-cased chapter title with the leading number removed and inner whitespace folded. */
+/** @internal test seam */
 export function chapterTerm(title: string): string {
   return stripChapterNumber(title).replace(/\s+/g, " ").toUpperCase()
 }
@@ -242,6 +247,7 @@ export function chapterIncompleteError(chapters: MergeCheckFinding[]): StoreErro
 }
 
 /** Convenience for the done gate (row 146): throws CHAPTER_INCOMPLETE when the row's checks ask and the document fails. */
+/** @internal test seam */
 export function assertMergeCheck(document: unknown, checks: string | null | undefined): void {
   const trigger = mergeCheckTrigger(checks)
   if (!trigger.mergeCheck) return

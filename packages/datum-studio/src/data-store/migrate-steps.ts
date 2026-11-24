@@ -50,10 +50,11 @@ import { checkName, checkNameForType, parseConceptId, quoteIdentifier } from "./
 import type { DataMigrationStep } from "./types.ts"
 
 /** Mandatory columns of every `ent_` table besides the natural key (register 3.3). A key attribute may not take one. */
+/** @internal test seam */
 export const ENTITY_MANDATORY_COLUMNS = ["id", "source_ref", "mission", "mission_row", "created_at", "updated_at", "status"] as const
 
 /** Columns of every `rel_` table besides `<a>_id` and `<b>_id` (register 3.2). */
-export const RELATION_COLUMNS = ["id", "role", "source_ref", "mission", "mission_row", "created_at", "updated_at", "status"] as const
+const RELATION_COLUMNS = ["id", "role", "source_ref", "mission", "mission_row", "created_at", "updated_at", "status"] as const
 
 /** Tables a `createView` select may read (spec 3.5): the mapped layer only. `src_` is `DATA_VIEW_READS_RAW`. */
 export function viewMayRead(table: string): "yes" | "raw" | "no" {
@@ -83,7 +84,7 @@ const STATUS_COL = `"status" TEXT NOT NULL DEFAULT 'active' CHECK ("status" IN (
  * SQLite column type (and check) of a concept type (register 4 "concept types"). Used for natural-key columns here
  * and for promoted columns by G-4b.
  */
-export function conceptColumnSql(column: string, type: string, notNull: boolean): { sql: string; references?: string } {
+function conceptColumnSql(column: string, type: string, notNull: boolean): { sql: string; references?: string } {
   const c = q(column)
   const nn = notNull ? " NOT NULL" : ""
   if (type === "integer") return { sql: `${c} INTEGER${nn}` }
@@ -105,7 +106,7 @@ export function conceptColumnSql(column: string, type: string, notNull: boolean)
 
 // ---- planning state ----
 
-export interface ConceptRow {
+interface ConceptRow {
   id: string
   entity: string
   attribute: string
@@ -117,7 +118,7 @@ export interface ConceptRow {
 }
 
 /** What a step may look at: the file as it is, plus what earlier steps of the same migration create. */
-export interface PlanState {
+interface PlanState {
   /** Names of every schema object of the file (tables, views, indexes, triggers). */
   objects: Set<string>
   /** Columns of each `ent_` / `rel_` table: read from the file on first use, set for tables created by this migration. */
@@ -131,7 +132,7 @@ export interface PlanState {
   migration?: { id: string; at: string }
 }
 
-export interface MetaTableEntry {
+interface MetaTableEntry {
   name: string
   kind: "entity" | "relation" | "view"
   description: string
@@ -514,7 +515,7 @@ function promote(state: PlanState, s: Extract<DataMigrationStep, { step: "promot
 /**
  * The builder of each step kind. `promote` is G-4b's (writer 2 of 2).
  */
-export const STEP_BUILDERS: Partial<Record<DataMigrationStep["step"], (state: PlanState, step: never, index: number) => PlannedStep>> = {
+const STEP_BUILDERS: Partial<Record<DataMigrationStep["step"], (state: PlanState, step: never, index: number) => PlannedStep>> = {
   createEntity: createEntity as (state: PlanState, step: never, index: number) => PlannedStep,
   createRelation: createRelation as (state: PlanState, step: never, index: number) => PlannedStep,
   createView: createView as (state: PlanState, step: never, index: number) => PlannedStep,

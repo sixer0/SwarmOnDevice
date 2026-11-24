@@ -43,6 +43,7 @@ export const D0001_ID = "D0001_data_init"
 export const D0001_USER_VERSION = 1
 
 /** Register 3.1, in register order (rows 1-18; row 19 `meta_obsolete` by C113, register revision 3). */
+/** @internal test seam */
 export const DATA_FIXED_TABLES = [
   "attr_value",
   "meta_source",
@@ -64,7 +65,7 @@ export const DATA_FIXED_TABLES = [
   "meta_check_run",
   "meta_obsolete",
 ] as const
-export type DataFixedTable = (typeof DATA_FIXED_TABLES)[number]
+type DataFixedTable = (typeof DATA_FIXED_TABLES)[number]
 
 /** The trigger that refuses DELETE on a fixed table (R-G8; spec line 228, delta abbreviation section 4). */
 export function noDeleteTriggerName(table: string): string {

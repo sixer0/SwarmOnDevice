@@ -64,22 +64,24 @@ import { DATA_SYSTEM_MIGRATIONS } from "./system-migrations.ts"
 import type { DataMigrationInput, DataRevertInput } from "./types.ts"
 
 /** Register 4 "project migration": `P0001_<name>`. */
-export const PROJECT_MIGRATION_ID_PATTERN = /^P(\d{4})_([a-z][a-z0-9]*(?:_[a-z0-9]+)*)$/
+const PROJECT_MIGRATION_ID_PATTERN = /^P(\d{4})_([a-z][a-z0-9]*(?:_[a-z0-9]+)*)$/
 
 /**
  * Runner `seq` of project migration n is this base plus n, so system migrations (`seq` 1..n, compiled) and project
  * migrations never share a number and the runner's newest-first order is the project order.
  */
-export const PROJECT_MIGRATION_SEQ_BASE = 1000
+const PROJECT_MIGRATION_SEQ_BASE = 1000
 
 /** Register 6 "Backups": `docs/00_register/data/backups/project-<migration id>.sqlite`. */
 export const BACKUP_DIR_NAME = "backups"
 const BACKUP_FILE = /^project-P\d{4}_[a-z0-9_]+\.sqlite$/
 
+/** @internal test seam */
 export function backupFileName(id: string): string {
   return `project-${id}.sqlite`
 }
 
+/** @internal test seam */
 export interface MigrateContext {
   mission: string
   /** The running row of the call (`mission_row`). */
@@ -117,6 +119,7 @@ const iso = (ms: number) => new Date(ms).toISOString()
 const shortMessage = (e: unknown) => String((e as { message?: unknown })?.message ?? e).slice(0, 200)
 
 /** sha256 of the stored migration SQL (`meta_migration.sha256`): canonical JSON of up, down and loss. */
+/** @internal test seam */
 export function migrationSha256(up: string, down: string, downLoss: string | null): string {
   return createHash("sha256").update(JSON.stringify({ up, down, downLoss })).digest("hex")
 }
@@ -406,7 +409,7 @@ function checkBackup(file: string): boolean {
  * of the same id), then keep the newest `DATA_BACKUPS_KEPT`. Returns the absolute path. Refuses with
  * `DATA_MIGRATION_FAILED` (`reason: "backup"`) when any of it fails; the temporary file is removed.
  */
-export function writeBackup(db: SqliteDb, p: DataPath, id: string): string {
+function writeBackup(db: SqliteDb, p: DataPath, id: string): string {
   const dir = ensureBackupDir(p)
   const target = path.join(dir, backupFileName(id))
   const existing = lstatSync(target, { throwIfNoEntry: false })

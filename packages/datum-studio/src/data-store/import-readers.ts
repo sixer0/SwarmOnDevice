@@ -34,13 +34,13 @@ export interface ImportTable {
   formulas?: { count: number; withoutValue: number }
 }
 
-export interface ImportRow {
+interface ImportRow {
   sourceRow: number
   cells: (string | null)[]
 }
 
 /** What the reader needs besides the bytes (spec 3.2 inputs, already defaulted by the caller). */
-export interface ReadOptions {
+interface ReadOptions {
   format: ImportFormat
   encoding: ImportEncoding
   /** 1-based header row: CSV counts records; XLSX is the sheet's row number as Excel shows it. */
@@ -170,7 +170,7 @@ function requireHeader(header: string[] | undefined, what: string): string[] {
 const CSV_DELIMITERS = [",", ";", "\t", "|"] as const
 
 /** The delimiter used most often outside quotes on the header line; ties go to the earlier candidate. */
-export function sniffDelimiter(line: string): string {
+function sniffDelimiter(line: string): string {
   let best: string = ","
   let bestCount = 0
   for (const d of CSV_DELIMITERS) {
@@ -253,7 +253,7 @@ function* csvRecords(text: string, delimiter: string): Generator<{ line: number;
   }
 }
 
-export function readCsv(text: string, opts: ReadOptions, caps: ReadCaps = IMPORT_CAPS): ImportTable {
+function readCsv(text: string, opts: ReadOptions, caps: ReadCaps = IMPORT_CAPS): ImportTable {
   const guard = new CapGuard(caps)
   // the delimiter is sniffed on the header line (headerRow counts records; before the header, lines are close enough)
   const lines = text.split(/\r\n|\n|\r/, opts.headerRow + 1)
@@ -282,7 +282,7 @@ const SEPARATOR_CELL = /^:?-+:?$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 
 /** GFM row cells: one outer pipe each side removed, split on unescaped pipes, `\|` -> `|`, trimmed. */
-export function splitPipeRow(line: string): string[] {
+function splitPipeRow(line: string): string[] {
   let s = line.trim()
   if (s.startsWith("|")) s = s.slice(1)
   if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1)
@@ -311,7 +311,7 @@ function isSeparator(line: string, width: number): boolean {
 }
 
 /** Table `tableIndex` (1-based) of a Markdown text; tables inside fenced code blocks are not counted. */
-export function readMarkdown(text: string, opts: ReadOptions, caps: ReadCaps = IMPORT_CAPS): ImportTable {
+function readMarkdown(text: string, opts: ReadOptions, caps: ReadCaps = IMPORT_CAPS): ImportTable {
   const guard = new CapGuard(caps)
   const lines = text.split(/\r\n|\n|\r/)
   let fence: string | null = null
@@ -353,7 +353,7 @@ export function readMarkdown(text: string, opts: ReadOptions, caps: ReadCaps = I
 // ---- JSON (array of objects, one level flattened) ----
 
 /** RFC 6901 pointer into a parsed document; own properties only. */
-export function resolvePointer(doc: unknown, pointer: string): unknown {
+function resolvePointer(doc: unknown, pointer: string): unknown {
   if (pointer === "") return doc
   if (!pointer.startsWith("/")) throw formatError("json-pointer", `jsonPointer must be "" or start with "/" (RFC 6901).`)
   let cur: unknown = doc
@@ -484,7 +484,7 @@ function xlsxHeader(H: number, merges: readonly XlsxMerge[], kept: ReadonlyMap<n
  * skipped, `sourceRow` is the sheet row number, rows without any value are skipped, data cells are as read (a merged
  * section row keeps its text in its first cell only). Caps as the text formats, plus the XLSX caps (#20).
  */
-export function readXlsx(bytes: Uint8Array, opts: ReadOptions, caps: ReadCaps = IMPORT_CAPS): ImportTable {
+function readXlsx(bytes: Uint8Array, opts: ReadOptions, caps: ReadCaps = IMPORT_CAPS): ImportTable {
   const guard = new CapGuard(caps)
   const H = opts.headerRow
   let merges: readonly XlsxMerge[] = []

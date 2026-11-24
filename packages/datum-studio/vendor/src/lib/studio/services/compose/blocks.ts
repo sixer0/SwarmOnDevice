@@ -314,7 +314,7 @@ function derivation(b: DerivationV2, pid: string, ctx: BlockCtx): DerivationBloc
  * - `unnumbered: true`: the block has no figure label (no caption, or outside a numbered chapter); `id` is then the
  *   internal placeholder `UNNUMBERED_FIGURE_ID`, never "Gambar 0.0". Row 88 refuses such a figure at render with DATUM-30.
  */
-export interface DiagramComposeSignals {
+interface DiagramComposeSignals {
   titleSource?: "caption";
   unnumbered?: boolean;
 }
@@ -326,6 +326,7 @@ export interface DiagramComposeSignals {
  * the number does not END in digits, so the stand-alone figure (`figureNumberOf`, figure-preview-figure.ts) finds no
  * number in it and refuses as for any label-less block, instead of printing "GAMBAR 0.0".
  */
+/** @internal test seam */
 export const UNNUMBERED_FIGURE_ID = "0.0-tanpa-nomor";
 
 /**
@@ -336,6 +337,7 @@ export const UNNUMBERED_FIGURE_ID = "0.0-tanpa-nomor";
  * figure's job error and FIGURE_PREPARE_FAILED marker, as for any other figure refusal. The figure preview route
  * does not call it: a preview of an unnumbered block still draws (C24).
  */
+/** @internal test seam */
 export const UNNUMBERED_FIGURE_REASON =
   "gambar tanpa nomor: beri gambar nomor/label dengan menulis caption pada blok di dalam bab atau lampiran bernomor";
 

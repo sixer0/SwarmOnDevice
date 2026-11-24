@@ -265,6 +265,7 @@ export function keyRowXml(keyRowIn: FigureCommon["keyRow"], ctx: RenderContext, 
 /** Job log code: a key entry whose sample cannot be drawn in Word is printed as text only (spec F 5, risk R6). */
 export const KEY_SAMPLE_TEXT_ONLY = "KEY_SAMPLE_TEXT_ONLY" as const;
 /** Sample picture height (spec F 5: a 6 x 3 mm picture); row 123-C: the core value (core/key-sample.ts). */
+/** @internal test seam */
 export const KEY_SAMPLE_HEIGHT_MM = KEY_SAMPLE_H_MM;
 /**
  * Vertical position of the sample run, half-points (-3 = 1.5 pt down). The key row has an exact 9 pt line
@@ -276,6 +277,7 @@ const KEY_SAMPLE_POSITION_HALF_PT = -3;
 const KEY_SAMPLE_SS = 4;
 
 /** The key entry fields the page reads (spec F 5.1 carrier `keyEntries: Array<{ symbol, sample, label }>`). */
+/** @internal test seam */
 export type PageKeyEntry = Pick<KeyEntry, "symbol" | "sample" | "label">;
 
 /**
@@ -374,6 +376,7 @@ function samplePaints(sample: KeySample): Paint[] | undefined {
  * token, row 165C vector hatch), painted directly: the DOCX renderer is synchronous and has no SVG rasteriser.
  * undefined = the sample is not a line or a box (a library glyph, or `none`), or its style is unknown.
  */
+/** @internal test seam */
 export function keySamplePng(sample: KeySample, dpi: number): Uint8Array | undefined {
   const paints = samplePaints(sample);
   if (!paints || !(dpi > 0)) return undefined;
@@ -423,7 +426,7 @@ export function keySamplePng(sample: KeySample, dpi: number): Uint8Array | undef
  *   `KEY_SAMPLE_TEXT_ONLY` naming those entries;
  * - `none` (text-only entry by design: legacy string row, unknown or unused symbol): the label only, no warning.
  */
-export function keyEntriesRowXml(
+function keyEntriesRowXml(
   entries: readonly PageKeyEntry[],
   block: Pick<NormBlock, "ordinal" | "address">,
   ctx: RenderContext,

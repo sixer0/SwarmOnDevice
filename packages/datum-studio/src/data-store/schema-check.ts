@@ -35,7 +35,7 @@ import { openSqlite } from "#sqlite"
 import type { SqliteDb } from "../store/driver-types.ts"
 import { D0001_ID, D0001_SQL, noDeleteTriggerName } from "./d0001-data-init.ts"
 
-export interface SchemaObject {
+interface SchemaObject {
   type: string
   name: string
   tbl_name: string
@@ -58,6 +58,7 @@ interface Expect {
 const key = (type: string, name: string) => `${type}\u0000${name.toLowerCase()}`
 
 /** The no-DELETE trigger text of an `ent_` / `rel_` table (migrate-steps.ts) as `sqlite_master` stores it. */
+/** @internal test seam */
 export function noDeleteTriggerSql(table: string, kind: "entity" | "import"): string {
   const message = kind === "import" ? `no delete on ${table}: rows are kept; a re-import marks older rows obsolete` : `no delete on ${table}: rows are kept; retire a row through its status instead`
   return `CREATE TRIGGER "${noDeleteTriggerName(table)}" BEFORE DELETE ON "${table}" BEGIN SELECT RAISE(ABORT, '${message.replaceAll("'", "''")}'); END`
@@ -71,7 +72,7 @@ function recordSha256(up: string, down: string, downLoss: string | null): string
 let fixedCache: SchemaObject[] | undefined
 
 /** D0001's objects as SQLite stores them: D0001 replayed once on an in-memory database. */
-export function d0001Objects(): SchemaObject[] {
+function d0001Objects(): SchemaObject[] {
   if (fixedCache) return fixedCache
   const mem = openSqlite(":memory:")
   try {
@@ -92,6 +93,7 @@ const AUTOINDEX = /^sqlite_autoindex_(.+)_\d+$/
 const SQLITE_TABLES = new Set(["sqlite_sequence", "sqlite_stat1", "sqlite_stat2", "sqlite_stat3", "sqlite_stat4"])
 
 /** The objects one project migration's stored up SQL creates (rule 3 of the module comment). */
+/** @internal test seam */
 export function projectMigrationObjects(upSql: string): { type: string; name: string; tbl: string; sql?: string }[] {
   const out: { type: string; name: string; tbl: string; sql?: string }[] = []
   for (const m of upSql.matchAll(TABLE_LINE)) if (/^(ent|rel)_/.test(m[1]!)) out.push({ type: "table", name: m[1]!, tbl: m[1]! })

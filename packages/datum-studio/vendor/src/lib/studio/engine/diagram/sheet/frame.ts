@@ -25,35 +25,37 @@ import { FACES, INTERIOR } from "../core/tokens";
 export type SheetSize = DiagramFramedSheet["size"];
 
 /** Paper size, landscape, in mm. */
-export const SHEET_PAPER_MM: Readonly<Record<SheetSize, { readonly width: number; readonly height: number }>> =
+const SHEET_PAPER_MM: Readonly<Record<SheetSize, { readonly width: number; readonly height: number }>> =
   Object.freeze({
     A3: Object.freeze({ width: 420, height: 297 }),
     A1: Object.freeze({ width: 841, height: 594 }),
   });
 
 /** Zone grid: number columns x letter rows. */
-export const SHEET_ZONES: Readonly<Record<SheetSize, { readonly cols: number; readonly rows: number }>> = Object.freeze({
+const SHEET_ZONES: Readonly<Record<SheetSize, { readonly cols: number; readonly rows: number }>> = Object.freeze({
   A3: Object.freeze({ cols: 8, rows: 6 }),
   A1: Object.freeze({ cols: 16, rows: 12 }),
 });
 
 /** Upper bound of the figure scale on the sheet (spec F 11, F9a). */
+/** @internal test seam */
 export const SHEET_SCALE_MAX: Readonly<Record<SheetSize, number>> = Object.freeze({ A3: 1.414, A1: 2.0 });
 
 /** Smallest text height allowed after scaling, mm (GD-06-16/17). */
 export const SHEET_TEXT_MIN_MM: Readonly<Record<SheetSize, number>> = Object.freeze({ A3: 2.5, A1: 3.5 });
 
 /** Zone track width on every side; the frame sits on its inside edge (prior art MARGIN 5.0). */
+/** @internal test seam */
 export const SHEET_MARGIN_MM = 5.0;
 /** Gap from the frame to the drawing area (prior art PAD 2.0). */
 export const SHEET_PAD_MM = 2.0;
 /** Frame stroke (prior art and sample 21.5). */
-export const SHEET_FRAME_STROKE_MM = 0.5;
+const SHEET_FRAME_STROKE_MM = 0.5;
 /** Zone boundary tick: length (in the track, outward from the frame) and stroke (sample 21.5). */
-export const SHEET_TICK_MM = 1.2;
-export const SHEET_TICK_STROKE_MM = 0.25;
+const SHEET_TICK_MM = 1.2;
+const SHEET_TICK_STROKE_MM = 0.25;
 /** Zone label size: 6 pt (sample 21.5 font-size 2.117). */
-export const SHEET_ZONE_LABEL_MM = (6 * 25.4) / 72;
+const SHEET_ZONE_LABEL_MM = (6 * 25.4) / 72;
 
 /** checkId of a sheet refusal (wire code `FIGURE_OVER_CAPACITY`). */
 export const SHEET_OVERFLOW_CHECK = "DATUM-37-lembar" as const;
@@ -67,7 +69,7 @@ export interface SheetRect {
   height: number;
 }
 
-export interface SheetFrameOptions {
+interface SheetFrameOptions {
   /** mm taken from the bottom of the drawing area (the title block of row 90). Default 0. */
   reserveBottomMm?: number;
 }

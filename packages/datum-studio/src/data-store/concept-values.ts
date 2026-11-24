@@ -32,8 +32,8 @@ import { quoteIdentifier, normaliseUnit, UNIT_ALIASES, UNIT_NAME_TOKENS } from "
 import type { DataConceptTransform } from "./types.ts"
 
 /** Failing values listed in a `DATA_MAP_TYPE` refusal, and the characters kept of each. */
-export const MAP_TYPE_SAMPLES_SHOWN = 5
-export const MAP_TYPE_SAMPLE_TEXT_MAX = 40
+const MAP_TYPE_SAMPLES_SHOWN = 5
+const MAP_TYPE_SAMPLE_TEXT_MAX = 40
 
 // ---- units ----
 
@@ -58,6 +58,7 @@ function knownUnit(token: string, conceptUnit: string | null): boolean {
 }
 
 /** The unit a source label names: the text in its last `(...)` or `[...]`, else its last word; known units only. */
+/** @internal test seam */
 export function unitOfLabel(label: string, conceptUnit: string | null): string | undefined {
   const text = String(label ?? "")
   const bracket = /[([]([^()[\]]*)[)\]][^()[\]]*$/.exec(text)
@@ -77,7 +78,7 @@ export function unitOfLabel(label: string, conceptUnit: string | null): string |
 
 // ---- numbers ----
 
-export interface NumberText {
+interface NumberText {
   value: number
   /** A unit written before or after the number ("Rp 15.000", "12 kg", "12%"), as written. */
   unit?: string
@@ -86,6 +87,7 @@ export interface NumberText {
 const NUMBER_BODY = /^[+-]?[0-9][0-9., ]*$/
 
 /** The numeric part of a number text (see the module comment for the separator rule); null when it does not read. */
+/** @internal test seam */
 export function parseNumberBody(body: string): number | null {
   const t = body.trim()
   if (!NUMBER_BODY.test(t)) return null
@@ -129,6 +131,7 @@ export function parseNumberBody(body: string): number | null {
 }
 
 /** A number with an optional unit before or after it; null when it does not read. */
+/** @internal test seam */
 export function parseNumberText(raw: string, conceptUnit: string | null = null): NumberText | null {
   const t = String(raw).trim()
   if (t.length === 0) return null
@@ -152,7 +155,7 @@ export function parseNumberText(raw: string, conceptUnit: string | null = null):
 const DATE_TOKENS = /YYYY|YY|MM|M|DD|D|HH|H|mm|ss|[-/.: T]/g
 
 /** The regex of a `dateFormat`, or null when the format holds anything but the tokens and separators. */
-export function dateFormatRegex(format: string): { re: RegExp; fields: string[] } | null {
+function dateFormatRegex(format: string): { re: RegExp; fields: string[] } | null {
   const parts = String(format).match(DATE_TOKENS) ?? []
   if (parts.join("") !== format || parts.length === 0) return null
   const fields: string[] = []
@@ -176,6 +179,7 @@ const ISO_DATE = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/
 const ISO_DATETIME = /^([0-9]{4})-([0-9]{2})-([0-9]{2})[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]{1,9})?)?(Z|[+-][0-9]{2}:?[0-9]{2})?$/
 
 /** A date (`YYYY-MM-DD`) or datetime (`YYYY-MM-DDTHH:MM:SS`) text; null when it does not read. */
+/** @internal test seam */
 export function parseDateText(raw: string, kind: "date" | "datetime", dateFormat?: string): string | null {
   const t = String(raw).trim()
   let y: number, mo: number, d: number
@@ -280,7 +284,7 @@ export interface MapTarget {
   transform?: DataConceptTransform
 }
 
-export interface MapCheckResult {
+interface MapCheckResult {
   sampled: number
   /** Source units found (as written), empty when none. */
   sourceUnits: string[]
@@ -298,7 +302,7 @@ function typeRefusal(t: MapTarget, reason: string, message: string, extra: Recor
 const NUMERIC = new Set(["integer", "number", "money"])
 
 /** `transform` against the concept type (before any value is read). */
-export function checkTransformFits(t: MapTarget): void {
+function checkTransformFits(t: MapTarget): void {
   const tr = t.transform
   if (!tr) return
   const where = `Map ${t.dataset}.${t.column} -> ${t.concept} (${t.type})`

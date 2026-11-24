@@ -116,6 +116,7 @@ export type ProjectFileWire = {
 }
 
 /** Row 123-D (SEC-4): the largest project copy the listing re-hashes; a larger one is `unchecked` (never shown Verified). */
+/** @internal test seam */
 export const PROJECT_COPY_REHASH_MAX_BYTES = 64 * 1024 * 1024
 const REHASH_CACHE_MAX = 1024
 /** abs path -> sha256 of the bytes seen at (size, mtime, ctime, inode); any write changes the key, so it is re-hashed. */

@@ -306,7 +306,12 @@ const ROWS: Array<[string, string, string, J]> = [
   ["3.1", "V D17, D18 dash", "dash", grid([e("a", "b", "putus", "data", { dash: "dashed" }), e("c", "d", "titik", "data", { dash: "dotted" })])],
   ["3.1", "V D17, D18 weight", "weight", grid([e("a", "b", "tebal", "data", { weight: "thick" }), e("c", "d", "tipis", "data", { weight: "thin" })])],
   ["3.1", "V D19 label_at", "label_at", grid([e("a", "c", "tengah", "data", { label_at: "middle" }), e("b", "d", "akhir", "data", { label_at: "end" })])],
-  ["3.1", "V D10-D12 jumps", "jumps", grid([e("a", "d", "satu", "data"), e("b", "c", "dua", "control")], { jumps: "off" })],
+  // Swarm 1.3.7 G-V2F F-4 (C126, I-4): the example was a -> d and b -> c, routed as two Z shapes whose verticals meet end
+  // to end on x = col 2 and x = col 0 (0.6 mm overlap): one straight line b -> d and a -> c to the reader, the F119-1
+  // picture FX-4's GEOM_EDGE_SHARED exists to report (the same geometry with jumps on or off; no crossing, no hop arc,
+  // so not a jumps false positive). The skill says crossings are defects and nodes are rearranged first, so the
+  // example keeps the spec-level field with two connectors that have their own lanes.
+  ["3.1", "V D10-D12 jumps", "jumps", grid([e("a", "c", "satu", "data"), e("b", "d", "dua", "control")], { jumps: "off" })],
 ]
 
 function uses(spec: J, what: string): boolean {

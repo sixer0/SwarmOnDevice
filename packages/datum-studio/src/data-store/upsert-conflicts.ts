@@ -46,10 +46,10 @@ import type { DifferingValue, UpsertConflictHooks, UpsertWriteContext } from "./
 import { fromAttr, fromColumn, sameValue, sourceOfRef, toColumn, type TypedValue } from "./upsert-values.ts"
 
 /** Register 4 "conflict" id. */
-export const CONFLICT_ID_PATTERN = /^CF-[0-9]{6}$/
+const CONFLICT_ID_PATTERN = /^CF-[0-9]{6}$/
 /** Notes written on the two sides of a resolved conflict (`attr_value.note`, newest first). */
-export const KEPT_NOTE_PREFIX = "kept:"
-export const REJECTED_NOTE_PREFIX = "rejected:"
+const KEPT_NOTE_PREFIX = "kept:"
+const REJECTED_NOTE_PREFIX = "rejected:"
 /** Characters kept of a resolve `reason` (as an `obsolete` reason). */
 export const RESOLVE_REASON_MAX = 500
 /** Characters of `keep` (an `attr_value` id or an entity row id). */
