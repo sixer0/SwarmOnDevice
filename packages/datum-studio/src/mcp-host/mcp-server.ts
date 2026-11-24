@@ -15,6 +15,7 @@ import { McpToolError, REAL_NODE_FS, redactSecret, type NodeFs } from "../../ven
 import { createStudioMcpServer } from "../../vendor/scripts/studio/mcp/server"
 import { executeTool, McpSession, newCallId, TOOLS, type ToolDef } from "../../vendor/scripts/studio/mcp/tools"
 import { MISSION_GUIDE_NAME, MISSION_GUIDE_URI, missionGuideText } from "./mission/mission-guide.ts"
+import { DATA_GUIDE_NAME, DATA_GUIDE_TOOL, DATA_GUIDE_URI, dataGuideText } from "./data/data-guide.ts"
 import { DIAGRAM_CAPACITY_NAME, DIAGRAM_CAPACITY_URI, capacityGuideText } from "./capacity-guide.ts"
 import { DIAGRAM_GUIDE_NAME, DIAGRAM_GUIDE_URI, DIAGRAM_VISIO_GUIDE_NAME, DIAGRAM_VISIO_GUIDE_URI, diagramGuideText, diagramVisioGuideText } from "./diagram-guide.ts"
 import { ASSET_TOOL_NAME, assetHostExtension } from "./asset-tool.ts"
@@ -114,7 +115,9 @@ export function createHostMcpServer(deps: HostServerDeps): Server {
   // Row 178: the diagram block guide, listed and readable while a figure tool (studio_figure_preview) is active.
   const missionOn = active.extensions.some((e) => e.name === "studio_mission_create")
   const figureOn = active.vendored.some((t) => t.name === "studio_figure_preview")
-  if (missionOn || figureOn) {
+  // 1.3.7 G-9b: the data guide, listed and readable while studio_data_open is active (register G rev 2 section 1).
+  const dataOn = active.extensions.some((e) => e.name === DATA_GUIDE_TOOL)
+  if (missionOn || figureOn || dataOn) {
     type Handler = (req: unknown, extra: unknown) => Promise<Record<string, unknown>>
     const handlers = (server as unknown as { _requestHandlers?: Map<string, Handler> })._requestHandlers
     const vendoredList = handlers?.get("resources/list")
@@ -127,6 +130,7 @@ export function createHostMcpServer(deps: HostServerDeps): Server {
     if (figureOn) guides.push({ uri: DIAGRAM_VISIO_GUIDE_URI, name: DIAGRAM_VISIO_GUIDE_NAME, title: "Diagram Visio fields", description: "Basic Flowchart, Cross-Functional and BPMN Basic shape sets; lanes, phases, pools; connector route, glue, via, arrowheads, dash, weight, label_at, jumps.", mimeType: "text/markdown", text: diagramVisioGuideText })
     // Swarm 1.3.3 row 37 (ST-1 item 5, C13): the capacity table per family and width, beside the diagram guide.
     if (figureOn) guides.push({ uri: DIAGRAM_CAPACITY_URI, name: DIAGRAM_CAPACITY_NAME, title: "Diagram capacity", description: "How many nodes, tiers, ranks or rows each diagram family holds at 128 mm (text) and 166 mm (full), and the refusal above the limit.", mimeType: "text/markdown", text: capacityGuideText })
+    if (dataOn) guides.push({ uri: DATA_GUIDE_URI, name: DATA_GUIDE_NAME, title: "Project database tools", description: "Call order of the studio_data_* tools, migration step fields, evidence tokens to cite, and one fix line per DATA_ refusal and check finding.", mimeType: "text/markdown", text: dataGuideText })
     server.setRequestHandler(ListResourcesRequestSchema, async (req, extra) => {
       const base = await vendoredList(req, extra)
       return { ...base, resources: [...((base.resources as unknown[]) ?? []), ...guides.map(({ text: _t, ...r }) => r)] }

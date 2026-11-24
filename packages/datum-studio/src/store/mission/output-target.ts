@@ -16,16 +16,26 @@
  *        reported as F1L).
  * - F2   this row's docKey `row-<rowId>-<name>` (`ROW_DELIVERABLE_KEY`).
  * - F3   a Studio document id (`^[a-z0-9]{25}$`) or another row's docKey `row-<R>-<name>`.
+ * - F4   (1.3.7 G-14b, U16/U17, collection delta 3.2) a project-database record: `data:import:I-NNNNNN`,
+ *        `data:upsert:U-NNNNNN`, `data:Q-NNNN#<16 hex>` or `data:v_<purpose>#<16 hex>`. Whether the record exists, is
+ *        this row's and is newer than the row start is decided at done from the database (output-gate.ts).
  * A path into another mission's docs or deliverables folder is never a target (O5 of the enterprise-mission audit).
  */
 
-/** Forms of SB1 2.3 plus F1R (RC-16). */
-export type OutputForm = "F1" | "F1R" | "F1L" | "F2" | "F3"
+/** Forms of SB1 2.3 plus F1R (RC-16) and F4 (G-14b). */
+export type OutputForm = "F1" | "F1R" | "F1L" | "F2" | "F3" | "F4"
+
+/** The project-database record an F4 token names (collection delta 3.2). `hash` = the first 16 hex of `result_sha256`. */
+export type DataEvidenceRef =
+  | { kind: "import"; id: string }
+  | { kind: "upsert"; id: string }
+  | { kind: "query"; queryId: string; hash: string }
+  | { kind: "view"; view: string; hash: string }
 
 export interface OutputTarget {
   form: OutputForm
-  /** `file` / `folder` for paths (folder when the token ends with `/`); `document` for F2 / F3. */
-  kind: "file" | "folder" | "document"
+  /** `file` / `folder` for paths (folder when the token ends with `/`); `document` for F2 / F3; `data` for F4. */
+  kind: "file" | "folder" | "document" | "data"
   /** The token as written in the output. */
   raw: string
   /** Paths: relative to `project_dir`, always `docs/...` or `deliverables/...`, `/`-separated, no trailing `/`. */
@@ -35,6 +45,67 @@ export interface OutputTarget {
   ownerRow?: string
   /** F3 by id. */
   documentId?: string
+  /** F4: the record the token names. */
+  data?: DataEvidenceRef
+}
+
+// ── 1.3.7 G-14b: F4 tokens and the row markers of the collection and analysis rules (register G rev 2 section 6) ──
+
+/** Hex characters of `result_sha256` in a `data:Q-...#` / `data:v_...#` token (register G #39, `RESULT_SHA_PREFIX_HEX`). */
+const DATA_HASH_HEX = 16
+const DATA_IMPORT_RE = /^data:import:(I-[0-9]{6})$/
+const DATA_UPSERT_RE = /^data:upsert:(U-[0-9]{6})$/
+const DATA_QUERY_RE = new RegExp(`^data:(Q-[0-9]{4})#([0-9a-f]{${DATA_HASH_HEX}})$`)
+/** `v_<purpose>`: purpose follows the name rule of data-store/names.ts (`NAME_PATTERN`, at most 30 characters). */
+const DATA_VIEW_RE = new RegExp(`^data:(v_[a-z][a-z0-9]*(?:_[a-z0-9]+)*)#([0-9a-f]{${DATA_HASH_HEX}})$`)
+const DATA_PURPOSE_MAX = 30
+
+/** The record an F4 token names, or null when the token is not one of the four F4 shapes (then it is no target). */
+export function dataEvidenceRef(token: string): DataEvidenceRef | null {
+  if (!token.startsWith("data:")) return null
+  let m = DATA_IMPORT_RE.exec(token)
+  if (m) return { kind: "import", id: m[1]! }
+  m = DATA_UPSERT_RE.exec(token)
+  if (m) return { kind: "upsert", id: m[1]! }
+  m = DATA_QUERY_RE.exec(token)
+  if (m) return { kind: "query", queryId: m[1]!, hash: m[2]! }
+  m = DATA_VIEW_RE.exec(token)
+  if (m && m[1]!.length - 2 <= DATA_PURPOSE_MAX) return { kind: "view", view: m[1]!, hash: m[2]! }
+  return null
+}
+
+/**
+ * Row markers in the row's `resources` list (CD-6, C86): the plan declares a row a collection (`collect`), analysis
+ * (`analyse`) or S9 database check (`check`) row. A row without a marker is never judged by the G-14c/G-14d rules.
+ */
+export const PROJECT_DATABASE_MARKERS = {
+  collect: "project-database:collect",
+  analyse: "project-database:analyse",
+  check: "project-database:check",
+} as const
+export type ProjectDatabaseRole = keyof typeof PROJECT_DATABASE_MARKERS
+
+/**
+ * The markers a row carries. `resources` is the row's list, or its stored JSON text (`mission_row.resources`); an
+ * entry counts only when it equals a marker after trimming (no prefix or substring match). Malformed input -> none.
+ */
+export function projectDatabaseRoles(resources: unknown): Set<ProjectDatabaseRole> {
+  let list: unknown = resources
+  if (typeof resources === "string") {
+    try {
+      list = JSON.parse(resources)
+    } catch {
+      return new Set()
+    }
+  }
+  const out = new Set<ProjectDatabaseRole>()
+  if (!Array.isArray(list)) return out
+  for (const entry of list) {
+    if (typeof entry !== "string") continue
+    const v = entry.trim()
+    for (const [role, marker] of Object.entries(PROJECT_DATABASE_MARKERS) as [ProjectDatabaseRole, string][]) if (v === marker) out.add(role)
+  }
+  return out
 }
 
 /** Same pattern as `output-gate.ts` ROW_DELIVERABLE_KEY (kept local so this module stays dependency-free). */
@@ -114,6 +185,8 @@ function tokenTarget(token: string, missionId: string, rowId: string, projectDir
     return { form: ownerRow === rowId ? "F2" : "F3", kind: "document", raw: token, docKey: token, ownerRow }
   }
   if (DOCUMENT_ID_RE.test(token)) return { form: "F3", kind: "document", raw: token, documentId: token }
+  const data = dataEvidenceRef(token)
+  if (data) return { form: "F4", kind: "data", raw: token, data }
 
   if (token.startsWith("/")) {
     // Absolute: accepted only under the given project dir (never on its own, the store cannot judge it otherwise).

@@ -50,6 +50,13 @@ import { finalFileLines, finalFilesOf, readActivityAt, readDeliverables, readFin
 import { EXPORT_PATHS, LEGACY_EXPORT_PATHS, README_MARKER, type ExportFileKey } from "./export/render.ts"
 import { knowledgeLines, rowKnowledgeMatcher } from "./knowledge-on-row.ts"
 import { mergeCheckRefusals } from "./merge-refusals.ts"
+import { lstatSync } from "node:fs"
+import type { SqliteDb } from "../../store/driver-types.ts"
+import type { DataStoreHost } from "../../data-store/data-host.ts"
+import { MC_SUMMARY_BUDGET_MS } from "../../data-store/constants.ts"
+import { D0001_USER_VERSION } from "../../data-store/d0001-data-init.ts"
+import { dataDirPresent, resolveDataPath, type DataPath } from "../../data-store/data-path.ts"
+import { NAME_PATTERN } from "../../data-store/names.ts"
 
 /** The part of SqliteStudioStore the mission tools use (row 126/155: + the G4 source, row 149's listOutputVerifications, see deliverables.ts). */
 export interface MissionHostStore extends OutputVerificationSource {
@@ -75,6 +82,75 @@ export interface MissionToolOptions {
    * loads); absent or null = no matching.
    */
   libraryRoot?: string | null
+  /**
+   * 1.3.7 G-10a (spec G line 305, register #43): the host's one data store; `studio_mission_get` reads the project
+   * database summary through its `readMission` (G-P2). Absent = no `data` field.
+   */
+  dataStore?: Pick<DataStoreHost, "readMission">
+}
+
+/** 1.3.7 G-10a (register rev 2 section 6): the six counts of `studio_mission_get`'s `data`, in wire order (G-10b). */
+const MISSION_DATA_KEYS = ["sources", "entities", "rows", "concepts", "openConflicts", "unmappedColumns"] as const
+type MissionDataCounts = Record<(typeof MISSION_DATA_KEYS)[number], number>
+/** `{unavailable: true}` when the file could not be read within the budget or was refused (C89). */
+export type MissionDataSummary = MissionDataCounts | { unavailable: true }
+const DATA_UNAVAILABLE: MissionDataSummary = Object.freeze({ unavailable: true as const })
+/** G-10a (C101): the summary waits at most half its budget (250 ms) on a file another program holds. */
+const MC_SUMMARY_BUSY_MS = MC_SUMMARY_BUDGET_MS / 2
+
+/**
+ * G-10a: the file state a summary was computed on: the data file (device, inode, size, mtime) and a non-empty WAL
+ * (size, mtime). Every write ends in `wal_checkpoint(TRUNCATE)` (G-1a), which changes the main file; a write still in
+ * the WAL changes the WAL. Readers change neither. Null when there is no data file; a link or a non-regular file is
+ * "refused" (the open path would refuse it too, R-G3).
+ */
+function dataFileStamp(file: string): string | null | "refused" {
+  const st = lstatSync(file, { throwIfNoEntry: false })
+  if (!st) return null
+  if (st.isSymbolicLink() || !st.isFile()) return "refused"
+  const wal = lstatSync(`${file}-wal`, { throwIfNoEntry: false })
+  const walPart = wal && wal.isFile() && wal.size > 0 ? `${wal.size}:${wal.mtimeMs}` : "0"
+  return `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}|${walPart}`
+}
+
+/**
+ * G-10a: the six counts, read-only (SELECT only, on tables; never a view, R-G7), with the budget checked between
+ * statements. "slow" when the budget ran out. A file without D0001 (user_version 0) has no rows yet: six zeros.
+ * - sources: active `meta_source`; entities: active `meta_table` of kind entity; rows: active rows of those entity
+ *   tables that exist as tables under a valid `ent_` name; concepts: active `meta_concept`; openConflicts: `meta_conflict`
+ *   with status open; unmappedColumns: columns of active datasets with no active `meta_mapping`.
+ */
+function countMissionData(db: SqliteDb, over: () => boolean): MissionDataCounts | "slow" {
+  const zero: MissionDataCounts = { sources: 0, entities: 0, rows: 0, concepts: 0, openConflicts: 0, unmappedColumns: 0 }
+  const version = Number(db.get<{ user_version: number }>("PRAGMA user_version")?.user_version ?? 0)
+  if (version < D0001_USER_VERSION) return zero
+  const one = (sql: string) => Number(db.get<{ n: number }>(sql)?.n ?? 0)
+  const steps: Array<[keyof MissionDataCounts, string]> = [
+    ["sources", `SELECT COUNT(*) AS n FROM "meta_source" WHERE "status" = 'active'`],
+    ["entities", `SELECT COUNT(*) AS n FROM "meta_table" WHERE "kind" = 'entity' AND "status" = 'active'`],
+    ["concepts", `SELECT COUNT(*) AS n FROM "meta_concept" WHERE "status" = 'active'`],
+    ["openConflicts", `SELECT COUNT(*) AS n FROM "meta_conflict" WHERE "status" = 'open'`],
+    [
+      "unmappedColumns",
+      `SELECT COUNT(*) AS n FROM "meta_column" c JOIN "meta_dataset" d ON d."name" = c."dataset" AND d."status" = 'active' WHERE NOT EXISTS (SELECT 1 FROM "meta_mapping" m WHERE m."dataset" = c."dataset" AND m."column_name" = c."column_name" AND m."status" = 'active')`,
+    ],
+  ]
+  const out = { ...zero }
+  for (const [key, sql] of steps) {
+    if (over()) return "slow"
+    out[key] = one(sql)
+  }
+  if (over()) return "slow"
+  const tables = db
+    .all<{ name: string }>(`SELECT DISTINCT t."name" AS name FROM "meta_table" t JOIN "sqlite_master" s ON s."type" = 'table' AND s."name" = t."name" WHERE t."kind" = 'entity' AND t."status" = 'active' ORDER BY t."name"`)
+    .map((r) => r.name)
+    // the name is spliced into SQL only when it is an `ent_` name of the naming standard (4.2), and double-quoted
+    .filter((name) => typeof name === "string" && name.startsWith("ent_") && NAME_PATTERN.test(name.slice(4)))
+  for (const name of tables) {
+    if (over()) return "slow"
+    out.rows += one(`SELECT COUNT(*) AS n FROM "${name}" WHERE "status" = 'active'`)
+  }
+  return over() ? "slow" : out
 }
 
 const ajv = new Ajv({ allErrors: true, strict: true, useDefaults: true })
@@ -439,6 +515,75 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
     }
   }
 
+  /** 1.3.7 G-10a: per data file, the summary and the file state it was computed on (mtime cache, register #43). */
+  const dataSummaries = new Map<string, { stamp: string; value: MissionDataSummary }>()
+
+  /**
+   * 1.3.7 G-10a (spec G line 305, R-G12): the project database summary of a mission, or undefined when there is no
+   * database (no data store wired, no project folder, no data folder or no file). Never throws: a refused file or an
+   * error is `{unavailable: true}`, and so is a read that overran `MC_SUMMARY_BUDGET_MS`. An unchanged file is answered
+   * from the cache without touching SQLite, so a slow file costs one slow get per change, not one per poll.
+   *
+   * The path comes from stored data only (R-G3): the mission's stored project folder is resolved with itself as the
+   * root, so Mission Control's own session folder (desktop `datum-studio-mission-control`) reads it too; links are still
+   * refused on the real path (`resolveDataPath`, `dataDirPresent`, the lstat above, G-1a's open checks). Read-only: only
+   * SELECTs through G-P2's `readMission`; a missing file is never created.
+   */
+  function missionDataSummary(id: string, projectDir: unknown): MissionDataSummary | undefined {
+    const ds = opts.dataStore
+    if (!ds || typeof projectDir !== "string") return undefined
+    const t0 = now()
+    const over = () => now() - t0 > MC_SUMMARY_BUDGET_MS
+    const source = "datum-studio-host.mission.studio_mission_get.data"
+    let p: DataPath
+    try {
+      const root = nativeProjectDir(projectDir)
+      p = resolveDataPath(projectDir, root)
+    } catch {
+      return undefined // no project folder (or none inside itself): there is no database to summarise
+    }
+    let stamp: string | null | "refused"
+    try {
+      if (!dataDirPresent(p)) return undefined
+      stamp = dataFileStamp(p.file)
+    } catch (e) {
+      opts.log("warn", source, "project database folder refused", { mission: id, code: (e as { code?: string }).code ?? "UNEXPECTED" })
+      return DATA_UNAVAILABLE
+    }
+    if (stamp === null) return undefined
+    if (stamp === "refused") {
+      opts.log("warn", source, "project database file is a link or not a regular file", { mission: id, file: p.file })
+      return DATA_UNAVAILABLE
+    }
+    const hit = dataSummaries.get(p.file)
+    if (hit && hit.stamp === stamp) return hit.value
+    let value: MissionDataSummary
+    try {
+      const counts = ds.readMission(id, { projectDirOf: () => projectDir, fileRoot: p.projectDir }, (db) => countMissionData(db, over), { busyTimeoutMs: MC_SUMMARY_BUSY_MS })
+      if (counts === "slow") {
+        opts.log("warn", source, "project database summary over budget", { mission: id, file: p.file, budgetMs: MC_SUMMARY_BUDGET_MS, tookMs: now() - t0 })
+        value = DATA_UNAVAILABLE
+      } else value = counts
+    } catch (e) {
+      const code = (e as { code?: string } | null)?.code
+      if (code === "DATA_DB_MISSING") return undefined // removed between the lstat and the open
+      // A known refusal is logged by code only; an unexpected error keeps its stack (never SQL text or values, R-G11).
+      opts.log(code ? "warn" : "error", source, code ? `project database not read: ${code}` : "project database summary failed", { mission: id, file: p.file, code: code ?? "UNEXPECTED", ...(code ? {} : { stack: e instanceof Error ? e.stack : String(e) }) })
+      // C101: a held file (DATA_BUSY after MC_SUMMARY_BUSY_MS) is cached for this file state, so polls do not wait again;
+      // other errors (foreign, damaged) are tried again on the next get.
+      if (code === "DATA_BUSY") dataSummaries.set(p.file, { stamp, value: DATA_UNAVAILABLE })
+      return DATA_UNAVAILABLE
+    }
+    dataSummaries.set(p.file, { stamp, value })
+    return value
+  }
+
+  /** G-10a: the text line of the summary (agent-facing, English as the other get lines). */
+  function missionDataLine(v: MissionDataSummary): string {
+    if ("unavailable" in v) return "  data: unavailable (the project database could not be read now; studio_data_open names the reason)"
+    return `  data: ${v.sources} sources, ${v.entities} entities, ${v.rows} rows, ${v.concepts} concepts, ${v.openConflicts} open conflicts, ${v.unmappedColumns} unmapped columns`
+  }
+
   /** Row 126: a read-only job on the write queue (committed data; nothing written). */
   function read<T>(fn: (q: StoreTx) => T): Promise<T> {
     return store.transaction(async (tx) => fn(tx))
@@ -675,6 +820,8 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
         // has deliverables (no include = all); the key and the text lines only when there is one.
         const finals = has("deliverables") ? finalFilesOf(deliverables) : []
         if (finals.length > 0) extra.finalFiles = finals
+        // 1.3.7 G-10a (spec G line 305, R-G12, C89): the project database summary; no key without a database.
+        const dataSummary = missionDataSummary(id, (got.mission as { project?: { dir?: unknown } }).project?.dir)
         const detail = a.detail === true
         const d = got.derived
         const text = [
@@ -700,8 +847,9 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
           // 1.2.8 row 31 (H-MC08): one line per deliverable output, full sha256, no truncation.
           ...deliverables.flatMap((dl) => dl.outputs.map((o) => `  deliverable ${o.finalFileName ?? o.fileName ?? o.fileId} sha256 ${o.sha256}${o.verified ? "" : " (unverified)"}`)),
           ...finalFileLines(finals),
+          ...(dataSummary ? [missionDataLine(dataSummary)] : []),
         ].join("\n")
-        return { text, data: { mission, derived: d, ...extra } }
+        return { text, data: { mission, derived: d, ...extra, ...(dataSummary ? { data: dataSummary } : {}) } }
       },
     ),
     tool(

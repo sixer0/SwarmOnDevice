@@ -1110,6 +1110,9 @@ export const dict = {
   // 1.2.10 row 41 (N10-083/084): bentuk jamak; id memakai satu teks untuk kedua bentuk.
   "session.mission.line.driftChanged.one": "{{count}} langkah diubah setelah persetujuan.",
   "session.mission.line.driftChanged.other": "{{count}} langkah diubah setelah persetujuan.",
+  // 1.3.7 G-10c (spec G §7): baris basis data proyek.
+  "session.mission.line.data":
+    "Data proyek: {{sources}} sumber, {{entities}} entitas, {{rows}} baris, {{openConflicts}} konflik terbuka",
   "session.mission.emptySession": "Belum ada misi di sesi ini. Misi yang dimulai di sesi lain tampil di jendela sesi tersebut.",
   "session.mission.type.research": "Riset",
   "session.mission.type.debug": "Debug",

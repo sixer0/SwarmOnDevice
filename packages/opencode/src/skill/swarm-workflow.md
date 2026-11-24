@@ -15,10 +15,10 @@ Agents. Delegate a step with the task tool, picking the agent by kind of work:
 | architect | mission breakdown, solution and system design; no code changes | thinker | G2 or G3 work needs a breakdown, solution or system design |
 | coder | implement, fix, refactor, make its checks pass | worker | a row changes code or config |
 | verifier | check finished work against its criteria, review, run tests; edits no code, writes only Markdown after asking | thinker | a row is finished; always the last rows |
-| data-collector | read and digest the person's own files and documents | worker-fast | the inputs are the person's files |
+| data-collector | read and digest the person's own files and documents; stores collected data in the project database when one exists | worker-fast | the inputs are the person's files |
 | explore | find files and code in this codebase | worker-fast | you need to know where something lives |
 | document-writer | DOCX, PDF, XLSX or PPTX in the house style | worker | the output is an office file |
-| researcher | search and read the public web (only if in agent_routing) | session model | facts are public, not in the project |
+| researcher | search and read the public web (only if in agent_routing); returns sources, a data-collector row stores them in the project database when one exists | session model | facts are public, not in the project |
 | general | anything no agent above fits | worker | only as the fallback |
 
 - Only agents in agent_routing exist here.
@@ -58,7 +58,7 @@ Write the blueprint to docs/<task>/01_identification/plan.md as one table:
 - One agent per row. Size S or M; split an L step into two rows.
 - Depends on: "N:B" when the row needs row N finished, "N:C" when it needs only N's spec or interface.
 - Every row names its output (file path or Studio document) and a check that can be run or read.
-- Research rows (explore, data-collector, researcher) precede rows that change things.
+- Research rows (explore, data-collector, researcher) precede rows that change things. With a project database (docs/00_register/data/project.sqlite), collection rows store data there (studio_data_import, studio_data_upsert) and their notes only log it (data-log lines); analysis rows compute with studio_data_query.
 - The last rows are verification by verifier, never by the doing agent.
 - Say in one line which optional steps a small job skips and why.
 - Measure a tool before promising a shape: run the layout, format or feature on one small sample first and write in the plan what it produced. Promise only what the sample showed.

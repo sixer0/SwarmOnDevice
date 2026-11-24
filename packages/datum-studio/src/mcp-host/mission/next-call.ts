@@ -92,7 +92,14 @@ const NEXT: Record<string, string> = {
   // 1.3.7 FX-10 (FX-7 open point, C77): a render made without `row` records its project copy on the document's docKey
   // row, not on the render row, so the render row's folder output looks unchanged.
   OUTPUT_STALE:
-    "the row's output was not changed after the row started (rincian.modifiedAt < rincian.startedAt, or no new revision): do the work, write the output, then retry done; when the output is rendered files, call studio_render with mission and row: <this row> (rincian.row), so the render and its project copy are recorded on this row, then retry done",
+    "the row's output was not changed after the row started (rincian.modifiedAt < rincian.startedAt, or no new revision): do the work, write the output, then retry done; when the output is rendered files, call studio_render with mission and row: <this row> (rincian.row), so the render and its project copy are recorded on this row, then retry done; for a data: token (rincian.evidence, rincian.recordedAt < rincian.startedAt) run the data tool again with row: <this row> and name the token of its new reply",
+  // ── 1.3.7 G-14d (C103 ISSUE-1, C106 ISSUE-4): the three G-14 row-done codes (C86 D-1, register G rev 2 #49-#51).
+  DATA_COLLECTION_NOT_STORED:
+    "this collection row put nothing into the project database since it started: import its sources and upsert its records with mission and row: <this row> (studio_data_import, studio_data_upsert), keep the note to the data-log lines the tools return, then retry done; a narrative-only row was marked by mistake: report it to the controller, who re-plans the row without project-database:collect",
+  ANALYSIS_WITHOUT_QUERY:
+    "calculate through the project database: run studio_data_query with mission and row: <this row> (rincian.row), save it to cite it, name data:Q-NNNN#<hex> (or data:v_<purpose>#<hex>) from its reply in the row's output, then retry done; take numbers only from query results, never from Markdown tables",
+  DATA_CHECK_NOT_CLEAN:
+    "run studio_data_check with mission and row: <this row> on the current revision of rincian.documentId; correct each DATA_VALUE_MISMATCH number to its query's result and give each DATA_REF_UNKNOWN number a saved query that exists (data:Q-NNNN#<hex>), save the revision, check again, then retry done; DATA_HASH_STALE, glossary findings and source conflicts never block",
   ROW_REWRITE_REFUSED:
     "after approval a row is not rewritten: add a new row with replaces: <old id>, point dependents' deps at it, then drop the old row with a note (one call, with a decision)",
   DECISION_REQUEST_OVERLAP:
@@ -149,6 +156,9 @@ const NEXT_BY_TOOL: Record<string, string> = {
  * (`details.cause` for OUTPUT_MISSING), keyed `<code>:<reason>`, put in front of the code's hint. An unknown or absent
  * reason gives the code's hint alone. No clause tells the agent to answer or record as the person.
  */
+/** 1.3.7 G-14d: the project database could not be read (or the host has no reader); the gate failed closed. */
+const DATA_UNAVAILABLE = "the project database could not be read for this check (or this host has no reader), so the row stays open (fail closed): report it to the controller and retry later; do not work around it"
+
 const NEXT_BY_REASON: Record<string, string> = {
   "APPROVAL_NEEDS_USER_DECISION:person-asked": "the person was already asked (rincian.requests): only their answer approves; self-approval is closed for this mission",
   "APPROVAL_NEEDS_USER_DECISION:unattested": "the decision was not recorded by the person in Mission Control: only an answer they give on the card approves",
@@ -183,6 +193,15 @@ const NEXT_BY_REASON: Record<string, string> = {
   "OUTPUT_MISSING:empty": "the output file is empty",
   "OUTPUT_MISSING:document": "no Studio document matches the output (id or docKey of this mission, a linked mission or the parent)",
   "OUTPUT_MISSING:document-foreign": "the document belongs to a mission this one does not own, link or descend from: name a document of this mission",
+  // 1.3.7 G-14d (C103 ISSUE-1): the F4 causes of G-14b (output-gate.ts DATA_EVIDENCE_CAUSES) and the fail-closed cause
+  // of the three G-14 codes.
+  "OUTPUT_MISSING:data-record":
+    "the project database holds no record of that token (kind and id, or a query run with that hash), or the project has no database: copy the token exactly from the reply of the data tool you ran for this row",
+  "OUTPUT_MISSING:data-foreign": "the record belongs to another mission or row: run the data tool with row: <this row> and name the token of its reply",
+  "OUTPUT_MISSING:data-unavailable": DATA_UNAVAILABLE,
+  "DATA_COLLECTION_NOT_STORED:data-unavailable": DATA_UNAVAILABLE,
+  "ANALYSIS_WITHOUT_QUERY:data-unavailable": DATA_UNAVAILABLE,
+  "DATA_CHECK_NOT_CLEAN:data-unavailable": DATA_UNAVAILABLE,
   "CHILDREN_OPEN:open": "children are still open",
   "CHILDREN_OPEN:all-dropped": "every child is dropped and none is done: drop this row too, with a note, instead of closing it done",
   // 1.3.7 FX-10 (FX-8 GATE_UNDECIDED_REASONS).

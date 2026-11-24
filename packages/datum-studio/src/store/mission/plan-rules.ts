@@ -110,7 +110,13 @@ export const PLAN_INVALID_RULES_MAX = 20
 /** Reply text: at most this many warning lines, then "N more (data.planWarnings)". */
 export const PLAN_WARNING_LINES_MAX = 6
 
-export const PLAN_RULE_IDS = ["PV-01", "PV-02", "PV-03", "PV-04", "PV-05", "PV-06", "PV-07", "PV-08", "PV-09", "PV-10"] as const
+export const PLAN_RULE_IDS = ["PV-01", "PV-02", "PV-03", "PV-04", "PV-05", "PV-06", "PV-07", "PV-08", "PV-09", "PV-10", "PV-11"] as const
+
+/** 1.3.7 G-14d PV-11 (collection delta 6): agents whose rows look like collection work. */
+export const PV11_COLLECTION_AGENTS = ["data-collector", "researcher", "vendor-crawler-specialist"] as const
+/** PV-11: agents whose rows look like analysis work; `analyst` only with a PV11_ANALYST_TITLE role word in the title. */
+export const PV11_ANALYSIS_AGENTS = ["data-analyst", "market-analyst"] as const
+export const PV11_ANALYST_TITLE = /\b(data|market)[- ]analyst\b/i
 export type PlanRuleId = (typeof PLAN_RULE_IDS)[number]
 export type PlanRuleLevel = "refuse" | "warn"
 
@@ -209,5 +215,12 @@ export const PLAN_RULES: Readonly<Record<PlanRuleId, PlanRuleDef>> = Object.free
     createOnly: true,
     onSet: false,
     messages: { default: "project.dir {dir} is inside a docs folder; mission files will land in docs/.../docs/{mission}/. Use the project root as project.dir." },
+  },
+  // 1.3.7 G-14d (U16, U17; collection delta 6; register G rev 2): warning only, never a refusal; on create and add.
+  "PV-11": {
+    id: "PV-11",
+    ...warn,
+    onSet: false,
+    messages: { default: "row {row} looks like {work} work in a project with a database; add resource project-database:{marker}, or ignore if the row is narrative only" },
   },
 })

@@ -25,6 +25,7 @@ import { acquireStoreLock, type StoreLock } from "./lock.ts"
 import { applyMigrations } from "./migrations/index.ts"
 import { MissionStore, pinBuiltinMissionTypes } from "./mission/mission-store.ts"
 import { revisionOutputState } from "./mission/output-gate.ts"
+import { ProjectDataAnalysis } from "../data-store/data-analysis.ts"
 import { assertStoreRoot, isInside, resolveStoreRel, STORE_DB_FILE } from "./paths.ts"
 import { reclaimStoreSpace, type ReclaimSpaceOptions, type ReclaimSpaceResult } from "./store-vacuum.ts"
 import { listMarkedRevisions, markRevisions, purgeMarkedRevisions, restoreRevisionBackup, retentionLog, revisionKeepSet, type KeptRevision, type MarkedRevision, type MarkResult, type PurgeResult, type RestoreResult } from "./revision-retention.ts"
@@ -286,7 +287,9 @@ export class SqliteStudioStore implements StudioStore {
    */
   get missions(): MissionStore {
     if (!this.missionStore) {
-      this.missionStore = new MissionStore({ reader: () => this.q(), log: (level, source, err, context) => this.emit(level, source, err, context), outputGate: () => this.missionGuard, storeRoot: () => this.root, now: () => this.clock() })
+      // 1.3.7 G-14b/c/d (C106): ONE reader of the done gate: F4 tokens, collection inputs, query runs and check runs.
+      const dataEvidence = new ProjectDataAnalysis({ log: (level, source, err, context) => this.emit(level, source, err, context) })
+      this.missionStore = new MissionStore({ reader: () => this.q(), log: (level, source, err, context) => this.emit(level, source, err, context), outputGate: () => this.missionGuard, storeRoot: () => this.root, now: () => this.clock(), dataEvidence: () => dataEvidence })
     }
     return this.missionStore
   }

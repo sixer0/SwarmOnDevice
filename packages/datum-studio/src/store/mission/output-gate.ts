@@ -30,7 +30,7 @@ import { StoreError } from "../errors.ts"
 import type { OutputUnverifiedReason, RevisionNotFinalReason, RevisionOutputVerification } from "../types.ts"
 import { docRevAuthority, resolveMissionDocKey } from "./doc-authority.ts"
 import type { MissionReader } from "./mission-store.ts"
-import type { OutputTarget } from "./output-target.ts"
+import { PROJECT_DATABASE_MARKERS, projectDatabaseRoles, type DataEvidenceRef, type OutputTarget } from "./output-target.ts"
 import { FAST_CLOSE_MS } from "./plan-rules.ts"
 
 export const ROW_DELIVERABLE_KEY = /^row-([1-9][0-9]{0,3}[a-z]?)-[a-z0-9]+(-[a-z0-9]+)*$/
@@ -539,8 +539,80 @@ function writeChecked(state: RevisionOutputState, rev: { completeness: string; r
 // Targets: row 51's `parseRowOutput` (output-target.ts) mapped by `evidenceTargetOf` into the `EvidenceTarget` shape
 // below (F1 / F1R / F1L file or folder, F2 own docKey, F3 id or another row's docKey).
 
-/** One checkable output of a row (SB1 2.3). Paths are project-relative with `/`; a folder path ends with `/`. */
-export type EvidenceTarget = { kind: "file"; path: string } | { kind: "folder"; path: string } | { kind: "docKey"; key: string } | { kind: "document"; id: string }
+/**
+ * One checkable output of a row (SB1 2.3). Paths are project-relative with `/`; a folder path ends with `/`.
+ * 1.3.7 G-14b: `data` is an F4 token (`token` as written) and the project-database record it names.
+ */
+export type EvidenceTarget =
+  | { kind: "file"; path: string }
+  | { kind: "folder"; path: string }
+  | { kind: "docKey"; key: string }
+  | { kind: "document"; id: string }
+  | { kind: "data"; token: string; ref: DataEvidenceRef }
+
+// ── 1.3.7 G-14b (U16, U17; collection delta 3.2; register G rev 2 section 2.2): F4 evidence ─────────────────────────
+
+/**
+ * `OUTPUT_MISSING.details.cause` of an F4 token (register G rev 2 section 2.2; existing code, new causes). They are
+ * kept here, not in errors.ts `OUTPUT_MISSING_CAUSES` (C86 D-1 lets G-14b add only the three row-done codes there).
+ * - `data-record`: no project database, or no record of that kind and key (a query/view run: none with that hash).
+ * - `data-foreign`: the record exists, but no record of it belongs to this mission and row.
+ * - `data-unavailable`: the store has no reader (`MissionStoreHost.dataEvidence` absent) or the reader failed.
+ */
+export const DATA_EVIDENCE_CAUSES = ["data-record", "data-foreign", "data-unavailable"] as const
+export type DataEvidenceCause = (typeof DATA_EVIDENCE_CAUSES)[number]
+
+/**
+ * What the project database says about one F4 record (`DataEvidenceReader.facts`). `records`: `own` = the newest
+ * time (ms) of a record of this mission and row, null when none; `foreign` = a matching record of another mission or
+ * row exists. `no-database`: no `docs/00_register/data/project.sqlite` (regular file, no link) under the project.
+ */
+export type DataEvidenceFacts = { state: "no-database" } | { state: "unavailable" } | { state: "records"; own: number | null; foreign: boolean }
+
+/** The data-store reader the mission store gets as `MissionStoreHost.dataEvidence` (data-store/data-evidence.ts). */
+export interface DataEvidenceReader {
+  /** Read-only, bounded, synchronous (it runs inside the status write's transaction). Never throws for data reasons. */
+  facts(projectDir: string, ref: DataEvidenceRef, mission: string, row: string): DataEvidenceFacts
+  /** True when the project folder holds the project database (the G-14c/G-14d "database project" test). */
+  hasDatabase(projectDir: string): boolean
+  /**
+   * 1.3.7 G-14c (collection delta 4.1, 4.2): how many `meta_import`, `meta_upsert` and `meta_query_run` records of this
+   * mission and row were written at or after `since` (ms). Read-only, bounded, synchronous, never throws for data
+   * reasons. Optional so a G-14b-only reader still type-checks; absent = `unavailable` (a marked collection row of a
+   * database project is then refused, fail closed).
+   */
+  rowInputs?(projectDir: string, mission: string, row: string, since: number): DataRowInputs
+  /**
+   * 1.3.7 G-14c (collection delta 4.2): GFM pipe-table body rows of the Markdown output `rel` (project-relative), read
+   * bounded (`RAW_TABLE_READ_MAX_BYTES`, data-store/raw-table.ts); null = not readable. Absent = no raw-table line.
+   */
+  rawTableRows?(projectDir: string, rel: string): number | null
+  /**
+   * 1.3.7 G-14d (collection delta 5.2, CD-7; register G rev 2 #51, table 18): the newest `meta_check_run` of this mission
+   * and row per checked document. Read-only, bounded, synchronous, never throws for data reasons. Optional so an older
+   * reader still type-checks; absent = the S9 check rule is off (as G-14c's rule without `rowInputs`).
+   */
+  rowCheckRuns?(projectDir: string, mission: string, row: string): DataCheckRuns
+}
+
+/** One document's newest check run of a row (`DataEvidenceReader.rowCheckRuns`); only the two blocking counts. */
+export interface DataCheckRun {
+  documentId: string
+  revisionNo: number
+  dataValueMismatch: number
+  dataRefUnknown: number
+  /** ms; 0 when unreadable. */
+  ranAt: number
+}
+
+/** What the project database says about one row's check runs (`DataEvidenceReader.rowCheckRuns`). */
+export type DataCheckRuns = { state: "no-database" } | { state: "unavailable" } | { state: "records"; runs: DataCheckRun[] }
+
+/** What the project database says about one row's inputs since its start (`DataEvidenceReader.rowInputs`). */
+export type DataRowInputs = { state: "no-database" } | { state: "unavailable" } | { state: "records"; imports: number; upserts: number; queryRuns: number }
+
+/** Register G rev 2 constant #49: a Markdown output with this many table body rows, and no database input, is flagged. */
+export const RAW_TABLE_ROWS_WARN = 20
 
 /** The mission as the gate needs it. `projectDir` is the native disk path: the caller applies `nativeProjectDir`. */
 export interface EvidenceMission {
@@ -600,6 +672,25 @@ export function evidenceTargetOf(t: OutputTarget): EvidenceTarget | null {
   if ((t.kind === "file" || t.kind === "folder") && typeof t.path === "string") return { kind: t.kind, path: t.path }
   if (t.kind === "document" && typeof t.docKey === "string") return { kind: "docKey", key: t.docKey }
   if (t.kind === "document" && typeof t.documentId === "string") return { kind: "document", id: t.documentId }
+  if (t.kind === "data" && t.data !== undefined) return { kind: "data", token: t.raw, ref: t.data }
+  return null
+}
+
+/**
+ * G-14b check of one F4 token at done (collection delta 3.2), after the F1-F3 targets in output order:
+ * 1. no reader -> `data-unavailable` (fail closed); no project folder or database, or no record -> `data-record`;
+ * 2. no record of this mission and row, but another's -> `data-foreign`;
+ * 3. this row's newest record older than `startAt` (the latest move to running) -> `OUTPUT_STALE`.
+ */
+function dataEvidence(m: EvidenceMission, rowId: string, t: { token: string; ref: DataEvidenceRef }, startAt: number, data: DataEvidenceReader | null | undefined): EvidenceFail | null {
+  const missing = (cause: DataEvidenceCause): EvidenceFail => ({ code: "OUTPUT_MISSING", details: { row: rowId, evidence: t.token, cause } })
+  if (!data) return missing("data-unavailable")
+  if (!m.projectDir || !isAbsolute(m.projectDir)) return missing("data-record")
+  const f = data.facts(m.projectDir, t.ref, m.id, rowId)
+  if (f.state === "unavailable") return missing("data-unavailable")
+  if (f.state === "no-database") return missing("data-record")
+  if (f.own === null) return missing(f.foreign ? "data-foreign" : "data-record")
+  if (f.own < startAt) return { code: "OUTPUT_STALE", details: { row: rowId, evidence: t.token, recordedAt: f.own, startedAt: startAt } }
   return null
 }
 
@@ -781,13 +872,24 @@ export function rowStartRevisions(q: MissionReader, mission: string, targets: re
   return out
 }
 
+/** G-14b reply texts of an F4 token (agent-facing; the cause names the fix). */
+const DATA_MISSING_TEXT: Record<DataEvidenceCause, string> = {
+  "data-record": "the project database holds no such record (or the project has no database); name the token the data tool's reply gave this row",
+  "data-foreign": "that record was written by another mission or row, so it is no evidence of this row's work; run the data tool with this row and name its token",
+  "data-unavailable": "the project database could not be read to check it; the row stays open (fail closed), report it and retry later",
+}
+
 const EVIDENCE_MESSAGES: Record<EvidenceFail["code"], (d: Record<string, unknown>) => string> = {
   OUTPUT_MISSING: (d) =>
-    d.path !== undefined
+    d.evidence !== undefined
+      ? `row ${d.row} names ${d.evidence} as its output, but ${DATA_MISSING_TEXT[d.cause as DataEvidenceCause]}`
+      : d.path !== undefined
       ? `row ${d.row} declares ${d.path} as its output, but it is ${d.cause === "missing" ? "not there" : d.cause === "empty" ? "empty" : d.cause === "link" ? "reached through a symbolic link" : "not a regular file"}; write the output, then close the row`
       : `row ${d.row} names document ${d.documentId} as its output, but ${d.cause === "document-foreign" ? "this mission does not own it, is not linked to it, and it is not its parent's" : "no such document exists for this mission"}`,
   OUTPUT_STALE: (d) =>
-    d.path !== undefined
+    d.evidence !== undefined
+      ? `row ${d.row} output ${d.evidence} was recorded before the row started (the row's latest move to running); run the data tool again for this run and name the new token, then close the row`
+      : d.path !== undefined
       ? `row ${d.row} output ${d.path} was last changed before the row started (the row's latest move to running); write the output for this run, then close the row`
       : `row ${d.row} document ${d.documentId} has no revision after the row started (revision ${d.revisionNo}, start ${d.startRevision}); save the work as a new revision, then close the row`,
 }
@@ -796,8 +898,10 @@ const EVIDENCE_MESSAGES: Record<EvidenceFail["code"], (d: Record<string, unknown
  * SB1 4.3 `checkOutputFresh`: may `row` of `m` close now? `startAt` = `rowDispatchedAt` (OQ-9), `now` = the close time.
  * Step 0: a gate row, or a row planned by 1.3.6 (no `detail.plan` on its row-add event), is not checked. Step 1: no
  * target -> closes unproven. Steps 2-4: each target in output order; the first failure refuses (step 5).
+ * 1.3.7 G-14b: `data` is the store host's F4 reader (`MissionStoreHost.dataEvidence`); absent, an F4 token refuses
+ * `data-unavailable` (fail closed). Rows without F4 tokens never touch it.
  */
-export function rowOutputEvidence(q: MissionReader, m: EvidenceMission, row: EvidenceRow, startAt: number, now: number, targets: readonly EvidenceTarget[] | null): OutputEvidence {
+export function rowOutputEvidence(q: MissionReader, m: EvidenceMission, row: EvidenceRow, startAt: number, now: number, targets: readonly EvidenceTarget[] | null, data?: DataEvidenceReader | null): OutputEvidence {
   const fastClose = closedFast(startAt, now)
   const note = closedFastNote(row.id, startAt, now)
   const flag = note ? { message: note } : {}
@@ -813,8 +917,162 @@ export function rowOutputEvidence(q: MissionReader, m: EvidenceMission, row: Evi
         ? fileEvidence(m.projectDir, row.id, t.path, startAt)
         : t.kind === "folder"
           ? renderRecorded(q, m, row.id, t.path, startAt) ? null : folderEvidence(m.projectDir, row.id, t.path, startAt)
-          : documentEvidence(q, m.id, row.id, t, startAt, captured)
+          : t.kind === "data"
+            ? dataEvidence(m, row.id, t, startAt, data)
+            : documentEvidence(q, m.id, row.id, t, startAt, captured)
     if (fail) return { ok: false, error: new StoreError(fail.code, EVIDENCE_MESSAGES[fail.code](fail.details), fail.details) }
   }
   return { ok: true, checked: targets.length, fastClose, ...flag }
+}
+
+// ── 1.3.7 G-14c: collection rows store their data (U16; collection delta 4.1, 4.2) ─────────────────────────────
+
+/** The row as the collection check needs it: `resources` is the stored JSON text or the list (row markers). */
+export interface DataCollectionRow extends EvidenceRow {
+  resources: unknown
+}
+
+export type DataCollectionVerdict = { ok: true; lines: string[] } | { ok: false; error: StoreError }
+
+/**
+ * G-14c, after `rowOutputEvidence` passed: may `row` close as far as the project database is concerned?
+ * - Off (no lines, no refusal): a gate row, a row planned before 1.3.7, a mission without an absolute project folder,
+ *   a project without `docs/00_register/data/project.sqlite` (the no-database exemption).
+ * - `DATA_COLLECTION_NOT_STORED`: the row carries `project-database:collect` and the database holds no `meta_import`
+ *   or `meta_upsert` of this mission and row at or after `startAt` (its output tokens do not matter). A database that
+ *   cannot be read refuses too (`details.cause` `data-unavailable`, fail closed).
+ * - `DATA_RAW_IN_MARKDOWN` reply line (never a refusal): the row names Markdown file outputs holding at least
+ *   `RAW_TABLE_ROWS_WARN` table body rows in total and wrote no import, upsert or query run since its start.
+ * Rows without the collect marker and without a `.md` file output never reach the reader.
+ */
+export function rowDataCollection(q: MissionReader, m: EvidenceMission, row: DataCollectionRow, startAt: number, targets: readonly EvidenceTarget[] | null, data?: DataEvidenceReader | null): DataCollectionVerdict {
+  const off: DataCollectionVerdict = { ok: true, lines: [] }
+  // A host without a collection-capable reader (no reader, or G-14b's reader without `rowInputs`) cannot tell what the
+  // row stored: the rule is off there, as it is in a project without a database. The Studio store wires the G-14c
+  // reader (data-store/data-collection.ts `ProjectDataCollection`).
+  if (row.kind === "gate" || !data || typeof data.rowInputs !== "function") return off
+  const projectDir = m.projectDir
+  if (!projectDir || !isAbsolute(projectDir)) return off
+  const collect = projectDatabaseRoles(row.resources).has("collect")
+  const markdown = (targets ?? []).flatMap((t) => (t.kind === "file" && /\.md$/i.test(t.path) ? [t.path] : []))
+  if (!collect && markdown.length === 0) return off
+  if (!plannedUnderRules(q, m.id, row.id)) return off
+  if (!data.hasDatabase(projectDir)) return off
+  const inputs = data.rowInputs(projectDir, m.id, row.id, startAt)
+  if (inputs.state === "no-database") return off
+  if (collect && (inputs.state === "unavailable" || inputs.imports + inputs.upserts === 0)) {
+    const details: Record<string, unknown> =
+      inputs.state === "unavailable" ? { mission: m.id, row: row.id, startedAt: startAt, cause: "data-unavailable" satisfies DataEvidenceCause } : { mission: m.id, row: row.id, startedAt: startAt, imports: 0, upserts: 0 }
+    const why =
+      inputs.state === "unavailable"
+        ? "the project database could not be read to check what this row stored; the row stays open (fail closed), report it and retry later"
+        : "this row imported or upserted nothing since it started; put the sources and records into the project database for this row (studio_data_import, studio_data_upsert), keep the note to data-log lines, then close the row"
+    return { ok: false, error: new StoreError("DATA_COLLECTION_NOT_STORED", `row ${row.id} is a collection row (resource ${PROJECT_DATABASE_MARKERS.collect}) of a project with a database, but ${why}`, details) }
+  }
+  if (inputs.state !== "records" || inputs.imports + inputs.upserts + inputs.queryRuns > 0 || markdown.length === 0 || typeof data.rawTableRows !== "function") return off
+  let rows = 0
+  const named: string[] = []
+  for (const rel of markdown) {
+    const n = data.rawTableRows(projectDir, rel)
+    if (n === null || n <= 0) continue
+    rows += n
+    named.push(rel)
+  }
+  if (rows < RAW_TABLE_ROWS_WARN) return off
+  return {
+    ok: true,
+    lines: [`DATA_RAW_IN_MARKDOWN: row ${row.id} output ${named.join(", ")} holds ${rows} table rows and nothing went into the project database; import the data (studio_data_import) and keep the note to narrative and log lines`],
+  }
+}
+
+// ── 1.3.7 G-14d: analysis rows query, S9 check rows are clean (U17, CD-7; collection delta 5.1, 5.2) ──────────────
+
+export type DataAnalysisVerdict = { ok: true } | { ok: false; error: StoreError }
+
+/**
+ * G-14d, after `rowOutputEvidence` and `rowDataCollection` passed: may `row` close as far as U17 is concerned?
+ * - Off: a gate row, a row without the `analyse` or `check` marker (narrative rows), a row planned before 1.3.7, a
+ *   mission without an absolute project folder, a project without the database (no-database exemption), no reader.
+ * - `ANALYSIS_WITHOUT_QUERY` (marker `project-database:analyse`, register #50): passes when the output names an F4
+ *   `data:Q-...#hex` / `data:v_...#hex` token that holds (same check as `rowOutputEvidence`), or the database holds a
+ *   `meta_query_run` of this mission and row at or after `startAt`. A reader that cannot count runs (`rowInputs` absent)
+ *   leaves the rule off, as G-14c's; one that fails refuses (`details.cause` `data-unavailable`, fail closed).
+ * - `DATA_CHECK_NOT_CLEAN` (marker `project-database:check`, register #51, CD-7): the row's newest `meta_check_run` of
+ *   each checked document must be on the document's current revision (`document.current_revision_no`) with zero
+ *   `data_value_mismatch` and zero `data_ref_unknown`; no run at all refuses. Hash-stale and glossary counts and source
+ *   conflicts are never read here (findings only; U14 (4)). Reader without `rowCheckRuns`: off; failing: refused.
+ */
+export function rowDataAnalysis(q: MissionReader, m: EvidenceMission, row: DataCollectionRow, startAt: number, targets: readonly EvidenceTarget[] | null, data?: DataEvidenceReader | null): DataAnalysisVerdict {
+  const ok: DataAnalysisVerdict = { ok: true }
+  if (row.kind === "gate" || !data) return ok
+  const roles = projectDatabaseRoles(row.resources)
+  const analyse = roles.has("analyse")
+  const check = roles.has("check")
+  if (!analyse && !check) return ok
+  const projectDir = m.projectDir
+  if (!projectDir || !isAbsolute(projectDir)) return ok
+  if (!plannedUnderRules(q, m.id, row.id)) return ok
+  if (!data.hasDatabase(projectDir)) return ok
+  if (analyse) {
+    const refusal = analysisRefusal(m, row.id, projectDir, startAt, targets, data)
+    if (refusal) return { ok: false, error: refusal }
+  }
+  if (check) {
+    const refusal = checkRefusal(q, m, row.id, projectDir, data)
+    if (refusal) return { ok: false, error: refusal }
+  }
+  return ok
+}
+
+function analysisRefusal(m: EvidenceMission, rowId: string, projectDir: string, startAt: number, targets: readonly EvidenceTarget[] | null, data: DataEvidenceReader): StoreError | null {
+  for (const t of targets ?? []) {
+    if (t.kind === "data" && (t.ref.kind === "query" || t.ref.kind === "view") && dataEvidence(m, rowId, t, startAt, data) === null) return null
+  }
+  if (typeof data.rowInputs !== "function") return null
+  const inputs = data.rowInputs(projectDir, m.id, rowId, startAt)
+  if (inputs.state === "no-database") return null
+  if (inputs.state === "records" && inputs.queryRuns > 0) return null
+  const fix = `run studio_data_query with row: ${rowId} (save it to cite it), name data:Q-NNNN#<hex> in the output, then close the row`
+  if (inputs.state === "unavailable") {
+    return new StoreError(
+      "ANALYSIS_WITHOUT_QUERY",
+      `row ${rowId} is an analysis row (resource ${PROJECT_DATABASE_MARKERS.analyse}) of a project with a database, but the project database could not be read to find its query runs; the row stays open (fail closed), report it and retry later`,
+      { mission: m.id, row: rowId, startedAt: startAt, cause: "data-unavailable" satisfies DataEvidenceCause },
+    )
+  }
+  return new StoreError("ANALYSIS_WITHOUT_QUERY", `row ${rowId} is an analysis row of a project with a database, but it ran no query; ${fix}`, { mission: m.id, row: rowId, startedAt: startAt, queryRuns: 0 })
+}
+
+function checkRefusal(q: MissionReader, m: EvidenceMission, rowId: string, projectDir: string, data: DataEvidenceReader): StoreError | null {
+  if (typeof data.rowCheckRuns !== "function") return null
+  const res = data.rowCheckRuns(projectDir, m.id, rowId)
+  if (res.state === "no-database") return null
+  const head = `row ${rowId} is the S9 check row (resource ${PROJECT_DATABASE_MARKERS.check}) of a project with a database`
+  const rerun = `run studio_data_check with row: ${rowId} on the document's current revision, fix every DATA_VALUE_MISMATCH and DATA_REF_UNKNOWN (cite the number's query; correct the number), check again, then close the row`
+  if (res.state === "unavailable") {
+    return new StoreError("DATA_CHECK_NOT_CLEAN", `${head}, but the project database could not be read to find its check runs; the row stays open (fail closed), report it and retry later`, {
+      mission: m.id,
+      row: rowId,
+      cause: "data-unavailable" satisfies DataEvidenceCause,
+    })
+  }
+  if (res.runs.length === 0) return new StoreError("DATA_CHECK_NOT_CLEAN", `${head}, but it ran no check; ${rerun}`, { mission: m.id, row: rowId, checkRuns: 0 })
+  for (const r of res.runs) {
+    const doc = q.get<{ n: number }>("SELECT current_revision_no AS n FROM document WHERE id = ?", [r.documentId])
+    const current = doc ? Number(doc.n) : null
+    const counts = { dataValueMismatch: r.dataValueMismatch, dataRefUnknown: r.dataRefUnknown }
+    const details = { mission: m.id, row: rowId, documentId: r.documentId, revisionNo: r.revisionNo, currentRevisionNo: current, ...counts, checkRuns: res.runs.length }
+    if (current === null || r.revisionNo !== current) {
+      const why = current === null ? `document ${r.documentId} of its newest check is not a document of this store` : `its newest check of document ${r.documentId} is on revision ${r.revisionNo}, the current revision is ${current}`
+      return new StoreError("DATA_CHECK_NOT_CLEAN", `${head}, but ${why}; ${rerun}`, details)
+    }
+    if (r.dataValueMismatch > 0 || r.dataRefUnknown > 0) {
+      return new StoreError(
+        "DATA_CHECK_NOT_CLEAN",
+        `${head}, but its newest check of document ${r.documentId} revision ${r.revisionNo} found ${r.dataValueMismatch} DATA_VALUE_MISMATCH and ${r.dataRefUnknown} DATA_REF_UNKNOWN; ${rerun}`,
+        details,
+      )
+    }
+  }
+  return null
 }

@@ -123,6 +123,9 @@ export const STORE_ERROR_CODES = [
   // SCOPE_OPEN: a second scope request (option scope-accept) without supersedes (decision-sync openRequest).
   "GATE_UNDECIDED",
   "SCOPE_OPEN",
+  "DATA_COLLECTION_NOT_STORED", // 1.3.7 G-14b (C86 D-1, register G rev 2 #49): row-done refusal raised by G-14c (U16)
+  "ANALYSIS_WITHOUT_QUERY", // 1.3.7 G-14b (C86 D-1, register G rev 2 #50): row-done refusal raised by G-14d (U17)
+  "DATA_CHECK_NOT_CLEAN", // 1.3.7 G-14b (C86 D-1, CD-7, register G rev 2 #51): row-done refusal raised by G-14d
 ] as const
 
 /** 1.3.7 FX-8 (C77): store codes added after register 1.2; reason tokens of GATE_UNDECIDED. */
@@ -191,10 +194,15 @@ export type StoreErrorDetails1_3_7 = {
   APPROVAL_ANSWER_NOT_APPROVE: { request: string; option: string; latest?: true; mission?: string; decision?: string; reason?: "not-an-approval-request" }
   DECISION_CLAIMS_PERSON: { decision: string; requests: string[] }
   DONE_WITHOUT_START: { row: string }
-  OUTPUT_MISSING: { row: string; path?: string; documentId?: string; cause: (typeof OUTPUT_MISSING_CAUSES)[number] }
+  // 1.3.7 G-14d (C103 ISSUE-2): an F4 `data:` token (output-gate.ts `dataEvidence`) names `evidence` and one of the
+  // G-14b causes (`DATA_EVIDENCE_CAUSES` there, spelled here so this module imports nothing from the gate).
+  OUTPUT_MISSING:
+    | { row: string; path?: string; documentId?: string; cause: (typeof OUTPUT_MISSING_CAUSES)[number] }
+    | { row: string; evidence: string; cause: "data-record" | "data-foreign" | "data-unavailable" }
   OUTPUT_STALE:
     | { row: string; path: string; modifiedAt: number; startedAt: number }
     | { row: string; documentId: string; revisionNo: number; startRevision: number }
+    | { row: string; evidence: string; recordedAt: number; startedAt: number }
   ROW_REWRITE_REFUSED: { row: string; fields: string[] }
   DECISION_REQUEST_OVERLAP: { mission: string; request: string; overlap: string[]; fix: "supersedes" }
   DOC_REV_TARGET_OPEN: {

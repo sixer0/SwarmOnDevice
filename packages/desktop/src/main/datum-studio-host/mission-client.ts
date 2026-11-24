@@ -19,6 +19,8 @@ import type {
   MissionControlResult,
   MissionGetWire,
   MissionListItemWire,
+  MissionDataCountsWire,
+  MissionDataSummaryWire,
 } from "../../preload/types"
 
 export const MISSION_CONTROL_TOOLS = [
@@ -88,6 +90,27 @@ function plain(input: unknown, keys: readonly string[], optional: readonly strin
 }
 
 const isString = (v: unknown): v is string => typeof v === "string"
+
+/** 1.3.7 G-10b: the six counts of studio_mission_get's `data` (register rev 2 section 6), in wire order. */
+export const MISSION_DATA_COUNT_KEYS = ["sources", "entities", "rows", "concepts", "openConflicts", "unmappedColumns"] as const
+
+/**
+ * 1.3.7 G-10b (S306): the host's optional data summary for the wire. Absent or null -> undefined (no key); the six
+ * counts (non-negative finite numbers) -> those six only; `{unavailable: true}` or anything malformed -> unavailable.
+ */
+export function missionDataSummary(value: unknown): MissionDataSummaryWire | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== "object" || Array.isArray(value)) return { unavailable: true }
+  const v = value as Record<string, unknown>
+  if (v.unavailable === true) return { unavailable: true }
+  const out: Record<string, number> = {}
+  for (const k of MISSION_DATA_COUNT_KEYS) {
+    const n = v[k]
+    if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return { unavailable: true }
+    out[k] = n
+  }
+  return out as MissionDataCountsWire
+}
 
 // Row 185 (S186-02, L42): shape validation only. The directory and session ids are the renderer's choice; main does
 // not check that they are the window's own session, so the mission-ipc.ts scope is a consistency check, not isolation.
@@ -430,7 +453,12 @@ export function createMissionControlClient(opts: MissionControlClientOptions): M
     // 1.3.7 row 66 / 80b (IP-4, C50): the host's finalFiles (latest revision, absolute) pass through when present, so the
     // renderer's done notice reads the host's own pick; absent = no key (the app then derives it from deliverables).
     const finalFiles = Array.isArray(r.data.finalFiles) ? { finalFiles: r.data.finalFiles } : {}
-    return { ok: true, data: { ...data, requests: data.requests ?? [], messages: data.messages ?? [], deliverables: data.deliverables ?? [], ...finalFiles } }
+    const summary = missionDataSummary(r.data.data)
+    const dataField = summary ? { data: summary } : {}
+    return {
+      ok: true,
+      data: { ...data, requests: data.requests ?? [], messages: data.messages ?? [], deliverables: data.deliverables ?? [], ...finalFiles, ...dataField },
+    }
   }
 
   /** §2: next free user decision id among the mission's decisions (ids are mission-local). */

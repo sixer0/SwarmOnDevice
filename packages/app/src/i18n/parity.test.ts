@@ -400,6 +400,7 @@ const UNTRANSLATED_KEY_PRESENCE_EXEMPTION: readonly string[] = [
   "session.mission.line.approvedNotStarted",
   "session.mission.approval.autonomous",
   "session.mission.line.drift",
+  "session.mission.line.data", // 1.3.7 G-10c (C91): Mission Control data line, en + id only
   "session.autonomy.checkpoint.title",
   "session.autonomy.checkpoint.revert",
   "session.autonomy.checkpoint.confirm",

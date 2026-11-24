@@ -7,3 +7,9 @@ declare module "virtual:datum-studio-host" {
   export const configureTemplateSource: import("./protocol").StudioHostModule["configureTemplateSource"]
   export const startStudioHostServer: import("./protocol").StudioHostModule["startStudioHostServer"]
 }
+
+// G-6b2 (C85, delta Q 3.4): `virtual:datum-query-process` = the DS module the `datum-query` entry loads; resolved in
+// electron.vite.config.ts to packages/datum-studio/src/data-store/query-process.ts (G-6b1; file_requests G-6b2 line).
+declare module "virtual:datum-query-process" {
+  export const runQueryRequest: import("./protocol").QueryProcessModule["runQueryRequest"]
+}

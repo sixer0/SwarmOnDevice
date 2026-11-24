@@ -17,7 +17,8 @@ import type { MissionRowInput } from "../../src/store/mission/index.ts"
 // rowPatch.replaces/children, approve refusals, decision tools, set_status/record_finding, mission_export readme), measured
 // 1.3.7 row 123-G (C71): +36 B, set_status description restores "never refused for a missing export" and
 // MEMORY_INDEX_UNCHECKED (row 106 had dropped both while the behaviour stayed).
-const HOST_TOOLS_LIST_BASE_BYTES = 78_630
+// 1.3.7 row G-PIN (C120, U14, decision G-9a): +7 studio_data_* tools (8 796 B together, register 7 cap 9 000), 78 630 -> 87 433 B measured through the real host (test/rel137-g-9a/host-list.test.ts).
+const HOST_TOOLS_LIST_BASE_BYTES = 87_433
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")

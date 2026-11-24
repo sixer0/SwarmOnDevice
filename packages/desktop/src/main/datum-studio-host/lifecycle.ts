@@ -11,6 +11,7 @@ import { removeStudioDescriptor, writeStudioDescriptor } from "./descriptor"
 import { createMissionControlClient, type MissionControlClient } from "./mission-client"
 import { assertLayoutUsable, assertStoreRootAllowed, studioStoreLogFile, type StudioLayout } from "./layout"
 import { isHostMessage, STUDIO_HOST_SERVICE_NAME, STUDIO_RELEASE, type HostCommand, type HostErrorPayload, type HostMessage } from "./protocol"
+import { createQueryBroker, type ForkQuery } from "./query-broker"
 
 /** The part of Electron's UtilityProcess this module uses. */
 export type HostChild = {
@@ -62,6 +63,13 @@ export type StudioHostStartOptions = {
   libraryRoot?: string
   /** 1.3.3 row 100 / C33: built-in skill name -> on-disk root, passed as STUDIO_SKILL_ROOTS (JSON). */
   skillRoots?: Record<string, string>
+  /**
+   * G-6b2 (C85): the `datum-query` utility process entry. Default: `datum-query.js` beside `entryPath`
+   * (`out/main/datum-query.js`); null disables the broker (every query-run answers DATA_QUERY_UNAVAILABLE `stopped`).
+   */
+  queryEntryPath?: string | null
+  /** G-6b2 test seam: forks the query process (default: `fork`, the same utilityProcess.fork). */
+  forkQuery?: ForkQuery
 }
 
 export type StudioHostHandle = {
@@ -164,8 +172,40 @@ export async function startStudioHost(opts: StudioHostStartOptions): Promise<Stu
   }
   child.on("exit", onAnyExit)
 
+  // G-6b2 (C85, delta Q 3.3): main owns the query process and its 5 s timer. Its env is the allow-list only (no render
+  // socket, no token); cwd is the read-only studio root like the host's (M4).
+  const queryEnv: Record<string, string> = {}
+  for (const key of HOST_ENV_ALLOW) {
+    const value = opts.baseEnv[key]
+    if (typeof value === "string") queryEnv[key] = value
+  }
+  const queryEntryPath = opts.queryEntryPath === undefined ? join(dirname(opts.entryPath), "datum-query.js") : opts.queryEntryPath
+  const queryBroker = createQueryBroker({
+    fork: opts.forkQuery ?? (opts.fork as unknown as ForkQuery),
+    entryPath: queryEntryPath ?? "",
+    cwd: opts.layout.root,
+    env: queryEnv,
+    log: opts.log,
+    ...(queryEntryPath === null ? { exists: () => false } : {}),
+  })
+
   const forward = (message: unknown) => {
-    if (!isHostMessage(message)) return
+    if (!isHostMessage(message)) {
+      // A malformed query-run is dropped (the host client's own deadline answers it); only the fact is logged.
+      if (message && typeof message === "object" && (message as { type?: unknown }).type === "query-run")
+        opts.log("warn", "datum-query", "malformed query-run dropped")
+      return
+    }
+    if (message.type === "query-run") {
+      const { type: _type, ...request } = message
+      void queryBroker.run(request).then((result) => {
+        if (exited) return
+        try {
+          child.postMessage({ type: "query-result", ...result })
+        } catch {}
+      })
+      return
+    }
     if (message.type === "log") opts.log(message.level, message.source, message.message, message.context)
     if (message.type === "error") opts.log("error", "datum-studio-host", message.error.message, { code: message.error.code, stack: message.error.stack })
   }
@@ -233,7 +273,11 @@ export async function startStudioHost(opts: StudioHostStartOptions): Promise<Stu
   }
 
   // After ready: an exit we did not ask for removes the descriptor at once, so the launcher reports "start Swarm".
+  // G-6b2: the query process is forked once the host is up and kept warm (about 55 ms to ready, g_0b E2b).
+  queryBroker.start()
+
   child.on("exit", (code) => {
+    queryBroker.stop()
     if (stopping) return
     removeStudioDescriptor(opts.descriptorPath)
     opts.log("error", "datum-studio-host", "datum-studio-host exited unexpectedly", { code })
@@ -243,6 +287,8 @@ export async function startStudioHost(opts: StudioHostStartOptions): Promise<Stu
   let stopPromise: Promise<void> | undefined
   async function stopChild() {
     stopping = true
+    // G-6b2 (delta Q 3.3 "Host stop"): the query process goes with the host.
+    queryBroker.stop()
     if (exited) return
     try {
       child.postMessage({ type: "stop" })

@@ -28520,6 +28520,14 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "register": {
+                "type": "string",
+                "enum": ["carried", "skipped", "none"]
+              },
+              "registerReason": {
+                "type": "string",
+                "enum": ["target_exists", "same_origin", "link", "special_file", "too_large"]
               }
             },
             "required": ["folder", "notes", "sessions"],
@@ -28589,6 +28597,14 @@
               },
               "createsGroup": {
                 "type": "boolean"
+              },
+              "register": {
+                "type": "string",
+                "enum": ["carried", "skipped", "none"]
+              },
+              "registerReason": {
+                "type": "string",
+                "enum": ["target_exists", "same_origin", "link", "special_file", "too_large"]
               }
             },
             "required": ["folder", "notes", "sessions", "createsGroup"],

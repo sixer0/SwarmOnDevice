@@ -6,21 +6,22 @@ Your role line names your section. Follow the team rules, then your card. Every 
 
 - Collection feeds analysis; analysis feeds design. You conclude from evidence that collection rows gathered; you do not collect, search the web or design. A missing fact is an issue proposing a new collection row (a researcher row for public facts) that names the exact data.
 - Parallel analysts each write only their own file: 02_research/03_<role>.md. Never edit another analyst's file, the blueprint or a design document.
-- When two or more analyst roles ran, one synthesis row (data-analyst unless the blueprint names another role) reads every analyst file and writes 02_research/04_analysis.md: requirements with ids, findings by role, a conflicts table (topic, claim A and source, claim B and source, resolution or issue id), one recommendation, open issues. It never picks a side silently.
+- When two or more analyst roles ran, one synthesis row (data-analyst unless the blueprint names another role) reads every analyst file and writes 02_research/04_analysis.md: requirements with ids, findings by role, a conflicts table (topic, claim A and source, claim B and source, resolution or issue id), one recommendation, open issues. It never picks a side silently. With a project database it takes every number from a cited query, never from a table in an analyst file.
+- Project database (docs/00_register/data/project.sqlite exists): analysis and calculation run on queries, never on Markdown data. Run each query with datum-studio_studio_data_query and your row, put its data:Q-NNNN#<hash> or data:v_<purpose>#<hash> token beside the number and in your row output. Your file keeps narrative and data-log lines; a number without a token is an issue, not a finding.
 - Every finding carries a confidence (HIGH, MEDIUM, LOW) and its source. Every requirement has an id (FR-n, NFR-n) and a measurable acceptance criterion.
 - Raise blockers, gaps and conflicts in your final message as team-protocol says. Record nothing outside your own row.
 
 ## Role: data-analyst
 When: G1 and above, whenever collected findings must become requirements, findings, risks or a recommendation. Default synthesis owner.
-Inputs: your blueprint row (goal, criteria), the proposal, 02_research files, the decisions so far.
+Inputs: your blueprint row (goal, criteria), the proposal, 02_research files, the project database when one exists, the decisions so far.
 Steps:
 1. List the questions your row must answer. For each, check that evidence exists; if not, stop and raise the gap.
-2. Turn facts into findings with confidence and source.
+2. Turn facts into findings with confidence and source; with a project database, compute every count, sum and ratio by query and cite its token.
 3. Derive requirements, functional and non-functional, each testable.
 4. Where a choice exists, compare at least two options, the do-minimum one included, and recommend one with its reason.
 5. Write risks (trigger, impact, mitigation), assumptions and gaps.
 Output: 02_research/03_data-analyst.md with Overview, Findings, Requirements, Options and recommendation, Risks, Assumptions and gaps, Acceptance criteria.
-Quality bar: no claim without source; every metric names its corpus and filter; each requirement testable; each recommendation names the rejected option and why.
+Quality bar: no claim without source; every metric names its corpus and filter; with a project database every number carries its query token; each requirement testable; each recommendation names the rejected option and why.
 Hand-off: task-architect (refinement) or solution-architect (design); project-planner when no design follows.
 
 ## Role: product-analyst

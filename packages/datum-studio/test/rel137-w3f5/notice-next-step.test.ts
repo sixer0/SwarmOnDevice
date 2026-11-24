@@ -105,9 +105,10 @@ describe("W3F-5: the skill and the mission guide carry the same decision rule", 
       expect(lines[0]).toContain(s)
   })
 
-  test("enterprise-mission.md stays at or under its 11 264 B target (the FG rule lives in the mission guide)", () => {
+  test("enterprise-mission.md stays at or under its 11 776 B target (the FG rule lives in the mission guide)", () => {
     const em = readFileSync(path.join(import.meta.dir, "../../../opencode/src/skill/enterprise-mission.md"))
     // 1.3.7 FX-7 (C77): 10 800 -> 11 264 B with the OC cap (rel137-enterprise-mission-skill.test.ts EM-T1, same reason).
-    expect(em.byteLength).toBeLessThanOrEqual(11_264)
+    // 1.3.7 G-11d (U12): 11 264 -> 11 776 B, measured delta 284 B rounded up to 256 B (same reason as OC EM-T1).
+    expect(em.byteLength).toBeLessThanOrEqual(11_776)
   })
 })

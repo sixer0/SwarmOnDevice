@@ -2,7 +2,7 @@ import { sentryVitePlugin } from "@sentry/vite-plugin"
 import { defineConfig } from "electron-vite"
 import appPlugin from "@opencode-ai/app/vite"
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import * as fs from "node:fs/promises"
 import path from "node:path"
 
@@ -12,6 +12,9 @@ const OPENCODE_SERVER_DIST = "../opencode/dist/node"
 const DATUM_STUDIO_DIR = path.resolve("../datum-studio")
 const DATUM_STUDIO_HOST = path.join(DATUM_STUDIO_DIR, "src/mcp-host/index.ts")
 const DATUM_STUDIO_VENDOR_SRC = path.join(DATUM_STUDIO_DIR, "vendor/src")
+// G-6b2 (C85, delta Q 3.4): the `datum-query` entry loads the DS query-process module (G-6b1) through
+// `virtual:datum-query-process`. A missing module is a build error, never a silent stub (fail closed).
+const DATUM_QUERY_PROCESS = path.join(DATUM_STUDIO_DIR, "src/data-store/query-process.ts")
 // Row 162c: the build-time stand-in for elkjs/lib/elk.bundled.js (loads the staged copy at run time).
 const DATUM_ELK_RUNTIME = path.resolve("src/main/datum-studio-host/elk-runtime.ts")
 const CANVAS_STUB_ID = "\0datum-canvas-stub"
@@ -82,6 +85,8 @@ export default defineConfig({
           "datum-studio-host": "src/main/datum-studio-host.ts",
           // Row M2-03: out/main/office-bridge.js, the office-bridge utility process entry (forked by M7-03).
           "office-bridge": "src/main/office-bridge.ts",
+          // G-6b2 (C85): out/main/datum-query.js, the query utility process forked by main's query broker.
+          "datum-query": "src/main/datum-query.ts",
         },
         // Keep this identical to electron-vite's Node 20.11+ shim. Its regex insertion can
         // corrupt bundled TypeScript, while a Rollup banner places the shim safely.
@@ -120,6 +125,10 @@ const require = __cjs_mod__.createRequire(import.meta.url);
         enforce: "pre",
         resolveId(id, importer) {
           if (id === "virtual:datum-studio-host") return DATUM_STUDIO_HOST
+          if (id === "virtual:datum-query-process") {
+            if (!existsSync(DATUM_QUERY_PROCESS)) this.error(`G-6b2: ${DATUM_QUERY_PROCESS} missing (the DS query-process module of G-6b1)`)
+            return DATUM_QUERY_PROCESS
+          }
           if (!id.startsWith("@/") || !importer?.startsWith(DATUM_STUDIO_DIR + path.sep)) return
           return this.resolve(path.join(DATUM_STUDIO_VENDOR_SRC, id.slice(2)), importer, { skipSelf: true })
         },

@@ -21,6 +21,9 @@ import { appendJsonlDaily } from "../../vendor/src/lib/studio/http/jsonl"
 import { createTemplateGuard } from "../../vendor/src/lib/studio/services/templates/guard"
 import { setTemplatesLogSink, type TemplatesLogEntry } from "../../vendor/src/lib/studio/services/templates/log"
 import { configureTemplateGuard, installedTemplateGuard } from "../../vendor/src/lib/studio/services/templates/service"
+import { DataStoreHost } from "../data-store/data-host.ts"
+import { queryClient, type QueryTransport } from "../data-store/query-client.ts"
+import { dataHostExtension, dataLoggerOf, dropDataOnPlace, type DataExtensionStore } from "./data/extension.ts"
 import { getStudioStore } from "../store/index.ts"
 import { createStoreFileLogger } from "../store-bridge/log.ts"
 import { downloadProjectDirOf, type DownloadProjectStore } from "./download-project-dir.ts"
@@ -63,6 +66,12 @@ export interface StudioHostServerOptions {
   toolsets?: readonly Toolset[]
   /** Overrides for the file-root rule (tests; production reads HOME and process.resourcesPath). */
   facts?: { home?: string | null; resourcesPath?: string | null; execPath?: string | null }
+  /**
+   * 1.3.7 G-6b1 (C85, delta Q 3.5): the transport of the host-side query client (`queryClient(queryBroker)`,
+   * `DS/src/data-store/query-client.ts`) = DT protocol.ts `QueryBroker`, built by host-runner.ts from its parent port.
+   * Absent: every agent query is refused DATA_QUERY_UNAVAILABLE `reason no-broker`; SQL never runs in the host.
+   */
+  queryBroker?: QueryTransport
 }
 
 export interface StudioHostServer {
@@ -83,6 +92,7 @@ export async function startStudioHostServer(opts: StudioHostServerOptions): Prom
   if (opts.missionControlKey !== undefined && (typeof opts.missionControlKey !== "string" || !MISSION_CONTROL_KEY_RE.test(opts.missionControlKey) || opts.missionControlKey === opts.token)) {
     throw new HostConfigError("missionControlKey must be 32 random bytes as hex, distinct from the token")
   }
+  if (opts.queryBroker !== undefined && (!opts.queryBroker || typeof opts.queryBroker.run !== "function")) throw new HostConfigError("queryBroker must have a run(request) function")
   if (!Number.isInteger(opts.port) || opts.port < 0 || opts.port > 65535) throw new HostConfigError("port must be 0..65535")
   if (getStudioStore() !== (opts.store as unknown)) throw new HostConfigError("the store passed is not the installed store (call openHostStore first)")
   const storeRoot = process.env.STUDIO_WORKSPACE_ROOT?.trim() ?? ""
@@ -135,7 +145,19 @@ export async function startStudioHostServer(opts: StudioHostServerOptions): Prom
   if (libraryRootEnv && !libraryRoot) write("warn", "datum-studio-host.library-read", "STUDIO_LIBRARY_ROOT is not an absolute folder; the technical library is not available", {})
   // C33: STUDIO_SKILL_ROOTS = JSON {name: absolute root} of bundled on-disk skills; unreadable = none (logged).
   const skillRoots = parseSkillRoots(process.env.STUDIO_SKILL_ROOTS, write)
-  const extensions = [...unlessGiven(templateHostExtension({ log: write })), ...given, ...unlessGiven(missionHostExtension(opts.store, { log: write, libraryRoot, skillRoots }))]
+  // 1.3.7 G-9a: the host's ONE data store (G-P2), shared by the data tools, studio_mission_get's data summary (G-10a)
+  // and the studio_mission_place wrapper (dropMission after a successful place, C97); one query client on the broker
+  // of main (G-6b1; absent = DATA_QUERY_UNAVAILABLE). The data tools join the `missions` toolset after the mission
+  // tools (C83 CD-1): 44 + 7 = 51 tools.
+  const dataStore = new DataStoreHost({ log: dataLoggerOf(write) })
+  const missionGroup = dropDataOnPlace(missionHostExtension(opts.store, { log: write, libraryRoot, skillRoots, dataStore }), dataStore, write)
+  const dataGroup = dataHostExtension(opts.store as unknown as DataExtensionStore, {
+    host: dataStore,
+    query: queryClient(opts.queryBroker, { log: write }),
+    log: write,
+    release: storeReleaseOf(opts.store),
+  })
+  const extensions = [...unlessGiven(templateHostExtension({ log: write })), ...given, ...unlessGiven(missionGroup), ...unlessGiven(dataGroup)]
   assertExtensions(extensions)
 
   // Row 67: install the Rev A template guard before serving, so the row 66 service can save user templates
@@ -186,6 +208,7 @@ export async function startStudioHostServer(opts: StudioHostServerOptions): Prom
   }).catch((e: unknown) => {
     if (installedTemplateGuard() === templateGuard) configureTemplateGuard(null)
     setTemplatesLogSink(null)
+    dataStore.closeAll()
     throw e
   })
   write("info", "datum-studio-host", "Studio MCP server listening", { url: endpoint.url, toolsets, extensions: extensions.map((e) => e.name), templateGuard: "installed" })
@@ -193,6 +216,9 @@ export async function startStudioHostServer(opts: StudioHostServerOptions): Prom
     if (installedTemplateGuard() === templateGuard) configureTemplateGuard(null)
     setTemplatesLogSink(null)
     await endpoint.close()
+    // G-9a: release the project database handles (checkpointed after every write turn) once no session can call.
+    await dataStore.settled()
+    dataStore.closeAll()
   }
   return { url: endpoint.url, port: endpoint.port, sessionCount: endpoint.sessionCount, close }
 }
@@ -221,6 +247,15 @@ function assertSameStoreRoot(store: object): string {
   const openedReal = real(opened)
   if (openedReal !== real(envRoot)) throw new HostConfigError("the store was opened at another root than the cached STUDIO_WORKSPACE_ROOT")
   return openedReal
+}
+
+/**
+ * G-9a: the release the store was opened with (`StudioStore.open({release})`, kept by the store), recorded in
+ * `meta_migration` by the data tools. A store without one (test doubles) gives "unknown".
+ */
+function storeReleaseOf(store: object): string {
+  const r = (store as { release?: unknown }).release
+  return typeof r === "string" && r.trim() !== "" ? r : "unknown"
 }
 
 /** 1.3.3 row 100 / C33: `STUDIO_SKILL_ROOTS` -> {name: absolute path}; anything else in it is dropped. */

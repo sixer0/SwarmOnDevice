@@ -916,6 +916,9 @@ export const dict = {
   // 1.2.10 row 41 (N10-083/084): the changed-after-approval count, plural forms.
   "session.mission.line.driftChanged.one": "{{count}} step changed after approval.",
   "session.mission.line.driftChanged.other": "{{count}} steps changed after approval.",
+  // 1.3.7 G-10c (spec G §7): the project database line; label-and-number form so no plural forms are needed.
+  "session.mission.line.data":
+    "Project data - sources: {{sources}}, entities: {{entities}}, rows: {{rows}}, open conflicts: {{openConflicts}}",
   "session.mission.emptySession": "No missions in this session. A mission started in another session shows in that session's window.",
   "session.mission.type.research": "Research",
   "session.mission.type.debug": "Debug",

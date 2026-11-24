@@ -546,9 +546,10 @@ describe("swarm-whats-new", () => {
   // 1.3.7 row 123-E (senior SR-12, owner rule: size gates may be raised when the growth is explained): 16 -> 17 KiB for
   // the agent-facing 1.3.7 lines (U9 key notice, framed sheets, PAGE_NEAR_EMPTY, merge check); follows check-whats-new.ts.
   // 1.3.7 FX-10 (C80, C81; same owner rule): 17 -> 18 KiB for the C75/C77 agent-facing lines; follows check-whats-new.ts.
-  test("text: built-in shape, at most 18 KB, one section per version newest first, nothing classified", () => {
+  // 1.3.7 G-WN (U12, U16, U17; same owner rule): 18 -> 19 KiB for the group G project-database lines.
+  test("text: built-in shape, at most 19 KB, one section per version newest first, nothing classified", () => {
     expectBuiltinShape(text)
-    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(18 * 1024)
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(19 * 1024)
     const at = VERSIONS.map((version) => text.indexOf(`\n## ${version}`))
     for (const [index, position] of at.entries()) expect(position > 0 ? VERSIONS[index] : `missing ${VERSIONS[index]}`).toBe(VERSIONS[index]!)
     expect(at).toEqual([...at].sort((a, b) => a - b))
@@ -653,6 +654,11 @@ describe("swarm-whats-new", () => {
       // 1.3.5 row 48 (CS-7c): studio_text_check is defined in mcp-host/text-check.ts.
       ...[["library-read.ts"], ["verify", "witness-list.ts"], ["text-check.ts"]].flatMap((parts) =>
         [...readOptional(PACKAGES, "datum-studio", "src", "mcp-host", ...parts).matchAll(/"(studio_[a-z_]+)"/g)].map((m) => m[1]!),
+      ),
+      // 1.3.7 G-WN: the seven studio_data_* host tools are keys of mcp-host/data/tool-schemas.ts (G-9a), read as in
+      // planner-roles-text.test.ts and analyst-roles.test.ts.
+      ...[...readOptional(PACKAGES, "datum-studio", "src", "mcp-host", "data", "tool-schemas.ts").matchAll(/^  (studio_data_[a-z]+): \{/gm)].map(
+        (m) => m[1]!,
       ),
     ])
     // The task tool defines its id in a constant (src/tool/task.ts), so the Tool.define scan does not see it.

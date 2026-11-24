@@ -108,12 +108,14 @@ describe("row 39 (host): studio_write stores the W-07 intervals shape unchanged"
     expect(chartsOf(await h.content(id))[0].width).toBe("text")
   }, 120_000)
 
-  test("budget: host tools/list < 80 000 B (rel129 A13 pin, raised by 1.3.7 C61)", async () => {
+  test("budget: host tools/list < 93 000 B (rel129 A13 pin, raised by 1.3.7 C61, U18)", async () => {
     const bytes = await h.toolsBytes()
     console.log(`[row39-host] host tools/list ${bytes} B`)
     // 1.3.5 CS-7c: +studio_text_check (C44)
     // 1.3.7 row 116 (C61): +4 335 B from decision/extend/children/render fields (78 594 B measured); owner rule: size
     // fences flexible when explained. Cap 74 259 -> 80 000 (applied at this site in row 123-A).
-    expect(bytes).toBeLessThan(80_000)
+    // 1.3.7 row G-PIN (C120, U14): +7 studio_data_* tools, 87 433 B measured; cap 80 000 -> 90 000.
+    // 1.3.7 U18: cap measured on the packaged app's guarded setup (91 985 B; see rel137-g-pin2).
+    expect(bytes).toBeLessThan(93_000)
   }, 60_000)
 })

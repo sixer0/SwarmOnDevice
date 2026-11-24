@@ -268,37 +268,119 @@ function decisionFromResult(result: unknown, ref: string): Rehome.DecisionRead {
  * A server-internal read: it does not pass agent permissions or the tool registry and no agent sees it.
  */
 const studioDecision = Effect.gen(function* () {
-  const mcp = yield* MCP.Service
-  const config = yield* Config.Service
-  const run = Effect.runPromiseWith(yield* Effect.context<never>())
+  const clientIn = yield* studioClient
 
   return (instance: InstanceContext) =>
     async (mission: string, ref: string): Promise<Rehome.DecisionRead> => {
       const signal = AbortSignal.timeout(REHOME_DECISION_TIMEOUT_MS)
-      const read = Effect.gen(function* () {
-        const builtin = DatumStudioMcp.builtin(DatumStudioMcp.current())[DatumStudioMcp.DATUM_STUDIO_MCP]
-        const effective = (yield* config.get()).mcp?.[DatumStudioMcp.DATUM_STUDIO_MCP]
-        if (!builtin || !isRecord(effective)) return UNCHECKED
-        if (!isDeepStrictEqual(McpCatalog.serverIdentity(effective), McpCatalog.serverIdentity(builtin))) return UNCHECKED
-        if ((yield* mcp.status())[DatumStudioMcp.DATUM_STUDIO_MCP]?.status !== "connected") return UNCHECKED
-        const client = (yield* mcp.clients())[DatumStudioMcp.DATUM_STUDIO_MCP]
+      const read = async () => {
+        const client = await clientIn(instance)
         if (!client) return UNCHECKED
-        const result = yield* Effect.promise(() =>
-          client.callTool({ name: "studio_mission_get", arguments: { mission, include: ["requests"] } }, undefined, {
-            signal,
-            timeout: REHOME_DECISION_TIMEOUT_MS,
-          }),
+        const result = await client.callTool(
+          { name: "studio_mission_get", arguments: { mission, include: ["requests"] } },
+          undefined,
+          { signal, timeout: REHOME_DECISION_TIMEOUT_MS },
         )
         return decisionFromResult(result, ref)
-      }).pipe(Effect.provideService(InstanceRef, instance))
+      }
       // Waiting for the instance's MCP state counts toward the limit too; the race never leaves the move waiting longer.
       const timedOut = new Promise<Rehome.DecisionRead>((resolve) => {
         if (signal.aborted) resolve(UNCHECKED)
         signal.addEventListener("abort", () => resolve(UNCHECKED), { once: true })
       })
-      return Promise.race([run(read).catch(() => UNCHECKED), timedOut])
+      return Promise.race([read().catch(() => UNCHECKED), timedOut])
     }
 })
+
+/**
+ * The built-in DATUM Studio client of one instance, or `undefined` (the checks of `studioDecision`, shared with
+ * `studioFinding`): the effective entry must equal the built-in entry, and the server must be connected.
+ */
+const studioClient = Effect.gen(function* () {
+  const mcp = yield* MCP.Service
+  const config = yield* Config.Service
+  const run = Effect.runPromiseWith(yield* Effect.context<never>())
+
+  return (instance: InstanceContext) =>
+    run(
+      Effect.gen(function* () {
+        const builtin = DatumStudioMcp.builtin(DatumStudioMcp.current())[DatumStudioMcp.DATUM_STUDIO_MCP]
+        const effective = (yield* config.get()).mcp?.[DatumStudioMcp.DATUM_STUDIO_MCP]
+        if (!builtin || !isRecord(effective)) return undefined
+        if (!isDeepStrictEqual(McpCatalog.serverIdentity(effective), McpCatalog.serverIdentity(builtin))) return undefined
+        if ((yield* mcp.status())[DatumStudioMcp.DATUM_STUDIO_MCP]?.status !== "connected") return undefined
+        return (yield* mcp.clients())[DatumStudioMcp.DATUM_STUDIO_MCP]
+      }).pipe(Effect.provideService(InstanceRef, instance)),
+    )
+})
+
+/** A rejection the rehome module turns into the warning `register finding: not recorded (<code>)`. */
+const findingFailed = (code: string) => Object.assign(new Error(`register finding: ${code}`), { code })
+
+/**
+ * 1.3.7 row G-P1 (delta placement P-8): the `finding` port. Same trust as the decision read (built-in server only,
+ * connected, REHOME_DECISION_TIMEOUT_MS per call). The finding is mission-level, so `sourceRow` and `ownerRow` are the
+ * mission's first row in plan order (read with `studio_mission_get`); a closed mission or a host refusal rejects with
+ * the host's code. The actor the host records is the one of this server's own client (HYPOTHESIS A-1 of the delta).
+ */
+const studioFinding = Effect.gen(function* () {
+  const clientIn = yield* studioClient
+
+  return (instance: InstanceContext) =>
+    async (mission: string, finding: Rehome.CarryFinding): Promise<void> => {
+      const signal = AbortSignal.timeout(REHOME_DECISION_TIMEOUT_MS)
+      const options = { signal, timeout: REHOME_DECISION_TIMEOUT_MS }
+      // As in studioDecision: waiting for the instance's MCP state counts toward the limit too.
+      const timedOut = new Promise<undefined>((resolve) => {
+        if (signal.aborted) resolve(undefined)
+        signal.addEventListener("abort", () => resolve(undefined), { once: true })
+      })
+      const client = await Promise.race([clientIn(instance).catch(() => undefined), timedOut])
+      if (!client) throw findingFailed("unchecked")
+      const got = await client.callTool(
+        { name: "studio_mission_get", arguments: { mission, include: ["rows"] } },
+        undefined,
+        options,
+      )
+      const row = firstRow(got)
+      const result = await client.callTool(
+        {
+          name: "studio_mission_record_finding",
+          arguments: {
+            mission,
+            finding: {
+              id: finding.id,
+              severity: "medium",
+              title: finding.title,
+              sourceRow: row,
+              ownerRow: row,
+              status: finding.status,
+              evidence: finding.evidence,
+            },
+          },
+        },
+        undefined,
+        options,
+      )
+      if (!isRecord(result) || result.isError === true) throw findingFailed(hostCode(result))
+    }
+})
+
+/** The id of the first row of a `studio_mission_get {include: ["rows"]}` result (rows come in plan order). */
+function firstRow(result: unknown) {
+  if (!isRecord(result) || result.isError === true) throw findingFailed(hostCode(result))
+  const content = isRecord(result.structuredContent) ? result.structuredContent : undefined
+  const mission = content && isRecord(content.mission) ? content.mission : undefined
+  const rows = mission && Array.isArray(mission.rows) ? mission.rows : []
+  const first = rows[0]
+  if (!isRecord(first) || typeof first.id !== "string") throw findingFailed("no rows")
+  return first.id
+}
+
+function hostCode(result: unknown) {
+  const content = isRecord(result) && isRecord(result.structuredContent) ? result.structuredContent : undefined
+  return content && typeof content.code === "string" ? content.code : "unreadable"
+}
 
 export const projectHandlers = HttpApiBuilder.group(InstanceHttpApi, "project", (handlers) =>
   Effect.gen(function* () {
@@ -307,6 +389,7 @@ export const projectHandlers = HttpApiBuilder.group(InstanceHttpApi, "project", 
     const autonomy = yield* Autonomy.Service
     const portsFor = yield* rehomePorts
     const decisionIn = yield* studioDecision
+    const findingIn = yield* studioFinding
 
     const list = Effect.fn("ProjectHttpApi.list")(function* () {
       return yield* svc.list()
@@ -389,9 +472,12 @@ export const projectHandlers = HttpApiBuilder.group(InstanceHttpApi, "project", 
         })
       const body = ctx.payload
       // 1.2.9 row 54 (C06): the production route always provides the port; the module asks it before a real move only.
-      const decision = decisionForTests ?? decisionIn(yield* InstanceState.context)
+      const instance = yield* InstanceState.context
+      const decision = decisionForTests ?? decisionIn(instance)
+      // 1.3.7 row G-P1 (P-8): a skipped register carry is recorded as a finding of the moved mission.
+      const finding = findingIn(instance)
       const result = yield* Effect.tryPromise(() =>
-        Rehome.make({ ...portsFor(), decision }).run({
+        Rehome.make({ ...portsFor(), decision, finding }).run({
           missionId: body.missionId,
           from: body.from,
           to: body.to,

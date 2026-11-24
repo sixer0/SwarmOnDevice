@@ -346,7 +346,9 @@ describe("row 81: migration reversal", () => {
     walk(join(pkg, "src"))
     walk(join(pkg, "vendor", "scripts"))
     const users = files.filter((f) => /revertMigrations?\s*\(|import[^\n]*revertMigration|0009_datum_mission_row_contract\.down/.test(readFileSync(f, "utf8"))).map((f) => f.slice(pkg.length + 1))
-    expect(users.sort()).toEqual(["src/store/migrations/index.ts"])
+    // 1.3.7 row G-PIN (G-4a pin_debt line): G-1b system-migrations.ts and G-4a migrate.ts call revertMigration (operator revert
+    // of a project/system data-file migration, studio_data_migrate `revert`, C98); store and host files still never do.
+    expect(users.sort()).toEqual(["src/data-store/migrate.ts", "src/data-store/system-migrations.ts", "src/store/migrations/index.ts"])
   })
 })
 

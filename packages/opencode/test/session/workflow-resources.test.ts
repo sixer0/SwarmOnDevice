@@ -45,7 +45,9 @@ async function studioTools() {
   const schemas: S = await import(path.join(STUDIO, "src", "mcp-host", "mission", "schemas.ts"))
   // 1.3.3 row 159: studio_library_read is a host tool registered by library-read.ts (row 100), not in the two lists above.
   const library: S = await import(path.join(STUDIO, "src", "mcp-host", "library-read.ts"))
-  return [...table.HOST_KEPT_TOOLS, ...schemas.MISSION_TOOL_NAMES, library.LIBRARY_READ_TOOL] as string[]
+  // 1.3.7 G-14f (C90): the seven data tools the host registers since G-9a (DATA_TOOL_LISTING, toolset missions).
+  const data: S = await import(path.join(STUDIO, "src", "mcp-host", "data", "tool-schemas.ts"))
+  return [...table.HOST_KEPT_TOOLS, ...schemas.MISSION_TOOL_NAMES, library.LIBRARY_READ_TOOL, ...Object.keys(data.DATA_TOOL_LISTING)] as string[]
 }
 
 const AGENT_SOURCES = [path.join(SRC, "agent", "agent.ts"), path.join(SRC, "session", "system.ts")].map((file) =>

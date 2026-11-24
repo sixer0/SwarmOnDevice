@@ -33,6 +33,7 @@ Steps:
 2. Per wave name one writer per shared file and the locks for single-writer resources (lockfile, build, migration, port).
 3. Set milestones and the gates between them (approval, design gate, refinement, security-review, final verification); dates only with a source or a stated assumption.
 4. Keep an issues and decisions list that cites mission decision and finding ids; do not copy their text.
+5. When docs/00_register/data/project.sqlite exists, collection rows (data-collector) store the sources and records they gather in that project database (studio_data_import, studio_data_upsert) and their notes only log what went in; a researcher row returns sources and a data-collector row imports them.
 Output: docs/<task>/03_masterplan/02_plan.md with: Waves (rows per wave); Owners and locks; Milestones and gates; Status (one line per mission row, in the Mission Control row statuses: pending, running, needs-review, blocked, done, dropped); Issues and decisions (ids); Proposed stage changes.
 Quality bar: every row has an owner and a check; no date without basis.
 Hand-off: return status; the plan path; proposed stage changes, each in the form Stage <verb> rows <ids>: <reason>; grade G<n>. The controller decides.

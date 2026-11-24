@@ -297,6 +297,28 @@ export function MissionControl(props: MissionControlMount & { width?: number }) 
             )}
           </Show>
 
+          {/* 1.3.7 G-10c (spec G §7, acceptance 8): one line, not a panel, with the project database summary; none
+              without a database or when the host could not read it. Open conflicts turn the line the warning colour. */}
+          <Show when={state.mission?.data}>
+            {(data) => {
+              const n = (value: number) => new Intl.NumberFormat(language.intl()).format(value)
+              return (
+                <p
+                  data-mission-data-line
+                  role="status"
+                  class={`shrink-0 text-12-regular ${data().warning ? "text-v2-state-fg-warning [font-weight:440]" : FAINT}`}
+                >
+                  {t("session.mission.line.data", {
+                    sources: n(data().sources),
+                    entities: n(data().entities),
+                    rows: n(data().rows),
+                    openConflicts: n(data().openConflicts),
+                  })}
+                </p>
+              )
+            }}
+          </Show>
+
           {/* 1.3.7 row 79 (B9, SD 3.9 A-05): one line, not a panel: the latest revision of the newest final file, opened
               by its absolute path through the desktop's open-deliverable check. No line without one. */}
           <Show when={state.mission}>

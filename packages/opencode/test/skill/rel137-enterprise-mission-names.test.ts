@@ -165,7 +165,9 @@ describe("1.3.7 row 141 enterprise-mission names exist in code", () => {
       test(`tool datum-studio_${tool} is a mission or kept host tool`, async () => {
         const schemas = await studio("mcp-host/mission/schemas.ts")
         const table = await studio("mcp-host/tool-table.ts")
-        const known = new Set<string>([...schemas.MISSION_TOOL_NAMES, ...table.HOST_KEPT_TOOLS])
+        // 1.3.7 G-11d: S0 names studio_data_open, a data tool of the G contract (register section 1, toolset missions).
+        const data = await studio("data-store/constants.ts")
+        const known = new Set<string>([...schemas.MISSION_TOOL_NAMES, ...table.HOST_KEPT_TOOLS, ...data.DATA_TOOL_NAMES])
         expect(known.has(tool) ? "known" : missing("tool", tool)).toBe("known")
       })
   })

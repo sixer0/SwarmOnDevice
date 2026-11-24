@@ -93,8 +93,9 @@ describe("swarm-whats-new 1.3.0 brief (N10-185)", () => {
   // 1.3.7 row 123-E (senior SR-12, owner rule: size gates may be raised when the growth is explained): 17 KiB, for the
   // agent-facing 1.3.7 lines (U9 key notice, framed sheets, PAGE_NEAR_EMPTY, merge check); follows check-whats-new.ts.
   // 1.3.7 FX-10 (C80, C81; same owner rule): 18 KiB for the C75/C77 agent-facing lines; follows check-whats-new.ts.
-  test("the file is at most 18,432 bytes", () => {
-    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(18_432)
+  // 1.3.7 G-WN (U12, U16, U17; same owner rule): 19 KiB for the group G project-database lines; follows check-whats-new.ts.
+  test("the file is at most 19,456 bytes", () => {
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(19_456)
   })
 
   test("the 1.3.0 section carries the device-only memory, owner-message and vault inbox lines", () => {

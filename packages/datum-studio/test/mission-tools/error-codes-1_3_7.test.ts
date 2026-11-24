@@ -14,6 +14,7 @@ import {
   STORE_ERROR_CODES_FX8,
 } from "../../src/store/errors.ts"
 import { MISSION_SKILL, NEXT_REASON_KEYS, nextCall } from "../../src/mcp-host/mission/next-call.ts"
+import { DATA_EVIDENCE_CAUSES } from "../../src/store/mission/output-gate.ts"
 
 const FALLBACK_TAIL = "read the mission with studio_mission_get and fix what rincian names"
 const SUFFIX = `(skill: ${MISSION_SKILL})`
@@ -29,6 +30,12 @@ const REASONS: [code: string, field: "reason" | "cause", tokens: readonly string
   ["APPROVAL_ANSWER_NOT_APPROVE", "reason", ["not-an-approval-request"]],
   // 1.3.7 FX-10 (FX-8, C77 F-2): decision-sync.ts gateUndecided.
   ["GATE_UNDECIDED", "reason", GATE_UNDECIDED_REASONS],
+  // 1.3.7 G-14d (C103 ISSUE-1; register G rev 2 section 2.2 causes data-record / data-foreign / data-unavailable).
+  // Reason: G-14d owns next-call.ts for the G-14 codes; these rows add the new register causes, no existing row changes.
+  ["OUTPUT_MISSING", "cause", DATA_EVIDENCE_CAUSES],
+  ["DATA_COLLECTION_NOT_STORED", "cause", ["data-unavailable"]],
+  ["ANALYSIS_WITHOUT_QUERY", "cause", ["data-unavailable"]],
+  ["DATA_CHECK_NOT_CLEAN", "cause", ["data-unavailable"]],
 ]
 
 const wellFormed = (hint: string) => {
@@ -133,6 +140,20 @@ describe("1.3.7 changed hints", () => {
     const hint = nextCall("SCOPE_OPEN")
     expect(hint).toContain("supersedes: [the ids in rincian.open]")
     expect(hint).toContain("wait for the person's answer")
+  })
+
+  // 1.3.7 G-14b (C86 D-1; register G rev 2 codes 49-51). Reason: the three U16/U17 row-done refusals join
+  // STORE_ERROR_CODES after the register 1.2 list and the FX-8 pair, so the 17 / 19 distinct-hint pins above stay as
+  // they are. Their own next-call hints came with G-14d (C103 ISSUE-1, which gave G-14d next-call.ts); their content is
+  // tested in test/rel137-g-14d/next-call-hints.test.ts.
+  test("the G-14b D-1 codes are registered once, outside the 17 and the FX-8 pair, with a well-formed hint", () => {
+    for (const code of ["DATA_COLLECTION_NOT_STORED", "ANALYSIS_WITHOUT_QUERY", "DATA_CHECK_NOT_CLEAN"]) {
+      expect((STORE_ERROR_CODES as readonly string[]).filter((c) => c === code)).toHaveLength(1)
+      expect([...STORE_ERROR_CODES_1_3_7, ...STORE_ERROR_CODES_FX8] as readonly string[]).not.toContain(code)
+      const hint = nextCall(code)
+      expect(hint.endsWith(SUFFIX)).toBe(true)
+      expect(hint.split("(skill:").length).toBe(2)
+    }
   })
 
   test("OUTPUT_STALE names mission and row on studio_render (FX-7 open point)", () => {

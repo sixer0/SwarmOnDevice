@@ -40,6 +40,8 @@ import ARCHITECT_ROLES_SKILL_BODY from "./architect-roles.md" with { type: "text
 import DESIGN_SPEC_SKILL_BODY from "./design-spec.md" with { type: "text" }
 import TEAM_PROTOCOL_SKILL_BODY from "./team-protocol.md" with { type: "text" }
 import ENTERPRISE_MISSION_SKILL_BODY from "./enterprise-mission.md" with { type: "text" }
+import DATABASE_STANDARD_SKILL_BODY from "./database-standard.md" with { type: "text" }
+import PROJECT_GLOSSARY_SKILL_BODY from "./project-glossary.md" with { type: "text" }
 
 const CLAUDE_EXTERNAL_DIR = ".claude"
 const AGENTS_EXTERNAL_DIR = ".agents"
@@ -357,6 +359,36 @@ export const ENTERPRISE_MISSION_SKILL_TRIGGERS: Triggers = {
   missionTypes: [],
 }
 
+// 1.3.7 group G rows G-11a / G-11b / G-11c (spec G section 6): the project database standard and the project glossary,
+// registered as enterprise-mission is. Keywords split from spec G section 6 "Skill triggers"; no missionTypes.
+/** @internal test seam */
+export const DATABASE_STANDARD_SKILL_NAME = "database-standard"
+/** @internal test seam */
+export const DATABASE_STANDARD_SKILL_DESCRIPTION =
+  "Standard for the project database (docs/00_register/data/project.sqlite) in research, study and enterprise document work: layers, English naming patterns, mandatory columns and relations, the meaning dictionary with its one-meaning-one-name rule, project abbreviations, collection into the database with data-log lines, analysis only through queries, numbers in documents cited from queries, and source conflicts as findings. Load it when a mission creates or uses a project database (mandatory in G3 enterprise missions), holds data from more than one source, or calculates document numbers."
+/** @internal test seam */
+export const DATABASE_STANDARD_SKILL_CONTENT: string = DATABASE_STANDARD_SKILL_BODY
+/** @internal test seam */
+export const DATABASE_STANDARD_SKILL_TRIGGERS: Triggers = {
+  keywords: ["project database", "basis data proyek", "data dictionary", "kamus data"],
+  files: [],
+  missionTypes: [],
+}
+
+/** @internal test seam */
+export const PROJECT_GLOSSARY_SKILL_NAME = "project-glossary"
+/** @internal test seam */
+export const PROJECT_GLOSSARY_SKILL_DESCRIPTION =
+  "Project glossary: docs/00_register/glossary.md is generated from the project database meaning dictionary and never edited by hand. Read it before planning, use its preferred terms in plans, reports and documents, paste the document glossary from the glossaryBlock of studio_data_open, and fix the glossary findings of studio_data_check. Load it when a project has a project database (always in a G3 enterprise mission), before planning or writing there, or when a document needs a glossary (glosarium, daftar istilah)."
+/** @internal test seam */
+export const PROJECT_GLOSSARY_SKILL_CONTENT: string = PROJECT_GLOSSARY_SKILL_BODY
+/** @internal test seam */
+export const PROJECT_GLOSSARY_SKILL_TRIGGERS: Triggers = {
+  keywords: ["glossary", "glosarium", "daftar istilah", "data dictionary", "kamus data"],
+  files: [],
+  missionTypes: [],
+}
+
 // gsp-diagram-standard is an on-disk skill like DATUM: a folder beside DATUM's (packaged <Resources>/gsp-diagram-standard,
 // unpackaged Electron <desktop>/datum/gsp-diagram-standard), so scripts/bingkai_lembar.py has one real path. Its root is
 // taken from DATUM's checked root (datum-root.ts), never from the working directory or the environment, and its script
@@ -404,6 +436,8 @@ export const RESERVED_SKILL_NAMES: ReadonlySet<string> = new Set([
   DESIGN_SPEC_SKILL_NAME,
   TEAM_PROTOCOL_SKILL_NAME,
   ENTERPRISE_MISSION_SKILL_NAME,
+  DATABASE_STANDARD_SKILL_NAME,
+  PROJECT_GLOSSARY_SKILL_NAME,
   // Retired in 1.3.3 (row 118): merged into mission-control. Reserved so a user-level skill of the old name cannot
   // appear beside the built-in or stand in for it; a disk copy is ignored with the usual warning.
   RETIRED_MISSION_OPS_SKILL_NAME,
@@ -1191,6 +1225,20 @@ const layer = Layer.effect(
         location: "<built-in>",
         content: ENTERPRISE_MISSION_SKILL_CONTENT,
         triggers: ENTERPRISE_MISSION_SKILL_TRIGGERS,
+      }
+      s.skills[DATABASE_STANDARD_SKILL_NAME] = {
+        name: DATABASE_STANDARD_SKILL_NAME,
+        description: DATABASE_STANDARD_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: DATABASE_STANDARD_SKILL_CONTENT,
+        triggers: DATABASE_STANDARD_SKILL_TRIGGERS,
+      }
+      s.skills[PROJECT_GLOSSARY_SKILL_NAME] = {
+        name: PROJECT_GLOSSARY_SKILL_NAME,
+        description: PROJECT_GLOSSARY_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: PROJECT_GLOSSARY_SKILL_CONTENT,
+        triggers: PROJECT_GLOSSARY_SKILL_TRIGGERS,
       }
       yield* registerGspDiagramStandard(s)
       const library = LibraryRoot.current()

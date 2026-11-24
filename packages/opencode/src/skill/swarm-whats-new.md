@@ -19,7 +19,7 @@ and a tool's description or refusal disagree, the tool is right. Codes in capita
 ## 1.3.7 (this build)
 - G3 document, design or research work: skill `enterprise-mission` (S0-S10). No row cap at G3; a brief that caps
   rows is wrong: raise it as an issue.
-- Plans are checked, PV-01..PV-10; PLAN_INVALID for a synthesis :C dep on a non-spec row, a gate not on
+- Plans are checked, PV-01..PV-11; PLAN_INVALID for a synthesis :C dep on a non-spec row, a gate not on
   controller, a thinker on a worker tier, an output naming no file or document. Others warn.
 - Only the person approves, on an approve option (APPROVE_BY_SUBAGENT, APPROVAL_REQUEST_OPEN,
   APPROVAL_ANSWER_NOT_APPROVE). A chat answer never approves.
@@ -56,6 +56,22 @@ and a tool's description or refusal disagree, the tool is right. Codes in capita
   mission and the render row (row). finalFiles entries carry fileId for `studio_file_verify`.
 - Diagrams: two connectors drawn as one line fail GEOM_EDGE_SHARED (give each its lane); the main subject is a
   heavy accent outline, not hatched; a framed sheet strip prints GSP, REV, LEMBAR n DARI N and the class.
+- Project database (G3 enterprise: S0 creates it; other missions on request): `studio_data_open` with create
+  true and scanRoots, then _import, _concept, _migrate, _upsert, _query, _check; guide studio://guide/data; skills
+  `database-standard`, `project-glossary`. One file: docs/00_register/data/project.sqlite. No DDL, no DELETE;
+  English identifiers, Indonesian descriptions.
+- One meaning, one name: DATA_CONCEPT_DUPLICATE, DATA_CONCEPT_SIMILAR; override with distinctFrom and a reason. A
+  new abbreviation needs a recorded decision (yours counts). docs/00_register/glossary.md is generated: never edit
+  it; paste glossaryBlock.
+- With a database, collected sources and records go into it (import, upsert); notes keep only the data-log line.
+  Analysis runs only on `studio_data_query` and cites its token data:Q-NNNN#hash, never Markdown tables. Rows with
+  resource project-database:collect, :analyse, :check are refused at done DATA_COLLECTION_NOT_STORED,
+  ANALYSIS_WITHOUT_QUERY, DATA_CHECK_NOT_CLEAN (S9 numbers against the database). PV-11 warns on an unmarked row.
+- XLSX formulas are never calculated: counted without a cached value, they import empty. Ask the person to save
+  the file in Excel or export CSV, then import again; never fill them by hand calculation.
+- Source conflicts are findings (CF-NNNNNN) and never block S9 or S10; never delete or overwrite to hide one.
+  Moving a mission into a group folder copies docs/00_register/ (origin kept; skipped with a finding when the
+  group has its own).
 Limits: chat answers are unattested; another root session can still write a held mission.
 
 ## 1.3.6

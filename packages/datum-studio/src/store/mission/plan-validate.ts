@@ -13,7 +13,7 @@
  * (`subject`), so a plan stored by 1.3.6 is never refused for rows the caller did not touch.
  */
 import type { DepEdge } from "./derive.ts"
-import { parseRowOutput } from "./output-target.ts"
+import { parseRowOutput, projectDatabaseRoles } from "./output-target.ts"
 import {
   CLOSE_KINDS,
   EDIT_KINDS,
@@ -25,6 +25,9 @@ import {
   PLAN_RULE_IDS,
   PLAN_RULES,
   PLAN_WARNING_LINES_MAX,
+  PV11_ANALYSIS_AGENTS,
+  PV11_ANALYST_TITLE,
+  PV11_COLLECTION_AGENTS,
   ROLE_WORD_FREE_KIND,
   ROLE_WORDS,
   THINKER_AGENTS,
@@ -45,6 +48,8 @@ export interface PlanRow {
   status: RowStatus
   model?: { tier: string; reason?: string }
   ownership?: RowOwnership
+  /** 1.3.7 G-14d PV-11: the row's `resources` list or its stored JSON text (project-database markers). */
+  resources?: unknown
 }
 
 /** Which call is validated: `create` also judges PV-10; `set` (draft) judges only the `onSet` rules PV-06..PV-09. */
@@ -53,7 +58,11 @@ export type PlanCallMode = "create" | "add" | "set"
 export interface PlanInput {
   /** Phase order of the mission type (`MissionTypeDoc.phases`). */
   type: { phases: ReadonlyArray<{ id: string; order: number }> }
-  mission: { id: string; projectDir: string }
+  /**
+   * 1.3.7 G-14d PV-11: `hasDatabase` = the project folder holds `docs/00_register/data/project.sqlite` (the store asks
+   * its data reader, as PV-10 receives the directory). Absent or false: PV-11 is silent.
+   */
+  mission: { id: string; projectDir: string; hasDatabase?: boolean }
   /** Every row after the write (stored + new); `dropped` rows are skipped here. */
   rows: readonly PlanRow[]
   deps: readonly DepEdge[]
@@ -294,6 +303,27 @@ function pv10(input: PlanInput): PlanIssue[] {
   return projectDirInDocs(dir) ? [issue("PV-10", [], { dir, mission })] : []
 }
 
+/** PV-11: `collection`, `analysis` or null for one row by its agent (and, for `analyst`, a role word in its title). */
+export function dataWorkOf(agent: string, title: string): "collection" | "analysis" | null {
+  if ((PV11_COLLECTION_AGENTS as readonly string[]).includes(agent)) return "collection"
+  if ((PV11_ANALYSIS_AGENTS as readonly string[]).includes(agent)) return "analysis"
+  if (agent === "analyst" && PV11_ANALYST_TITLE.test(title)) return "analysis"
+  return null
+}
+
+// PV-11 (G-14d, U16/U17): in a database project, a collection- or analysis-looking row with no project-database marker.
+function pv11(input: PlanInput, g: Graph): PlanIssue[] {
+  if (input.mission.hasDatabase !== true) return []
+  const out: PlanIssue[] = []
+  for (const r of g.live.values()) {
+    if (r.kind === "gate") continue
+    const work = dataWorkOf(r.agent, r.title)
+    if (work === null || projectDatabaseRoles(r.resources).size > 0) continue
+    out.push(issue("PV-11", [r.id], { row: r.id, work, marker: work === "collection" ? "collect" : "analyse" }))
+  }
+  return out
+}
+
 const RULE_FNS: Record<PlanRuleId, (input: PlanInput, g: Graph) => PlanIssue[]> = {
   "PV-01": pv01,
   "PV-02": (_i, g) => pv02(g),
@@ -305,6 +335,7 @@ const RULE_FNS: Record<PlanRuleId, (input: PlanInput, g: Graph) => PlanIssue[]> 
   "PV-08": (_i, g) => pv08(g),
   "PV-09": pv09,
   "PV-10": (i) => pv10(i),
+  "PV-11": pv11,
 }
 
 /** The rules a call judges: `set` only the onSet rules; PV-10 only on create. */

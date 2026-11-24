@@ -59,7 +59,7 @@ import type {
   MissionStoreClock,
 } from "./types.ts"
 import { ROW_HUMAN_CHECKS } from "./types.ts"
-import { ROW_DELIVERABLE_KEY, evidenceTargetOf, rowCloseGate, rowDispatchedAt, rowOutputEvidence, rowStartRevisions, type EvidenceTarget, type RowCloseNote } from "./output-gate.ts"
+import { ROW_DELIVERABLE_KEY, evidenceTargetOf, rowCloseGate, rowDataAnalysis, rowDataCollection, rowDispatchedAt, rowOutputEvidence, rowStartRevisions, type DataEvidenceReader, type EvidenceTarget, type RowCloseNote } from "./output-gate.ts"
 // 1.3.7 row 92 (store wiring 1 of 4): B1 approve guard (row 54), B2 done evidence (row 55), B5 retire-add (row 58),
 // D2 heartbeat (row 61), SD S-04 (row 30's deliverable prefix test).
 import { approvalPreRefusal, approvalRefusal, assertNoPersonClaim } from "./approve-guard.ts"
@@ -104,6 +104,12 @@ export interface MissionStoreHost extends MissionStoreClock {
    * looked at; the gate then judges from the database alone.
    */
   storeRoot?(): string | null
+  /**
+   * 1.3.7 G-14b (U16/U17, collection delta 3.2): the project-database reader of the done gate's F4 `data:` tokens
+   * (data-store/data-evidence.ts). The Studio store passes it; absent or null = every F4 token is refused
+   * `OUTPUT_MISSING` cause `data-unavailable` (fail closed). Rows without F4 tokens never call it.
+   */
+  dataEvidence?(): DataEvidenceReader | null
 }
 
 /** §2.2 mission transitions. `approved` is reached only through approve(). */
@@ -728,6 +734,7 @@ export class MissionStore {
           status: r.status,
           model: { tier: r.model_tier, ...(r.model_reason !== null ? { reason: r.model_reason } : {}) },
           ...(ownership ? { ownership: ownership as PlanRow["ownership"] } : {}),
+          resources: r.resources, // 1.3.7 G-14d PV-11: project-database markers
         }
       })
     // D100-1 (needs controller confirmation; SB1 2.1 rule 6 says "without it every row counts as sent"): PV-09 refuses a
@@ -737,13 +744,28 @@ export class MissionStore {
     // are prose. Flip: `const defaulted = new Set(outputs ?? [])`.
     const outputs = opts?.planDefaults?.outputs
     const defaulted = new Set(Array.isArray(outputs) ? outputs.filter((o): o is string => typeof o === "string") : opts?.planDefaults === undefined ? [...subject] : [])
-    const issues = planIssues({ type, mission: { id: mission, projectDir: nativeProjectDir(m.project_dir) }, rows, deps: this.graph(tx, mission).deps, subject, defaulted, mode })
+    const projectDir = nativeProjectDir(m.project_dir)
+    const issues = planIssues({ type, mission: { id: mission, projectDir, hasDatabase: this.projectHasDatabase(projectDir) }, rows, deps: this.graph(tx, mission).deps, subject, defaulted, mode })
     if (planRefusals(issues).length > 0) {
       const details = planInvalidDetails(issues)
       const first = details.rules[0]!
       throw err("PLAN_INVALID", `the plan breaks ${details.rules.length + (details.more ?? 0)} rule(s); first ${first.rule} (rows ${first.rows.join(", ")}): ${first.message}`, details)
     }
     return planWarnings(issues)
+  }
+
+  /**
+   * 1.3.7 G-14d PV-11: does the mission's project folder hold the project database? Asked of the host's data reader (an
+   * lstat walk, no open); no reader, a relative folder or a reader error -> false (PV-11 is a warning, so silent is safe).
+   */
+  private projectHasDatabase(projectDir: string): boolean {
+    try {
+      const data = this.host.dataEvidence?.()
+      // hasDatabase itself refuses a relative folder (data-evidence.ts projectDataFile).
+      return !!data && data.hasDatabase(projectDir) === true
+    } catch {
+      return false
+    }
   }
 
   private checkPhaseKind(type: MissionTypeDoc, r: { id: string; phase: string; kind: string }): void {
@@ -1265,6 +1287,10 @@ export class MissionStore {
     // 1.3.7 row 92 (B2, spec B1 4.3): the declared output exists and changed since the row's latest move to running,
     // whether or not the output gate is on. SEAM (row 100): checkChildrenClosed goes right after this call.
     this.checkOutputFresh(tx, m, rowId, close)
+    // 1.3.7 G-14c (U16): a marked collection row stored its data; Markdown tables without a database input are flagged.
+    this.checkDataCollection(tx, m, rowId, close)
+    // 1.3.7 G-14d (U17, CD-7): a marked analysis row ran a query; a marked S9 check row's numbers are clean.
+    this.checkDataAnalysis(tx, m, rowId)
     // 1.3.7 row 100 (A4, spec B1 7 / RC-5): a fan-out row closes when every child is done or dropped and one is done.
     checkChildrenClosed(tx, m.id, rowId)
     // Row 102 last, and whether or not the output gate is on: real output problems are fixed before the agent is asked
@@ -1313,12 +1339,40 @@ export class MissionStore {
     // closeRefusal hands a plain reader here (no job time): the wall clock then stands in for the close time.
     const finished = tx.now ?? this.now()
     const startAt = rowDispatchedAt(tx, m.id, rowId) ?? row.time_started ?? 0
-    const ev = rowOutputEvidence(tx, { id: m.id, projectDir: nativeProjectDir(m.project_dir) }, { id: rowId, kind: row.kind }, startAt, finished, this.outputTargets(m, row))
+    const ev = rowOutputEvidence(tx, { id: m.id, projectDir: nativeProjectDir(m.project_dir) }, { id: rowId, kind: row.kind }, startAt, finished, this.outputTargets(m, row), this.host.dataEvidence?.())
     if (!ev.ok) throw ev.error
     const lines = [...(ev.message ? [ev.message] : []), ...(ev.closed ? [ev.closed] : [])]
     if (ev.closed) close.closed = [...(close.closed ?? []), ev.closed]
     if (ev.unproven) close.unproven = true
     if (lines.length > 0) close.lines = [...(close.lines ?? []), ...lines]
+  }
+
+  /**
+   * 1.3.7 G-14c (U16, collection delta 4.1, 4.2; output-gate.ts `rowDataCollection`): in a project with a database, a
+   * row marked `project-database:collect` closes only when this row imported or upserted something since its latest
+   * move to running (`DATA_COLLECTION_NOT_STORED`); a Markdown output full of table rows with no database input adds
+   * the `DATA_RAW_IN_MARKDOWN` reply line. Whether or not the output gate is on; gate and pre-1.3.7 rows are exempt.
+   */
+  private checkDataCollection(tx: StoreTx, m: MissionDbRow, rowId: string, close: RowClose): void {
+    const row = this.rowDb(tx, m.id, rowId)
+    const startAt = rowDispatchedAt(tx, m.id, rowId) ?? row.time_started ?? 0
+    const v = rowDataCollection(tx, { id: m.id, projectDir: nativeProjectDir(m.project_dir) }, { id: rowId, kind: row.kind, resources: row.resources }, startAt, this.outputTargets(m, row), this.host.dataEvidence?.())
+    if (!v.ok) throw v.error
+    if (v.lines.length > 0) close.lines = [...(close.lines ?? []), ...v.lines]
+  }
+
+  /**
+   * 1.3.7 G-14d (U17, CD-7, collection delta 5.1, 5.2; output-gate.ts `rowDataAnalysis`): in a project with a database,
+   * a row marked `project-database:analyse` closes only with a query run of this row since its latest move to running
+   * (or a valid F4 query token): `ANALYSIS_WITHOUT_QUERY`; a row marked `project-database:check` closes only when its
+   * newest check of each document is on the current revision with no DATA_VALUE_MISMATCH / DATA_REF_UNKNOWN:
+   * `DATA_CHECK_NOT_CLEAN`. Whether or not the output gate is on; gate and pre-1.3.7 rows are exempt.
+   */
+  private checkDataAnalysis(tx: StoreTx, m: MissionDbRow, rowId: string): void {
+    const row = this.rowDb(tx, m.id, rowId)
+    const startAt = rowDispatchedAt(tx, m.id, rowId) ?? row.time_started ?? 0
+    const v = rowDataAnalysis(tx, { id: m.id, projectDir: nativeProjectDir(m.project_dir) }, { id: rowId, kind: row.kind, resources: row.resources }, startAt, this.outputTargets(m, row), this.host.dataEvidence?.())
+    if (!v.ok) throw v.error
   }
 
   // ── fan-out children (1.3.7 row 100, A4 store half; row-children.ts row 52) ─────────────────────────────────
@@ -1363,7 +1417,7 @@ export class MissionStore {
     if (targets.length === 0) return
     const kind = this.rowDb(q, m.id, c.row).kind
     const now = (q as Partial<StoreTx>).now ?? this.now()
-    const ev = rowOutputEvidence(q, { id: m.id, projectDir: nativeProjectDir(m.project_dir) }, { id: c.row, kind }, c.startAt, now, targets)
+    const ev = rowOutputEvidence(q, { id: m.id, projectDir: nativeProjectDir(m.project_dir) }, { id: c.row, kind }, c.startAt, now, targets, this.host.dataEvidence?.())
     if (!ev.ok) throw new StoreError(ev.error.code, ev.error.message.slice(ev.error.code.length + 2), { ...((ev.error.details ?? {}) as Record<string, unknown>), child: c.child })
   }
 

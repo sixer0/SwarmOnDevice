@@ -100,3 +100,30 @@ describe("1.3.7 store error codes (row 144)", () => {
     expect(isStoreError(mapSqliteError(new Error("MISSION_CLOSED")), "MISSION_CLOSED")).toBe(true)
   })
 })
+
+// 1.3.7 G-14b (C86 D-1; register G rev 2 section 2.1 codes 49-51): the three row-done refusals of the U16/U17 rules
+// are store codes, because the mission store's `err` takes only STORE_ERROR_CODES. Reason for this addition: the
+// raisers are G-14c (DATA_COLLECTION_NOT_STORED) and G-14d (ANALYSIS_WITHOUT_QUERY, DATA_CHECK_NOT_CLEAN); the codes
+// come after register 1.2, so the 17-code register pin above is unchanged, and they are not data-tool codes (G-C1).
+const G14B_D1 = ["DATA_COLLECTION_NOT_STORED", "ANALYSIS_WITHOUT_QUERY", "DATA_CHECK_NOT_CLEAN"]
+
+describe("1.3.7 G-14b D-1 store codes", () => {
+  for (const code of G14B_D1) {
+    test(`${code} is in STORE_ERROR_CODES exactly once and outside the register 1.2 list`, () => {
+      expect((STORE_ERROR_CODES as readonly string[]).filter((c) => c === code)).toHaveLength(1)
+      expect(STORE_ERROR_CODES_1_3_7 as readonly string[]).not.toContain(code)
+    })
+  }
+
+  test("they are the last three entries, in register order (49, 50, 51)", () => {
+    expect((STORE_ERROR_CODES as readonly string[]).slice(-3)).toEqual(G14B_D1)
+  })
+
+  test("OUTPUT_MISSING causes stay register 1.2's; the F4 causes are G-14b's own list (output-gate.ts)", () => {
+    expect(OUTPUT_MISSING_CAUSES as readonly string[]).not.toContain("data-record")
+  })
+
+  test("no SQLite trigger message maps to them", () => {
+    for (const code of G14B_D1) expect(mapSqliteError(new Error(code))).not.toBeInstanceOf(StoreError)
+  })
+})

@@ -189,6 +189,22 @@ export type MissionGetWire = {
   requests?: DecisionRequestWire[]
   messages?: MissionMessageWire[]
   deliverables?: DeliverableWire[]
+  /**
+   * 1.3.7 G-10c (spec G §7, register §6; host G-10a, desktop wire G-10b): the project database summary. Absent when the
+   * project has no database file; `{unavailable}` when the host could not read it within its budget.
+   */
+  data?: MissionDataSummaryWire
+}
+
+/** 1.3.7 G-10c: `studio_mission_get` `data` as G-10a sends it (register §6); every field optional on the wire. */
+export type MissionDataSummaryWire = {
+  sources?: number
+  entities?: number
+  rows?: number
+  concepts?: number
+  openConflicts?: number
+  unmappedColumns?: number
+  unavailable?: unknown
 }
 
 // ── View model (§9.2)
@@ -376,6 +392,8 @@ export type MissionVM = {
   drift?: { count: number; dropped: number; changed: number }
   /** 1.3.7 row 95 (D2, RC-7): present only when the host sent `derived.waitingForPerson: true`. */
   waitingForPerson?: true
+  /** 1.3.7 G-10c: the Mission Control data line; present only with a readable project database (missionDataLine). */
+  data?: MissionDataLine
 }
 
 // ── Tables (§5.3, §5.4)
@@ -609,6 +627,7 @@ export function buildMission(
   delivered: Set<string> = new Set(),
 ): MissionVM {
   const { mission, derived } = get
+  const dataLine = missionDataLine(get.data)
   const requests = get.requests ?? []
   // 1.3.7 row 150 (B8): a superseded request is never waiting, even if a poll caught it before its status changed.
   const open = requests.filter((req) => req.status === "open" && typeof req.supersededBy !== "string")
@@ -814,6 +833,7 @@ export function buildMission(
       changed: new Set((derived.drift?.changed ?? []).map((entry) => entry.row)).size,
     },
     ...(derived.waitingForPerson === true ? { waitingForPerson: true as const } : {}),
+    ...(dataLine ? { data: dataLine } : {}),
   }
 }
 
@@ -862,4 +882,23 @@ export function missionDriftLine(
   const changed = drift.changed ?? 0
   if (drift.count <= 0 && changed <= 0) return null
   return { count: drift.count, dropped: drift.dropped, changed }
+}
+
+/**
+ * 1.3.7 G-10c (spec G §7, acceptance 8, keep-UI-simple): the one Mission Control data line, "Data proyek: 3 sumber,
+ * 4 entitas, 1.420 baris, 12 konflik terbuka". Shown only when the host sent a readable summary: no `data` (no project
+ * database) and `{unavailable}` (read failed or over the 500 ms budget) both give no line, never an error. A field that
+ * is not a whole number >= 0 counts as unreadable. `concepts` and `unmappedColumns` stay in the host data (not shown).
+ * `warning` = open conflicts, rendered in the warning colour.
+ */
+export type MissionDataLine = { sources: number; entities: number; rows: number; openConflicts: number; warning: boolean }
+export function missionDataLine(data: MissionDataSummaryWire | undefined | null): MissionDataLine | null {
+  if (!data || typeof data !== "object" || "unavailable" in data) return null
+  const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null)
+  const sources = count(data.sources)
+  const entities = count(data.entities)
+  const rows = count(data.rows)
+  const openConflicts = count(data.openConflicts)
+  if (sources === null || entities === null || rows === null || openConflicts === null) return null
+  return { sources, entities, rows, openConflicts, warning: openConflicts > 0 }
 }

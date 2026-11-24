@@ -288,7 +288,7 @@ describe("guide", () => {
     }
   })
 
-  test("host: both resources listed and readable; tools/list measured (vendor default < 30 000 B, host < 80 000 B, vendor descriptions <= 450)", async () => {
+  test("host: both resources listed and readable; tools/list measured (vendor default < 30 000 B, host < 93 000 B, vendor descriptions <= 450)", async () => {
     const list = (await client.listResources()).resources
     const uris = list.map((r) => r.uri)
     expect(uris).toContain("studio://skema/diagram")
@@ -305,7 +305,9 @@ describe("guide", () => {
     // 1.3.5 CS-7c: +studio_text_check (C44)
     // 1.3.7 row 116 (C61): +4 335 B from decision/extend/children/render fields (78 594 B measured); owner rule: size
     // fences flexible when explained. Cap 75 000 -> 80 000.
-    expect(hostBytes).toBeLessThan(80_000)
+    // 1.3.7 row G-PIN (C120, U14, G-9b line): +7 studio_data_* tools, 87 433 B measured; cap 80 000 -> 90 000.
+    // 1.3.7 U18: cap measured on the packaged app's guarded setup (91 985 B; see rel137-g-pin2).
+    expect(hostBytes).toBeLessThan(93_000)
     expect(vendorBytes).toBeLessThan(30_000)
     // Row 52 changes no tool description; the <= 450 rule is the vendor TOOLS rule of row99-g06 (host wrappers are longer).
     const { TOOLS } = await import("../../vendor/scripts/studio/mcp/tools")

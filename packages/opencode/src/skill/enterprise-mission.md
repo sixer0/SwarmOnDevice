@@ -1,7 +1,7 @@
 # Enterprise mission: one scoped mission from inventory to issue (S0-S10)
 
 For G3 Enterprise requests with a document, design or research deliverable, and their revisions; not for G0-G2. One mission, type design, from scope to issued file; a revision extends it. There is no row cap at G3; a brief that caps the row count is wrong: report it as an issue (skill team-protocol).
-Skills used with it: mission-control (calls), swarm-grading, architect-roles (inventory, SR-1 to SR-8), design-spec, gsp-diagram-standard, team-protocol.
+Skills used with it: mission-control (calls), swarm-grading, architect-roles (inventory, SR-1 to SR-8), design-spec, gsp-diagram-standard, team-protocol, database-standard, project-glossary.
 
 ## 1. Stage S0: scope contract and inventory
 
@@ -15,6 +15,7 @@ request-translator writes the proposal's Scope contract: layers L1 sources, L2 e
 | ids; free chapters | F, I; Ch | | estimate until S4; outline |
 
 Counts without command or file say "estimate". The controller creates the draft mission (type design) and opens one request with datum-studio_studio_mission_request_decision (layers, counts, formula), options `scope-accept` and `scope-revise`. No breakdown before the person's scope-accept. scope-revise: file a revised request superseding the old one. Autonomous mode: no request; record a C decision "Scope accepted (autonomous): <layers>; inventory <counts>". The scope answer never approves the plan.
+S0 also creates the project database (datum-studio_studio_data_open create: true, scanRoots); inventory counts come from its reply counts. Collected records go into it and analysis runs on its queries (skill database-standard).
 
 ## 2. Plan size from the inventory
 
@@ -56,7 +57,7 @@ u_X: layer X is in scope.
 - O-2 The title's role matches the agent (analyst roles: analyst; architect roles, system-designer: architect; security-review: verifier); analysts write 02_research/ or 03_masterplan/, verifiers 08_verification/.
 - O-3 A person gate is a gate row, agent controller, that opens a decision request naming itself in blockingRows (else GATE_UNDECIDED); never a planner or worker row.
 - O-4 Design, analysis and verification rows keep their tier.
-- O-5 A mission writes only under its own docs/<mission>/, plus docs/00_register/ by its S1 rows.
+- O-5 A mission writes only under its own docs/<mission>/, plus docs/00_register/ by its S1 rows and the data tools.
 - O-6 A researcher row has one expected .md under docs/<mission>/02_research/, saved by Swarm; a curation row only after RESEARCH_OUTPUT_PATH_REFUSED.
 
 ## 6. Fan-out rows

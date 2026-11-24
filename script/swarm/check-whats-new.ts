@@ -28,7 +28,10 @@ const MIN_SECTION_BYTES = 400
 // that did not fit in the 19 B left after row 115.
 // 1.3.7 FX-10 (C80, C81; same owner rule): 17 KiB -> 18 KiB for the agent-facing C75/C77 lines (gate answer,
 // scope request, renders at S9-1/S10-1 with fileId, GEOM_EDGE_SHARED, subject outline, sheet strip): +689 B to 17 734 B; 698 B left.
-const MAX_BYTES = 18_432
+// 1.3.7 G-WN (U12 project database, U16/U17; same owner rule): 18 KiB -> 19 KiB for the agent-facing group G lines
+// (studio_data_* tools, one name per meaning, collection into the database, analysis through queries, the three
+// refusals and PV-11, XLSX formulas, conflicts as findings, register carry): +1 527 B to 19 261 B; 195 B left.
+const MAX_BYTES = 19_456
 const SKILL = path.join("packages", "opencode", "src", "skill", "swarm-whats-new.md")
 const CHANGELOG = "CHANGELOG.md"
 const PACKAGE = path.join("packages", "desktop", "package.json")

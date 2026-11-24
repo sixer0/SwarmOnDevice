@@ -27,11 +27,15 @@ const BUILTIN_TOOLS = new Set<string>([
       })
     }),
 ])
-const STUDIO_TOOLS = new Set(
-  [...read(PACKAGES, "datum-studio", "src", "mcp-host", "mission", "schemas.ts").matchAll(/"(studio_[a-z_]+)"/g)].map(
+const STUDIO_TOOLS = new Set([
+  ...[...read(PACKAGES, "datum-studio", "src", "mcp-host", "mission", "schemas.ts").matchAll(/"(studio_[a-z_]+)"/g)].map(
     (m) => m[1],
   ),
-)
+  // 1.3.7 G-14f (C90): the seven data tools the host registers since G-9a (keys of DATA_TOOL_LISTING).
+  ...[...read(PACKAGES, "datum-studio", "src", "mcp-host", "data", "tool-schemas.ts").matchAll(/^  (studio_data_[a-z]+): \{/gm)].map(
+    (m) => m[1],
+  ),
+])
 const SWARM_WEB_TOOLS = new Set(
   [...read(PACKAGES, "setup", "src", "mcpproxy", "wiring.ts").matchAll(/"(swarm-web_[a-z_]+)"/g)].map((m) => m[1]),
 )

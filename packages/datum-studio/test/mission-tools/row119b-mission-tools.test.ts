@@ -87,6 +87,14 @@ const EXPECTED_TOOLS = [
   "studio_witness_list", // 1.3.3 row 59 (ST-9, INTENT 41 -> 42)
   "studio_library_read", // 1.3.3 row 100 (KL-2, INTENT 42 -> 43)
   "studio_text_check", // 1.3.5 CS-7c (free-text prose check, INTENT 43 -> 44)
+  // 1.3.7 row G-PIN (C120, decision G-9a): the seven data tools, listed after studio_text_check and before studio_asset_put (toolset missions, C83 CD-1)
+  "studio_data_open",
+  "studio_data_import",
+  "studio_data_concept",
+  "studio_data_migrate",
+  "studio_data_upsert",
+  "studio_data_query",
+  "studio_data_check",
   // Row 50c (1.2.6, W-13): host built-in, last
   "studio_asset_put",
 ]
@@ -220,12 +228,12 @@ afterAll(async () => {
 })
 
 describe("row 119b: tool list and the wrapper seam", () => {
-  test("tools/list = the exact 41 names in order (23 kept + 5 template + 12 mission + studio_asset_put); wrappers keep their slot", async () => {
+  test("tools/list = the exact 51 names in order (23 kept + 5 template + 19 mission + studio_asset_put); wrappers keep their slot", async () => {
     const tools = (await swarm.listTools()).tools
     const names = tools.map((t) => t.name)
     quote("tool count", names.length)
     expect(names).toEqual(EXPECTED_TOOLS)
-    expect(names.length).toBe(44) // W-13 / row 50c: +studio_asset_put; 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list (row 59), studio_library_read (row 100); 1.3.5 CS-7c: + studio_text_check
+    expect(names.length).toBe(51) // 1.3.7 row G-PIN (C120): 44 -> 51, +7 studio_data_* (G-9a); before: W-13 / row 50c: +studio_asset_put; 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list (row 59), studio_library_read (row 100); 1.3.5 CS-7c: + studio_text_check
     const props = (n: string) => Object.keys((tools.find((t) => t.name === n)!.inputSchema as S).properties ?? {})
     expect(props("studio_report_template")).toContain("row")
     expect(props("studio_report_check")).toContain("row")

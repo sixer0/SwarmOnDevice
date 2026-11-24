@@ -148,9 +148,10 @@ describe("row 29: cross-layer pins (SB1 2.1, 3.2)", () => {
   })
 })
 
-describe("row 29: PV-01..PV-10 (REC 1.3)", () => {
+describe("row 29: PV-01..PV-11 (REC 1.3; PV-11 added by G-14d)", () => {
   test("ids, order and keys", () => {
-    expect([...PLAN_RULE_IDS] as string[]).toEqual(Array.from({ length: 10 }, (_, i) => `PV-${String(i + 1).padStart(2, "0")}`))
+    // 1.3.7 row G-PIN (G-14d pin_debt line, collection delta 6): PV-11 plan warning, 10 -> 11 ids.
+    expect([...PLAN_RULE_IDS] as string[]).toEqual(Array.from({ length: 11 }, (_, i) => `PV-${String(i + 1).padStart(2, "0")}`))
     expect(Object.keys(PLAN_RULES)).toEqual([...PLAN_RULE_IDS])
     for (const id of PLAN_RULE_IDS) expect(PLAN_RULES[id].id).toBe(id)
   })
@@ -450,7 +451,8 @@ describe("row 51: the call rules (SB1 2.1)", () => {
   })
   test("set in draft judges PV-06..PV-09 only; create adds PV-10", () => {
     expect(rulesFor("set")).toEqual(["PV-06", "PV-07", "PV-08", "PV-09"])
-    expect(rulesFor("add")).toEqual(["PV-01", "PV-02", "PV-03", "PV-04", "PV-05", "PV-06", "PV-07", "PV-08", "PV-09"])
+    // 1.3.7 row G-PIN (G-14d pin_debt line): PV-11 is judged on add (not createOnly); set is unchanged.
+    expect(rulesFor("add")).toEqual(["PV-01", "PV-02", "PV-03", "PV-04", "PV-05", "PV-06", "PV-07", "PV-08", "PV-09", "PV-11"])
     expect(rulesFor("create")).toEqual([...PLAN_RULE_IDS])
     const input = pvPlan([{ id: "1", kind: "draft", ownership: undefined }, { id: "2", kind: "gate", agent: "coder" }], {}, { mode: "set" })
     expect(planIssues(input).map((i) => i.rule)).toEqual(["PV-07"])

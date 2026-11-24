@@ -866,7 +866,10 @@ it.instance("specialist prompts", () =>
     for (const name of ["planner", "analyst", "architect", "verifier", "data-collector", "document-writer"]) {
       const file = yield* Effect.promise(() => Bun.file(path.join(PROMPT_DIR, `${name}.txt`)).text())
       expect((yield* load((svc) => svc.get(name)))?.prompt).toBe(file)
-      expect(Buffer.byteLength(file)).toBeLessThanOrEqual(1600)
+      // 1.3.7 row G-14a (U16): data-collector 1600 -> 1700 B for the project-database collection line; others stay 1600.
+      // 1.3.7 row G-14e (U17): analyst 1600 -> 1700 B for the project-database analysis (query-only) line.
+      const cap: Record<string, number> = { "data-collector": 1700, analyst: 1700 }
+      expect(Buffer.byteLength(file)).toBeLessThanOrEqual(cap[name] ?? 1600)
       // Row 182 (L36): at most 2 mission lines; each reports against its row and never marks unverified work done.
       const mission = file.split("\n").filter((line) => line.includes("mission"))
       expect(mission.length).toBeGreaterThanOrEqual(1)
@@ -896,11 +899,12 @@ it.instance("specialist prompts", () =>
 )
 
 // 1.3.6 row 11 (register 9.1 / 9.8, U4): the new prompts stay within 1500 B and the new agents are never wider than planner.
+// 1.3.7 row G-14e (U17): analyst 1500 -> 1650 B for the project-database analysis (query-only) line; architect stays 1500.
 it.instance("analyst and architect: prompt cap and planner's permissions", () =>
   Effect.gen(function* () {
     for (const name of ["analyst", "architect"]) {
       const file = yield* Effect.promise(() => Bun.file(path.join(PROMPT_DIR, `${name}.txt`)).text())
-      expect(Buffer.byteLength(file)).toBeLessThanOrEqual(1500)
+      expect(Buffer.byteLength(file)).toBeLessThanOrEqual(name === "analyst" ? 1650 : 1500)
     }
     const planner = yield* load((svc) => svc.get("planner"))
     const probes: [string, string][] = [

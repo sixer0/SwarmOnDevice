@@ -99,13 +99,16 @@ function studioCodeLiterals() {
 }
 
 describe("1.3.7 row 28 built-in skill enterprise-mission", () => {
-  test("EM-T1 size: text at most 11 264 B (row close); test cap 12 000 B and 200 lines", () => {
+  test("EM-T1 size: text at most 11 776 B (row close); test cap 12 000 B and 200 lines", () => {
     const bytes = Buffer.byteLength(text, "utf8")
     const lines = text.split("\n").length - (text.endsWith("\n") ? 1 : 0)
     // 1.3.7 FX-7 (C77, row 120 F-1/L-3/L-4): 10 800 -> 11 264 B (11 KiB). Section 8 names the render row and the
     // final-file id, R-5 the edit after an issued letter: guidance the walk proved missing (owner rule: our own fence,
     // raised when the growth is explained). Text 11 162 B at the raise (with the FX-8 O-3 gate line).
-    expect(bytes).toBeLessThanOrEqual(11_264)
+    // 1.3.7 G-11d (U12, project database): 11 264 -> 11 776 B = FX-7 cap + measured delta 284 B (11 162 -> 11 446 B),
+    // rounded up to the next 256 B. S0 opens the project database, companions database-standard and project-glossary,
+    // O-5 names the data tools.
+    expect(bytes).toBeLessThanOrEqual(11_776)
     expect(bytes).toBeLessThanOrEqual(12_000)
     expect(lines).toBeLessThanOrEqual(200)
   })
@@ -172,7 +175,9 @@ describe("1.3.7 row 28 built-in skill enterprise-mission", () => {
   test("EM-T7 tool names: every studio tool carries the server prefix and is a mission or kept host tool", async () => {
     const schemas = await studio("mcp-host/mission/schemas.ts")
     const table = await studio("mcp-host/tool-table.ts")
-    const known = new Set<string>([...schemas.MISSION_TOOL_NAMES, ...table.HOST_KEPT_TOOLS])
+    // 1.3.7 G-11d: the data tools of the G contract (register section 1, toolset missions); S0 names studio_data_open.
+    const data = await studio("data-store/constants.ts")
+    const known = new Set<string>([...schemas.MISSION_TOOL_NAMES, ...table.HOST_KEPT_TOOLS, ...data.DATA_TOOL_NAMES])
     const found = [...text.matchAll(/(datum-studio_)?(studio_[a-z_]*[a-z])\b/g)]
     expect(found.length).toBeGreaterThan(0)
     for (const m of found) expect(m[1] ? "prefixed" : `no server prefix on ${m[2]}`).toBe("prefixed")

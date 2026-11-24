@@ -31,6 +31,7 @@ Derive the row count from the inventory; for a G3 document, design or research m
 - size: S or M; split an L step into two rows.
 - output: a docs path or Studio document; verification: a check that can be run or read, and where its result goes.
 - ownership: paths marked exists, new or unknown; never invent a path. One writer per file per wave.
+- resources, when docs/00_register/data/project.sqlite exists: project-database:collect on collection rows, project-database:analyse on analysis or calculation rows, project-database:check on the S9 row that checks document numbers; narrative rows get none.
 
 6. When two or more analyst roles run in parallel, add one synthesis row that depends on all of them.
 7. On refinement: compare with the approved rows, classify the change MAJOR or MINOR with its reason; MAJOR goes back to the person.

@@ -94,11 +94,13 @@ export function latestSchemaId(): string {
 /**
  * Apply every pending migration. Returns the ids applied now.
  * `list` defaults to MIGRATIONS; tests pass a prefix (e.g. only 0001) to build an older store.
+ * `catalogue` (1.3.7 row G-4a, C98) is every id the file may already hold; defaults to MIGRATIONS, so the store's rule
+ * is unchanged. A project data file passes its system and project migrations (`DS/src/data-store/migrate.ts`).
  */
-export function applyMigrations(db: SqliteDb, opts: { release: string; now: () => number }, list: readonly Migration[] = MIGRATIONS): string[] {
+export function applyMigrations(db: SqliteDb, opts: { release: string; now: () => number }, list: readonly Migration[] = MIGRATIONS, catalogue: readonly Migration[] = MIGRATIONS): string[] {
   db.exec("CREATE TABLE IF NOT EXISTS migration (id TEXT PRIMARY KEY, time_completed INTEGER NOT NULL)")
   const done = new Set(db.all<{ id: string }>("SELECT id FROM migration").map((r) => r.id))
-  const known = new Set(MIGRATIONS.map((m) => m.id))
+  const known = new Set(catalogue.map((m) => m.id))
   const unknown = [...done].filter((id) => !known.has(id))
   if (unknown.length > 0) {
     throw new StoreError("STORE_SCHEMA_NEWER", "store was migrated by a newer release", { unknown })

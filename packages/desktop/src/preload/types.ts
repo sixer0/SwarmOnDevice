@@ -98,12 +98,27 @@ export type DeliverableWire = {
   verified: boolean // C160: host one rule (revisionOutputState)
   final: boolean // C160
 }
+/**
+ * 1.3.7 row G-10b (register rev 2 section 6, S305/S306): the project database summary studio_mission_get adds when
+ * `docs/00_register/data/project.sqlite` exists (G-10a); `{unavailable: true}` when the host could not read it in budget.
+ */
+export type MissionDataCountsWire = {
+  sources: number
+  entities: number
+  rows: number
+  concepts: number
+  openConflicts: number
+  unmappedColumns: number
+}
+export type MissionDataSummaryWire = MissionDataCountsWire | { unavailable: true }
 export type MissionGetWire = {
   mission: Omit<MissionDoc, "findings" | "locks">
   derived: MissionDerived
   requests: DecisionRequest[]
   messages: MissionMessage[] // newest N (G3), ascending seq
   deliverables: DeliverableWire[] // G1
+  /** G-10b: absent when the project has no database (no key at all). */
+  data?: MissionDataSummaryWire
 }
 export type MissionControlPlatform = {
   /** Row 183 (L36): sessions = the current session and its subagent sessions (their linked missions are listed too). */
