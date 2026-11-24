@@ -40,6 +40,10 @@ const MIGRATIONS_1_3_5 = [
   "20261117180000_datum_purge_fk_indexes",
 ]
 const ID_0011 = "20261117180000_datum_purge_fk_indexes"
+// 1.3.7 row 33 (moved in row 116): this tree registers 0012, so a store this tree opens carries 12 ids; the 1.3.6
+// "no new migration" pin (spec D D12) holds only for the genuine 1.3.5 tree
+const ID_0012 = "20261123000000_datum_mission_integrity"
+const MIGRATIONS_1_3_7 = [...MIGRATIONS_1_3_5, ID_0012]
 /** The four 1.3.5 types in shipped order (BC-2: indexes 0-3) and their phase ids (mission-store.test.ts:169-174). */
 const OLD_TYPES = ["research", "debug", "feature-release", "document"] as const
 type OldType = (typeof OLD_TYPES)[number]
@@ -252,7 +256,7 @@ let fixtureSha = ""
       db.run("DELETE FROM mission_type_phase WHERE type_id = 'design'")
       db.run("DELETE FROM mission_type WHERE id = 'design'")
     }
-    expect(db.all<{ id: string }>("SELECT id FROM migration ORDER BY id").map((r) => r.id)).toEqual(MIGRATIONS_1_3_5)
+    expect(db.all<{ id: string }>("SELECT id FROM migration ORDER BY id").map((r) => r.id)).toEqual(GENUINE ? MIGRATIONS_1_3_5 : MIGRATIONS_1_3_7) // 1.3.7 row 33 (moved in row 116)
   } finally {
     db.close()
   }
@@ -282,7 +286,7 @@ describe("1.3.6 Mission Control types: back-compat with a 1.3.5 store and downgr
       console.log(`[compat] T1 1.3.6 pin on the 1.3.5 store: ${JSON.stringify(r)} log ${JSON.stringify(seen)}`)
       expect(r).toEqual({ pinned: ["design@1"], changed: [] })
       expect(seen).not.toContain("MISSION_TYPE_CHANGED")
-      expect(db.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'schema_version'")!.value).toBe(ID_0011)
+      expect(db.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'schema_version'")!.value).toBe(GENUINE ? ID_0011 : ID_0012) // 1.3.7 row 33 (moved in row 116)
     } finally {
       db.close()
     }
@@ -290,8 +294,8 @@ describe("1.3.6 Mission Control types: back-compat with a 1.3.5 store and downgr
     expect(types.length).toBe(5)
     expect(types.find((t) => t.id === "design")!.sha).toBe(sha256Hex(canonicalJson(DESIGN)))
     expect(missionSha(FILE)).toBe(fixtureSha)
-    expect(latestSchemaId()).toBe(ID_0011)
-    expect(MIGRATIONS.map((m) => m.id)).toEqual(MIGRATIONS_1_3_5)
+    expect(latestSchemaId()).toBe(ID_0012) // 1.3.7 row 33 (moved in row 116)
+    expect(MIGRATIONS.map((m) => m.id)).toEqual(MIGRATIONS_1_3_7) // 1.3.7 row 33 (moved in row 116)
   })
 
   test("T2 old missions read unchanged under 1.3.6; a new mission of an old type pins version 1", async () => {
@@ -325,30 +329,48 @@ describe("1.3.6 Mission Control types: back-compat with a 1.3.5 store and downgr
     for (const type of OLD_TYPES) {
       const id = RUN_ID(type)
       const p = PLAN[type]
-      await tx(s, (t) => M.updateRows(t, id, [{ id: "6", set: { phase: p.rephase6 } }], { decision: "C1" }))
+      // 1.3.7 (C54, moved in row 116): B5 locks a row's phase after approval, so the 1.3.6 in-place re-phase of gate
+      // row 6 is refused by design; the old mission re-phases by retire plus add instead (row 8 replaces row 6)
+      await refused(`re-phase row 6 of ${type} after approval`, tx(s, (t) => M.updateRows(t, id, [{ id: "6", set: { phase: p.rephase6 } }], { decision: "C1" })), "ROW_REWRITE_REFUSED")
+      expect(M.get(id)!.mission.rows.find((r) => r.id === "6")!.phase).toBe(p.rows[5]![0])
       await tx(s, (t) =>
         M.updateRows(t, id, [
           { id: "2", status: "done", note: "reviewed" },
           { id: "3", release: [`fixture/${type}`] },
           { id: "3", status: "done", note: "checked" },
           { id: "4", status: "running" },
-          { id: "4", status: "done", note: "unblocked and checked" },
         ]),
       )
+      await tx(s, (t) => M.updateRows(t, id, [{ id: "4", status: "done", note: "unblocked and checked" }])) // 1.3.7: later job (DONE_WITHOUT_START)
       if (type === "feature-release") {
         await refused("row 6 while D-1 is open", tx(s, (t) => M.updateRows(t, id, [{ id: "6", status: "running" }])), "DECISION_PENDING")
         const ans = await tx(s, (t) => M.answerDecision(t, id, "D-1", { option: "A", by: "user", decisionId: "U2" }, PERSON))
         expect(ans.released).toEqual(["6"])
       }
-      await tx(s, (t) => M.updateRows(t, id, [{ id: "6", status: "running" }, { id: "6", status: "done", note: "gate passed" }]))
+      // after D-1 is answered (feature-release), gate row 6 is re-phased by retire plus add: row 8 replaces it
+      await tx(s, (t) =>
+        M.updateRows(
+          t,
+          id,
+          [
+            { id: "8", add: row("8", p.rephase6, "gate", { agent: "controller", deps: ["1:B"] }), replaces: "6" },
+            { id: "6", status: "dropped", note: "re-phased: replaced by row 8" },
+          ],
+          { decision: "C1" },
+        ),
+      )
+      await tx(s, (t) => M.updateRows(t, id, [{ id: "8", status: "running" }]))
+      await tx(s, (t) => M.updateRows(t, id, [{ id: "8", status: "done", note: "gate passed" }])) // 1.3.7: closed in a later job than its start (DONE_WITHOUT_START)
       await tx(s, (t) => M.updateRows(t, id, [{ id: "7", add: row("7", p.row7[0], p.row7[1]) }], { decision: "C1" }))
-      await tx(s, (t) => M.updateRows(t, id, [{ id: "7", status: "running" }, { id: "7", status: "done", note: "added row checked" }]))
+      await tx(s, (t) => M.updateRows(t, id, [{ id: "7", status: "running" }]))
+      await tx(s, (t) => M.updateRows(t, id, [{ id: "7", status: "done", note: "added row checked" }])) // 1.3.7: later job (DONE_WITHOUT_START)
       await tx(s, (t) => M.recordFinding(t, id, { id: "3-M1", severity: "medium", title: "Fixture finding", sourceRow: "3", ownerRow: "4", status: "fixed" }))
       const got = M.get(id)!
-      expect(got.derived.drift.rows.map((r) => `${r.row}:${r.decision}`)).toEqual(["7:C1"])
-      expect(got.derived.drift.dropped.map((r) => `${r.row}:${r.decision}`)).toEqual(["5:C1"])
-      expect(got.derived.drift.changed.map((r) => `${r.row}:${r.decision}:${r.fields.join(",")}`)).toEqual(["6:C1:phase"])
-      expect(got.mission.rows.find((r) => r.id === "6")!.phase).toBe(p.rephase6)
+      // 1.3.7 (C54): the re-phase shows as a replacement row with replaces, the old row dropped; nothing changed in place
+      expect(got.derived.drift.rows.map((r) => `${r.row}:${r.decision}:${r.replaces ?? "-"}`).sort()).toEqual(["7:C1:-", "8:C1:6"])
+      expect(got.derived.drift.dropped.map((r) => `${r.row}:${r.decision}`).sort()).toEqual(["5:C1", "6:C1"])
+      expect(got.derived.drift.changed.map((r) => `${r.row}:${r.decision}:${r.fields.join(",")}`)).toEqual([])
+      expect(got.mission.rows.find((r) => r.id === "8")!.phase).toBe(p.rephase6)
       expect(got.mission.findings!.map((f) => `${f.id}:${f.status}`)).toEqual(["3-M1:fixed"])
       const done = await tx(s, (t) => M.setStatus(t, id, "done"))
       expect([done.from, done.to]).toEqual(["running", "done"])
@@ -374,7 +396,11 @@ describe("1.3.6 Mission Control types: back-compat with a 1.3.5 store and downgr
     await tx(s, (t) => M.create(t, mission(D1, "design", rows.map(([p, k], i) => row(String(i + 1), p, k, i > 0 ? { deps: [`${i}:B`] } : {})), { decisions: [U1] }), PERSON))
     expect(M.get(D1)!.derived.phases.map((p) => p.id)).toEqual(DESIGN_PHASES)
     await tx(s, (t) => M.approve(t, D1, "U1"))
-    for (let i = 1; i <= 5; i++) await tx(s, (t) => M.updateRows(t, D1, [{ id: String(i), status: "running" }, { id: String(i), status: "done", note: `phase ${rows[i - 1]![0]} checked` }]))
+    // 1.3.7 (C54, row 116): each row is closed in a later job than its start (DONE_WITHOUT_START)
+    for (let i = 1; i <= 5; i++) {
+      await tx(s, (t) => M.updateRows(t, D1, [{ id: String(i), status: "running" }]))
+      await tx(s, (t) => M.updateRows(t, D1, [{ id: String(i), status: "done", note: `phase ${rows[i - 1]![0]} checked` }]))
+    }
     const got = M.get(D1)!
     expect(got.derived.phases.map((p) => `${p.id}:${p.rows.join(",")}`)).toEqual(["identification:1", "analysis:2", "hld:3", "lld:4", "review:5"])
     expect(got.derived.progress).toEqual({ done: 5, total: 5 })
@@ -435,8 +461,13 @@ describe("1.3.6 Mission Control types: back-compat with a 1.3.5 store and downgr
           { id: "3", release: ["design/hld"] },
           { id: "3", status: "done", note: "checked" },
           { id: "4", status: "running" },
-          { id: "4", status: "done", note: "unblocked and checked" },
           { id: "6", status: "running" },
+        ]),
+      )
+      // 1.3.7 (C54, row 116): closed in a later job than the start (DONE_WITHOUT_START); 1.3.5 accepts both shapes
+      await tx(st, (t) =>
+        M.updateRows(t, D2, [
+          { id: "4", status: "done", note: "unblocked and checked" },
           { id: "6", status: "done", note: "gate passed" },
         ]),
       )

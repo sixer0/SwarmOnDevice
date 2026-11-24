@@ -49,8 +49,13 @@ describe("row 31b DATUM-34 (a34) with the { symbol, label } legend form", () => 
     expect(await a34With(["solid = data", { symbol: "◇", label: "klaim pemasok" }])).toEqual(["PASS"])
   })
 
-  it("an object whose label is whitespace only counts as no legend: FAIL", async () => {
-    expect(await a34With([{ symbol: "◇", label: "   " }])).toEqual(["FAIL"])
+  // 1.3.7 row 116 (W3F-2; IP-3b C28): the whitespace label still counts as no legend (a34 does not take it as a
+  // legend), but the PEMASOK mark is now drawn by the automatic key with its glyph sample, so a34 passes through the
+  // automatic key: FAIL -> PASS. The "no legend" intent is kept by comparing with an empty legend (same verdict).
+  // A FAIL needs a printed mark the automatic key does not sample; PEMASOK and PUSTAKA are both sampled.
+  it("an object whose label is whitespace only counts as no legend: same verdict as no legend (PASS via the automatic key)", async () => {
+    expect(await a34With([{ symbol: "◇", label: "   " }])).toEqual(["PASS"])
+    expect(await a34With([{ symbol: "◇", label: "   " }])).toEqual(await a34With([]))
   })
 })
 

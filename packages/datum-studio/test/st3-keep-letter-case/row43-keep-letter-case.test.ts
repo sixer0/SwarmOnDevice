@@ -72,6 +72,13 @@ function svgTexts(svg: string): string[] {
 }
 /** The key the SVG prints: every line from the one that opens with the label up to the source line, joined. */
 function svgKey(svg: string): string {
+  // 1.3.7 row 116 (row 96 F3): a key with samples prints the label and each entry as separate `<text>`s inside
+  // `<g data-band="key">` (and the source band may come first): read the key band, label + entries.
+  const band = /<g data-band="key">([\s\S]*?)\n<\/g>/.exec(svg)?.[1];
+  if (band && band.includes("data-key-sample")) {
+    const ts = svgTexts(band);
+    return ts[0] === KEY ? `${KEY}  ${ts.slice(1).join(KEY_ROW_SEP)}` : "";
+  }
   const all = svgTexts(svg);
   const at = all.findIndex((t) => t.startsWith(`${KEY}  `));
   if (at < 0) return "";
@@ -255,7 +262,8 @@ describe("row 43: where the case is decided", () => {
     const svg = buildDiagramSvg(s as any, OPTS).svg;
     const t = svgTexts(svg);
     expect(t).toContain("10 Mb/s · 3 kW");
-    expect(t).toContain(`${KEY}  garis penuh = tautan 10 Mb/s${KEY_ROW_SEP}kW = daya aktif`);
+    // 1.3.7 row 116 (row 96 F3): the sampled key prints label and entries as separate texts; read the key band
+    expect(svgKey(svg)).toBe(`${KEY}  garis penuh = tautan 10 Mb/s${KEY_ROW_SEP}kW = daya aktif`);
     expect(t).toContain("ZONA INTI"); // container title: house style
     expect(t.some((x) => x.startsWith("SUMBER  "))).toBe(true);
     expect(svg).not.toMatch(/MB\/S|KW/);

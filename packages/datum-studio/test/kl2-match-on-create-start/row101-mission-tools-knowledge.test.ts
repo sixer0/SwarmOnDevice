@@ -9,6 +9,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { SqliteStudioStore } from "../../src/store/index.ts"
 import { missionTools } from "../../src/mcp-host/mission/mission-tools.ts"
+import { rowKnowledgeMatcher } from "../../src/mcp-host/mission/knowledge-on-row.ts"
 
 const SCRIPTS = path.resolve(import.meta.dir, "../../../desktop/datum/knowledge-library/scripts")
 const BASE = path.join(tmpdir(), "row101-kl2-tools")
@@ -103,15 +104,30 @@ describe("row 101: studio_mission_update_row matches again at start", () => {
     await store.transaction(async (t) => M.approve(t, MI, "U1"))
   }
 
-  test("start re-matches a changed title, keeps consulted marks, and the reply lists the row's knowledge", async () => {
+  test("start re-matches a changed match, keeps consulted marks, and the reply lists the row's knowledge", async () => {
+    // 1.3.7 (C55, migrated in row 116 as TM-1a migrated row101-knowledge-on-row): B5 locks a title after approval, so
+    // the 1.3.6 trigger (set a new title on the blocked row, then start it) is refused ROW_REWRITE_REFUSED (asserted
+    // below). The tool path under test is the same rematch at start: the match result changes between two starts (a
+    // FIBER-OPTIC-only wrapper of the real matcher first, then the full matcher), the new domain is added, the consulted
+    // mark of the remaining FIBER-OPTIC domain survives and the reply lists the row's knowledge.
     const MI = "2026-11-17_row101-start"
-    await approved(MI, [row("1", "hitung redaman serat optik dengan OTDR")])
-    const upd = tools(SCRIPTS)("studio_mission_update_row")
+    await approved(MI, [row("1", "hitung redaman serat optik dan konfigurasi VLAN switch")])
+    const upd = tools(SCRIPTS)("studio_mission_update_row") // sets the store matcher to the full matcher
+    const full = rowKnowledgeMatcher({ libraryRoot: SCRIPTS })
+    M.setKnowledgeMatcher((text) => {
+      const m = full(text)
+      return { ...m, domains: m.domains.filter((d) => d.domain === "FIBER-OPTIC") }
+    })
     await upd.call({ mission: MI, rows: [{ id: "1", status: "running" }] }, session)
+    expect(M.rowContract(MI, "1").knowledge!.domains.map((d) => d.domain)).toEqual(["FIBER-OPTIC"])
     await store.transaction(async (t) => M.markKnowledgeConsulted(t, MI, "1", { path: "04_KNOWLEDGE-CARDS/FIBER-OPTIC/REF-FO-001.md" }))
     await upd.call({ mission: MI, rows: [{ id: "1", status: "blocked", note: "waiting for the survey" }] }, session)
     await store.transaction(async (t) => M.recordDecision(t, MI, { id: "C1", by: "controller", date: "2026-11-17", text: "Row 1 also covers the switch configuration" } as never))
-    const res = await upd.call({ mission: MI, rows: [{ id: "1", set: { title: "hitung redaman serat optik dan konfigurasi VLAN switch" }, status: "running", decision: "C1" }] }, session)
+    const rewrite = await upd.call({ mission: MI, rows: [{ id: "1", set: { title: "konfigurasi VLAN switch" }, status: "running", decision: "C1" }] }, session)
+    expect(textOf(rewrite)).toContain("ROW_REWRITE_REFUSED")
+    expect(M.get(MI)!.mission.rows!.find((r) => r.id === "1")!.title).toBe("hitung redaman serat optik dan konfigurasi VLAN switch")
+    M.setKnowledgeMatcher(full)
+    const res = await upd.call({ mission: MI, rows: [{ id: "1", status: "running" }] }, session)
     const text = textOf(res)
     console.log(`[row101] start reply:\n${text}`)
     expect(res.isError).toBeFalsy()

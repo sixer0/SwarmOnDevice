@@ -423,10 +423,11 @@ describe("i18n parity exemption guard", () => {
   // 349 + 17 = 366: the Office Add-in desktop strings, decision C13 of docs/2026-11-16_swarm_office_addin (row 45, M1-04);
   // 366 + 1 = 367: `desktop.officeAddin.error.uninstallFailed`, decision C49 of the same task (M1-04b);
   // 367 + 2 = 369: `desktop.officeAddin.error.notInstalled` and `.certRemovalFailed`, decision C65 of the same task (M1-04c).
-  test("the exemption holds exactly the three-hundred-and-sixty-nine approved keys and nothing else", () => {
+  // 369 + 11 = 380: 1.3.7 row 34 (moved in row 116), eleven new keys approved into the exemption list (see rows/34.md).
+  test("the exemption holds exactly the three-hundred-and-eighty approved keys and nothing else", () => {
     expect([...exemptKeys].sort()).toEqual([...APPROVED_EXEMPT_KEYS].sort())
-    expect(exemptKeys.length).toBe(369)
-    expect(new Set(exemptKeys).size).toBe(369)
+    expect(exemptKeys.length).toBe(380)
+    expect(new Set(exemptKeys).size).toBe(380)
   })
 
   test("every exemption entry is a literal dotted key, never a wildcard or pattern", () => {

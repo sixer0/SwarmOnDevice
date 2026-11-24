@@ -14,7 +14,7 @@
  * apart from `./limits` -> services/render/figure-limits (what ./limits re-exports). `ArtifactSpecReader`
  * is row 109's: an `{ artifactId }` reference is ARTIFACT_NOT_FOUND (store M07 has no artifacts).
  */
-import type { AnyNormSnapshot, BlockV2, NormBlock, ResolvedTemplate, StudioChartV1, StudioDiagramV1, SvgResult } from "@/lib/studio/contract";
+import type { AnyNormSnapshot, BlockV2, NormBlock, ResolvedTemplate, StudioChartV1, StudioDiagramV1, StudioTier, SvgResult } from "@/lib/studio/contract";
 import { StudioEngineError } from "@/lib/studio/contract/errors";
 import { applyChartIntent, orientationTarget } from "@/lib/studio/engine/chart/core";
 import { figureGrid } from "@/lib/studio/engine/chart/core/guards";
@@ -34,7 +34,9 @@ import { ArtifactSpecReader, LABELS_UNCHECKED_TEXT, LABELS_VERIFIED_CHECK, LABEL
 import { capacityMessage, figureBytesIssues, figureCapacityIssuesFor, type CapacityIssue } from "@/lib/studio/services/render/figure-limits";
 import { renderVegaFigure, vegaCodeOf } from "@/lib/studio/services/render/vega-figure";
 import { figureFileName } from "@/lib/studio/services/render/naming";
-import { figureNumberOf, standaloneDiagramSpec, standaloneProvenance } from "@/lib/studio/services/render/standalone";
+import { documentSheetNotice, figureNumberOf, framedSheetSvg, standaloneDiagramSpec, standaloneProvenance } from "@/lib/studio/services/render/standalone";
+import { SHEET_IN_DOCUMENT } from "@/lib/studio/engine/diagram/sheet/frame";
+import { SHEET_FIELD_MISSING } from "@/lib/studio/engine/diagram/sheet/title-block";
 import { rasterizeSvg } from "@/lib/studio/engine/browser";
 import { previewLintParity, type PreviewNotRun } from "./figure-preview-parity";
 
@@ -120,6 +122,11 @@ export const PREVIEW_ISSUE_CLASS: Readonly<Record<string, "notice" | "defect">> 
   KEY_LAYOUT: "notice",
   "DATUM-40": "notice",
   "DATUM-41": "notice",
+  // Swarm 1.3.7 row WS-2 (request WS-1, C64): a sheet asked for inside a document (ignored there) and a title-block field
+  // filled by fallback or left empty are reported, not layout defects. A FAIL (P10-12 field at TERBIT/SERAH) stays a
+  // defect by the FAIL rule of previewIssueClass, as the export lint row is FAIL.
+  [SHEET_IN_DOCUMENT]: "notice",
+  [SHEET_FIELD_MISSING]: "notice",
   CAPTION_WRAP: "defect",
   CAPTION_TRUNCATED: "defect",
   LABEL_DROPPED: "defect",
@@ -414,7 +421,16 @@ export { figureNumberOf, standaloneDiagramSpec, standaloneProvenance };
 export async function renderResolved(
   f: ResolvedFigure,
   tpl: ResolvedTemplate,
-  o: { inline: boolean; withSvg: boolean; lang?: ChartLang; standalone?: boolean; png?: boolean; document?: AnyNormSnapshot },
+  o: {
+    inline: boolean;
+    withSvg: boolean;
+    lang?: ChartLang;
+    standalone?: boolean;
+    png?: boolean;
+    document?: AnyNormSnapshot;
+    /** @internal Row WS-2: test seam for the stand-alone PNG raster (default: the render bridge `rasterizeSvg`). */
+    rasterize?: typeof rasterizeSvg;
+  },
 ): Promise<FigurePreview> {
   // Row 165C (F56-3): stand-alone apparatus is a diagram mode (charts print their own apparatus already).
   if (o.standalone === true && f.type !== "diagram") fail("BLOCK_TYPE_NOT_ADMITTED", `Gambar mandiri hanya untuk diagram; blok ini ${f.type}`, { type: f.type });
@@ -448,12 +464,36 @@ export async function renderResolved(
     code = typeof f.spec.family === "string" ? f.spec.family : null;
     lattice = figureLattice(solo ?? f.spec, tpl, r);
   }
+  // Swarm 1.3.7 row WS-2 (request WS-1, C64): a stand-alone diagram whose spec asks for an A3/A1 sheet is shown as the
+  // framed sheet, built by the same `framedSheetSvg` as the exported figure file (services/render/figures.ts), with the
+  // same title-block fallbacks (figure number; document rev, issueDate, classification; document tier). The lint parity
+  // and the engine report still judge the figure itself (`r`); the reply's svg, size and PNG are the sheet. A sheet
+  // refusal (judul > 25, text under the sheet floor, register overflow) is thrown to the caller as an engine error.
+  const sheetLint: PreviewIssue[] = [];
+  let shown: { svg: string; widthMm: number; heightMm: number } = r;
+  if (solo !== null && solo.sheet !== undefined) {
+    const doc = o.document ?? DOCUMENT_OF.get(block);
+    const m = ((doc as { doc?: { meta?: unknown } } | undefined)?.doc?.meta ?? {}) as Partial<Record<"rev" | "issueDate" | "classification" | "tier", unknown>>;
+    const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" ? v : undefined);
+    const meta = { number: solo.id, revision: str(m.rev), date: str(m.issueDate), classification: str(m.classification) };
+    const framed = framedSheetSvg(solo.sheet, r, { meta, tier: (str(m.tier) as StudioTier | undefined) ?? "NOTA" });
+    shown = framed;
+    for (const n of framed.notices) {
+      const failing = n.level === "fail";
+      sheetLint.push({ checkId: n.code, status: failing ? "FAIL" : "REPORT", detail: n.message.slice(0, DETAIL_MAX), suggest: null, suggestSource: null, info: !failing });
+    }
+  } else if (f.type === "diagram" && solo === null) {
+    // Row WS-2: parity with buildFigures: a page figure ignores `sheet` and reports SHEET_IN_DOCUMENT (REPORT, notice).
+    const inDocument = documentSheetNotice(f.spec);
+    if (inDocument) sheetLint.push({ checkId: inDocument.code, status: "REPORT", detail: inDocument.message.slice(0, DETAIL_MAX), suggest: null, suggestSource: null, info: true });
+  }
   // Row 65 (ST-7): the render's lint rules for this figure, on the stored block and the SVG just built (width in use).
   // A lint FAIL is a defect, any other row a notice (the render does not refuse on it). Independent of `lattice`.
   const parity = previewLintParity({ block, spec: f.spec, svg: r, tpl, snapshot: o.document ?? DOCUMENT_OF.get(block) });
   const lint: PreviewIssue[] = parity.issues.map((i) => ({ checkId: i.checkId, status: i.status, detail: i.detail !== undefined ? i.detail.slice(0, DETAIL_MAX) : null, suggest: null, suggestSource: null, info: i.status !== "FAIL" }));
   // Row 156 (request 87): compose warnings of an inline block (KEYROW_SUPERSEDED) are notices, as at render (REPORT).
   for (const w of INLINE_WARNINGS.get(block) ?? []) lint.push({ checkId: w.code, status: "REPORT", detail: w.message.slice(0, DETAIL_MAX), suggest: null, suggestSource: null, info: true });
+  lint.push(...sheetLint); // Row WS-2: SHEET_IN_DOCUMENT / SHEET_FIELD_MISSING (notice unless FAIL)
   const own = issuesOf(r);
   const engine = splitPreviewIssues(own);
   // IP-4 (C49): DATUM-41 from the engine (with its suggest text) and from the lint parity judge the same title and
@@ -468,7 +508,7 @@ export async function renderResolved(
     address: block.address,
     label: block.artifactLabel ?? null,
     inline: o.inline,
-    size: { widthMm: r.widthMm, heightMm: r.heightMm, svgBytes: Buffer.byteLength(r.svg, "utf8") },
+    size: { widthMm: shown.widthMm, heightMm: shown.heightMm, svgBytes: Buffer.byteLength(shown.svg, "utf8") },
     issues: issues.slice(0, PREVIEW_ISSUE_CAP),
     notices: split.notices.slice(0, PREVIEW_ISSUE_CAP),
     defects: split.defects.slice(0, PREVIEW_ISSUE_CAP),
@@ -480,11 +520,12 @@ export async function renderResolved(
     notRun: parity.notRun,
     data,
     rendered,
-    ...(o.withSvg ? { svg: r.svg } : {}),
+    ...(o.withSvg ? { svg: shown.svg } : {}),
     // Swarm 1.2.7 row 36b (T-12, N7-068): the engine's furniture report (N7-138) travels with the stand-alone info.
     ...(solo !== null ? { standalone: standaloneInfo(solo, block.artifactLabel ?? null, (r.report as Partial<DiagramBuildReport>).furniture) } : {}),
     // Row 165C (F56-3): PNG through the render bridge (same raster as the document figures: 300 dpi).
-    ...(solo !== null && o.png === true ? { png: Buffer.from(await rasterizeSvg(r.svg, { widthMm: r.widthMm, heightMm: r.heightMm, dpi: 300, tpl })).toString("base64") } : {}),
+    // Row WS-2: a framed sheet is rasterised at its paper size (A3 420 x 297, A1 841 x 594 mm), as the exported PNG.
+    ...(solo !== null && o.png === true ? { png: Buffer.from(await (o.rasterize ?? rasterizeSvg)(shown.svg, { widthMm: shown.widthMm, heightMm: shown.heightMm, dpi: 300, tpl })).toString("base64") } : {}),
     ...(lattice ? { lattice } : {}),
   };
 }

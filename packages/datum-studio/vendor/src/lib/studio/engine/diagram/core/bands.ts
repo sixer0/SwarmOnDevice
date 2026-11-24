@@ -400,8 +400,13 @@ export function keyDefaultRowsDroppedNote(
   return {
     checkId: KEY_DEFAULT_ROWS_DROPPED,
     status: "REPORT",
-    detail: `baris kunci otomatis tidak dicetak: ${left.join(", ")}; dengan baris itu gambar tidak muat (${d.reason ?? "?"}: ${d.measured ?? "?"} > ${d.limit ?? "?"}); baris kunci penulis dan simbol tetap utuh (kapasitas 1.3.6)`,
-    suggest: "isi legend[] dengan {symbol, label} untuk makna yang perlu dijelaskan, atau pecah gambar",
+    detail: `baris kunci otomatis tidak dicetak, makna yang hilang: ${left.join(", ")}; dengan baris itu gambar tidak muat (${d.reason ?? "?"}: ${d.measured ?? "?"} > ${d.limit ?? "?"}); baris kunci penulis dan simbol tetap utuh (kapasitas 1.3.6)`,
+    // W3F-5 (owner decision U9): the agent must decide; the drop is not accepted by default.
+    suggest:
+      `putuskan langkah berikut: bila makna ${left.join(", ")} penting bagi pembaca, gambar ulang dengan salah satu: ` +
+      "(1) tulis entri legend[] {symbol, label} untuk makna itu, (2) perpendek label, " +
+      "(3) pecah gambar menjadi ikhtisar + rinci, (4) pakai lembar lebar 166 mm; " +
+      "bila memang tidak penting, tulis alasannya di catatan baris",
   };
 }
 

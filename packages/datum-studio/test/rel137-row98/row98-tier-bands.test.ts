@@ -128,8 +128,13 @@ function bandTexts(svg: string, roleName: string): TextBox[] {
   const face = roleName === TIER_NOTE_ROLE ? "data" : "struct";
   const font = { bold: (r.weight ?? 400) >= 600, trackMm: size * (r.track_em ?? 0) };
   const out: TextBox[] = [];
+  // 1.3.7 row 116 (row 87 F1 / row 96 F3): sample 12.3 now prints its automatic key; the key label ("KEY", same role
+  // at x = 0) sits in `<g data-band="key">` and is not a tier band text
+  const keyAt = svg.indexOf('<g data-band="key">');
+  const keyEnd = keyAt < 0 ? -1 : svg.indexOf("\n</g>", keyAt);
   for (const m of svg.matchAll(/<text\b[^>]*>(?:(?!<\/text>).)*<\/text>/gs)) {
     const el = m[0];
+    if (keyAt >= 0 && m.index! > keyAt && m.index! < keyEnd) continue;
     if (attr(el, "text-anchor") !== "start" || Number(attr(el, "x")) !== 0 || Math.abs(numAttr(el, "font-size") - size) > 1e-3) continue;
     const spans = [...el.matchAll(/<tspan\b[^>]*>([^<]*)<\/tspan>/g)].map((s) => s[1]);
     const lines = spans.length ? spans : [/>([^<]*)<\/text>/.exec(el)![1]];

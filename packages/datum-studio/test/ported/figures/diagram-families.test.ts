@@ -203,7 +203,8 @@ describe('masukan dan aparatus', () => {
     // row42 ADAPT A7 (C40, row 124 CP-28/48; build/svg.ts captionSvg): caption = <tspan font-weight="600">GAMBAR n</tspan>  title.
     expect(r.svg).toContain(`GAMBAR ${String(base.id)}</tspan>  `);
     expect(r.svg).toContain('SUMBER  ');
-    expect(r.svg).toContain('KEY  ');
+    // 1.3.7 row 116 (row 96 F3): a sampled key prints "KEY" as its own text before the first sample
+    expect(r.svg).toMatch(/>KEY(?: {2}|<\/text><g data-key-sample=)/);
     expect(r.svg).not.toContain('DATUM-APPARATUS-REQUIRED');
   });
 

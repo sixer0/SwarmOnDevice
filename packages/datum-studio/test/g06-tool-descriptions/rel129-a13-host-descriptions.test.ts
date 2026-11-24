@@ -15,7 +15,10 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 const HOST_DESCRIPTION_MAX = 450
 /** N9-053: host tools/list bytes at BASE (d4282fcfd8); the list never grows past it. */
 // 1.3.5 CS-7c: +studio_text_check (C44)
-const HOST_TOOLS_LIST_BASE_BYTES = 74_259
+// 1.3.7 rows 137 + 91 + 101 + 107 + 104 + 106 + 66 (moved in row 116): +4335 B to 78_594 (studio_render mission/row/wait/jobId
+// wrapper args; rowPatch.replaces; approve refusals; decision tools supersedes/docRevIssue/via/quote/reason; rowPatch.children
+// + include children; set_status draft/extend/quote and record_finding item; mission_export readme), measured outside the sandbox
+const HOST_TOOLS_LIST_BASE_BYTES = 78_594
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")

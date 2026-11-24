@@ -144,7 +144,7 @@ describe("row 17: SCHEMA_INVALID with a certain correction", () => {
 
   test("studio_mission_get: an include value that is no section is dropped; nothing is left empty", () => {
     const G = "studio_mission_get"
-    const LEGAL = ["rows", "decisions", "findings", "locks", "reports", "events", "snapshots", "requests", "checkpoints", "messages", "deliverables"]
+    const LEGAL = ["rows", "decisions", "findings", "locks", "reports", "events", "snapshots", "requests", "checkpoints", "messages", "deliverables", "children"] // 1.3.7 row 104 (moved in row 116): get include children (spec B1 7)
     const issue = (i: number) => INPUT(G, [{ pointer: `/include/${i}`, keyword: "enum", message: `must be equal to one of the allowed values: ${LEGAL.join(", ")}` }])
     const c = fix(G, "SCHEMA_INVALID", "m", issue(1), { mission: MI, include: ["rows", "sessions"] })
     expect(passes(G, c.corrected)).toEqual({ mission: MI, include: ["rows"] })

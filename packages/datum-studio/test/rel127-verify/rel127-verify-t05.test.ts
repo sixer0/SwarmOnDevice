@@ -37,7 +37,13 @@ describe("rel127 VERIFY T-05: provenance glyph on slanted shapes", () => {
       const s = figure(shape, ["PEMASOK", "PUSTAKA", "PEMASOK"], "PEMASOK = data pemasok; PUSTAKA = nilai pustaka.")
       const r = build.buildDiagramSvg(structuredClone(s), { release: true })
       // all three printed glyphs are in the figure, two of them on the slanted shape, so the geometry check is not empty
-      expect(r.svg.match(GLYPHS) ?? []).toEqual(["◇", "◫", "◇"])
+      // 1.3.7 row 116 (row 96 F3): the key band now draws the PEMASOK and PUSTAKA glyph samples; count the figure's
+      // glyphs outside `<g data-band="key">`, and the key's own samples separately
+      const keyAt = r.svg.indexOf('<g data-band="key">')
+      const keyEnd = keyAt < 0 ? r.svg.length : r.svg.indexOf("\n</g>", keyAt)
+      const outside = keyAt < 0 ? r.svg : r.svg.slice(0, keyAt) + r.svg.slice(keyEnd)
+      expect(outside.match(GLYPHS) ?? []).toEqual(["◇", "◫", "◇"])
+      expect(r.svg.slice(Math.max(keyAt, 0), keyEnd).match(GLYPHS) ?? []).toEqual(["◇", "◫"])
       expect(lint.lintDiagramGeometry(r.svg).counts.textOverNode ?? 0).toBe(0)
     })
 

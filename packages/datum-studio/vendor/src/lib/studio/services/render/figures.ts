@@ -37,7 +37,7 @@ import { assertFigureCapacity, figureBytesIssues } from "./figure-limits";
 import type { RenderJobHandle } from "./job";
 import { pureChartSvg } from "./pure/chart";
 import { renderVegaFigure, vegaCodeOf } from "./vega-figure";
-import { standaloneDiagramSpec, standaloneProvenance } from "./standalone";
+import { documentSheetNotice, framedSheetSvg, standaloneDiagramSpec, standaloneProvenance } from "./standalone";
 import { assertNumberedFigure, diagramReportName } from "../compose/blocks";
 
 // D-156: tipe opsi lembar simbol milik mesin (IP-42a); diekspor ulang untuk pemanggil lama.
@@ -327,6 +327,19 @@ export async function buildFigures(i: {
       const solo = standaloneDiagramSpec(spec, block);
       const provenance = standaloneProvenance(solo, block, wrapperLangOf(i.snapshot.doc.meta));
       const r = await buildDiagramSvgAuto(solo, { ...o, ...(provenance ? { provenance } : {}) });
+      // Swarm 1.3.7 row WS-1 (C62, spec F 11 / F9): a spec that asks for an A3/A1 sheet is exported as the framed sheet
+      // (frame, zone grid, title block, optional register) around this figure, placed unchanged. A sheet refusal
+      // (judul > 25, text under the sheet floor, register overflow) takes the catch below: no file, a named job error.
+      if (solo.sheet !== undefined) {
+        const m = i.snapshot.doc.meta as Partial<Record<"rev" | "issueDate" | "classification", unknown>>;
+        const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" ? v : undefined);
+        const meta = { number: solo.id, revision: str(m.rev), date: str(m.issueDate), classification: str(m.classification) };
+        const framed = framedSheetSvg(solo.sheet, r, { meta, tier: i.tier });
+        for (const n of framed.notices) {
+          extra.push({ checkId: n.code, status: n.level === "fail" ? "FAIL" : "REPORT", detail: `diagram ${current}: ${n.message}`, address: block.address ?? undefined });
+        }
+        return { exportSvg: { svg: framed.svg, widthMm: framed.widthMm, heightMm: framed.heightMm } };
+      }
       return { exportSvg: { svg: r.svg, widthMm: r.widthMm, heightMm: r.heightMm } };
     } catch (err) {
       const code = err instanceof StudioEngineError ? err.code : "RENDER_FAILED";
@@ -382,6 +395,13 @@ export async function buildFigures(i: {
         // IP-4 (C49): the block caption rides on the page build only, so DATUM-41 travels in the figure report.
         const r = await buildDiagramSvgAuto(spec, { ...apparatusOptions, ...diagramCaptionOption(c) });
         svgs.push(r);
+        // Swarm 1.3.7 row WS-1 (C62, spec F 11, manual p.101-102): a figure inside the document gets no frame or title
+        // block; the page figure ignores `sheet` and the render reports SHEET_IN_DOCUMENT (REPORT, preview class notice).
+        const inDocument = documentSheetNotice(spec);
+        if (inDocument) {
+          extra.push({ checkId: inDocument.code, status: "REPORT", detail: `diagram ${current}: ${inDocument.message}`, address });
+          i.job.log.warn(`figure ${current}: ${inDocument.message}`, { code: inDocument.code });
+        }
         // Row 60 (ST-9 item 2): not true = REPORT at every tier (awaiting a person, the document is a draft), never
         // FAIL; true keeps the earlier rows (PASS at TERBIT/SERAH, nothing at NOTA).
         const unchecked = diagramLabelsUnchecked(spec);

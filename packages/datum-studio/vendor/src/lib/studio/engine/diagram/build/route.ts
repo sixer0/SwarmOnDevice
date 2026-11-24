@@ -12,7 +12,7 @@
 import type { DiagramEdge, RoutedEdge, StudioDiagramV1 } from "../../../contract";
 import { LATTICE_Y, polylineD, snap, type Sheet, type SheetNode } from "../core";
 import { keepLinkRepeats } from "../core/svg"; // Swarm 1.2.9 row 26 (AC-A02, C12)
-import { diagramFitNote, diagramFitRoute } from "../fit/state";
+import { diagramFitNote, diagramFitQuiet, diagramFitRoute } from "../fit/state";
 import { nudgeRoutes, offRules, routeRulesOf } from "./lanesroute";
 import { activeElkRoutes } from "../elk/routes";
 import { edgeConflicts, ENTRY_COLLISION_MM } from "../fit/lint";
@@ -131,12 +131,16 @@ function routePlacedEdges(s: StudioDiagramV1, sheet: Sheet): RoutedEdge[] {
     diagramFitNote("RACK_ROUTE", "konektor rak dirute pada jalur di sisi kanan badan rak", "tidak ada");
     return routeRackSide(s, sheet);
   }
-  const first = routeCleanEnds(s, sheet, new Map());
+  if (!LONE_NODE_FAMILIES.has(String(s.family))) return routeCleanEnds(s, sheet, new Map());
+  // Swarm 1.3.7 FX-3 (C63): the first routing and the row 42d trials are discarded when a facing pair is kept, so their
+  // fit notes (EDGE_LANES with counts of routes never drawn) must not reach the report. Both run quiet; the routes drawn
+  // run last and record theirs. The routing is deterministic, so re-running the first one when no pair is kept gives
+  // the same bytes with its notes recorded.
+  const first = diagramFitQuiet(() => routeCleanEnds(s, sheet, new Map()));
   const facing = tierFacingSides(s, sheet, first);
-  if (!facing) return first;
   // the final pass runs last, so the first-render record and the fit notes are those of the routes drawn
   clearFirstRender();
-  return routeCleanEnds(s, sheet, facing);
+  return routeCleanEnds(s, sheet, facing ?? new Map());
 }
 
 /**
@@ -168,7 +172,7 @@ function tierFacingSides(s: StudioDiagramV1, sheet: Sheet, first: RoutedEdge[]):
     const trialOver = new Map(pre).set(i, annotationSides(belowSides(down ? ["bottom", "top"] : ["top", "bottom"], a, b), a, b));
     let trial: RoutedEdge[];
     try {
-      trial = routeCleanEnds(s, sheet, trialOver);
+      trial = diagramFitQuiet(() => routeCleanEnds(s, sheet, trialOver)); // FX-3: a trial that is not drawn leaves no note
     } catch {
       return; // a detour fails (DATUM-32) with this pair: keep the original sides
     }

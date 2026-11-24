@@ -208,10 +208,11 @@ function familyCounts(db: SqliteDb) {
 describe("row 82: migration 0010", () => {
   test("0010 follows 0009 (0011, row 144, follows it), has a reverse step, adds one table and three triggers, keeps revision_immutable", async () => {
     // 1.3.3 row 144: 0011 landed after 0010, so the "last migration" pin moved by one
-    expect([MIGRATIONS.at(-2)!.seq, MIGRATIONS.at(-2)!.id]).toEqual([10, MIGRATION_0010_ID])
+    // 1.3.7 row 33 (moved in row 116): 0012 landed after 0011, the pin moved by one more
+    expect([MIGRATIONS.at(-3)!.seq, MIGRATIONS.at(-3)!.id]).toEqual([10, MIGRATION_0010_ID])
     expect(MIGRATION_0010_ID > MIGRATION_0009_ID).toBe(true)
-    expect(MIGRATIONS.at(-2)!.down).toBe(MIGRATION_0010_DOWN_SQL)
-    expect(MIGRATIONS.at(-2)!.downLossSql).toBe(undefined)
+    expect(MIGRATIONS.at(-3)!.down).toBe(MIGRATION_0010_DOWN_SQL)
+    expect(MIGRATIONS.at(-3)!.downLossSql).toBe(undefined)
     const s = await openStore("schema")
     await closeStore(s)
     const db = rawDb("schema")
@@ -236,7 +237,7 @@ describe("row 82: migration 0010", () => {
       applyMigrations(fresh, { release: RELEASE, now: clock }, MIGRATIONS.filter((m) => m.seq <= 9))
       const revs = revCount(db)
       const out = revertMigrations(db, { release: RELEASE, now: clock }, MIGRATION_0009_ID)
-      expect(out.map((o) => [o.id, o.schemaVersion, o.dataLossRows])).toEqual([["20261117180000_datum_purge_fk_indexes", MIGRATION_0010_ID, 0], [MIGRATION_0010_ID, MIGRATION_0009_ID, 0]]) // 1.3.3 row 144: 0011 is reverted first
+      expect(out.map((o) => [o.id, o.schemaVersion, o.dataLossRows])).toEqual([["20261123000000_datum_mission_integrity", "20261117180000_datum_purge_fk_indexes", 0], ["20261117180000_datum_purge_fk_indexes", MIGRATION_0010_ID, 0], [MIGRATION_0010_ID, MIGRATION_0009_ID, 0]]) // 1.3.3 row 144: 0011 is reverted first; 1.3.7 row 33: 0012 before it (moved in row 116)
       expect(schemaDump(db)).toBe(schemaDump(fresh))
       expect(revCount(db)).toBe(revs)
       expect(db.all<{ id: string }>("SELECT id FROM migration").map((r) => r.id)).not.toContain(MIGRATION_0010_ID)
@@ -276,7 +277,7 @@ describe("row 82: migration 0010", () => {
     await closeStore(s)
     const after = rawDb("shape132")
     try {
-      expect(after.all<{ id: string }>("SELECT id FROM migration ORDER BY id").map((r) => r.id).slice(-3)).toEqual([MIGRATION_0009_ID, MIGRATION_0010_ID, "20261117180000_datum_purge_fk_indexes"]) // 1.3.3 row 144: + 0011
+      expect(after.all<{ id: string }>("SELECT id FROM migration ORDER BY id").map((r) => r.id).slice(-4)).toEqual([MIGRATION_0009_ID, MIGRATION_0010_ID, "20261117180000_datum_purge_fk_indexes", "20261123000000_datum_mission_integrity"]) // 1.3.3 row 144: + 0011; 1.3.7 row 33: + 0012 (moved in row 116)
       expect(familyCounts(after).revision_prune).toBe(0)
     } finally {
       after.close()

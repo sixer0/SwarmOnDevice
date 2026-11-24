@@ -71,6 +71,8 @@ describe("row 99 G-06: full host tools/list", () => {
     const bytes = Buffer.byteLength(JSON.stringify({ tools }))
     console.log(`row99 host tools/list: ${tools.length} tools, ${bytes} B`)
     // 1.3.5 CS-7c: +studio_text_check (C44)
-    expect(bytes).toBeLessThan(75_000)
+    // 1.3.7 row 116 (C61): +4 335 B from decision/extend/children/render fields (78 594 B measured); owner rule: size
+    // fences flexible when explained. Cap 75 000 -> 80 000.
+    expect(bytes).toBeLessThan(80_000)
   })
 })

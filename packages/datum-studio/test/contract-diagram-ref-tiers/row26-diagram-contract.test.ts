@@ -57,7 +57,8 @@ describe("row 26 exported names", () => {
     expect(node.ref.required).toEqual(["figure", "key"])
     expect(node.ref.additionalProperties).toBe(false)
     const tiers = (diagram.diagramSchema as Rec).properties.tiers
-    expect(tiers.maxItems).toBe(24)
+    // 1.3.7 row 31 (BC-16): tiers maxItems follows FIGURE_BOUNDS.diagramNodes 24 -> 25.
+    expect(tiers.maxItems).toBe(25)
     expect(tiers.items.required).toEqual(["tier", "label"])
     expect(tiers.items.additionalProperties).toBe(false)
   })
@@ -133,14 +134,15 @@ describe("row 26 `tiers` on the root", () => {
     expect(v2Issues(v2Spec({ family: "topology", tiers: TIERS }))).toEqual([])
   })
 
-  test("accepted: an empty list, 24 entries, a 300-character label", () => {
+  // 1.3.7 row 31 (BC-16, GD-04-19): node bound 24 -> 25, so 25 entries are accepted and 26 refused.
+  test("accepted: an empty list, 25 entries, a 300-character label", () => {
     expect(v1Issues(v1({ tiers: [] }))).toEqual([])
-    expect(v1Issues(v1({ tiers: Array.from({ length: 24 }, (_, i) => ({ tier: i, label: `Lapis ${i}` })) }))).toEqual([])
+    expect(v1Issues(v1({ tiers: Array.from({ length: 25 }, (_, i) => ({ tier: i, label: `Lapis ${i}` })) }))).toEqual([])
     expect(v1Issues(v1({ tiers: [{ tier: 0, label: "L".repeat(300) }] }))).toEqual([])
   })
 
   test.each([
-    ["25 entries", Array.from({ length: 25 }, (_, i) => ({ tier: i, label: `Lapis ${i}` }))],
+    ["26 entries", Array.from({ length: 26 }, (_, i) => ({ tier: i, label: `Lapis ${i}` }))],
     ["negative tier", [{ tier: -1, label: "Lapis" }]],
     ["fractional tier", [{ tier: 0.5, label: "Lapis" }]],
     ["string tier", [{ tier: "0", label: "Lapis" }]],

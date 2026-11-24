@@ -86,15 +86,17 @@ describe("row 100 G-03: mission-control names the fixed behaviour", () => {
   })
 
   // 1.2.10 row 49a (N10-057, INTENT of 1.2.6 row 100: the skill names derived.drift; it now also names row changes).
-  test("1.2.10 N10-057: the derived.drift line names row changes in place, file is 177 lines", () => {
+  test("1.2.10 N10-057: the derived.drift line names row changes in place, file is 179 lines", () => {
     const line = TEXT.split("\n").find((l) => l.includes("derived.drift"))
     expect(line).toBe(
       "Rows added or dropped after approval, and changes to a row's deps, agent, phase, kind, size, model tier, output or verification, show in datum-studio_studio_mission_get as derived.drift, each with its decision id. docs/<mission>/09_decisions/decisions.md is an export of that register (datum-studio_studio_mission_export), never a second place to write decisions.",
     )
     // 1.3.3 row 14 (MC-3): the rewritten skill is 177 lines (register section 9 cap: 180 lines, 24 000 bytes)
     // 1.3.6 row 22 (spec D P10): E1-E4 extend existing lines; still 177 lines, 23 584 bytes, cap unchanged.
-    expect(TEXT.replace(/\n$/, "").split("\n").length).toBe(177)
-    expect(Buffer.byteLength(TEXT)).toBe(23_584)
+    // 1.3.7 row 149 (moved in row 116): +2 lines to 179, +345 B to 23 929, two pointer lines to studio://skema/mission
+    // (B1 chat answer and no self-approve, B10 doc_rev_issue); caps 180 lines and 24 000 bytes unchanged.
+    expect(TEXT.replace(/\n$/, "").split("\n").length).toBe(179)
+    expect(Buffer.byteLength(TEXT)).toBe(23_929)
     expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_000)
   })
 

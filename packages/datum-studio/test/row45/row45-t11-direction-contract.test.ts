@@ -187,7 +187,12 @@ describe("row 45 copies: compose and adapt-v1 keep direction (A19)", () => {
   test("compose diagramSpec copies direction into the v1 build spec", () => {
     const out = compose.diagramSpec(v2spec({ direction: "LR" }), "Judul uji.", "SUMBER: uji.", 166, ctx)
     expect(out.direction).toBe("LR")
-    expect(ingest.validateSchema("studio.diagram/v1", out)).toEqual([])
+    // 1.3.7 row 116 (row 72, SF 6.2; file_requests l.41): the composed spec carries internal compose signals
+    // (`titleSource: "caption"` here; `unnumbered`, `keyRowOnPage` elsewhere) that are never agent input and are
+    // refused by the closed v1 schema; they are stripped before the schema check
+    const { titleSource: _t, unnumbered: _u, keyRowOnPage: _k, ...agentShape } = out as Record<string, unknown>
+    expect(_t).toBe("caption")
+    expect(ingest.validateSchema("studio.diagram/v1", agentShape)).toEqual([])
   })
   test("compose without direction: no direction key (legacy JSON unchanged)", () => {
     const out = compose.diagramSpec(v2spec(), "Judul uji.", "SUMBER: uji.", 128, ctx)
@@ -206,6 +211,8 @@ describe("row 45 copies: compose and adapt-v1 keep direction (A19)", () => {
 describe("row 45 A15: a flow without direction is unchanged by the direction contract (T-04/T-07 intended flips)", () => {
   const FIX = path.join(PKG, "test", "ported", "_fixtures", "tests", "parity", "fixtures", "diagram")
   const cases: Record<string, unknown> = { dg_flow: json(path.join(FIX, "dg_flow.json")), dg_flow_wrapped: json(path.join(FIX, "dg_flow_wrapped.json")), legacy_fanout_flow: LEGACY }
+  // 1.3.7 row 116 (rows 86, 96): __golden__/dg_flow*.svg regenerated from the build: + `<g data-band>` wrappers and the
+  // sampled key (label "KEY" and each entry as its own text after its sample); key texts, positions and height unchanged.
   for (const [name, spec] of Object.entries(cases)) {
     test(`${name}: buildDiagramSvg and buildDiagramSvgAuto equal the base bytes`, async () => {
       expect(build.buildDiagramSvg(clone(spec), { release: false }).svg).toBe(golden(`${name}.svg`))

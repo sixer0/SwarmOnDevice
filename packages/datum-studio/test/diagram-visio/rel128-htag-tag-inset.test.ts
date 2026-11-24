@@ -40,7 +40,11 @@ async function buildAuto(fig: string, width: number): Promise<J> {
 
 /** Tag texts (role table_header: bold, tracked) with their content and lint ink box. */
 function tags(svg: string): Array<{ el: string; text: string; box: Box }> {
-  return [...svg.matchAll(/<text\b[^>]*font-weight="600"[^>]*letter-spacing="[^"]*"[^>]*>([^<]*)<\/text>/g)].map((m) => ({
+  // 1.3.7 row 116 (rows 87/96): the "shadowed" fixture now prints an automatic key (its external box adds "di luar
+  // lingkup"); key texts share the tag style, so everything inside `<g data-band="key">` is left out
+  const keyAt = svg.indexOf('<g data-band="key">')
+  const keyEnd = keyAt < 0 ? -1 : svg.indexOf("\n</g>", keyAt)
+  return [...svg.matchAll(/<text\b[^>]*font-weight="600"[^>]*letter-spacing="[^"]*"[^>]*>([^<]*)<\/text>/g)].filter((m) => keyAt < 0 || m.index! < keyAt || m.index! > keyEnd).map((m) => ({
     el: m[0],
     text: m[1],
     box: (lintMod as J).textBlockBox(
@@ -164,7 +168,9 @@ describe("H-TAG tag inset (N8-218, N8-371)", () => {
       for (const fig of FIGS) {
         for (const r of [build(fig, W), await buildAuto(fig, W)]) {
           expect((lintMod as J).lintDiagramGeometry(r.svg).defects, fig).toEqual([])
-          expect(((r.report.geometry ?? []) as J[]).map((i) => i.checkId), fig).toEqual([])
+          // 1.3.7 row 116 (row 86, C28): validateSpec's DATUM-40/41 notices now travel in report.geometry (a notice on
+          // default key labels, not a geometry defect): only the geometry checks are asserted empty here
+          expect(((r.report.geometry ?? []) as J[]).map((i) => i.checkId).filter((id) => id !== "DATUM-40" && id !== "DATUM-41"), fig).toEqual([])
         }
       }
     })

@@ -38,6 +38,22 @@ interface TextEl {
 }
 const texts = (svg: string): TextEl[] =>
   [...svg.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)].map((m) => ({ a: attrs(m[1]), inner: m[2], content: unesc(m[2].replace(/<[^>]+>/g, "")) }));
+/**
+ * 1.3.7 row 116 (row 96 F3): the printed key lines. A key with samples draws the label and each entry as their own
+ * `<text>` inside `<g data-band="key">`; its lines are rebuilt per baseline ("LABEL  a  ·  b" on the first line).
+ * A text-only key keeps the 1.3.6 single text per line (table_header at the left margin).
+ */
+const keyLines = (svg: string): string[] => {
+  const band = /<g data-band="key">([\s\S]*?)\n<\/g>/.exec(svg)?.[1];
+  if (band && band.includes("data-key-sample")) {
+    const byY = new Map<string, string[]>();
+    for (const t of texts(band)) byY.set(t.a.y, [...(byY.get(t.a.y) ?? []), t.content]);
+    return [...byY.values()].map((ts, i) => (i === 0 ? `${ts[0]}  ${ts.slice(1).join("  ·  ")}` : ts.join("  ·  ")));
+  }
+  return texts(svg)
+    .filter((t) => t.a.x === "0" && t.a["font-weight"] === "600" && t.a["letter-spacing"] !== undefined)
+    .map((t) => t.content);
+};
 /** Rev A check 25 as datum_lint.py counts it: every fill/stroke hex in the file, grounds removed. */
 const lintColours = (svg: string): string[] => {
   const all = new Set([...svg.matchAll(/(?:fill|stroke)="(#[0-9A-Fa-f]{6})"/g)].map((m) => m[1].toUpperCase()));
@@ -133,7 +149,8 @@ describe("CP-28/48 caption label GAMBAR n.m, bold (DT-15 ID p.41)", () => {
   test("an English document passes FIGURE; the key word can be set by the caller (CP-35 seam)", () => {
     const svg = build.buildDiagramSvg(spec(), { release: false, figureLabel: "FIGURE", keyLabel: "KUNCI" }).svg;
     expect(caption(svg)?.content.startsWith("FIGURE 4.1")).toBe(true);
-    expect(texts(svg).some((t) => t.content.startsWith("KUNCI  data = "))).toBe(true); // Swarm 1.3.3 row 43 (ST-3.4): the key prints legend rows as written
+    // 1.3.7 row 116 (row 96 F3): read the key lines (a sampled key prints label and entries as separate texts)
+    expect(keyLines(svg).some((t) => t.startsWith("KUNCI  data = "))).toBe(true); // Swarm 1.3.3 row 43 (ST-3.4): the key prints legend rows as written
   });
 });
 
@@ -226,11 +243,8 @@ describe("CP-45 node symbol and legend", () => {
     for (const w of grp[2].matchAll(/stroke-width="([\d.]+)"/g)) expect(+w[1] * sc).toBeGreaterThanOrEqual(0.18);
   });
   test("the key line has a row for the symbol used", () => {
-    const key = texts(svgOf(withBattery()))
-      // key lines = table_header role at the left margin (SemiBold, tracked); a wrapped key has several
-      .filter((t) => t.a.x === "0" && t.a["font-weight"] === "600" && t.a["letter-spacing"] !== undefined)
-      .map((t) => t.content)
-      .join(" ");
+    // 1.3.7 row 116 (row 96 F3): key lines via keyLines (sampled key: label and entries are separate texts)
+    const key = keyLines(svgOf(withBattery())).join(" ");
     expect(key).toContain("iec:battery"); // Swarm 1.3.3 row 43 (ST-3.4): the key prints legend rows as written
   });
   test("an unknown symbol id is refused", () => {

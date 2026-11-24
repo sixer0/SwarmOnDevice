@@ -33,7 +33,20 @@ const case04WithBattery = () => {
 
 const unesc = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 /** Key lines drawn in the SVG: table_header role at the left margin (SemiBold, tracked). */
-const keyLines = (svg: string): string[] =>
+const keyLines = (svg: string): string[] => sampledKeyLines(svg) ?? textKeyLines(svg);
+/**
+ * 1.3.7 row 116 (row 96 F3): a key with samples draws the label and each entry as their own `<text>` (entries at
+ * x > 0) inside `<g data-band="key">`; the printed lines are rebuilt per baseline as the 1.3.6 single text read
+ * ("LABEL  a  ·  b" on the first line). undefined = a text-only key (unchanged 1.3.6 drawing).
+ */
+function sampledKeyLines(svg: string): string[] | undefined {
+  const band = /<g data-band="key">([\s\S]*?)\n<\/g>/.exec(svg)?.[1];
+  if (!band || !band.includes("data-key-sample")) return undefined;
+  const byY = new Map<string, string[]>();
+  for (const m of band.matchAll(/<text\b[^>]*\by="([^"]+)"[^>]*>([\s\S]*?)<\/text>/g)) byY.set(m[1], [...(byY.get(m[1]) ?? []), unesc(m[2].replace(/<[^>]+>/g, ""))]);
+  return [...byY.values()].map((ts, i) => (i === 0 ? `${ts[0]}  ${ts.slice(1).join("  ·  ")}` : ts.join("  ·  ")));
+}
+const textKeyLines = (svg: string): string[] =>
   [...svg.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)]
     .filter((m) => /\bx="0"/.test(m[1]) && /font-weight="600"/.test(m[1]) && /letter-spacing=/.test(m[1]))
     .map((m) => unesc(m[2].replace(/<[^>]+>/g, "")));

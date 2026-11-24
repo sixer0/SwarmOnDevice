@@ -97,10 +97,13 @@ describe("F-17 DATUM-34 document lint (a34): printed marks only", () => {
     expect(r.map((x: { status: string }) => x.status)).toEqual(["PASS"])
   })
 
-  it("a PEMASOK or PUSTAKA node with no legend: FAIL counting only the printed nodes", async () => {
+  // 1.3.7 row 116 (IP-3b, C28): a printed mark the automatic key draws with its glyph counts as keyed (same rule as
+  // the spec-level DATUM-34 of row 89); PEMASOK and PUSTAKA are both sampled, so the case is now a PASS (was FAIL
+  // "2 simpul bertanda rumah tanpa legenda"). The FAIL path is left only for a printed mark the key does not draw.
+  it("a PEMASOK or PUSTAKA node with no legend: PASS, keyed by the automatic key", async () => {
     const r = await lintWithTopology(["PEMASOK", "TERUKUR", "PUSTAKA"], undefined)
-    expect(r.map((x: { status: string }) => x.status)).toEqual(["FAIL"])
-    expect(r[0].detail).toContain("2 simpul bertanda rumah tanpa legenda")
+    expect(r.map((x: { status: string }) => x.status)).toEqual(["PASS"])
+    expect(r[0].detail ?? "").not.toContain("tanpa legenda")
   })
 
   it("a printed node with a legend: PASS", async () => {

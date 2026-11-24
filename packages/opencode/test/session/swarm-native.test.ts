@@ -319,7 +319,8 @@ describe("SW-08, SW-09: the built-in swarm-workflow skill", () => {
     // 1.3.5 row 22 (T-03): +84
     // 1.3.6 row 21 (R-10): +671 B to 12693 (spec A step 4 +57, spec C +268, L7 table +326, list +20).
     // 1.3.6 row 21b (C12/C14): -11 B to 12682, planner row narrowed to intent and tracked plan.
-    expect(Buffer.byteLength(WORKFLOW)).toBe(12682)
+    // 1.3.7 row 143 (A1, SA 7; moved in row 116): +95 B to 12777, enterprise-mission pointer in the built-in skill list.
+    expect(Buffer.byteLength(WORKFLOW)).toBe(12777)
   })
 })
 

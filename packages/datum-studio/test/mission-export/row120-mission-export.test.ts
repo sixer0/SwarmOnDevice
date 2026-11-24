@@ -262,6 +262,7 @@ describe.skipIf(!HAVE_TASK)("row 120: slice mission (9 rows + dropped 38, 5 deci
       `docs/${SLICE}/status_tasks.md`,
       `docs/${SLICE}/09_decisions/decisions.md`,
       `docs/${SLICE}/delegation_progress_report.md`,
+      `docs/${SLICE}/README.md`, // 1.3.7 row 66 (moved in row 116): the default export is all five files, README.md last (spec D X-04)
     ])
     for (const f of files) {
       const abs = path.join(PROJECT, f.path)

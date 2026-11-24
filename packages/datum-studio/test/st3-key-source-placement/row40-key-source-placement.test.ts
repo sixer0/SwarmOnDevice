@@ -38,6 +38,25 @@ function syn(name: string, variant: string, apparatus: "page" | "figure"): J {
 const attrs = (tag: string): Record<string, string> => Object.fromEntries([...tag.matchAll(/([A-Za-z_:][-A-Za-z0-9_:.]*)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
 const CAP_EM = 0.7; // cap height of IBM Plex Sans Condensed, in em
 
+/** 1.3.7 row 116 (row 96 F3): [start, end) string ranges of every `<g data-band="key">` group, nested groups included. */
+function keyBandRanges(svg: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const m of svg.matchAll(/<g data-band="key">/g)) {
+    let depth = 0;
+    const re = /<g\b[^>]*?(\/?)>|<\/g>/g;
+    re.lastIndex = m.index!;
+    for (let t = re.exec(svg); t; t = re.exec(svg)) {
+      if (t[0] === "</g>") depth--;
+      else if (t[1] !== "/") depth++;
+      if (depth === 0) {
+        out.push([m.index!, re.lastIndex]);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 interface Measured {
   /** Baselines of the key lines and the SUMBER lines, top to bottom. */
   foot: Array<{ y: number; size: number; text: string }>;
@@ -53,11 +72,15 @@ interface Measured {
 function measure(svg: string): Measured {
   const body = svg.replace(/<defs>[\s\S]*?<\/defs>/, "");
   const height = Number(/viewBox="0 0 [\d.]+ ([\d.]+)"/.exec(svg)![1]);
-  const texts = [...body.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)].map((m) => ({ a: attrs(m[1]), text: m[2].replace(/<[^>]+>/g, ""), el: m[0] }));
+  // 1.3.7 row 116 (row 96 F3): a sampled key draws its entries at x > 0 with line/rect samples inside
+  // `<g data-band="key">`; everything in that band is a foot row, not a drawn element (selector, not geometry).
+  const keyRanges = keyBandRanges(body);
+  const inKey = (i: number) => keyRanges.some(([a, b]) => i >= a && i < b);
+  const texts = [...body.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)].map((m) => ({ a: attrs(m[1]), text: m[2].replace(/<[^>]+>/g, ""), el: m[0], i: m.index! }));
   // Foot rows are the texts at x = 0 from the first KUNCI / SUMBER line down (wrapped lines included).
   const heads = texts.filter((t) => t.a.x === "0" && /^(KUNCI|SUMBER)\b/.test(t.text));
   const first = Math.min(...heads.map((t) => Number(t.a.y)));
-  const isFoot = (t: (typeof texts)[number]) => t.a.x === "0" && Number(t.a.y) >= first - 1e-6;
+  const isFoot = (t: (typeof texts)[number]) => inKey(t.i) || (t.a.x === "0" && Number(t.a.y) >= first - 1e-6);
   const foot = texts
     .filter((t) => isFoot(t) && !("data-st-caption" in t.a) && !t.el.includes("data-st-caption"))
     .map((t) => ({ y: Number(t.a.y), size: Number(t.a["font-size"]), text: t.text }))
@@ -67,17 +90,19 @@ function measure(svg: string): Measured {
     if (y > drawn.y) drawn = { y, el: el.slice(0, 160) };
   };
   for (const t of texts) if (!isFoot(t)) see(Number(t.a.y), t.el);
-  const rects = [...body.matchAll(/<rect\b[^>]*\/>/g)].map((m) => m[0]);
+  const rects = [...body.matchAll(/<rect\b[^>]*\/>/g)].filter((m) => !inKey(m.index!)).map((m) => m[0]);
   for (const el of rects.slice(1)) see(Number(attrs(el).y) + Number(attrs(el).height), el); // rects[0] = paper
   const lifelineEnds: number[] = [];
   for (const m of body.matchAll(/<line\b[^>]*\/>/g)) {
+    if (inKey(m.index!)) continue; // 1.3.7 row 116: key samples belong to the foot
     const a = attrs(m[0]);
     see(Math.max(Number(a.y1), Number(a.y2)), m[0]);
     if (a.x1 === a.x2 && a["stroke-dasharray"]) lifelineEnds.push(Math.max(Number(a.y1), Number(a.y2)));
   }
-  for (const m of body.matchAll(/<(?:polygon|polyline)\b[^>]*\/>/g)) for (const p of attrs(m[0]).points.trim().split(/\s+/)) see(Number(p.split(",")[1]), m[0]);
-  for (const m of body.matchAll(/<(?:circle|ellipse)\b[^>]*\/>/g)) see(Number(attrs(m[0]).cy) + Number(attrs(m[0]).r ?? attrs(m[0]).ry), m[0]);
+  for (const m of body.matchAll(/<(?:polygon|polyline)\b[^>]*\/>/g)) if (!inKey(m.index!)) for (const p of attrs(m[0]).points.trim().split(/\s+/)) see(Number(p.split(",")[1]), m[0]);
+  for (const m of body.matchAll(/<(?:circle|ellipse)\b[^>]*\/>/g)) if (!inKey(m.index!)) see(Number(attrs(m[0]).cy) + Number(attrs(m[0]).r ?? attrs(m[0]).ry), m[0]);
   for (const m of body.matchAll(/<path\b[^>]*\/>/g)) {
+    if (inKey(m.index!)) continue; // 1.3.7 row 116: key samples belong to the foot
     // Connector and outline paths use absolute M / L / A / Q / C / Z: the y of every coordinate pair bounds the path.
     const nums = (attrs(m[0]).d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
     const cmds = attrs(m[0]).d.match(/[A-Za-z]/g) ?? [];
@@ -147,10 +172,16 @@ describe("row 40: what stays as it was", () => {
     const withKey = raw(s);
     delete s.legend;
     const noKey = buildDiagramSvgRaw(s as any, { release: false }).svg;
-    const ends = (svg: string) => [...svg.matchAll(/<line\b[^>]*stroke-dasharray[^>]*\/>/g)].map((m) => Number(attrs(m[0]).y2));
+    // 1.3.7 row 116 (row 96 F3): dashed key samples inside `<g data-band="key">` are not lifelines
+    const ends = (svg: string) => {
+      const kr = keyBandRanges(svg);
+      return [...svg.matchAll(/<line\b[^>]*stroke-dasharray[^>]*\/>/g)].filter((m) => !kr.some(([a, b]) => m.index! >= a && m.index! < b)).map((m) => Number(attrs(m[0]).y2));
+    };
     // the lifelines end at the same y with and without a key: the key is added below them
     expect(ends(withKey)).toEqual(ends(noKey));
-    expect(Number(/viewBox="0 0 [\d.]+ ([\d.]+)"/.exec(noKey)![1])).toBeCloseTo(Math.max(...ends(noKey)) + 4.7625, 2);
+    // 1.3.7 row 116 (row 87 F1): with no legend the sequence (2 edge kinds) still prints a 2-line automatic key,
+    // 2 lattice rows (2 x 4.7625 mm) below the 1.3.6 height: 104.77 -> 114.30 mm
+    expect(Number(/viewBox="0 0 [\d.]+ ([\d.]+)"/.exec(noKey)![1])).toBeCloseTo(Math.max(...ends(noKey)) + 4.7625 + 2 * 4.7625, 2);
   });
   test("row 42 request: every zone frame is drawn first, then per zone a plain ground right before its label", () => {
     const s = r2("r2_u1_2_layered_zones.json", "page");

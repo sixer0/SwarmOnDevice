@@ -121,7 +121,8 @@ describe("row 48 T-11: rankdir/arah and the other direction aliases name `direct
   }
 
   test("alias map: direction aliases target direction, `direction` itself is no alias, `layout` stays family", () => {
-    expect(DIAGRAM_ALIASES.spec).toEqual({ title: "caption", name: "caption", dir: "direction", rankdir: "direction", rankDir: "direction", orientation: "direction", arah: "direction", layout: "family" })
+    // 1.3.7 row 31 (SF 6.1): `title` is a DiagramSpecV2 field now, so it is no longer an alias of caption.
+    expect(DIAGRAM_ALIASES.spec).toEqual({ name: "caption", dir: "direction", rankdir: "direction", rankDir: "direction", orientation: "direction", arah: "direction", layout: "family" })
   })
 
   test("`layout` still points to family, without the direction clause", () => {

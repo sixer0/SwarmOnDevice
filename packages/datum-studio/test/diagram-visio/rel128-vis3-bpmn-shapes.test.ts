@@ -252,7 +252,8 @@ describe("events", () => {
       for (const fig of FIGS) {
         for (const r of [build(fig, W), await buildAuto(fig, W)]) {
           expect((lintMod as J).lintDiagramGeometry(r.svg).defects, fig).toEqual([])
-          expect(((r.report.geometry ?? []) as J[]).map((i) => i.checkId), fig).toEqual([])
+          // 1.3.7 row 116 (row 86, C28): DATUM-40/41 notices travel in report.geometry; only geometry checks asserted empty
+          expect(((r.report.geometry ?? []) as J[]).map((i) => i.checkId).filter((id) => id !== "DATUM-40" && id !== "DATUM-41"), fig).toEqual([])
           expect(((r.report.issues ?? []) as J[]).filter((i) => i.status === "FAIL"), fig).toEqual([])
         }
       }

@@ -138,7 +138,8 @@ describe("done: the project copy of the current revision", () => {
     const e = expectedOf(det)[0]!
     expect(e.revisionNo).toBe(d.revisionNo)
     expect(e.olderRevisionNo).toBe(d.revisionNo - 1)
-    expect(e.path).toBe(`deliverables/${m.id}/${projectFileName({ docNumber: d.docNumber, docRev: "A", revisionNo: d.revisionNo }, "PDF")}`)
+    // 1.3.7 row 63 (G-01, moved in row 116): a missing copy is named in the new folder docs/<m>/11_deliverables/
+    expect(e.path).toBe(`docs/${m.id}/11_deliverables/${projectFileName({ docNumber: d.docNumber, docRev: "A", revisionNo: d.revisionNo }, "PDF")}`)
     expect(e.sha256).toBe(d.outs[0]!.sha256)
   })
 
@@ -147,7 +148,8 @@ describe("done: the project copy of the current revision", () => {
     const d = await deliverable(m.id, "1", { formats: ["DOCX", "HTML", "PDF"] })
     const det = await refused("none", move(m.id, "1", "done"), "DELIVERABLE_NOT_IN_PROJECT")
     expect(expectedOf(det).map((e) => e.path)).toEqual(
-      (["PDF", "DOCX", "HTML"] as const).map((f) => `deliverables/${m.id}/${projectFileName({ docNumber: d.docNumber, docRev: "A", revisionNo: d.revisionNo }, f)}`),
+      // 1.3.7 row 63 (G-01, moved in row 116): expected names in docs/<m>/11_deliverables/
+      (["PDF", "DOCX", "HTML"] as const).map((f) => `docs/${m.id}/11_deliverables/${projectFileName({ docNumber: d.docNumber, docRev: "A", revisionNo: d.revisionNo }, f)}`),
     )
   })
 

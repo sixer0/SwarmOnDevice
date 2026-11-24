@@ -26,7 +26,8 @@ const CASE04 = fixture("case04.studio.json");
 const CASE04_V2 = fixture("case04_v2.studio.json");
 /** Synthetic 15-node, 16-edge layered figure (4/4/4/3 per tier at 166 mm) whose edge order makes the old router cross. */
 const LARGE = fixture("row162_large_layered.json");
-/** Same shape, other edge set: ELK's layout is not better here, so the rule must keep the original. */
+/** Same shape, other edge set: ELK's layout is not better here, so the rule must keep the original.
+ *  1.3.7 FX-2 (row 42d): the old router now draws it with no route defect (R2); the R4 case uses NOT_BETTER_R4 below. */
 const NOT_BETTER = fixture("row162_elk_not_better.json");
 const clone = (s: any) => structuredClone(s);
 
@@ -124,14 +125,15 @@ describe("ELK import and construction (row 160 C10, C12, L4; T8 under Bun)", () 
 
   test("specs over the capacity bounds are refused BEFORE ELK runs, as a handled rejection (C8)", async () => {
     const s = clone(LARGE);
-    for (let i = 0; i < 10; i++) s.nodes.push({ id: `x${i}`, label: `Tambahan ${i}`, class: { tier: 3 } });
-    expect(s.nodes.length).toBe(25);
-    expect(adapter.elkRefusal(s)).toMatch(/25 nodes > 24/);
+    // 1.3.7 row 116 (row 31, BC-16): FIGURE_BOUNDS.diagramNodes 24 -> 25, so one node more (11 extra, 26) is over it
+    for (let i = 0; i < 11; i++) s.nodes.push({ id: `x${i}`, label: `Tambahan ${i}`, class: { tier: 3 } });
+    expect(s.nodes.length).toBe(26);
+    expect(adapter.elkRefusal(s)).toMatch(/26 nodes > 25/);
     const rejections: unknown[] = [];
     const onRej = (e: unknown) => rejections.push(e);
     process.on("unhandledRejection", onRej);
     try {
-      await expect(elk.elkLayoutPlan(s)).rejects.toThrow(/ELK_LAYOUT: 25 nodes > 24/);
+      await expect(elk.elkLayoutPlan(s)).rejects.toThrow(/ELK_LAYOUT: 26 nodes > 25/); // 1.3.7 row 116 (row 31): bound 25
       let planned = 0;
       // the auto entry never asks for a plan for such a spec (the old build refuses the width first here)
       await elk.buildDiagramSvgAuto(s, { release: false }, { plan: async () => (planned++, elk.elkLayoutPlan(s)) }).catch(() => undefined);
@@ -169,7 +171,7 @@ describe("selection rule R1/R2: existing outputs do not churn", () => {
     const { r } = await auto(clone(CASE04), opts);
     expect(r.svg).toBe(build.buildDiagramSvg(clone(CASE04), opts).svg);
     expect(r.svg).toContain('<tspan font-weight="600">GAMBAR 4.1</tspan>');
-    expect(r.svg).toContain("KETERANGAN  ");
+    expect(r.svg).toContain(">KETERANGAN</text><g data-key-sample="); // 1.3.7 row 116 (row 96 F3): sampled key, label is its own text
   });
 
   test("a stack figure is never laid out by ELK (R1)", async () => {
@@ -182,7 +184,9 @@ describe("selection rule R1/R2: existing outputs do not churn", () => {
   test("without an active plan the synchronous build is the original layout (layered.ts hook inert)", () => {
     const s = clone(LARGE);
     expect(plans.elkPlanFor(s, 166)).toBeUndefined();
-    expect(routeDefects(build.buildDiagramSvg(s, { release: false }).svg)).toBe(3); // the old router's result (1.2.6 row 26 INTENT, N-166: 4 legacy + 2 T-03 route defects; 1.2.8 row 57c INTENT: 3, the labels no longer leave stubs and the old layout keeps 2 crossings + 1 collinear run)
+    // 1.3.7 FX-2 (row 42d, C45, INTENT): the facing-sides repair in build/route.ts removes one crossing, 3 -> 2
+    // (measured with the repair switched off in a scratch copy: 3 again). Same size (166 x 190.5 mm).
+    expect(routeDefects(build.buildDiagramSvg(s, { release: false }).svg)).toBe(2); // the old router's result (1.2.6 row 26 INTENT, N-166: 4 legacy + 2 T-03 route defects; 1.2.8 row 57c INTENT: 3, the labels no longer leave stubs and the old layout keeps 2 crossings + 1 collinear run; 1.3.7 row 42d: 1 crossing + 1 collinear run)
   });
 });
 
@@ -193,20 +197,21 @@ describe("R3/R4: large layered figure", () => {
 
   test("the old layout has route defects (2 crossings, 2 collinear runs)", () => {
     // row 57c (INTENT): one collinear run fewer (a label band no longer splits the run it sits on)
-    expect({ cross: oldG.counts.edgeCross, collinear: oldG.counts.edgeCollinear, through: oldG.counts.edgeThroughNode }).toEqual({ cross: 2, collinear: 1, through: 0 });
+    // 1.3.7 FX-2 (row 42d, C45, INTENT): one crossing fewer (an inter-tier edge takes the facing sides); cross 2 -> 1
+    expect({ cross: oldG.counts.edgeCross, collinear: oldG.counts.edgeCollinear, through: oldG.counts.edgeThroughNode }).toEqual({ cross: 1, collinear: 1, through: 0 });
   });
 
   test("with ELK: no crossing, no collinear run, no connector through a box; geometry score 0; ELK reported", async () => {
     const { r, decision } = await auto(clone(LARGE));
     expect(decision.used).toBe(true);
-    expect(decision.before).toEqual({ routeDefects: 3, score: 3 }); // 1.2.6 row 26 INTENT (N-166): T-03 kinds count as route defects; 1.2.8 row 57c INTENT: 3 / 3
+    expect(decision.before).toEqual({ routeDefects: 2, score: 2 }); // 1.2.6 row 26 INTENT (N-166): T-03 kinds count as route defects; 1.2.8 row 57c INTENT: 3 / 3; 1.3.7 FX-2 (row 42d INTENT): 2 / 2, ELK result unchanged
     expect(decision.after).toEqual({ routeDefects: 0, score: 0 });
     const g = geom.lintDiagramGeometry(r.svg);
     expect(g.score).toBe(0);
     expect(throughBoxes(r.svg)).toEqual([]);
     const note = (r.report.geometry ?? []).find((i: any) => i.checkId === "ELK_LAYOUT");
     expect(note?.status).toBe("REPORT");
-    expect(note?.detail).toMatch(/^ELK layout used: R3\/R4: route defects 3 -> 0/); // row 57c INTENT (was 6)
+    expect(note?.detail).toMatch(/^ELK layout used: R3\/R4: route defects 2 -> 0/); // row 57c INTENT (was 6); 1.3.7 FX-2 (row 42d INTENT): 3 -> 2
     expect(r.report.issues.filter((i: any) => i.status === "FAIL")).toEqual([]);
   });
 
@@ -226,7 +231,7 @@ describe("R3/R4: large layered figure", () => {
     expect(lintColours(r.svg).length).toBeLessThanOrEqual(5);
     expect(r.report.nColour).toBeLessThanOrEqual(5);
     expect(r.svg).toContain('<tspan font-weight="600">GAMBAR 9.1</tspan>');
-    expect(r.svg).toMatch(/>KEY {2}/);
+    expect(r.svg).toMatch(/>KEY(?: {2}|<\/text><g data-key-sample=)/); // 1.3.7 row 116 (row 96 F3): a sampled key prints "KEY" as its own text
     // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-13): only the PEMASOK glyph is drawn; TERUKUR and DITURUNKAN are data.
     expect(r.svg).toContain("◇");
     for (const mark of ["■", "◈"]) expect(r.svg).not.toContain(mark);
@@ -248,9 +253,26 @@ describe("R3/R4: large layered figure", () => {
     expect((await auto(clone(LARGE))).r.svg).toBe((await auto(clone(LARGE))).r.svg);
   });
 
+  // 1.3.7 FX-2 (row 42d, C45, INTENT): the old router now draws NOT_BETTER with no route defect (2 crossings and
+  // 1 collinear run -> 0, same 166 x 190.5 mm), so the fixture takes R2 and ELK is never asked.
+  test("NOT_BETTER: the old router now draws it without a route defect (R2, ELK not asked)", async () => {
+    let planned = 0;
+    const { r, decision } = await auto(clone(NOT_BETTER), { release: false }, { plan: async (sp: any, o: any) => (planned++, elk.elkLayoutPlan(sp, o)) });
+    expect(decision).toEqual({ used: false, reason: "R2: original layout has no route defect" });
+    expect(planned).toBe(0);
+    expect(r.svg).toBe(build.buildDiagramSvg(clone(NOT_BETTER), { release: false }).svg);
+  });
+
+  // 1.3.7 FX-2: R4 keeps its case. NOT_BETTER without edge 4 (t1n0 -> t2n1 "Ethernet"; the "kendali" edge on the same
+  // pair stays) has 1 route defect in the old router and 2 in ELK's best candidate (measured at 1.3.7 with row 42d on).
+  const NOT_BETTER_R4 = (() => {
+    const s = clone(NOT_BETTER);
+    s.edges.splice(4, 1);
+    return s;
+  })();
   test("R4: when ELK is not better the original is kept, with a REPORT line", async () => {
-    const before = build.buildDiagramSvg(clone(NOT_BETTER), { release: false });
-    const { r, decision } = await auto(clone(NOT_BETTER));
+    const before = build.buildDiagramSvg(clone(NOT_BETTER_R4), { release: false });
+    const { r, decision } = await auto(clone(NOT_BETTER_R4));
     expect(decision.used).toBe(false);
     expect(decision.reason).toMatch(/^R4: ELK not better/);
     expect(r.svg).toBe(before.svg);
@@ -264,9 +286,12 @@ describe("R3/R4: large layered figure", () => {
     expect(r.svg).toBe(old.svg);
   });
 
-  test("capacity refusals are not retried with ELK (U24 B): a 5-node tier at 166 mm still refuses", async () => {
+  // 1.3.7 row 116 (row 42b, C39): tiers above 3 columns compact to 2-column nodes, the 166 mm limit is 5 per tier,
+  // so a 6-node tier is the one that still refuses
+  test("capacity refusals are not retried with ELK (U24 B): a 6-node tier at 166 mm still refuses", async () => {
     const s = clone(LARGE);
     s.nodes.push({ id: "t1n4", label: "Gerbang 5", class: { tier: 1 } });
+    s.nodes.push({ id: "t1n5", label: "Gerbang 6", class: { tier: 1 } });
     let planned = 0;
     await expect(elk.buildDiagramSvgAuto(s, { release: false }, { plan: async () => (planned++, elk.elkLayoutPlan(s)) })).rejects.toThrow(/DATUM-37/);
     expect(planned).toBe(0);

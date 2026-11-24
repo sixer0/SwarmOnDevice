@@ -336,7 +336,9 @@ describe("row 86: page apparatus", () => {
 
 describe("row 86: DATUM-40 and DATUM-41 notices in report.geometry (C28)", () => {
   test("DATUM-40 (default key labels) is a REPORT notice in geometry, not an issue", () => {
-    const r = buildDiagramSvg(figure(), { release: false });
+    // 1.3.7 row 116 (IP-3a, C38): the topology legend now labels every meaning ("dotted replikasi" = sync, "aksen
+    // jalur utama" = accent), so DATUM-40 is silent on figure(); an empty legend leaves 3 meanings on default labels
+    const r = buildDiagramSvg(figure({ legend: [] }), { release: false });
     const n = (r.report.geometry ?? []).filter((g: J) => g.checkId === "DATUM-40");
     expect(n.length).toBeGreaterThan(0);
     expect(n.every((g: J) => g.status === "REPORT" && typeof g.suggest === "string" && g.suggest.length > 0)).toBe(true);

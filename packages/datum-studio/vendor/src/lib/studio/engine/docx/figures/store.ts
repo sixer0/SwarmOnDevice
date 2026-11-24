@@ -93,6 +93,15 @@ export function figureStoreFromMap(map: ReadonlyMap<string, FigureStoreEntry>): 
   };
 }
 
+/**
+ * Swarm 1.3.7 row WS-2 (request WS-1, C64): a framed A3/A1 sheet (services/render/standalone.ts `framedSheetSvg`) carries
+ * `data-sheet-size` on its ROOT `<svg>`. Only the root tag is read; the nested figure body never decides.
+ */
+export function isFramedSheetSvg(svg: string): boolean {
+  const open = /<svg\b[^>]*>/.exec(svg);
+  return open !== null && /\sdata-sheet-size="/.test(open[0]);
+}
+
 function widthOf(block: NormBlock): number | undefined {
   const c = block.content as { widthMm?: unknown } | null;
   return c && typeof c.widthMm === "number" ? c.widthMm : undefined;
@@ -136,7 +145,9 @@ export async function prepareFigureStore(snapshot: NormDocSnapshot, opts: Prepar
         if (s.exportSvg) {
           entry.exportSvg = s.exportSvg.svg;
           if (opts.exportPng !== false) {
-            const ew = placedW ?? s.exportSvg.widthMm;
+            // Row WS-2: a framed sheet is a paper drawing (A3 420 x 297, A1 841 x 594 mm) and is rasterised at its paper
+            // size, so the 2.5 / 3.5 mm sheet text floor holds in the PNG; any other figure keeps the placed page width.
+            const ew = isFramedSheetSvg(s.exportSvg.svg) ? s.exportSvg.widthMm : (placedW ?? s.exportSvg.widthMm);
             const eh = (s.exportSvg.heightMm * ew) / s.exportSvg.widthMm;
             entry.exportPng = await rasterize(s.exportSvg.svg, { widthMm: ew, heightMm: eh, dpi: 300, ...(opts.tpl ? { tpl: opts.tpl } : {}) });
           }

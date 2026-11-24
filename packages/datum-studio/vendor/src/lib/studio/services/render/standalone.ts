@@ -15,11 +15,26 @@
  *    never part of a stand-alone spec or of an exported file (request row 72 -> row 71);
  *  - an `unnumbered` spec is refused before its id is read (request row 72b -> row 71, hardening).
  */
-import type { NormBlock, StudioDiagramV1 } from "../../contract";
-import { isPrintedMark } from "../../contract/enums";
+import type { DiagramFramedSheet, NormBlock, StudioDiagramV1 } from "../../contract";
+import { isPrintedMark, type StudioTier } from "../../contract/enums";
 import { StudioEngineError } from "../../contract/errors";
 import type { ChartLang } from "../../engine/chart/core/lang";
 import type { DiagramBuildOptions } from "../../engine/diagram/build";
+import { DiagramDefect } from "../../engine/diagram/core/defect";
+import { pyFixed } from "../../engine/diagram/core/pyfmt";
+import {
+  buildSheetFrame,
+  placedFigureSvg,
+  placeFigureOnSheet,
+  SHEET_OVERFLOW_CHECK,
+  sheetModeNotice,
+  type SheetFigure,
+  type SheetFrame,
+  type SheetNotice,
+  type SheetPlacement,
+} from "../../engine/diagram/sheet/frame";
+import { buildRegisterPanel, type SheetRegisterPanel } from "../../engine/diagram/sheet/register-panel";
+import { buildTitleBlock, type SheetFieldNotice, type SheetTitleBlock, type TitleBlockMeta } from "../../engine/diagram/sheet/title-block";
 import { APPARATUS_TEXT, provenanceMarkLabelText } from "../../engine/front/texts";
 import { inlineText } from "./naming";
 
@@ -83,4 +98,101 @@ export function standaloneProvenance(spec: StudioDiagramV1, block: NormBlock, la
   if (marks.length === 0) return undefined;
   const wl = lang === "EN" ? "EN" : "ID";
   return { label: APPARATUS_TEXT.provenance[wl].toUpperCase(), marks: marks.map((mark) => ({ mark, text: provenanceMarkLabelText(mark, wl) })) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Swarm 1.3.7 row WS-1 (controller decision C62; spec F section 11, F9): the framed A3/A1 sheet around the stand-alone
+// figure. Manual p.101-102: a figure inside an A4 document gets no frame or title block; frame, zone grid, title block
+// and register panel belong to standalone A3/A1 sheets. So:
+//  - a document render (page figure) ignores `spec.sheet` and reports SHEET_IN_DOCUMENT (`documentSheetNotice`);
+//  - the stand-alone export of a spec that carries `sheet` is composed here (`framedSheetSvg`): frame + zone grid
+//    (row 73), title strip and title block (row 90), optional register panel (row 99), and the figure itself, built
+//    with its U5 bands by the engine and placed UNCHANGED (nested <svg>) in the drawing area left after the title
+//    block reserve and the register narrowing. The bands rule therefore still holds inside the figure, and the figure,
+//    title block and register panel never overlap (the drawing area is clear of both by construction, 2 mm pad).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The figure SVG as the engine returned it (root `<svg>` with a mm viewBox). */
+export interface StandaloneFigureSvg {
+  svg: string;
+  widthMm: number;
+  heightMm: number;
+}
+
+/** What the framed sheet needs besides the spec: document metadata for the title block fallback, and the tier. */
+export interface FramedSheetInput {
+  meta?: TitleBlockMeta;
+  tier?: StudioTier;
+}
+
+export interface FramedSheetResult {
+  svg: string;
+  widthMm: number;
+  heightMm: number;
+  frame: SheetFrame;
+  titleBlock: SheetTitleBlock;
+  register?: SheetRegisterPanel;
+  placement: SheetPlacement;
+  /** SHEET_FIELD_MISSING per missing title-block field (level notice, or fail at TERBIT/SERAH for the P10-12 fields). */
+  notices: SheetFieldNotice[];
+}
+
+const fmm = (x: number): string => pyFixed(x, 2);
+
+function sheetRefusal(message: string): never {
+  throw new DiagramDefect(message, { checkId: SHEET_OVERFLOW_CHECK, pointer: "/sheet", code: "FIGURE_OVER_CAPACITY" });
+}
+
+/**
+ * The figure as the sheet measures it: viewBox origin and size (mm), smallest text size (mm, before scaling) and the
+ * body between the root `<svg>` tags. The body is engine output (already escaped), never user text. Pure.
+ */
+export function sheetFigureOf(fig: StandaloneFigureSvg): SheetFigure & { body: string } {
+  const open = /<svg\b[^>]*>/.exec(fig.svg);
+  const close = fig.svg.lastIndexOf("</svg>");
+  if (!open || close < open.index) sheetRefusal("gambar mandiri tanpa elemen <svg> akar; lembar tidak dapat disusun");
+  const vb = /\bviewBox="\s*([-\d.]+)[\s,]+([-\d.]+)[\s,]+([-\d.]+)[\s,]+([-\d.]+)\s*"/.exec(open[0]);
+  const minX = vb ? Number(vb[1]) : 0;
+  const minY = vb ? Number(vb[2]) : 0;
+  const widthMm = vb ? Number(vb[3]) : fig.widthMm;
+  const heightMm = vb ? Number(vb[4]) : fig.heightMm;
+  const sizes = [...fig.svg.matchAll(/font-size\s*(?:=\s*"|:\s*)([\d.]+)/g)].map((m) => Number(m[1])).filter((n) => Number.isFinite(n) && n > 0);
+  // A figure with no text at all has nothing the text floor could refuse; the floor itself stands in.
+  const minTextMm = sizes.length ? Math.min(...sizes) : Number.POSITIVE_INFINITY;
+  return { minX, minY, widthMm, heightMm, minTextMm, body: fig.svg.slice(open.index + open[0].length, close) };
+}
+
+/**
+ * Compose the framed A3/A1 sheet of a stand-alone figure: frame + zone grid, title strip and block, optional register
+ * panel, and the figure placed in the remaining drawing area at s = min(fit, 1.414 A3 / 2.0 A1). Refusals come from the
+ * builders (FIGURE_OVER_CAPACITY / SCHEMA_INVALID, checkId DATUM-37-lembar): judul over 25 characters, text under the
+ * sheet floor after scaling, a register that does not fit. Pure and deterministic.
+ */
+export function framedSheetSvg(sheet: DiagramFramedSheet, fig: StandaloneFigureSvg, input: FramedSheetInput = {}): FramedSheetResult {
+  // The title block needs only the frame rectangle, which does not depend on the bottom reserve; the frame is then
+  // rebuilt with the block's reserve so the drawing area stops above the strip and block.
+  const bare = buildSheetFrame(sheet.size);
+  const titleBlock = buildTitleBlock(bare, { titleBlock: sheet.titleBlock, meta: input.meta, tier: input.tier });
+  const frame = buildSheetFrame(sheet.size, { reserveBottomMm: titleBlock.reserveBottomMm });
+  const register = sheet.register !== undefined ? buildRegisterPanel(frame, titleBlock, sheet.register) : undefined;
+  const area: SheetFrame = register ? { ...frame, drawingArea: register.drawingArea } : frame;
+  const { body, ...figure } = sheetFigureOf(fig);
+  const placement = placeFigureOnSheet(area, figure);
+  const W = frame.width;
+  const H = frame.height;
+  const svg = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${fmm(W)}mm" height="${fmm(H)}mm" viewBox="0 0 ${fmm(W)} ${fmm(H)}" version="1.1" data-sheet-size="${sheet.size}">`,
+    frame.svg,
+    placedFigureSvg(placement, figure, body),
+    ...(register ? [register.svg] : []),
+    titleBlock.svg,
+    `</svg>`,
+  ].join("\n");
+  return { svg, widthMm: W, heightMm: H, frame: area, titleBlock, ...(register ? { register } : {}), placement, notices: titleBlock.notices };
+}
+
+/** The SHEET_IN_DOCUMENT notice of a page (document) figure whose spec carries `sheet`; null when it carries none. */
+export function documentSheetNotice(spec: Pick<StudioDiagramV1, "sheet">): SheetNotice | null {
+  return sheetModeNotice(spec.sheet, "page");
 }

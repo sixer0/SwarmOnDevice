@@ -38,7 +38,9 @@ function markers(svg: string): Map<string, string> {
   }
   return out
 }
-const refusals = (spec: J) => (C.validateSpec(C.loadSpec(clone(spec))) as J[]).filter((i) => i.status !== "PASS")
+// 1.3.7 row 116 (row 89, OQ-5): DATUM-40 is a REPORT notice (two or more line kinds without a legend), not a
+// refusal; REPORT notices are left out of the refusal list
+const refusals = (spec: J) => (C.validateSpec(C.loadSpec(clone(spec))) as J[]).filter((i) => i.status !== "PASS" && i.status !== "REPORT")
 
 describe("VIS-8 dash patterns (N8-262)", () => {
   for (const k of ["dashes_a", "dashes_b"]) {

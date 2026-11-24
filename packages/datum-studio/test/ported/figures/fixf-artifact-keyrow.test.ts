@@ -67,7 +67,13 @@ describe('FIX-F C6: keyRowOnPage untuk diagram yang merujuk artefak', () => {
     expect(noKey.keyRow).toEqual({ runs: [{ t: 'KETERANGAN  ' }, { t: (ART.legend as string[]).join('  ·  ') }] });
     expect(ART.keyRowOnPage).toBeUndefined();
     const bare = { ...ART, legend: undefined } as StudioDiagramV1;
-    expect(diagramSpecForBlock(bare, { spec: { artifactId: 'art-1' } })).toBe(bare);
+    // 1.3.7 row 116 (row 87 F1, IP-3a): a legend-less graph still draws 3 meanings (data, control, verify), so its
+    // default rows are the block key row and the build gets a marked copy (was: the spec as is)
+    const bareRef: Record<string, unknown> = { spec: { artifactId: 'art-1' } };
+    const bareBuilt = diagramSpecForBlock(bare, bareRef);
+    expect(bareBuilt).not.toBe(bare);
+    expect(bareBuilt.keyRowOnPage).toBe(true);
+    expect(bareRef.keyRow).toEqual({ runs: [{ t: 'KETERANGAN  ' }, { t: 'aliran data  ·  kendali  ·  verifikasi' }] });
     // spec inline: tanda milik compose (D-288), tidak ditambah di sini
     expect(diagramSpecForBlock(ART, { spec: ART, keyRow: KEY })).toBe(ART);
   });
@@ -85,11 +91,13 @@ describe('FIX-F C6: keyRowOnPage untuk diagram yang merujuk artefak', () => {
     expect(without).toBe(withKey);
     expect(withKey).not.toContain('KETERANGAN  ');
     expect(withKey).not.toContain('KEY  ');
+    expect(withKey).not.toContain('data-band="key"'); // 1.3.7 row 116 (row 96 F3): no sampled key band either
     // sama dengan spec inline yang ditandai compose
     expect(withKey).toBe(buildDiagramSvg({ ...ART, keyRowOnPage: true }, { release: false }).svg);
   });
 
   it('artefak mandiri (render/artifact.ts, tanpa baris KUNCI halaman) tetap menggambar KEY', () => {
-    expect(buildDiagramSvg(ART, { release: false }).svg).toContain('KEY  ');
+    // 1.3.7 row 116 (row 96 F3): a sampled key prints "KEY" as its own text before the first sample
+    expect(buildDiagramSvg(ART, { release: false }).svg).toMatch(/>KEY(?: {2}|<\/text><g data-key-sample=)/);
   });
 });

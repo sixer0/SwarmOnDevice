@@ -256,7 +256,17 @@ describe("row 154: the studio_render wrapper in the host's tool list", () => {
     const t = tools.find((x) => x.name === "studio_render")!
     const { TOOLS } = await import("../../vendor/scripts/studio/mcp/tools")
     const vendored = TOOLS.find((x) => x.name === "studio_render")!
-    expect(t.inputSchema).toEqual(vendored.inputSchema as never)
+    // 1.3.7 rows 137 + 91 (moved in row 116): the wrapper adds its own args mission, row, wait, jobId (stripped before the
+    // vendored tool runs); with those four removed the host schema equals the vendored one, which itself is unchanged
+    const { RENDER_WRAPPER_ONLY_ARGS } = await import("../../src/mcp-host/verify/render-wrapper.ts")
+    expect([...RENDER_WRAPPER_ONLY_ARGS]).toEqual(["mission", "row", "wait", "jobId"])
+    const hostProps = { ...((t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {}) }
+    for (const k of RENDER_WRAPPER_ONLY_ARGS) {
+      expect(hostProps[k]).toBeDefined()
+      expect((vendored.inputSchema as { properties?: Record<string, unknown> }).properties?.[k]).toBeUndefined()
+      delete hostProps[k]
+    }
+    expect({ ...t.inputSchema, properties: hostProps }).toEqual(vendored.inputSchema as never)
     expect(t.description).toBe(`${vendored.description} ${RENDER_VERIFY_DESCRIPTION_SUFFIX}`)
     expect(tools.filter((x) => x.name === "studio_render")).toHaveLength(1)
     const w = mod.missionHostExtension(store, { log, exporter: null }).filter((e) => e.name === "studio_render")

@@ -388,6 +388,9 @@ export function diagramSpec(spec: DiagramSpecV2, title: string, sourceText: stri
   if (spec.phases !== undefined) out.phases = spec.phases;
   if (spec.pools !== undefined) out.pools = spec.pools;
   if (spec.jumps !== undefined) out.jumps = spec.jumps;
+  // Swarm 1.3.7 FX-1 (C61 item 5; SF 11, F9): the framed A3/A1 `sheet` (size, title block, register) is carried
+  // unchanged, as adapt-v1 does (row 31b), so the framed sheet builders (rows 73/90/99) receive it. Absent stays absent.
+  if (spec.sheet !== undefined) out.sheet = spec.sheet;
   // Swarm 1.3.7 row 72 (SF 6.2): the v1 title came from the caption -> internal mark, DATUM-41 skips it.
   if (authoredTitle === undefined) (out as DiagramComposeSignals).titleSource = "caption";
   if (ctx.artifactLabel === undefined) (out as DiagramComposeSignals).unnumbered = true;

@@ -106,8 +106,8 @@ describe("migration 0003 and the contract files", () => {
     expect(sha256Hex(canonicalJson(MISSION_SCHEMA_V1))).toBe(MISSION_SCHEMA_V1_SHA256)
     expect(sha256Hex(canonicalJson(BUILTIN_MISSION_TYPES))).toBe(BUILTIN_MISSION_TYPES_SHA256)
     expect(sha256Hex(canonicalJson(BUILTIN_MISSION_TYPES.slice(0, 4)))).toBe(BUILTIN_MISSION_TYPES_1_3_5_SHA256) // 1.3.6 row 23 (P2): design@1 appended, old four unchanged
-    expect(MIGRATIONS.map((m) => m.id)).toEqual([ID_0001, ID_0002, ID_0003, ID_0004, ID_0005, ID_0006, ID_0007, ID_0008, ID_0009, ID_0010, ID_0011]) // 1.3.3 row 144: + 0011
-    expect(latestSchemaId()).toBe(ID_0011)
+    expect(MIGRATIONS.map((m) => m.id)).toEqual([ID_0001, ID_0002, ID_0003, ID_0004, ID_0005, ID_0006, ID_0007, ID_0008, ID_0009, ID_0010, ID_0011, "20261123000000_datum_mission_integrity"]) // 1.3.3 row 144: + 0011; 1.3.7 row 33: + 0012 (moved in row 116)
+    expect(latestSchemaId()).toBe("20261123000000_datum_mission_integrity") // 1.3.7 row 33: 0012 is the latest (moved in row 116)
     for (const t of BUILTIN_MISSION_TYPES) expect(checkMissionSchema("root", t)).toEqual([])
     const db = openSqlite(join(RUN, "main", "datum-studio.sqlite"), { readonly: true })
     try {
@@ -118,13 +118,16 @@ describe("migration 0003 and the contract files", () => {
         "mission_decision_request",
         "mission_document",
         "mission_event",
+        "mission_extension", // 1.3.7 row 33: 0012 adds mission_extension, mission_open_item, mission_row_child (moved in row 116)
         "mission_finding",
         "mission_fts",
         "mission_lock",
         "mission_message",
+        "mission_open_item",
         "mission_report",
         "mission_row",
         "mission_row_checkpoint",
+        "mission_row_child",
         "mission_row_dep",
         "mission_session",
         "mission_snapshot",
@@ -133,7 +136,7 @@ describe("migration 0003 and the contract files", () => {
       ])
       const pinned = db.all<{ id: string; version: number; n: number }>("SELECT t.id, t.version, (SELECT count(*) FROM mission_type_phase p WHERE p.type_id = t.id AND p.type_version = t.version) AS n FROM mission_type t ORDER BY t.id")
       expect(pinned.map((p) => `${p.id}@${p.version}:${p.n}`)).toEqual(["debug@1:4", "design@1:5", "document@1:4", "feature-release@1:5", "research@1:4"])
-      expect(db.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'schema_version'")!.value).toBe(ID_0011) // 1.3.3 row 144: + 0011
+      expect(db.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'schema_version'")!.value).toBe("20261123000000_datum_mission_integrity") // 1.3.3 row 144: + 0011; 1.3.7 row 33: + 0012 (moved in row 116)
       console.log(`[row119a] runtime=${isBun ? "bun" : "node " + process.versions.node + " electron " + (process.versions.electron ?? "-")} driver=${db.driver} sqlite=${db.get<{ v: string }>("select sqlite_version() v")!.v} tables=${tables.length}`)
     } finally {
       db.close()
@@ -602,12 +605,12 @@ describe("migration 0003 on an existing 0002 store", () => {
     const after = counts(file)
     console.log(`[row119a] 0002 -> 0003 counts before ${JSON.stringify(before)}`)
     console.log(`[row119a] 0002 -> 0003 counts after  ${JSON.stringify(after)}`)
-    expect({ ...after, migration: after.migration! - 9 }).toEqual({ ...before, revision_prune: 0 }) // 1.3.3 row 144: + 0011 (indexes only), 1.3.3 row 82: + 0010 and its empty mark table, row 149: + 0004, row 166: + 0005, row 188: + 0006, 1.2.6 row 86: + 0007, 1.2.8 row 45b: + 0008, 1.3.3 row 5: + 0009
+    expect({ ...after, migration: after.migration! - 10 }).toEqual({ ...before, revision_prune: 0 }) // 1.3.7 row 33: + 0012 (moved in row 116), 1.3.3 row 144: + 0011 (indexes only), 1.3.3 row 82: + 0010 and its empty mark table, row 149: + 0004, row 166: + 0005, row 188: + 0006, 1.2.6 row 86: + 0007, 1.2.8 row 45b: + 0008, 1.3.3 row 5: + 0009
     expect(contentSha(file)).toBe(shaBefore)
     const r = openSqlite(file, { readonly: true })
     try {
-      expect(r.all<{ id: string }>("SELECT id FROM migration ORDER BY id").map((x) => x.id)).toEqual([ID_0001, ID_0002, ID_0003, ID_0004, ID_0005, ID_0006, ID_0007, ID_0008, ID_0009, ID_0010, ID_0011]) // 1.3.3 row 144: + 0011
-      expect(r.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'schema_version'")!.value).toBe(ID_0011)
+      expect(r.all<{ id: string }>("SELECT id FROM migration ORDER BY id").map((x) => x.id)).toEqual([ID_0001, ID_0002, ID_0003, ID_0004, ID_0005, ID_0006, ID_0007, ID_0008, ID_0009, ID_0010, ID_0011, "20261123000000_datum_mission_integrity"]) // 1.3.3 row 144: + 0011; 1.3.7 row 33: + 0012 (moved in row 116)
+      expect(r.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'schema_version'")!.value).toBe("20261123000000_datum_mission_integrity") // 1.3.7 row 33 (moved in row 116)
       expect(r.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'created_by_release'")!.value).toBe("1.2.0-pre119")
       expect(Number(r.get<{ n: number }>("SELECT count(*) AS n FROM mission_type")!.n)).toBe(5) // 1.3.6 row 23 (P6): + design@1
       expect(Number(r.get<{ n: number }>("SELECT count(*) AS n FROM mission")!.n)).toBe(0)
@@ -619,7 +622,7 @@ describe("migration 0003 on an existing 0002 store", () => {
     const again = await openStore("upgrade")
     expect(again.missions.listTypes().length).toBe(5) // 1.3.6 row 23 (P7): + design@1
     await again.close()
-    expect(counts(file).migration).toBe(11) // 1.3.3 row 144: + 0011, 1.3.3 row 82: + 0010, row 149: + 0004, row 166: + 0005, row 188: + 0006, 1.2.6 row 86: + 0007, 1.2.8 row 45b: + 0008, 1.3.3 row 5: + 0009
+    expect(counts(file).migration).toBe(12) // 1.3.7 row 33: + 0012 (moved in row 116), 1.3.3 row 144: + 0011, 1.3.3 row 82: + 0010, row 149: + 0004, row 166: + 0005, row 188: + 0006, 1.2.6 row 86: + 0007, 1.2.8 row 45b: + 0008, 1.3.3 row 5: + 0009
   })
 })
 

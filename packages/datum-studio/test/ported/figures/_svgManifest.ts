@@ -62,7 +62,13 @@ export function parityRenders(): ParityRender[] {
       } catch {
         continue;
       }
-      out.push({ id: `diagram/${f}@${release ? 'rel' : 'draft'}`, svg: r.svg, clean: (r.report.geometry ?? []).length === 0 });
+      // 1.3.7 row 116 (C61): a REPORT notice (e.g. KEY_LAYOUT, a key on more than one line) is not a defect; a diagram
+      // whose only geometry entries are REPORT notices counts as clean. The ">= 6 clean diagrams" floor stays.
+      // GEOM_* geometry-lint findings stay defects, and an AUTO_FIT render stays "fitted" (that is what fitted records).
+      const geometry = (r.report.geometry ?? []) as Array<{ checkId: string; status?: string }>;
+      const fitted = geometry.some((g) => g.checkId === 'AUTO_FIT');
+      const defects = geometry.filter((g) => g.status !== 'REPORT' || g.checkId.startsWith('GEOM_'));
+      out.push({ id: `diagram/${f}@${release ? 'rel' : 'draft'}`, svg: r.svg, clean: !fitted && defects.length === 0 });
     }
   }
   return out;

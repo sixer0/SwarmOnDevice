@@ -63,10 +63,33 @@ interface Measured {
   height: number;
 }
 
+/** 1.3.7 row 116 (row 96 F3): [start, end) string ranges of every `<g data-band="key">` group, nested groups included. */
+function keyBandRanges(svg: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const m of svg.matchAll(/<g data-band="key">/g)) {
+    let depth = 0;
+    const re = /<g\b[^>]*?(\/?)>|<\/g>/g;
+    re.lastIndex = m.index!;
+    for (let t = re.exec(svg); t; t = re.exec(svg)) {
+      if (t[0] === "</g>") depth--;
+      else if (t[1] !== "/") depth++;
+      if (depth === 0) {
+        out.push([m.index!, re.lastIndex]);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 function measure(svg: string): Measured {
   const body = svg.replace(/<defs>[\s\S]*?<\/defs>/, "");
   const height = Number(/viewBox="0 0 [\d.]+ ([\d.]+)"/.exec(svg)![1]);
-  const texts = [...body.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)].map((m) => ({ a: attrs(m[1]), text: unesc(m[2].replace(/<[^>]+>/g, "")), el: m[0] }));
+  // 1.3.7 row 116 (row 96 F3): a sampled key draws entries at x > 0 and line/rect samples inside
+  // `<g data-band="key">`; everything in that band is a foot row, never a drawn element (selector, not geometry).
+  const keyRanges = keyBandRanges(body);
+  const inKey = (i: number) => keyRanges.some(([a, b]) => i >= a && i < b);
+  const texts = [...body.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)].filter((m) => !inKey(m.index!) || /^KUNCI\b|^KEY\b/.test(m[2])).map((m) => ({ a: attrs(m[1]), text: unesc(m[2].replace(/<[^>]+>/g, "")), el: m[0] }));
   const row = (t: (typeof texts)[number]): Row => ({ y: Number(t.a.y), size: Number(t.a["font-size"]), text: t.text, note: t.a["data-st-note"] });
   const noteRows = texts.filter((t) => "data-st-note" in t.a).map(row).sort((a, b) => a.y - b.y);
   const heads = texts.filter((t) => t.a.x === "0" && (/^(KUNCI|SUMBER)\b/.test(t.text) || "data-st-note" in t.a));
@@ -82,12 +105,13 @@ function measure(svg: string): Measured {
   // Engine-made label notes (numbered, role evidence_rail) are foot rows too: they are not at x = 0 for the number
   // and its text, so they are told apart by sitting at or below the row above the first CATATAN row.
   for (const t of texts) if (!isFoot(t) && !("data-st-caption" in t.a) && !t.el.includes("data-st-caption")) see(Number(t.a.y) - 0, t.el);
-  const rects = [...body.matchAll(/<rect\b[^>]*\/>/g)].map((m) => m[0]);
+  const rects = [...body.matchAll(/<rect\b[^>]*\/>/g)].filter((m) => !inKey(m.index!)).map((m) => m[0]);
   for (const el of rects.slice(1)) see(Number(attrs(el).y) + Number(attrs(el).height), el);
-  for (const m of body.matchAll(/<line\b[^>]*\/>/g)) see(Math.max(Number(attrs(m[0]).y1), Number(attrs(m[0]).y2)), m[0]);
-  for (const m of body.matchAll(/<(?:polygon|polyline)\b[^>]*\/>/g)) for (const p of attrs(m[0]).points.trim().split(/\s+/)) see(Number(p.split(",")[1]), m[0]);
-  for (const m of body.matchAll(/<(?:circle|ellipse)\b[^>]*\/>/g)) see(Number(attrs(m[0]).cy) + Number(attrs(m[0]).r ?? attrs(m[0]).ry), m[0]);
+  for (const m of body.matchAll(/<line\b[^>]*\/>/g)) if (!inKey(m.index!)) see(Math.max(Number(attrs(m[0]).y1), Number(attrs(m[0]).y2)), m[0]);
+  for (const m of body.matchAll(/<(?:polygon|polyline)\b[^>]*\/>/g)) if (!inKey(m.index!)) for (const p of attrs(m[0]).points.trim().split(/\s+/)) see(Number(p.split(",")[1]), m[0]);
+  for (const m of body.matchAll(/<(?:circle|ellipse)\b[^>]*\/>/g)) if (!inKey(m.index!)) see(Number(attrs(m[0]).cy) + Number(attrs(m[0]).r ?? attrs(m[0]).ry), m[0]);
   for (const m of body.matchAll(/<path\b[^>]*\/>/g)) {
+    if (inKey(m.index!)) continue; // 1.3.7 row 116: key samples belong to the foot
     const nums = (attrs(m[0]).d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
     const cmds = attrs(m[0]).d.match(/[A-Za-z]/g) ?? [];
     if (cmds.every((c) => "MLZ".includes(c))) for (let i = 1; i < nums.length; i += 2) see(nums[i], m[0]);

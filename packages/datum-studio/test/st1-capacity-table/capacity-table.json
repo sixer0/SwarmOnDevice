@@ -1042,7 +1042,9 @@
               ],
               "firstDefect": "GEOM_EDGE_OUTSIDE: 1 konektor keluar batas gambar: 'konektor 2' x 'lembar 166.0 x 52.4'; saran: pindahkan titik via ke dalam gambar atau pakai sisi simpul lain (from_side/to_side)"
             },
-            "alsoPass": [],
+            "alsoPass": [
+              8
+            ],
             "scannedTo": 8
           }
         ]
@@ -1701,7 +1703,7 @@
             "result": "refused",
             "code": "FIGURE_OVER_CAPACITY",
             "checkId": "DATUM-37-sheet",
-            "message": "DATUM-37-sheet: simpul fw01 keluar lebar lembar (170.667..170.667 dari 166.0 mm) (P8); tata letak kapasitas tidak bersih (dicoba: time: gagal DATUM-33; time, tanpa tumbuh: 3 (ditolak: tidak bersih)); batas: tepi kanan simpul maks 166 mm, terukur 170.7 mm; saran: maks 5 kolom pada 166 mm; bagi menjadi dua gambar atau pakai layered; muat 4 kolom pada 128 mm, 5 pada 166 mm; width \"full\" sudah dipakai: pecah menjadi 2 diagram",
+            "message": "DATUM-37-sheet: simpul fw01 keluar lebar lembar (170.667..170.667 dari 166.0 mm) (P8); tata letak kapasitas tidak bersih (dicoba: time: gagal DATUM-33-pita; time, tanpa tumbuh: 3 (ditolak: tidak bersih)); batas: tepi kanan simpul maks 166 mm, terukur 170.7 mm; saran: maks 5 kolom pada 166 mm; bagi menjadi dua gambar atau pakai layered; muat 4 kolom pada 128 mm, 5 pada 166 mm; width \"full\" sudah dipakai: pecah menjadi 2 diagram",
             "split": false
           }
         ]

@@ -137,6 +137,6 @@ describe("row 89 registry row DATUM-40", () => {
     ])
     expect(defaultEnforcement(d)).toBe("report")
     expect(LINT_REGISTRY.filter((x) => x.id === "DATUM-40")).toHaveLength(1)
-    expect(LINT_REGISTRY.filter((x) => x.group === "A")).toHaveLength(40)
+    expect(LINT_REGISTRY.filter((x) => x.group === "A")).toHaveLength(41) // 1.3.7 row 97: + DATUM-41 (group A, last row) 40 -> 41
   })
 })

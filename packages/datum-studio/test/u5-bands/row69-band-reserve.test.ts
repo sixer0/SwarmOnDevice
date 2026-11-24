@@ -94,7 +94,12 @@ describe("row 69: band sizes from the contract constants", () => {
   });
 
   test("a page figure with no notes and no SVG key reserves nothing (N2); keyRowOnPage moves the key to the page", () => {
-    const bare = reserveBands(spec({ legend: [], notes: [] }), { maxHeightMm: 247 });
+    // 1.3.7 row 116 (row 87 F1, C69-3): an empty legend no longer means "no key": the topology draws 3 line kinds, so
+    // the automatic key (default rows) reserves one key line. "No SVG key" is now a one-meaning figure (all data).
+    const unkeyed = reserveBands(spec({ legend: [], notes: [] }), { maxHeightMm: 247 });
+    expect(unkeyed.footMm).toBeCloseTo(LATTICE_Y, 9);
+    expect((unkeyed.key?.cells ?? []).map((c) => c.entry.label)).toEqual(["aliran data", "sinkronisasi", "jalur utama"]);
+    const bare = reserveBands(spec({ legend: [], notes: [], edges: (TOPOLOGY.edges as J[]).map((e) => ({ ...e, kind: "data" })) }), { maxHeightMm: 247 });
     expect(bare).toEqual({ topMm: 0, footMm: 0 });
     const onPage = reserveBands(spec({ notes: [], keyRowOnPage: true }), { maxHeightMm: 247 });
     expect(onPage.key).toBeUndefined();

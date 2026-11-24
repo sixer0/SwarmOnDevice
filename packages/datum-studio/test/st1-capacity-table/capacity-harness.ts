@@ -192,7 +192,8 @@ function graphZones(zones: number): J {
 }
 
 /** Contract bound of nodes per diagram (FIGURE_BOUNDS.diagramNodes); a scan never asks for more. */
-export const NODE_BOUND = 24
+// 1.3.7 row 31 (BC-16): FIGURE_BOUNDS.diagramNodes 24 -> 25; scan `max` values stay 24 (inside the bound).
+export const NODE_BOUND = 25
 
 /** Every dimension of the table, in print order. `max` keeps each scan inside the 24-node contract bound. */
 export const DIMENSIONS: readonly Dimension[] = [

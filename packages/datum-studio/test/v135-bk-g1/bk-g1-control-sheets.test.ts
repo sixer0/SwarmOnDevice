@@ -114,8 +114,10 @@ describe("BK-G1 C19b: non-default chart.kind.* template values are stored like t
 // Recorded at base 47a4b2d2ee (before BK-G1) with this file's fixtures: documents the fix must not touch keep the
 // byte-identical snapshot (AC-BKL-4: no stored compose context changes outside the refused cases).
 const BASE_SHA = {
-  terbitChartDiagram: "3613367ef5f0c3ade9fbd7647a1b47850c376434ad96390f9fae48e135419643",
-  notaChartDiagram: "31fe237dce5fc052ee4d6c6282c5bdfb39e8e89d0af6c06c43c3415f49bf6ada",
+  // 1.3.7 row 72b (SF 6.2, C23): captioned diagram without an authored title -> `titleSource: "caption"`; stripping
+  // only that field restores both base shas (row 72b scratch proof). Measured in row 116.
+  terbitChartDiagram: "dbb9394b2a083ca72ab3dede5e6c9b353fecada343ef03c9c3aca7a997a15a31",
+  notaChartDiagram: "83fe43a2988d58441a12e06df7d377c1f470b338c6bb0f4a600e6008c1d62969",
   twoSheetsNoFigure: "da552c6a7e4207648ec75a70dc8979a918f47b087d63a4778b6328ced672e16b",
 }
 

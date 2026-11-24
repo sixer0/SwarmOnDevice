@@ -46,7 +46,9 @@ async function recomposeSha(r: ReturnType<typeof compose>): Promise<string> {
 
 // Recorded at base 85648d380c (before row 26) with this file's fixtures.
 const BASE_SHA = {
-  notaWithDiagram: "efe7199a780635f67e0513a11b8615ed131ab99770e38208522eb21b809e5557",
+  // 1.3.7 row 72b (SF 6.2, C23): the captioned diagram without an authored title carries `titleSource: "caption"`;
+  // removing only that field gives the base sha back (row 72b scratch proof). Measured in row 116.
+  notaWithDiagram: "eeb6be9a642deb1ee6a79d108f524b8fd4c6892466e85b0cdaaa2c7ced5cc93d",
   terbitNoFigure: "77e11b9596bb8fb942bd80d9a38e271637e170a4b45435205c1e7e0d9627db6c",
   serahNoFigure: "575929fe7acc8dcdd7d8d360c4e05683f7ff326a976fba442eefdf7c4c85cd19",
 }

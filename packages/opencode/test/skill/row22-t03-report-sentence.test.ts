@@ -40,7 +40,8 @@ describe("T-03 final report lists created objects", () => {
     const prompt = readFileSync(path.join(import.meta.dir, "../../src/session/prompt/gsp-workflow.txt"), "utf8")
     expect(prompt).toContain("which files you created or changed")
     expect(prompt).not.toContain("Studio objects")
-    expect(MC.replace(/\n$/, "").split("\n").length).toBe(177)
+    // 1.3.7 row 149 (moved in row 116): +2 pointer lines to studio://skema/mission, 177 -> 179 (cap 180).
+    expect(MC.replace(/\n$/, "").split("\n").length).toBe(179)
     expect(Buffer.byteLength(MC)).toBeLessThanOrEqual(24_000)
     expect(WF.split("\n").length).toBeLessThanOrEqual(150)
     for (const text of [MC, WF]) expect(/ses_[0-9a-f]/i.test(text)).toBe(false)
