@@ -33,7 +33,7 @@ u_X: layer X is in scope.
 | S1 Source register | data-collector: register and digests (fan-out per source); data-collector: work-debt and number origins (d = 1) | analysis/research | approval |
 | S2 External research | researcher: market and product; researcher: UI patterns (u_UI); researcher: regulation and competitors | analysis/research | approval |
 | S3 Product and roleplay | product-analyst: personas per segment; product-analyst: roleplay (fan-out per sector x role); product-analyst: fold the feedback | analysis/research, analysis/synthesis | S1:B, S2:B; each step on the one before :B |
-| S4 Core analysis | business-analyst: requirements; business-analyst: business process; system-analyst: function catalogue (F-) and integrations (I-); data-analyst: data model (E-); task-architect: refine the breakdown | analysis/synthesis, analysis/spec | fold :B; refinement on all S4 :B |
+| S4 Core analysis | business-analyst: requirements; business-analyst: business process; system-analyst: function catalogue (F-) and integrations (I-); data-analyst: data model (E-); task-architect: refine the breakdown (agent architect) | analysis/synthesis, analysis/spec | fold :B; refinement on all S4 :B |
 | S5 Design | solution-architect: HLD; solution-architect: UI standard (u_UI); system-designer: screen map (u_UI); controller: design gate | hld/spec, hld/gate | S4:B; gate on all S5 :B |
 | S6 Specification | system-designer: LLD; figure spec per id; screen spec per cluster (u_UI); DDL and ERD (u_data) | lld/spec | design gate :B |
 | S7 Production | document-writer: narrative then figure per id (fan-out); document-writer: chapters (fan-out); coder: screens per cluster; app shell and router; screenshots once (u_UI) | lld/draft | S6:C; screenshots on screens :B |
@@ -54,7 +54,7 @@ u_X: layer X is in scope.
 
 - O-1 Every write row fills ownership: paths, or `studio <docKey> integrator` for the one integrator; other writers own draft files only.
 - O-2 The title's role matches the agent (analyst roles: analyst; architect roles, system-designer: architect; security-review: verifier); analysts write 02_research/ or 03_masterplan/, verifiers 08_verification/.
-- O-3 A person gate is a gate row, agent controller, that opens a decision request; never a planner or worker row.
+- O-3 A person gate is a gate row, agent controller, that opens a decision request naming itself in blockingRows (else GATE_UNDECIDED); never a planner or worker row.
 - O-4 Design, analysis and verification rows keep their tier.
 - O-5 A mission writes only under its own docs/<mission>/, plus docs/00_register/ by its S1 rows.
 - O-6 A researcher row has one expected .md under docs/<mission>/02_research/, saved by Swarm; a curation row only after RESEARCH_OUTPUT_PATH_REFUSED.
@@ -75,7 +75,7 @@ Per figure: in S9-3 (partitions of 10) and by the writer before closing an S7 ch
 
 ## 8. Render at gates and issue
 
-Render only in S9-1 and S10-1 with datum-studio_studio_render; use `wait: false` and its `jobId` when a render may outlast the client wait. Between gates, only the section 7 tools. An edit after the final render voids S10-1. Final files land in docs/<mission>/11_deliverables/; the close reply lists `finalFiles` (absolute, newest revision), pasted in the report; S10-2 checks them with datum-studio_studio_file_verify.
+Render only in S9-1 and S10-1 with datum-studio_studio_render, passing `mission` and that row as `row`; use `wait: false` and its `jobId` when a render may outlast the client wait. Between gates, only the section 7 tools; the S8 integrator row closes on its write checks, without a render. An edit after the final render voids S10-1. Final files land in docs/<mission>/11_deliverables/; the close reply lists `finalFiles` (absolute, newest revision, `fileId`), pasted in the report; S10-2 checks each `fileId` with datum-studio_studio_file_verify.
 
 ## 9. Revisions and the source register
 
@@ -83,7 +83,7 @@ Render only in S9-1 and S10-1 with datum-studio_studio_render; use `wait: false`
 - R-2 First added row: "system-analyst: impact analysis for Rev <X>" (analysis/synthesis) on the request, the reply's `register` block, open items and catalogue; output 02_research/NN_impact_rev_<x>.md: layer, id, change (changed, new, removed, unchanged), reason, chapters, rows to add.
 - R-3 Rows only for changed or new ids and sources; a new layer gets only its S3-S7 rows; no repeated research or roleplay.
 - R-4 Verify only affected chapters, plus one full render and their cold read.
-- R-5 Once the extension starts, file a request with context `doc_rev_issue document=<id> from=<current> to=<target>`, options `approve`, `decline`; never set the letter yourself. On DOC_REV_NOT_ISSUED render the whole document first. The close is refused DOC_REV_TARGET_OPEN until the target letter is issued or the request declined.
+- R-5 Once the extension starts, file a request with context `doc_rev_issue document=<id> from=<current> to=<target>`, options `approve`, `decline`; never set the letter yourself. On DOC_REV_NOT_ISSUED render the whole document first. The close is refused DOC_REV_TARGET_OPEN until the target letter is issued or the request declined. Once the person has issued it, the integrator changes the document with datum-studio_studio_edit (or a chapter import): a whole datum-studio_studio_write is refused.
 - R-6 The S1 row updates the register: a changed source gets a new digest; its old line says `superseded by <id>`.
 
 Register: docs/00_register/sources.md, starting `# Source register` and `roots: <folder>, <folder>`; digests in digests/<SRC-id>.md beside it, first line `source: <path> sha256: <hex>` (`shasum -a 256`). Paths project-relative; kind research, roleplay, catalogue, standard, debt or numbers; status current, `superseded by <id>` or `invalid: <reason>`. Under `## Sources` and `## Results`:

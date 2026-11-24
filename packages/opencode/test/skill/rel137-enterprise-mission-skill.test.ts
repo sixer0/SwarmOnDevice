@@ -1,6 +1,6 @@
 // Swarm 1.3.7 row 28 (spec A section 1, checks EM-T1..EM-T14; reconciliation RC-3, RC-5, RC-8; OQ-19/20/21; spec F
 // section 9.4 figure gate): the built-in skill text enterprise-mission. The file is read straight from disk, not through
-// the skill registry (row 77 registers it). Its own caps: the text at most 10 800 B (spec A 1.3 target, checked here so a
+// the skill registry (row 77 registers it). Its own caps: the text at most 10 800 B, 11 264 B since FX-7 (spec A 1.3 target, checked here so a
 // longer text is cut, not the cap raised), the test cap 12 000 B and 200 lines. datum-studio sources are imported
 // read-only through non-literal specifiers, so the opencode typecheck stays out of that package. The new 1.3.7 refusal
 // codes it names are checked against the store by the separate names test (row NT), which lands after their rows.
@@ -99,10 +99,13 @@ function studioCodeLiterals() {
 }
 
 describe("1.3.7 row 28 built-in skill enterprise-mission", () => {
-  test("EM-T1 size: text at most 10 800 B (row close); test cap 12 000 B and 200 lines", () => {
+  test("EM-T1 size: text at most 11 264 B (row close); test cap 12 000 B and 200 lines", () => {
     const bytes = Buffer.byteLength(text, "utf8")
     const lines = text.split("\n").length - (text.endsWith("\n") ? 1 : 0)
-    expect(bytes).toBeLessThanOrEqual(10_800)
+    // 1.3.7 FX-7 (C77, row 120 F-1/L-3/L-4): 10 800 -> 11 264 B (11 KiB). Section 8 names the render row and the
+    // final-file id, R-5 the edit after an issued letter: guidance the walk proved missing (owner rule: our own fence,
+    // raised when the growth is explained). Text 11 162 B at the raise (with the FX-8 O-3 gate line).
+    expect(bytes).toBeLessThanOrEqual(11_264)
     expect(bytes).toBeLessThanOrEqual(12_000)
     expect(lines).toBeLessThanOrEqual(200)
   })

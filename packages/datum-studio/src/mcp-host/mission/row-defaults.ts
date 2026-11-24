@@ -84,6 +84,12 @@ interface DefaultsFilled {
 type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => v !== null && typeof v === "object" && !Array.isArray(v)
 
+/**
+ * FX-8 (C77 L-1): the agent each row really got (controller for a gate, else AGENT_DEFAULT), kept beside the result so
+ * the reply sentence names it. Held outside `DefaultsFilled` so `data.defaulted` keeps its shape.
+ */
+const filledAgents = new WeakMap<DefaultsFilled, Map<string, string>>()
+
 export function fillMissionDefaults(tool: string, args: Rec, lookup: MissionTypeLookup): DefaultsFilled {
   const filled: DefaultsFilled = { mission: [], rows: [] }
   if (tool === "studio_mission_create" && isRec(args.mission)) {
@@ -127,7 +133,14 @@ function fillRow(row: Rec, id: string | undefined, type: MissionTypeDoc | null, 
   fill("status", "pending")
   fill("output", outputDefaultFor(row, type))
   fill("verification", VERIFICATION_DEFAULT)
-  if (fields.length > 0) filled.rows.push({ row: typeof row.id === "string" ? row.id : (id ?? "?"), fields })
+  if (fields.length === 0) return
+  const rowId = typeof row.id === "string" ? row.id : (id ?? "?")
+  filled.rows.push({ row: rowId, fields })
+  if (fields.includes("agent") && typeof row.agent === "string") {
+    const agents = filledAgents.get(filled) ?? new Map<string, string>()
+    agents.set(rowId, row.agent)
+    filledAgents.set(filled, agents)
+  }
 }
 
 /** 1.3.5 row 19 (T-02, register 10.1): every non-dropped row of a create landed in one phase that a default chose. */
@@ -182,9 +195,15 @@ const MAX_GROUPS = 6
 /** @internal test seam */
 export function defaultsSentence(filled: DefaultsFilled): string | undefined {
   if (filled.mission.length === 0 && filled.rows.length === 0) return undefined
+  // FX-8 (C77 L-1): the agent named is the one filled (a gate row gets controller), so rows are grouped by it too.
+  const agents = filledAgents.get(filled)
   const groups = new Map<string, string[]>()
-  for (const r of filled.rows) groups.set(r.fields.join(", "), [...(groups.get(r.fields.join(", ")) ?? []), r.row])
-  const shown = [...groups].slice(0, MAX_GROUPS).map(([fields, rows]) => `${rows.length === 1 ? "row" : "rows"} ${rowList(rows)}: ${fields.replace(/\bagent\b/, `agent "${AGENT_DEFAULT}"`)}`)
+  for (const r of filled.rows) {
+    const fields = r.fields.join(", ")
+    const key = fields.replace(/\bagent\b/, `agent "${agents?.get(r.row) ?? AGENT_DEFAULT}"`)
+    groups.set(key, [...(groups.get(key) ?? []), r.row])
+  }
+  const shown = [...groups].slice(0, MAX_GROUPS).map(([fields, rows]) => `${rows.length === 1 ? "row" : "rows"} ${rowList(rows)}: ${fields}`)
   const more = [...groups].slice(MAX_GROUPS).reduce((n, [, rows]) => n + rows.length, 0)
   const parts = [...filled.mission.map((f) => (f === "owner" ? `mission owner "${OWNER_DEFAULT}"` : `mission ${f}`)), ...shown, ...(more > 0 ? [`${more} more rows (data.defaulted)`] : [])]
   return `defaults filled (a value you send is never replaced): ${parts.join("; ")}.`

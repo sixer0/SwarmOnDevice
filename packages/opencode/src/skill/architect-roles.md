@@ -47,7 +47,7 @@ Self-review before showing the plan, in plan.md under Self-review, one line per 
 - SR-5 Loops as rows: DD round 1, figure gate, patch, re-import, DD round 2, cold read, and the final render after the last edit.
 - SR-6 Debt: a work-debt row when earlier outputs exist; carried open items are its listed input.
 - SR-7 Ownership: one integrator owns the Studio document; every other write row owns its own paths; each tier reason names this row's work.
-- SR-8 Gates: the scope decision is recorded; the design gate is a controller gate row that blocks S6.
+- SR-8 Gates: the scope decision is recorded; the design gate is a controller gate row that blocks S6; its request names that row in blockingRows.
 
 Output: docs/<task>/01_identification/plan.md (initial analysis, header, rows, self-check).
 Quality bar: every row has one owner, one output and one observable check; no cycle in the dependencies; no invented path; grade minimums met.

@@ -118,7 +118,20 @@ export const STORE_ERROR_CODES = [
   "CHILDREN_OPEN",
   "OPEN_ITEM_CLOSED",
   "EXTENSION_CLOSED",
+  // 1.3.7 FX-8 (C77, row 120 F-2 and F-4): after register 1.2, so STORE_ERROR_CODES_1_3_7 (the register pin) is unchanged.
+  // GATE_UNDECIDED: a gate row's done without the person's answer to a request naming it (mission-store closeChecks).
+  // SCOPE_OPEN: a second scope request (option scope-accept) without supersedes (decision-sync openRequest).
+  "GATE_UNDECIDED",
+  "SCOPE_OPEN",
 ] as const
+
+/** 1.3.7 FX-8 (C77): store codes added after register 1.2; reason tokens of GATE_UNDECIDED. */
+export const STORE_ERROR_CODES_FX8 = ["GATE_UNDECIDED", "SCOPE_OPEN"] as const
+export const GATE_UNDECIDED_REASONS = ["no-request", "request-open", "not-answered-by-person"] as const
+export type StoreErrorDetailsFx8 = {
+  GATE_UNDECIDED: { mission: string; row: string; reason: (typeof GATE_UNDECIDED_REASONS)[number]; requests: string[]; fix: string }
+  SCOPE_OPEN: { mission: string; request: string; open: string[]; fix: "supersedes" }
+}
 
 /** 1.3.7 row 144: the store codes new in 1.3.7, in register 1.2 order (the row 144 test pins this list). */
 export const STORE_ERROR_CODES_1_3_7 = [

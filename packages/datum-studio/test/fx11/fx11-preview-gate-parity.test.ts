@@ -37,6 +37,7 @@ const CHECK: Record<DiagramDefectKind, string> = {
   edgeAlongOutline: "GEOM_EDGE_ALONG", // Swarm 1.2.9 row 31 (AC-A09, INTENT): new kind, the record covers every kind
   edgeOverHeader: "GEOM_EDGE_HEADER", // Swarm 1.2.9 row 32 (AC-A10a, INTENT): new kind, the record covers every kind
   edgeDoublesBack: "GEOM_EDGE_DOUBLE_BACK", // Swarm 1.2.9 row 33 (AC-A10b, INTENT): new kind, the record covers every kind
+  edgeSharedRun: "GEOM_EDGE_SHARED", // Swarm 1.3.7 FX-4 (C75, INTENT): new kind, the record covers every kind
 }
 const T03: readonly DiagramDefectKind[] = ["edgeEntryCollision", "stubSegment", "arrowTangent"]
 

@@ -77,6 +77,12 @@ export interface GateDocument {
   revisionId: string
   /** 1.3.5 BK-G3 (N15): the document's `mission_doc_key` (null when it has none); the NOT_BOUND gate compares it with the row's own keys. */
   docKey: string | null
+  /**
+   * 1.3.7 FX-7 (C77): false only on a row's document whose current revision has no checked output yet (nobody rendered
+   * it; the output gate closes it on its write checks, output-gate.ts C5): no copy is due before the render gate, so a
+   * missing one is not named. Copies already recorded for the revision are still checked. Absent = a copy is due.
+   */
+  copyDue?: boolean
 }
 
 /** The documents a row's outputs reference: the ones the done gate binds to it by docKey. */
@@ -92,6 +98,18 @@ export function rowDocuments(q: MissionReader, mission: string, rowId: string, w
     )
     .filter((d) => ROW_DELIVERABLE_KEY.exec(d.mission_doc_key)?.[1] === rowId)
     .map(gateDocument)
+    .map((d) => ({ ...d, copyDue: revisionChecked(q, d) }))
+}
+
+/** True when some output of the document's current revision carries a verification record (a render was checked). */
+function revisionChecked(q: MissionReader, d: GateDocument): boolean {
+  return (
+    q.get<{ x: number }>(
+      `SELECT 1 AS x FROM output_file o JOIN output_verification v ON v.output_file_id = o.id
+        WHERE o.document_id = ? AND o.revision_id = ? AND o.kind = 'document' AND o.scope_kind = 'DOCUMENT' AND o.draft = 0 LIMIT 1`,
+      [d.id, d.revisionId],
+    ) !== undefined
+  )
 }
 
 /** The ids named by `document=<id>` tokens of a decision request's context line. */
@@ -167,6 +185,8 @@ function expectedOf(q: MissionReader, mission: string, projectDir: string, d: Ga
       return cause ? [{ path: it.path, sha256: it.sha256, documentId: d.id, revisionNo: d.revisionNo, format: it.format, cause }] : []
     })
   }
+  // 1.3.7 FX-7 (C77): no checked render of this revision yet, so no copy is due before the render gate.
+  if (d.copyDue === false) return []
   // Nothing recorded for the current revision: name the files a verified render of it would copy.
   const older = mine.reduce<number | undefined>((n, it) => (typeof it.revisionNo === "number" && (n === undefined || it.revisionNo > n) ? it.revisionNo : n), undefined)
   const outputs = q.all<{ format: string; sha256: string }>(

@@ -56,8 +56,18 @@ describe("F165H-2: text on hatched nodes has a paper ground", () => {
     [...svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)].map((m) => ({ a: attrs(m[1]), s: m[2] })).filter((t) => ["Server Pemantauan", "1U · 2 × 960 GB", "REQ-MON-01"].includes(t.s))
 
   test("case 04 (engine and ELK path): label, sub-label and tag of the hatched node each sit on a paper rect inside the node, drawn after the hatch", async () => {
+    // Swarm 1.3.7 row FX-9 (C75/C78, F119-2): the accent node `srv` is an outline with no hatch since FX-5, so it has no
+    // ground as authored; the ground is checked on `srv` classed secondary (135 hatch, the same ground code path).
     for (const svg of [build.buildDiagramSvg(structuredClone(CASE04), { release: false }).svg, (await elk.buildDiagramSvgAuto(structuredClone(CASE04), { release: false })).svg]) {
-      const hatchAt = svg.indexOf('data-hatch="45"')
+      expect(svg).not.toContain("data-hatch")
+      expect(svg).not.toContain('data-text-ground="1"')
+    }
+    const SEC = structuredClone(CASE04)
+    const srv = SEC.nodes.find((n: any) => n.id === "srv")
+    srv.class = { ...(srv.class ?? {}), secondary: true }
+    delete srv.class.accent
+    for (const svg of [build.buildDiagramSvg(structuredClone(SEC), { release: false }).svg, (await elk.buildDiagramSvgAuto(structuredClone(SEC), { release: false })).svg]) {
+      const hatchAt = svg.indexOf('data-hatch="135"')
       expect(hatchAt).toBeGreaterThan(0)
       const groundAt = svg.indexOf('data-text-ground="1"')
       expect(groundAt).toBeGreaterThan(hatchAt)

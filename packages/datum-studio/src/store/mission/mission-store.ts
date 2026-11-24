@@ -71,7 +71,7 @@ import { deliverableRefusal, deliverablesNotInProject, missionDeliverables, name
 import { assertActor, assertCheckpoint, assertMessage, assertMissionSchema, groupNameOk } from "./validate.ts"
 // 1.3.7 row 105 (store wiring 2 of 4): the B8 decision path lives in decision-sync.ts (row 60); this store binds its
 // kernel and keeps requestDecision / answerDecision / withdrawDecision as delegations plus answerDecisionFromChat.
-import { answerFromChat, answerRequest, openRequest, withdrawRequest, type ChatAnswer, type DecisionSyncKernel } from "./decision-sync.ts"
+import { answerFromChat, answerRequest, gateUndecided, openRequest, withdrawRequest, type ChatAnswer, type DecisionSyncKernel } from "./decision-sync.ts"
 // 1.3.7 row 100 (store wiring 3 of 4): A5 plan validation on create / add_row / set in draft (rows 29, 51), A4 fan-out
 // children (row 52) and the B6 lease on create (row 59).
 import { PLAN_RULES_VERSION, type PlanIssue } from "./plan-rules.ts"
@@ -962,13 +962,16 @@ export class MissionStore {
     let notesKept = 0
     // 1.3.7 row 100 (A5): warnings of accepted patches only (a refused patch's savepoint took its rows away).
     const warnings: PlanIssue[] = []
+    // FX-8 (C77 F-3): rows added by accepted patches; their warnings are judged once below, over the stored plan.
+    const added = new Set<string>()
     for (const p of patches) {
       tx.run(`SAVEPOINT ${ROW_PATCH_SAVEPOINT}`)
       let closeResult: Partial<RowPatchResult> = {}
       try {
-        const { planWarnings: pw, ...applied } = this.applyRowPatch(tx, m, type, p, args.decision, actor, opts)
+        const { planWarnings: pw, added: addedId, ...applied } = this.applyRowPatch(tx, m, type, p, args.decision, actor, opts)
         closeResult = applied
         if (pw) warnings.push(...pw)
+        if (addedId !== undefined) added.add(addedId)
         tx.run(`RELEASE SAVEPOINT ${ROW_PATCH_SAVEPOINT}`)
       } catch (e) {
         tx.run(`ROLLBACK TO SAVEPOINT ${ROW_PATCH_SAVEPOINT}`)
@@ -991,6 +994,14 @@ export class MissionStore {
       results.push({ id: p.id, ok: true, ...closeResult })
     }
     if (changed.length === 0 && notesKept === 0 && firstRefusal) throw firstRefusal
+    // FX-8 (C77 F-3): one judgement of the plan after all patches, the added rows as subject (spec B1 2.1 rule 1), so
+    // a multi-row add is judged like a create carrying the same rows. Set-patch warnings about rows added in this call
+    // are covered here and dropped; refusals found only now (a later set changed an added row) refuse the call.
+    if (added.size > 0) {
+      const kept = warnings.filter((w) => w.rows.length === 0 || !w.rows.every((r) => added.has(r)))
+      warnings.length = 0
+      warnings.push(...kept, ...this.judgePlan(tx, mission, type, added, "add", opts))
+    }
     this.afterWrite(tx, mission, opts)
     const g = this.graph(tx, mission)
     return { changed, results, waves: computeWaves(g.rows, g.deps), ready: readyRows(g.rows, g.deps, new Set(this.requestBlocks(tx, mission).keys())), ...(warnings.length > 0 ? { planWarnings: warnings } : {}) }
@@ -1012,9 +1023,10 @@ export class MissionStore {
   }
 
   /** One row patch (row 85 split it out of updateRows so each patch can run under its own savepoint). */
-  private applyRowPatch(tx: StoreTx, m: MissionDbRow, type: MissionTypeDoc, p: RowPatch, callDecision: string | undefined, actor: string, opts?: MissionWriteOptions): Partial<RowPatchResult> & { planWarnings?: PlanIssue[] } {
+  private applyRowPatch(tx: StoreTx, m: MissionDbRow, type: MissionTypeDoc, p: RowPatch, callDecision: string | undefined, actor: string, opts?: MissionWriteOptions): Partial<RowPatchResult> & { planWarnings?: PlanIssue[]; added?: string } {
     let closeResult: Partial<RowPatchResult> = {}
     let warnings: PlanIssue[] = []
+    let added: string | undefined
     // 1.3.7 row 92 (B5, spec B1 6 step 1): `replaces` goes with `add` (checked in addRow).
     const keys = Object.keys(p ?? {}).filter((k) => !["id", "add", "set", "status", "note", "acquire", "release", "retire", "decision", "knowledgeReason", "replaces"].includes(k))
     if (keys.length > 0) throw err("SCHEMA_INVALID", "unknown patch fields", { row: p?.id, fields: keys })
@@ -1024,7 +1036,12 @@ export class MissionStore {
     // Row 81 (1.2.6, MC-03): a patch-level decision overrides the call-level one for this patch only.
     if (p.decision !== undefined && typeof p.decision !== "string") throw err("SCHEMA_INVALID", "patch decision must be a decision id", { row: p.id, fields: ["decision"] })
     const decision = p.decision ?? callDecision
-    if (p.add) warnings = this.addRow(tx, m, type, p, decision, actor, opts)
+    // FX-8 (C77 F-3): an add's refusals (PV-02, PV-07..PV-09 read the row and its own deps) still refuse this patch
+    // alone; its warnings are dropped here and judged once by updateRows over the plan after every patch of the call.
+    if (p.add) {
+      this.addRow(tx, m, type, p, decision, actor, opts)
+      added = p.id
+    }
     if (p.set) warnings = [...warnings, ...this.setRow(tx, m, type, p.id, p.set, decision, actor, opts)]
     // Row 174 (C218 F146b-3): retire before the status move, so `{retire, status: "done"}` is judged without the draft.
     if (p.retire !== undefined) this.retireDeliverables(tx, m, p.id, p.retire, p.note, actor)
@@ -1032,7 +1049,9 @@ export class MissionStore {
     else if (p.note !== undefined && !p.add) this.setNote(tx, m, p.id, p.note, actor)
     for (const res of p.acquire ?? []) this.acquireLock(tx, m, p.id, res, actor)
     for (const res of p.release ?? []) this.releaseLock(tx, m, p.id, res, actor)
-    return warnings.length > 0 ? { ...closeResult, planWarnings: warnings } : closeResult
+    const out: Partial<RowPatchResult> & { planWarnings?: PlanIssue[]; added?: string } = warnings.length > 0 ? { ...closeResult, planWarnings: warnings } : { ...closeResult }
+    if (added !== undefined) out.added = added
+    return out
   }
 
   private addRow(tx: StoreTx, m: MissionDbRow, type: MissionTypeDoc, p: RowPatch, decision: string | undefined, actor: string, opts?: MissionWriteOptions): PlanIssue[] {
@@ -1237,6 +1256,9 @@ export class MissionStore {
    */
   private closeChecks(tx: StoreTx, m: MissionDbRow, rowId: string): RowClose {
     const close: RowClose = {}
+    // 1.3.7 FX-8 (C77 F-2): a gate row is the person's sign-off; it closes only on their answer. First, because no
+    // output or note stands in for it.
+    this.checkGateDecided(tx, m, rowId)
     if (this.host.outputGate?.() === true) this.checkOutputsVerified(tx, m, rowId, close)
     // Row 70 after row 66: OUTPUT_UNVERIFIED wins when both apply (a copy is made only by a verified render).
     this.checkDeliverablesInProject(tx, m, rowId, "done")
@@ -1249,6 +1271,35 @@ export class MissionStore {
     // about reading.
     this.checkKnowledgeConsulted(tx, m, rowId)
     return close
+  }
+
+  /**
+   * 1.3.7 FX-8 (C77 F-2; row 120 verification F-2): a row of kind `gate` moves to done only when a decision request
+   * that lists it in `blockingRows` was answered by the person (card, or chat with a verified quote per B8), whatever
+   * the option id, and no request naming it is still open (`gateUndecided`, decision-sync.ts). A controller or subagent
+   * answer never counts. Otherwise GATE_UNDECIDED. Rows planned before 1.3.7 (no `detail.plan` on their row-add event,
+   * the same back-compat line the B2 output gate draws) are not judged. RC-1 is untouched: chat never approves a mission.
+   */
+  private checkGateDecided(tx: MissionReader, m: MissionDbRow, rowId: string): void {
+    const row = this.rowDb(tx, m.id, rowId)
+    if (row.kind !== "gate") return
+    const add = tx.get<{ detail: string | null }>("SELECT detail FROM mission_event WHERE mission_id = ? AND row_id = ? AND verb = 'row-add' ORDER BY seq DESC LIMIT 1", [m.id, rowId])
+    let planned = false
+    try {
+      const d = add?.detail ? (JSON.parse(add.detail) as { plan?: unknown } | null) : null
+      planned = !!d && typeof d === "object" && d.plan != null
+    } catch {
+      planned = false
+    }
+    if (!planned) return
+    const why = gateUndecided(tx, m.id, rowId)
+    if (!why) return
+    const fix =
+      why.reason === "request-open"
+        ? `wait for the person's answer to ${why.requests.join(", ")} on the card (or link their chat words with via chat and quote), then retry done`
+        : `open a request with studio_mission_request_decision naming row ${rowId} in blockingRows, wait for the person's answer, then retry done`
+    const said = why.reason === "no-request" ? "no decision request names it in blockingRows" : why.reason === "request-open" ? `request ${why.requests.join(", ")} is still open` : `request ${why.requests.join(", ")} was not answered by the person after the plan's approval`
+    throw err("GATE_UNDECIDED", `gate row ${rowId} closes only on the person's answer: ${said}; ${fix}`, { mission: m.id, row: rowId, reason: why.reason, requests: why.requests, fix })
   }
 
   /**

@@ -332,6 +332,8 @@ export const DIAGRAM_FAIL_KINDS: ReadonlySet<DiagramDefectKind> = new Set([
   // Swarm 1.2.9 row 33 (AC-A10b, C10(d)): a connector that doubles back on itself, e.g. a via clamped at the figure edge
   // (GEOM_EDGE_DOUBLE_BACK), fails too; the Q1 sweep (410 renders) found 0 unintended flips (15 -> 16).
   "edgeDoublesBack",
+  // Swarm 1.3.7 FX-4 (C75, F119-1): two different connectors drawn as one line (GEOM_EDGE_SHARED) fail too (16 -> 17).
+  "edgeSharedRun",
 ])
 
 /**

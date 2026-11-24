@@ -359,6 +359,20 @@ describe("1.3.6 Mission Control types: back-compat with a 1.3.5 store and downgr
           { decision: "C1" },
         ),
       )
+      // 1.3.7 FX-10 (FX-8, C77 F-2): row 8 is planned under the 1.3.7 rules (added by this tree's store), so the gate
+      // closes only on the person's answer to a request that names it, given after the plan's approval
+      await tx(s, (t) =>
+        M.requestDecision(t, id, {
+          id: "D-2",
+          question: `Gate 8 of ${type} passed?`,
+          options: [
+            { id: "pass", label: "Gate passed", consequence: "Row 8 closes" },
+            { id: "hold", label: "Hold", consequence: "Row 8 stays open" },
+          ],
+          blockingRows: ["8"],
+        }),
+      )
+      await tx(s, (t) => M.answerDecision(t, id, "D-2", { option: "pass", by: "user", decisionId: "U3" }, PERSON))
       await tx(s, (t) => M.updateRows(t, id, [{ id: "8", status: "running" }]))
       await tx(s, (t) => M.updateRows(t, id, [{ id: "8", status: "done", note: "gate passed" }])) // 1.3.7: closed in a later job than its start (DONE_WITHOUT_START)
       await tx(s, (t) => M.updateRows(t, id, [{ id: "7", add: row("7", p.row7[0], p.row7[1]) }], { decision: "C1" }))
@@ -464,13 +478,28 @@ describe("1.3.6 Mission Control types: back-compat with a 1.3.5 store and downgr
           { id: "6", status: "running" },
         ]),
       )
-      // 1.3.7 (C54, row 116): closed in a later job than the start (DONE_WITHOUT_START); 1.3.5 accepts both shapes
+      // 1.3.7 FX-10 (FX-8, C77 F-2): gate row 6 was planned by this tree's store, so it closes only on the person's
+      // answer to a request that names it, given after the plan's approval (1.3.5 accepts the request and answer too)
       await tx(st, (t) =>
+        M.requestDecision(t, D2, {
+          id: "D-1",
+          question: "Design gate passed?",
+          options: [
+            { id: "pass", label: "Gate passed", consequence: "Row 6 closes" },
+            { id: "hold", label: "Hold", consequence: "Row 6 stays open" },
+          ],
+          blockingRows: ["6"],
+        }),
+      )
+      await tx(st, (t) => M.answerDecision(t, D2, "D-1", { option: "pass", by: "user", decisionId: "U2" }, PERSON))
+      // 1.3.7 (C54, row 116): closed in a later job than the start (DONE_WITHOUT_START); 1.3.5 accepts both shapes
+      const closed = await tx(st, (t) =>
         M.updateRows(t, D2, [
           { id: "4", status: "done", note: "unblocked and checked" },
           { id: "6", status: "done", note: "gate passed" },
         ]),
       )
+      expect(closed.results.map((r) => r.ok)).toEqual([true, true])
       await tx(st, (t) => M.recordDecision(t, D2, { id: "C2", by: "controller", date: "2026-11-20", text: `Downgrade check under ${label}` }))
       const done = await tx(st, (t) => M.setStatus(t, D2, "done"))
       expect([done.from, done.to]).toEqual(["running", "done"])

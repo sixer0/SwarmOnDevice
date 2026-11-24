@@ -135,9 +135,12 @@ describe("row 66 replay R7 through the new gate", () => {
     console.log(`[row66 replay] u3 row 2, call 3/3 (${last.time}): CLOSED ${JSON.stringify(last.result)}\n  row after: status ${last.rowAfter!.status}, awaitingHumanCheck ${JSON.stringify(last.rowAfter!.awaitingHumanCheck)}`)
   })
 
-  test("project 1 row 8: all eight calls are still refused, each with a cause an agent can act on", () => {
+  test("project 1 row 8: calls 1-2 (nothing checked yet) close on the write checks; 3-8 are still refused, each with a cause an agent can act on", () => {
     const c = of(P1, "8")
-    for (const o of c) {
+    // 1.3.7 FX-7 (C77, row 120 F-1): a revision nobody has rendered and checked closes on its write checks (output-gate
+    // C5); before, call 1 (nothing rendered) and call 2 (DOCX never verified) were refused with studio_render.
+    expect(c.slice(0, 2).map((o) => o.closed)).toEqual([true, true])
+    for (const o of c.slice(2)) {
       expect(o.closed).toBe(false)
       // Every listed output names at least one thing to do and one tool; no layout-witness demand is left.
       for (const out of outputsOf(o)) {
@@ -150,8 +153,6 @@ describe("row 66 replay R7 through the new gate", () => {
       expect((o.details!.fix as string[]).length).toBeGreaterThan(0)
       for (const d of o.details!.deliverables as Rec[]) expect(d.agentFixable).toBe(true)
     }
-    expect(outputsOf(c[0]!).map(kinds)).toEqual([["file-missing"]]) // nothing rendered
-    expect(outputsOf(c[1]!).map(kinds)).toEqual([["not-checked"]]) // DOCX never verified
     expect(outputsOf(c[2]!).map((o) => (o.missing as Rec[])[0])).toEqual([
       { kind: "lint-failed", rules: ["D01"], fix: "studio_edit" },
       { kind: "lint-failed", rules: ["D01"], fix: "studio_edit" },
@@ -162,6 +163,6 @@ describe("row 66 replay R7 through the new gate", () => {
       // The lint reports of that day carry no notRun list (not in the extract): the ids cannot be named here.
       for (const x of withFile) expect((x.missing as Rec[])[0]).toMatchObject({ kind: "lint-not-run", listed: false, fix: "studio_document_status" })
     }
-    for (const i of [0, 1, 2, 7]) console.log(`[row66 replay] project 1 row 8, call ${i + 1}/8 (${c[i]!.time}): REFUSED\n${dayIds(c[i]!.text!)}`)
+    for (const i of [2, 7]) console.log(`[row66 replay] project 1 row 8, call ${i + 1}/8 (${c[i]!.time}): REFUSED\n${dayIds(c[i]!.text!)}`)
   })
 })

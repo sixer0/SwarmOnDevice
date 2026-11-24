@@ -11,14 +11,18 @@ const ROOT = path.join(import.meta.dir, "..", "..")
 describe("SR-10: one sheet title-block input", () => {
   test("sr10_fallbacks_from_document_meta_never_invented", () => {
     expect(sheetTitleInput("2.1", { rev: "B", issueDate: "2026-11-24", classification: "TERBATAS", tier: "TERBIT" })).toEqual({
-      meta: { number: "2.1", revision: "B", date: "2026-11-24", classification: "TERBATAS" },
+      // FX-6: owner = org.shortName catalogue default, sheet = 1/1 (one stand-alone sheet)
+      meta: { owner: "GSP", number: "2.1", revision: "B", date: "2026-11-24", classification: "TERBATAS", sheet: "1/1" },
       tier: "TERBIT",
     })
     // blank or non-string values stay absent (the title block reports SHEET_FIELD_MISSING)
     expect(sheetTitleInput("3", { rev: " ", issueDate: 5, classification: null })).toEqual({
-      meta: { number: "3", revision: undefined, date: undefined, classification: undefined },
+      meta: { owner: "GSP", number: "3", revision: undefined, date: undefined, classification: undefined, sheet: "1/1" },
       tier: "NOTA",
     })
+    // FX-6: the template's org.shortName wins over the catalogue default; a blank one does not
+    expect(sheetTitleInput("3", {}, undefined, "ACME").meta.owner).toBe("ACME")
+    expect(sheetTitleInput("3", {}, undefined, "  ").meta.owner).toBe("GSP")
     expect(sheetTitleInput("4", undefined).tier).toBe("NOTA")
   })
 

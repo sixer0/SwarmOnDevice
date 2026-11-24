@@ -34,7 +34,10 @@ function variant(base: string, edit: (n1: J) => void): J {
 }
 const FIGS: Record<string, J> = {
   shadowed: FX.shadowed,
-  shadowed_hatched: variant("shadowed", (n) => (n.class = { ...n.class, accent: true })),
+  // Swarm 1.3.7 row FX-9 (C75/C78, F119-2): the hatched variant is secondary (an accent node is outline-only since FX-5);
+  // the accent variant runs the same shadow/paper/text checks with the 1.6x outline.
+  shadowed_hatched: variant("shadowed", (n) => (n.class = { ...n.class, secondary: true })),
+  shadowed_accent: variant("shadowed", (n) => (n.class = { ...n.class, accent: true })),
   shadowed_sub: variant("shadowed", (n) => (n.sub = "Rincian sintetis")),
   doubled: FX.doubled,
   doubled_sub: variant("doubled", (n) => (n.sub = "Rincian sintetis")),
@@ -88,7 +91,7 @@ function nodeRect(svg: string): El {
 const RUNS = WIDTHS.flatMap((w) => [false, true].map((auto) => [w, auto] as const))
 
 describe("shadowed: shadow behind a filled node (C75 item 3a)", () => {
-  for (const fig of ["shadowed", "shadowed_hatched", "shadowed_sub"]) {
+  for (const fig of ["shadowed", "shadowed_hatched", "shadowed_accent", "shadowed_sub"]) {
     for (const [W, auto] of RUNS) {
       test(`${fig} @${W} ${auto ? "auto" : "sync"}: shadow, then a paper interior, then hatch/outline/texts; no shadow ink inside the node`, async () => {
         const r = await render(fig, W, auto)
@@ -108,6 +111,10 @@ describe("shadowed: shadow behind a filled node (C75 item 3a)", () => {
         const hatch = svg.indexOf("datum-hatch-clip")
         const hatchAt = Math.max(hatch, svg.search(/<g\b[^>]*stroke[^>]*><line\b/))
         if (fig === "shadowed_hatched") expect(hatchAt > paper[0].at, "hatch after the paper").toBe(true)
+        if (fig === "shadowed_accent") {
+          expect(svg, "FX-9: accent node not hatched").not.toContain("data-hatch")
+          expect(Number(attr(node.el, "stroke-width")), "FX-9: accent outline 1.6x").toBeCloseTo(0.45 * 1.6, 2)
+        }
         const texts = textsIn(svg, nb)
         expect(texts.some((t) => t.tag), "tag drawn").toBe(true)
         for (const t of texts) expect(t.at > paper[0].at, `text ${t.s} after the paper`).toBe(true)

@@ -65,11 +65,16 @@ describe("row 84: one sample per entry kind (keySampleMarkup)", () => {
     expect(Number(/stroke-width="([\d.]+)"/.exec(accent)![1])).toBeGreaterThan(Number(/stroke-width="([\d.]+)"/.exec(data)![1]));
     expect(/stroke="(#[0-9A-Fa-f]{6})"/.exec(data)![1]).not.toBe(/stroke="(#[0-9A-Fa-f]{6})"/.exec(sync)![1]);
   });
-  test("box samples: 6 x 3 mm rect, hatch 135 for secondary, 45 for accent, none for external", () => {
+  test("box samples: 6 x 3 mm rect, hatch 135 for secondary, accent outline-only at 1.6x stroke (1.3.7 FX-5/FX-9, C75), none for external", () => {
     const sec = keySampleMarkup({ kind: "box", style: "secondary" });
     expect(sec).toContain('data-hatch="135"');
     expect(sec).toMatch(/<rect x="[\d.]+" y="[\d.]+" width="[\d.]+" height="[\d.]+" fill="none"/);
-    expect(keySampleMarkup({ kind: "box", style: "accent" })).toContain('data-hatch="45"');
+    // 1.3.7 FX-9 (C75/C78, F119-2): the "subjek utama" sample is the outline the accent node now is: no hatch, 0.72 mm (1.6 x 0.45).
+    const acc = keySampleMarkup({ kind: "box", style: "accent" });
+    expect(acc).not.toContain("data-hatch");
+    expect(acc).toMatch(/^<rect [^>]*fill="none"/);
+    expect(Number(/stroke-width="([\d.]+)"/.exec(acc)![1])).toBeCloseTo(0.45 * 1.6, 2);
+    expect(Number(/stroke-width="([\d.]+)"/.exec(acc)![1])).toBeGreaterThan(Number(/stroke-width="([\d.]+)"/.exec(sec.slice(sec.indexOf("<rect")))![1]));
     expect(keySampleMarkup({ kind: "box", style: "external" })).not.toContain("data-hatch");
   });
   test("glyph samples: printed mark glyph text; node symbol scaled library cell; unknown symbol and none draw nothing", () => {

@@ -34,6 +34,7 @@ const CHECK: Record<DiagramDefectKind, string> = {
   edgeAlongOutline: "GEOM_EDGE_ALONG", // Swarm 1.2.9 row 31 (AC-A09, N9-021: the Q1 sweep found 0 unintended flips)
   edgeOverHeader: "GEOM_EDGE_HEADER", // Swarm 1.2.9 row 32 (AC-A10a, N9-027: the Q1 sweep found 0 unintended flips)
   edgeDoublesBack: "GEOM_EDGE_DOUBLE_BACK", // Swarm 1.2.9 row 33 (AC-A10b, N9-032: the Q1 sweep found 0 unintended flips)
+  edgeSharedRun: "GEOM_EDGE_SHARED", // Swarm 1.3.7 FX-4 (C75, F119-1: two connectors drawn as one line)
 };
 
 const WHAT: Record<DiagramDefectKind, string> = {
@@ -55,6 +56,7 @@ const WHAT: Record<DiagramDefectKind, string> = {
   edgeAlongOutline: "garis menyusuri tepi simpul lain",
   edgeOverHeader: "garis melintasi teks judul kolam/lajur",
   edgeDoublesBack: "garis berbalik arah di tepi gambar",
+  edgeSharedRun: "dua konektor berbeda tersambung menjadi satu garis lurus",
 };
 
 const SUGGEST: Record<DiagramDefectKind, string> = {
@@ -84,6 +86,8 @@ const SUGGEST: Record<DiagramDefectKind, string> = {
   edgeOverHeader: "atur via agar garis lewat di luar pita judul kolam/lajur",
   // Swarm 1.2.9 row 33 (AC-A10b, N9-034): the clamped via must go, or the connector must leave by another side.
   edgeDoublesBack: "hapus via di tepi gambar atau pilih sisi lain",
+  // Swarm 1.3.7 FX-4 (C75): one of the two connectors must leave by another side or take its own lane.
+  edgeSharedRun: "pilih sisi lain untuk salah satu konektor (from_side/to_side, mis. bawah -> atas) atau ubah urutan simpul agar keduanya punya jalur sendiri",
 };
 
 /** Isu REPORT per jenis cacat tersisa, dengan contoh teks dan `suggest`. */

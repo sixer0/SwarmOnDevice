@@ -89,8 +89,10 @@ const NEXT: Record<string, string> = {
     "the row started in this same call: delegate the work now and close the row with done in a later call, after its output exists",
   OUTPUT_MISSING:
     "the row's output (rincian.path or rincian.documentId) does not exist or is empty: write it, then retry done; if the output changed, drop this row and add one with the right output (re-plan)",
+  // 1.3.7 FX-10 (FX-7 open point, C77): a render made without `row` records its project copy on the document's docKey
+  // row, not on the render row, so the render row's folder output looks unchanged.
   OUTPUT_STALE:
-    "the row's output was not changed after the row started (rincian.modifiedAt < rincian.startedAt, or no new revision): do the work, write the output, then retry done",
+    "the row's output was not changed after the row started (rincian.modifiedAt < rincian.startedAt, or no new revision): do the work, write the output, then retry done; when the output is rendered files, call studio_render with mission and row: <this row> (rincian.row), so the render and its project copy are recorded on this row, then retry done",
   ROW_REWRITE_REFUSED:
     "after approval a row is not rewritten: add a new row with replaces: <old id>, point dependents' deps at it, then drop the old row with a note (one call, with a decision)",
   DECISION_REQUEST_OVERLAP:
@@ -104,6 +106,11 @@ const NEXT: Record<string, string> = {
   CHAT_ANSWER_REFUSED:
     "copy the person's exact words from their message after the request opened into quote (root session only); approvals, issue letters, label checks and placements are answered by the person on the card; or withdraw the request with a reason",
   CHILDREN_OPEN: "close or drop every child in rincian.open (rowPatch children), then retry done",
+  // 1.3.7 FX-10 (FX-8 request, C77 F-2 / F-4): the two store codes of STORE_ERROR_CODES_FX8.
+  GATE_UNDECIDED:
+    "a gate row closes done only on the person's answer: open studio_mission_request_decision naming this row (rincian.row) in blockingRows, wait for the person's answer on the card, then retry done; a controller answer, a subagent answer or the plan's approval does not count",
+  SCOPE_OPEN:
+    "a scope request is already open (rincian.open): send the revised scope question with supersedes: [the ids in rincian.open] (they are withdrawn in the same call), or wait for the person's answer",
   OPEN_ITEM_CLOSED: "the item is already closed: read open items with studio_mission_get",
   // RC-13: exact text of the reconciliation.
   EXTENSION_CLOSED: "the extension is already closed or abandoned: read mission.extensions with studio_mission_get",
@@ -178,6 +185,10 @@ const NEXT_BY_REASON: Record<string, string> = {
   "OUTPUT_MISSING:document-foreign": "the document belongs to a mission this one does not own, link or descend from: name a document of this mission",
   "CHILDREN_OPEN:open": "children are still open",
   "CHILDREN_OPEN:all-dropped": "every child is dropped and none is done: drop this row too, with a note, instead of closing it done",
+  // 1.3.7 FX-10 (FX-8 GATE_UNDECIDED_REASONS).
+  "GATE_UNDECIDED:no-request": "no decision request names this row yet",
+  "GATE_UNDECIDED:request-open": "the request in rincian.requests is still open: wait for the person's answer on the card",
+  "GATE_UNDECIDED:not-answered-by-person": "no request naming this row (rincian.requests) was answered by the person after the plan's approval: ask again with a request that names the row",
 }
 
 const FALLBACK = "read the mission with studio_mission_get and fix what rincian names, then retry the same call"

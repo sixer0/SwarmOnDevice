@@ -273,6 +273,17 @@ function capacitySplitOf(err: unknown): unknown {
 }
 
 /**
+ * Swarm 1.3.7 row FX-9 (FX-6 request, C75/C78, F119-4): the template's `org.shortName` for the framed-sheet title block
+ * and register strip ("GSP · <nomor>", Bab 07 §7.4). Blank or absent = undefined, so `sheetTitleInput` falls back to the
+ * catalogue default, as the document register block does (`registerFieldValue("org")`). The export (`buildFigures`) and
+ * the preview (`figure-preview-figure.ts`) both use it, so WS-2 byte identity holds for any template.
+ */
+export function templateOrgShortName(tpl: Pick<ResolvedTemplate, "params"> | undefined): string | undefined {
+  const v = (tpl?.params as Record<string, unknown> | undefined)?.["org.shortName"];
+  return typeof v === "string" && v.trim() ? v.trim() : undefined;
+}
+
+/**
  * Swarm patch (row 124b, CP-35 / C69; ID p.13, p.41, p.67 Tabel 10.4): apparatus words a diagram
  * SVG draws itself, in the document language: caption label (GAMBAR / FIGURE) and key line (ID:
  * KUNCI with edge kinds by line pattern, as the HTML key row of row 123; EN: KEY as written).
@@ -333,7 +344,8 @@ export async function buildFigures(i: {
       // (judul > 25, text under the sheet floor, register overflow) takes the catch below: no file, a named job error.
       if (solo.sheet !== undefined) {
         // Row 123-D (SR-10): the title-block fallbacks come from the one shared helper the preview also uses.
-        const framed = framedSheetSvg(solo.sheet, r, sheetTitleInput(solo.id, i.snapshot.doc.meta, i.tier));
+        // Row FX-9 (FX-6 request): the template's org.shortName is the legal owner on the title block and strip.
+        const framed = framedSheetSvg(solo.sheet, r, sheetTitleInput(solo.id, i.snapshot.doc.meta, i.tier, templateOrgShortName(i.tpl)));
         for (const n of framed.notices) {
           extra.push({ checkId: n.code, status: n.level === "fail" ? "FAIL" : "REPORT", detail: `diagram ${current}: ${n.message}`, address: block.address ?? undefined });
         }

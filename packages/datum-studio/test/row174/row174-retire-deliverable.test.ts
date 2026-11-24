@@ -236,7 +236,8 @@ describe("row 174: a superseded draft no longer blocks the row (F146b-3)", () =>
     // 1.3.3 row 70 (MC-8): `other` was never rendered, so it has no project copy and needs-review is now refused (it
     // succeeded before); the row goes running -> done with a note, the output gate's refusal is unchanged.
     expect(code(await setRow("2", "running"))).toBe("OK")
-    expect(code(await setRow("2", "needs-review"))).toBe("DELIVERABLE_NOT_IN_PROJECT")
+    // 1.3.7 FX-7 (C77): no project copy is due before a render, so needs-review passes now; done is still refused below.
+    expect(code(await setRow("2", "needs-review"))).toBe("OK")
     const note = "checked: memo not rendered yet"
     const r = await call("studio_mission_update_row", { mission: M, rows: [{ id: "2", status: "done", note }] })
     quote("row 2 done, unverified current", { code: code(r), deliverables: r.error?.details?.deliverables })

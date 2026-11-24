@@ -119,7 +119,9 @@ describe("row 96: one sample per entry kind, inside the key band", () => {
       expect(Number(rect[1]) + sw).toBeCloseTo(KEY_SAMPLE_MM, 2);
       expect(Number(rect[2]) + sw).toBeCloseTo(3.0, 2);
     }
-    expect(boxes[0].inner).toContain('data-hatch="45"');
+    // 1.3.7 FX-9 (C75/C78, F119-2): the accent ("subjek utama") sample is outline-only, as the node: no hatch, 1.6x stroke.
+    expect(boxes[0].inner).not.toContain("data-hatch");
+    expect(Number(/stroke-width="([\d.]+)"/.exec(boxes[0].inner)![1])).toBeCloseTo(0.45 * 1.6, 2);
     expect(boxes[1].inner).toContain('data-hatch="135"');
     expect(boxes[2].inner).not.toContain("data-hatch");
   });
@@ -392,5 +394,7 @@ describe("row 96: the default key entries are the sampled automatic key (C37), s
     }
     expect(compared).toBeGreaterThanOrEqual(20);
     expect(sampled).toBeGreaterThan(0);
-  });
+    // 1.3.7 FX-9 (C78): explicit timeout, same loop and cause as row 69's "estimate equals build" (about 100 builds,
+    // 4.5-5.5 s under load; git HEAD and the current tree measure the same, so it is not FX-4's lint).
+  }, 30_000);
 });

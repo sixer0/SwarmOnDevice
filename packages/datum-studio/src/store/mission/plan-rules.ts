@@ -64,11 +64,22 @@ export const ROLE_WORD_FREE_KIND: RowKind = "review"
 
 /** PV-03: a `draft` row whose title matches is a figure row. */
 export const FIGURE_WORDS = /\b(figur|figure|gambar|diagram|flowchart|erd)\b/i
+/**
+ * FX-8 (C77 L-2): a `draft` row whose title also names the narrative ("narrative then figure per id", enterprise-mission
+ * section 3 S7) writes the narrative and its figure in the same child (skill D-4), so it is not a figure row for PV-03:
+ * there is no separate narrative row to pair it with. A title naming a figure only is judged as before.
+ */
+export const NARRATIVE_WORDS = /\b(narrative|narasi)\b/i
 /** PV-03: pair key = the first match, groups 1 and 2 lower-cased and joined ("Bab 13" -> "bab13", "F-3" -> "f3"). */
 export const PAIR_KEY = /\b(bab|chapter|fungsi|function|F)[\s-]?(\d+[a-z]?)\b/i
 
 /** B1: an option id that approves (`approve`, `approve-b`, `approve-full`, `approve-defaults`). */
 export const APPROVE_OPTION_RE = /^approve/
+/**
+ * FX-8 (C77 F-4): the option id that marks a decision request as the S0 scope question (enterprise-mission section 1:
+ * options `scope-accept` and `scope-revise`). One such request may be open per mission (SCOPE_OPEN).
+ */
+export const SCOPE_ACCEPT_OPTION = "scope-accept"
 /** B1: a topic-NULL request whose context starts with one of these is not an approval request (carrier requests). */
 export const APPROVAL_EXCLUDED_MARKS = ["doc_rev_issue ", "labels_verified "] as const
 

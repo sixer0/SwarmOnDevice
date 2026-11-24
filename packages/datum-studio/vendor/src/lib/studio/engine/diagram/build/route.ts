@@ -15,7 +15,7 @@ import { keepLinkRepeats } from "../core/svg"; // Swarm 1.2.9 row 26 (AC-A02, C1
 import { diagramFitNote, diagramFitQuiet, diagramFitRoute } from "../fit/state";
 import { nudgeRoutes, offRules, routeRulesOf } from "./lanesroute";
 import { activeElkRoutes } from "../elk/routes";
-import { edgeConflicts, ENTRY_COLLISION_MM } from "../fit/lint";
+import { edgeConflicts, ENTRY_COLLISION_MM, sharedRuns } from "../fit/lint";
 import { flowDirectionOf, flowRanks } from "../layout-a/flow";
 import { LONE_NODE_FAMILIES, tierKey, tierWidthMm } from "../layout-a/layered"; // Swarm 1.3.3 row 136
 import { isLabelBelow, labelBelowOutline } from "../fit/text";
@@ -150,18 +150,36 @@ function routePlacedEdges(s: StudioDiagramV1, sheet: Sheet): RoutedEdge[] {
  * pair (bottom of the upper node -> top of the lower node, as row 136) and kept when the crossings strictly drop, the
  * collinear runs do not rise and no route runs through its own ends. Figures without a crossing never enter this and
  * keep their bytes. Returns the side overrides to use, or undefined when none was kept.
+ * Swarm 1.3.7 FX-4 (C75): in the re-routing fit pass a figure with a shared run (two connectors drawn as one line) enters
+ * too, and a pair is also kept when the crossings stay and the shared runs drop (see the comment in the body).
  */
 function tierFacingSides(s: StudioDiagramV1, sheet: Sheet, first: RoutedEdge[]): Map<number, SidePair> | undefined {
   if (!LONE_NODE_FAMILIES.has(String(s.family))) return undefined;
   const edges = s.edges ?? [];
-  const score = (r: readonly RoutedEdge[]) => edgeConflicts(r.map((x) => x.points as Pt[]));
+  // Swarm 1.3.7 FX-4 (C75, F119-1): `shared` counts connector pairs drawn as one line (lint `sharedRuns`, kind
+  // edgeSharedRun). 12.3 at 166 mm: `core -> nvr` and `vms -> ops` took right/left sides into the same column gap and met
+  // end to end at (101.33, 147.64). A figure with such a pair enters as one with a crossing does; a pair is kept when the
+  // crossings drop (42d), or stay and the shared runs drop, and the collinear runs do not rise (the corpus draws both of
+  // them bottom -> top). A shared run the facing pairs cannot remove stays and the lint reports it.
+  // Shared runs are counted only in the re-routing fit pass (lanes nudged, `laneFix` in `routeWithSides`): before the
+  // nudge every run of a channel sits on one line, so a trial there cannot tell a shared run removed from collinear runs
+  // added (row162_elk_not_better: a trial kept on the first pass came out of the nudge with a 22 mm collinear run). The
+  // first render keeps its 42d behaviour and bytes.
+  const lanes = diagramFitRoute("edgeCollinear", "edgeCross");
+  const ends = edges.map((e) => [e.from, e.to] as const);
+  const box = [...sheet.nodes.values()];
+  const onNode = (p: Pt) => box.some((n) => p[0] >= n.x - 1.2 && p[0] <= n.x + n.w + 1.2 && p[1] >= n.y - 1.2 && p[1] <= n.y + n.h + 1.2);
+  const score = (r: readonly RoutedEdge[]) => {
+    const pts = r.map((x, j) => (edgeRouteOf(edges[j]) === "curved" ? [] : (x.points as Pt[])));
+    return { ...edgeConflicts(r.map((x) => x.points as Pt[])), shared: lanes ? sharedRuns(pts, ends, onNode).length : 0 };
+  };
   const through = (r: readonly RoutedEdge[]) => r.filter((x, j) => throughEnds(x.points as Pt[], nodeOf(sheet, edges[j].from), nodeOf(sheet, edges[j].to))).length;
   const throughFirst = through(first);
   let best = score(first);
-  if (best.cross === 0) return undefined;
+  if (best.cross === 0 && best.shared === 0) return undefined;
   const pre = new Map<number, SidePair>();
   edges.forEach((e, i) => {
-    if (best.cross === 0 || edgeRouteOf(e) || glued(e) || slotField(e, "from") !== undefined || slotField(e, "to") !== undefined) return;
+    if ((best.cross === 0 && best.shared === 0) || edgeRouteOf(e) || glued(e) || slotField(e, "from") !== undefined || slotField(e, "to") !== undefined) return;
     const a = nodeOf(sheet, e.from);
     const b = nodeOf(sheet, e.to);
     if (a.spec.shape === "bus" || b.spec.shape === "bus") return;
@@ -177,7 +195,12 @@ function tierFacingSides(s: StudioDiagramV1, sheet: Sheet, first: RoutedEdge[]):
       return; // a detour fails (DATUM-32) with this pair: keep the original sides
     }
     const t = score(trial);
-    if (t.cross >= best.cross || t.collinear > best.collinear) return;
+    // Row 42d: kept when the crossings strictly drop. FX-4 adds only: or the crossings stay and the shared runs drop.
+    // A shared run is never a reason to refuse a pair 42d keeps: refusing them (tried in FX-4) left a crossing in
+    // row162_elk_not_better and auto-fit then picked an attempt with a 22 mm collinear run. The lint reports any shared
+    // run that remains (GEOM_EDGE_SHARED).
+    if (t.cross > best.cross || t.collinear > best.collinear) return;
+    if (t.cross === best.cross && t.shared >= best.shared) return;
     if (through(trial) > throughFirst) return;
     pre.set(i, trialOver.get(i)!);
     best = t;

@@ -65,6 +65,11 @@ const LOOKED_UP: Record<string, string> = {
   "merge-check closing-chapters": "checks",
   "wait: false": "render",
   jobId: "render",
+  // 1.3.7 FX-7 (C77): section 8 renders name the render row (wrapper args, checked by "wait and jobId ..." below) and
+  // S10-2 checks each final file by its `fileId` (deliverables.ts FinalFileWire, checked below).
+  mission: "render",
+  row: "render",
+  fileId: "reply",
   children: "mcp-update-row",
   "{id, label, output}": "child-patch",
   '{id, status: "running"}': "child-patch",
@@ -308,6 +313,10 @@ describe("1.3.7 row 141 enterprise-mission names exist in code", () => {
 
     test("the close reply lists `finalFiles`", () => {
       expect(/\bfinalFiles\b/.test(mcpSource()) ? "reply field" : missing("reply field", "finalFiles")).toBe("reply field")
+    })
+
+    test("a `finalFiles` entry carries `fileId` (FX-7, L-4)", () => {
+      expect(read(STUDIO, "mcp-host", "mission", "deliverables.ts")).toMatch(/export type FinalFileWire = \{[^}]*\bfileId\?: string/)
     })
   })
 })

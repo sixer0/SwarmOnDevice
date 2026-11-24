@@ -259,6 +259,8 @@ function rowDeliverablesNotFinal(q: MissionReader, mission: string, rowId: strin
 //       counts as verified here. The row then closes with `awaitingHumanCheck` (the store writes the row field).
 //   C4  No layout witness is demanded: a verified file is not refused because no verified PRIMARY PDF / HTML exists,
 //       nor because figure pages have no witness image. Both are reported as information.
+//   C5  (1.3.7 FX-7, C77) No render is demanded either: a revision without any checked output closes on its write
+//       checks (`writeChecked`); the render and its project copy come at the render gates.
 //
 // The refusal lists only what an agent can act on, plus the facts row 67's detail builder turns into rule names and
 // page numbers (`lintNotRun`, `witness`, `awaitingHumanCheck`, `fileMissing`).
@@ -432,8 +434,8 @@ function fileOnDisk(storeRoot: string | null | undefined, relPath: unknown): boo
  */
 export function rowCloseGate(q: MissionReader, mission: string, rowId: string, workReportKind: string, facts: RowCloseFacts = {}): RowCloseGate {
   const docs = q
-    .all<{ id: string; mission_doc_key: string; revision_id: string; revision_no: number; lint_report: string | null }>(
-      `SELECT d.id, d.mission_doc_key, r.id AS revision_id, r.revision_no, r.lint_report
+    .all<{ id: string; mission_doc_key: string; revision_id: string; revision_no: number; lint_report: string | null; completeness: string; release_status: string }>(
+      `SELECT d.id, d.mission_doc_key, r.id AS revision_id, r.revision_no, r.lint_report, r.completeness, r.release_status
          FROM document d JOIN revision r ON r.document_id = d.id AND r.revision_no = d.current_revision_no
         WHERE d.mission_folder = ? AND d.archived = 0 AND (d.contract_kind IS NULL OR d.contract_kind <> ?)
           AND d.mission_doc_key LIKE 'row-%'
@@ -480,6 +482,9 @@ export function rowCloseGate(q: MissionReader, mission: string, rowId: string, w
       }
       outputs.push({ outputId: o.outputId, format: o.format, state: "unverified", reason, ...(checks ? { checks } : {}) })
     }
+    // C5 (1.3.7 FX-7, C77): renders belong to the render gates (S9-1, S10-1), so a revision nobody has rendered and
+    // checked yet is judged by its write checks; a render that was checked (any record) keeps C1-C4.
+    if (writeChecked(state, d)) outputs.length = 0
     const html = state.outputs.find((o) => o.role === "PRIMARY" && o.format === "HTML")
     const witness = html && facts.storeRoot ? readWitnessFacts(facts.storeRoot, html.outputId) : null
     if (outputs.length > 0) {
@@ -512,6 +517,16 @@ export function rowCloseGate(q: MissionReader, mission: string, rowId: string, w
     moreFigures: refused.length === 0 ? Math.max(0, all.length - ROW_CLOSE_FIGURES_MAX) : 0,
     notes: refused.length === 0 ? notes.slice(0, OUTPUT_GATE_LIST_MAX) : [],
   }
+}
+
+/**
+ * C5 (1.3.7 FX-7, decision C77 on row 120 F-1): the current revision exists and passed the write checks, and no output
+ * of it carries a verification record (only NOT_CHECKED outputs, such as the DOCX studio_write makes for its own
+ * read-back, or none). Write checks as the store keeps them: completeness COMPLETE (studio_write / import / edit) and
+ * no failed release lint (`release_status` FAIL). A render that was checked and failed keeps its refusal.
+ */
+function writeChecked(state: RevisionOutputState, rev: { completeness: string; release_status: string }): boolean {
+  return state.outputs.every((o) => o.reason === "NOT_CHECKED") && rev.completeness === "COMPLETE" && rev.release_status !== "FAIL"
 }
 
 // ── 1.3.7 row 55 (B2, SB1 4.1-4.4, RC-15, SEC R-12, OQ-9, OQ-12): done needs proof of work ─────────────────────────
@@ -690,6 +705,34 @@ function folderEvidence(projectDir: string | null, rowId: string, rel: string, s
   return { code: "OUTPUT_STALE", details: { row: rowId, path: rel, modifiedAt: newest, startedAt: startAt } }
 }
 
+/**
+ * 1.3.7 FX-7 (decision C77, row 120 F-1): a folder output is fresh when a render recorded for THIS row after `startAt`
+ * produced or reused files in it. The record is the project copy's (project-copy.ts `projectCopyAfterRender`, B9): it
+ * writes the row's `deliverables` (a host-only field no row patch sets) on every recorded render, a reused same-sha
+ * file included, and that write is a `row-change` event with `fields: ["deliverables"]`. A render of a revision already
+ * copied keeps the old file and its mtime, so file times alone cannot tell. At least one recorded latest item must
+ * lie under the folder and be a plain file there (lstat walk, no link). Reads only.
+ */
+function renderRecorded(q: MissionReader, m: EvidenceMission, rowId: string, folder: string, startAt: number): boolean {
+  const prefix = plainSegments(folder.replace(/\/$/, ""))
+  if (!m.projectDir || !isAbsolute(m.projectDir) || !prefix) return false
+  const recorded = q.get<{ x: number }>(
+    `SELECT 1 AS x FROM mission_event e WHERE e.mission_id = ? AND e.row_id = ? AND e.verb = 'row-change' AND e.time_created >= ?
+        AND EXISTS (SELECT 1 FROM json_each(e.detail, '$.fields') f WHERE f.value = 'deliverables') LIMIT 1`,
+    [m.id, rowId, startAt],
+  )
+  if (!recorded) return false
+  const raw = q.get<{ deliverables: string | null }>("SELECT deliverables FROM mission_row WHERE mission_id = ? AND row_id = ?", [m.id, rowId])?.deliverables ?? null
+  const items = parseJsonText(raw)
+  if (!Array.isArray(items)) return false
+  return items.some((it) => {
+    const parts = it && typeof it === "object" && (it as { latest?: unknown }).latest === true ? plainSegments(String((it as { path?: unknown }).path ?? "")) : null
+    if (!parts || parts.length <= prefix.length || !prefix.every((s, i) => parts[i] === s)) return false
+    const w = walk(m.projectDir!, parts)
+    return !("cause" in w) && w.st.isFile() && w.st.size > 0
+  })
+}
+
 /** The document a docKey or id target names for this mission, with the R-12 verdict. */
 function documentOf(q: MissionReader, mission: string, t: { kind: "docKey"; key: string } | { kind: "document"; id: string }): { documentId: string } | { cause: "document" | "document-foreign"; documentId: string } {
   if (t.kind === "docKey") {
@@ -766,7 +809,11 @@ export function rowOutputEvidence(q: MissionReader, m: EvidenceMission, row: Evi
   const captured = capturedStartRevisions(q, m.id, row.id)
   for (const t of targets) {
     const fail =
-      t.kind === "file" ? fileEvidence(m.projectDir, row.id, t.path, startAt) : t.kind === "folder" ? folderEvidence(m.projectDir, row.id, t.path, startAt) : documentEvidence(q, m.id, row.id, t, startAt, captured)
+      t.kind === "file"
+        ? fileEvidence(m.projectDir, row.id, t.path, startAt)
+        : t.kind === "folder"
+          ? renderRecorded(q, m, row.id, t.path, startAt) ? null : folderEvidence(m.projectDir, row.id, t.path, startAt)
+          : documentEvidence(q, m.id, row.id, t, startAt, captured)
     if (fail) return { ok: false, error: new StoreError(fail.code, EVIDENCE_MESSAGES[fail.code](fail.details), fail.details) }
   }
   return { ok: true, checked: targets.length, fastClose, ...flag }

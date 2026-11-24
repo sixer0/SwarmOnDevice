@@ -257,9 +257,12 @@ describe("row 136b: one verified/Final rule (guard on)", () => {
       // 1.3.3 row 70 (MC-8): rendered documents get their project copy; row 2's document was never rendered, so it has
       // none and needs-review is now refused for it (it succeeded before): that row goes running -> done with a note.
       for (const doc of docs) if (doc !== notRendered) await giveProjectCopy(store, doc)
+      // 1.3.7 FX-7 (C77): no copy is due before a render, so needs-review passes; done is still refused for the empty,
+      // never-rendered document (its write checks fail), so "refused iff not Final" holds here.
       if (rowId === "2") {
         expect(code(await setRow(rowId, "running"))).toBe("OK")
-        expect(code(await setRow(rowId, "needs-review"))).toBe("DELIVERABLE_NOT_IN_PROJECT")
+        expect(code(await setRow(rowId, "needs-review"))).toBe("OK")
+        writeRowOutput(PROJECT, M, rowId)
       } else await toReview(rowId)
       const r = rowId === "2" ? await call("studio_mission_update_row", { mission: M, rows: [{ id: rowId, status: "done", note: "checked: render not made yet" }] }) : await setRow(rowId, "done")
       const refused = new Set(r.ok === false ? (r.error.details.deliverables as S[]).map((x) => x.documentId) : [])

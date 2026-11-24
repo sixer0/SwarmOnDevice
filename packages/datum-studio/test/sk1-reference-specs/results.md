@@ -14,8 +14,8 @@
 | 3_poe_budget | layered | full | preview | BUILT 166 mm; defects []; notices [D09, D11, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
 | 4_security_riser | topology | text | document | BUILT 128 mm; defects [LABEL_NUMBERED]; notices [AUTO_FIT, EDGE_LANES, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
 | 4_security_riser | topology | text | preview | BUILT 128 mm; defects [LABEL_NUMBERED]; notices [AUTO_FIT, D09, EDGE_LANES, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
-| 4_security_riser | topology | full | document | BUILT 166 mm; defects [GEOM_EDGE_ALONG, LABEL_NUMBERED]; notices [AUTO_FIT, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
-| 4_security_riser | topology | full | preview | BUILT 166 mm; defects [GEOM_EDGE_ALONG, LABEL_NUMBERED]; notices [AUTO_FIT, D09, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
+| 4_security_riser | topology | full | document | BUILT 166 mm; defects [GEOM_EDGE_ALONG, GEOM_EDGE_SHARED, LABEL_NUMBERED]; notices [AUTO_FIT, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
+| 4_security_riser | topology | full | preview | BUILT 166 mm; defects [GEOM_EDGE_ALONG, GEOM_EDGE_SHARED, LABEL_NUMBERED]; notices [AUTO_FIT, D09, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
 | 5_c4_container | layered | text | document | BUILT 128 mm; defects [GEOM_EDGE_HEADER]; notices [AUTO_FIT, DATUM-40, LABEL_LEADER, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
 | 5_c4_container | layered | text | preview | BUILT 128 mm; defects [GEOM_EDGE_HEADER]; notices [AUTO_FIT, D09, D11, DATUM-40, LABEL_LEADER, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
 | 5_c4_container | layered | full | document | BUILT 166 mm; defects [GEOM_EDGE_HEADER]; notices [AUTO_FIT, DATUM-40, LABEL_LEADER, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |

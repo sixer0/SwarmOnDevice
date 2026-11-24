@@ -236,7 +236,9 @@ describe("R3/R4: large layered figure", () => {
     expect(r.svg).toContain("◇");
     for (const mark of ["■", "◈"]) expect(r.svg).not.toContain(mark);
     // Row 165C (F113-9): an outline on the sheet edge is drawn half a stroke (0.23 mm) inside; its placed x is 0.
-    const placed = (v: number) => (Math.abs(v - 0.23) < 0.006 ? 0 : v);
+    // Swarm 1.3.7 row FX-9 (C75/C78): the accent node's outline is 0.72 mm since FX-5, so on the edge it is drawn half of
+    // that (0.36 mm) inside; its placed x is 0 as well.
+    const placed = (v: number) => (Math.abs(v - 0.23) < 0.006 || Math.abs(v - 0.36) < 0.006 ? 0 : v); // 0.36 = 0.72 / 2 (core/svg.ts ACCENT_NODE_STROKE_MM)
     for (const b of nodeBoxes(r.svg)) {
       // the SVG prints 2 decimals: on the lattice within the print rounding (0.005 mm)
       expect(Math.abs(placed(b.x) - Math.round(placed(b.x) / core.LATTICE_X) * core.LATTICE_X)).toBeLessThan(0.006);

@@ -176,6 +176,15 @@ describe("row 101 B2: studio_mission_update_row refuses done without start or ou
     expect(r.text).toContain("refused 46 DONE_WITHOUT_START")
     expect(r.text).toContain("next (row 46): ")
     expect(rowOf(m, "46").status).toBe("running")
+    // 1.3.7 FX-10 (FX-8, C77 F-2): a gate row closes only on the person's answer to a request naming it, after the
+    // plan's approval. Without one the later done is refused GATE_UNDECIDED no-request.
+    const undecided = await updateRow(m, [{ id: "46", status: "done", note: "verified" }])
+    expect(undecided.sc).toMatchObject({ code: "GATE_UNDECIDED", error: { details: { row: "46", reason: "no-request" } } })
+    expect(undecided.sc.next).toStartWith("rincian.reason no-request: ")
+    expect(undecided.sc.next).toContain("studio_mission_request_decision naming this row (rincian.row) in blockingRows")
+    expect(rowOf(m, "46").status).toBe("running")
+    await tx((t) => M.requestDecision(t, m, { id: "D-1", question: "Gate 46 passed?", options: ["pass", "hold"].map((o) => ({ id: o, label: o, consequence: `choose ${o}` })), blockingRows: ["46"] } as never))
+    await answer(m, "D-1", "pass", "U1")
     // a later call closes it (a gate row is exempt from the output check)
     expect((await updateRow(m, [{ id: "46", status: "done", note: "verified" }])).sc.results[0]).toMatchObject({ ok: true })
   })

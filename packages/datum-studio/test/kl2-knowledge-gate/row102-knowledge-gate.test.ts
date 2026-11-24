@@ -166,7 +166,9 @@ describe("row 102: order in the done gate", () => {
     await mission(guarded, id, ["1"])
     await guarded.transaction(async (t) => {
       guarded.missions.setRowKnowledge(t, id, "1", KNOWLEDGE)
-      seedDocument(t, { mission: id, docKey: "row-1-laporan" })
+      const d = seedDocument(t, { mission: id, docKey: "row-1-laporan" })
+      // 1.3.7 FX-7 (C77): an unrendered revision passes on its write checks; a failed release lint keeps it refused.
+      t.run("UPDATE revision SET release_status = 'FAIL' WHERE id = ?", [d.revisionId])
     })
     await refused(guarded.transaction(async (t) => guarded.missions.updateRows(t, id, [{ id: "1", status: "done", note: "x" }])), "OUTPUT_UNVERIFIED")
   })

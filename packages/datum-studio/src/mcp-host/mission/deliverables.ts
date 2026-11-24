@@ -232,6 +232,11 @@ export type FinalFileWire = {
   revisionNo: number
   path: string
   absolutePath: string
+  /**
+   * 1.3.7 FX-7 (row 120 L-4): the Studio output the copy was made from (render `outputs[].id`), the `fileId`
+   * studio_file_verify takes; present when the copy is of the current revision and its sha256 matches that output.
+   */
+  fileId?: string
 }
 
 const FINAL_FORMATS: ReadonlyArray<FinalFileWire["format"]> = ["PDF", "DOCX", "HTML"]
@@ -248,7 +253,9 @@ export function finalFilesOf(list: readonly DeliverableWire[]): FinalFileWire[] 
       // Row 123-D (SEC-4): a copy changed by hand is not Studio's final file.
       const f = (d.projectFiles ?? []).find((p) => p.format === format && p.latest && p.present && p.changed !== true && typeof p.absolutePath === "string")
       if (!f?.absolutePath) return []
-      return [{ documentId: d.documentId, docNumber: d.docNumber, format, docRev: f.docRev ?? d.docRev, revisionNo: f.revisionNo ?? d.revisionNo, path: f.path, absolutePath: f.absolutePath }]
+      const revisionNo = f.revisionNo ?? d.revisionNo
+      const out = revisionNo === d.revisionNo ? d.outputs.find((o) => o.role === "PRIMARY" && o.format === format && o.sha256 === f.sha256) : undefined
+      return [{ documentId: d.documentId, docNumber: d.docNumber, format, docRev: f.docRev ?? d.docRev, revisionNo, path: f.path, absolutePath: f.absolutePath, ...(out ? { fileId: out.fileId } : {}) }]
     }),
   )
 }

@@ -66,15 +66,18 @@ for (const size of ["A3", "A1"] as SheetSize[]) {
       }
       expect(t.some((x) => x.role === "block-label" && x.text === "KERTAS")).toBe(true);
       expect(t.some((x) => x.role === "block-value" && x.text === `${size} lanskap`)).toBe(true);
+      // FX-6 (C75, F119-4): the strip is the register block DATUM of Bab 07 §7.4 / Gambar 7.1, in Indonesian:
+      // `<pemilik> · <nomor>`, `REV <huruf> · <tanggal>`, `LEMBAR n DARI N`, classification (no English labels).
       const strip = t.filter((x) => x.role === "strip-label").map((x) => x.text);
-      expect(strip).toEqual(["OWNER", "TITLE", "DWG NO.", "REV", "SHEET", "SCALE", "CLASS"]);
+      expect(strip).toEqual(["·", "REV", "·", "LEMBAR"]);
+      expect(tb.svg).not.toMatch(/>(OWNER|TITLE|DWG NO\.|SHEET|SCALE|CLASS)</);
+      expect(tb.stripCells.map((c) => c.field)).toEqual(["owner", "nomor", "revisi", "tanggal", "sheet", "klasifikasi"]);
       for (const [f, v] of [
         ["owner", "PT GSP"],
-        ["judul", FULL.judul],
         ["nomor", FULL.nomor],
         ["revisi", FULL.revisi],
-        ["sheet", "1/6"],
-        ["skala", FULL.skala],
+        ["tanggal", FULL.tanggal],
+        ["sheet", "1 DARI 6"],
         ["klasifikasi", FULL.klasifikasi],
       ]) {
         expect(t.some((x) => x.role === "strip-value" && x.field === f && x.text === v)).toBe(true);
@@ -136,7 +139,7 @@ describe("row 90: missing fields are blank, never invented", () => {
     expect(t.some((x) => x.role === "block-label" && x.field === "pemeriksa")).toBe(true);
     expect(t.some((x) => x.role.endsWith("value") && (x.field === "pemeriksa" || x.field === "skala"))).toBe(false);
     expect(tb.blockCells.find((c) => c.field === "pemeriksa")).toMatchObject({ value: "", source: "missing" });
-    expect(tb.stripCells.find((c) => c.field === "skala")).toMatchObject({ value: "", source: "missing" });
+    expect(tb.blockCells.find((c) => c.field === "skala")).toMatchObject({ value: "", source: "missing" });
     expect(tb.notices.map((n) => [n.code, n.field, n.level, n.pointer])).toEqual([
       [SHEET_FIELD_MISSING, "skala", "notice", "/sheet/titleBlock/skala"],
       [SHEET_FIELD_MISSING, "pemeriksa", "notice", "/sheet/titleBlock/pemeriksa"],
@@ -207,16 +210,15 @@ describe("row 90: Judul length rule (OQ-6, manual p.102)", () => {
 
 describe("row 90: long values and escaping", () => {
   const sheet = buildSheetFrame("A3");
-  test("a long revision wraps to two lines in its strip cell", () => {
+  test("a longer revision still prints on the register line, in full", () => {
     const tb = buildTitleBlock(sheet, { titleBlock: { ...FULL, revisi: "Rev A 14 November 2026" }, meta: META });
     const rev = texts(tb.svg).filter((x) => x.role === "strip-value" && x.field === "revisi");
-    expect(rev.length).toBe(2);
-    expect(rev.map((x) => x.text).join(" ")).toBe("Rev A 14 November 2026");
+    expect(rev.map((x) => x.text)).toEqual(["Rev A 14 November 2026"]);
   });
-  test("a value that cannot fit two lines is refused, not truncated", () => {
+  test("a register segment that does not fit its slot is refused, not truncated", () => {
     expect(() =>
-      buildTitleBlock(sheet, { titleBlock: { ...FULL, revisi: "Revisi-A-empat-belas-November-2026" }, meta: META }),
-    ).toThrow(/tidak muat dua baris/);
+      buildTitleBlock(sheet, { titleBlock: { ...FULL, revisi: "Revisi-A-empat-belas-November-2026-dan-catatan-panjang" }, meta: META }),
+    ).toThrow(/tidak muat di strip judul/);
   });
   test("a 64-character field widens the block within 180 mm", () => {
     const tb = buildTitleBlock(sheet, { titleBlock: { ...FULL, pemeriksa: "P".repeat(30) + " " + "Q".repeat(33) }, meta: META });

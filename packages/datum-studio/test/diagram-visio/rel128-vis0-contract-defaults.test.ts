@@ -776,12 +776,22 @@ const CHAR_ST6_INTENT: Record<string, [string, string]> = {
  */
 const R137_KEY = "1.3.7 rows 86/87/96/142 key and band bytes; KEY_LAYOUT notice (row 69, spec F 2.8)"
 const R137_D40 = "1.3.7 rows 86/87/96/142 key and band bytes; DATUM-40 notice (row 89, OQ-5)"
+/**
+ * Swarm 1.3.7 rows FX-5 and FX-9 (INTENT, C75/C78, F119-2; moved in FX-9 with REL128_VIS0_CHAR_PRINT=1). The six keys
+ * below carry an accent (subject) node. Their bytes move by the accent paint only: the 45 degree hatch group and the
+ * text-ground rects are gone, the outline is 0.72 mm (was 0.45), the "subjek utama" key sample is the same outline,
+ * and the subject label prints at weight 600 (FX-9). FX-9 checked this by an A/B against HEAD core/svg.ts and
+ * core/key-sample.ts in a scratch copy: every changed element of the 12 renders (6 keys, sync and auto) is one of
+ * those, and the HEAD-paint hashes equal the earlier table values. Row FX-4 (C75/C78, F119-1) adds GEOM_EDGE_SHARED:REPORT
+ * to both row162 verdicts. Its drawn routes are unchanged; the new lint reports a real shared run.
+ */
+const R137_FX = "1.3.7 FX-5/FX-9 accent outline, no hatch, subject label 600 (C75/C78, F119-2)"
 const CHAR_137_INTENT: Record<string, [string, string]> = {
-  "engine-rev-a/svg/fixtures/case04.studio.json#": [R137_KEY, "7d1a2c4e39c2f15c ea8f7d397f16783f 7d1a2c4e39c2f15c ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[R2]"],
-  "engine-rev-a/svg/fixtures/case04_v2.studio.json#": [R137_KEY, "b1bf4b5ce8a868c4 ea8f7d397f16783f b1bf4b5ce8a868c4 ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[R2]"],
-  "engine-rev-a/svg/fixtures/case05_diagram_block.json#/spec": [R137_KEY, "ec73f112033c552c ea8f7d397f16783f ec73f112033c552c ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[R2]"],
+  "engine-rev-a/svg/fixtures/case04.studio.json#": [`${R137_KEY}; ${R137_FX}`, "65af712e6f025a35 ea8f7d397f16783f 65af712e6f025a35 ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[R2]"],
+  "engine-rev-a/svg/fixtures/case04_v2.studio.json#": [`${R137_KEY}; ${R137_FX}`, "42d957af07dd70a0 ea8f7d397f16783f 42d957af07dd70a0 ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[R2]"],
+  "engine-rev-a/svg/fixtures/case05_diagram_block.json#/spec": [`${R137_KEY}; ${R137_FX}`, "36f87046c76a6295 ea8f7d397f16783f 36f87046c76a6295 ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[R2]"],
   "fixtures/syn127/f6_fan_in_specs.json#/specs/7/spec": [R137_D40, "a4e5e019f4263fae 411292684f467f10 a4e5e019f4263fae 411292684f467f10 | V[DATUM-40:REPORT] I[] G[DATUM-40:REPORT] E[] | V[DATUM-40:REPORT] I[] G[DATUM-40:REPORT] E[R1]"],
-  "fixtures/syn127/t06_diagram_six_colours.json#/spec": [R137_KEY, "5c50b0eaa42c48c4 040d8eecc5f22fb1 5c50b0eaa42c48c4 040d8eecc5f22fb1 | V[] I[] G[KEY_LAYOUT:REPORT] E[] | V[] I[] G[KEY_LAYOUT:REPORT] E[R2]"],
+  "fixtures/syn127/t06_diagram_six_colours.json#/spec": [`${R137_KEY}; ${R137_FX}`, "24fe652719c33ba2 040d8eecc5f22fb1 24fe652719c33ba2 040d8eecc5f22fb1 | V[] I[] G[KEY_LAYOUT:REPORT] E[] | V[] I[] G[KEY_LAYOUT:REPORT] E[R2]"],
   "fixtures/syn127/t11_flow_inline_v2.json#/block/spec": [R137_D40, "9fe62c858f6e1d0b 411292684f467f10 9fe62c858f6e1d0b 411292684f467f10 | V[DATUM-40:REPORT] I[] G[DATUM-40:REPORT,FLOW_SERIALISED:REPORT,GEOM_ARROW_TANGENT:REPORT] E[] | V[DATUM-40:REPORT] I[] G[DATUM-40:REPORT,FLOW_SERIALISED:REPORT,GEOM_ARROW_TANGENT:REPORT] E[R1]"],
   "fixtures/syn127/t12_standalone_key_source.json#/block/spec": ["1.3.7 rows 86/87/96/142 key and band bytes; verdicts unchanged", "eb691f76018b1092 411292684f467f10 eb691f76018b1092 411292684f467f10 | V[] I[] G[] E[] | V[] I[] G[] E[R1]"],
   "fixtures/syn128/hna_flow_v2.json#/block/spec": [R137_D40, "cf7556303834c051 411292684f467f10 cf7556303834c051 411292684f467f10 | V[DATUM-40:REPORT] I[] G[AUTO_FIT:REPORT,DATUM-40:REPORT,GEOM_ARROW_TANGENT:REPORT,LABEL_MOVED:REPORT] E[] | V[DATUM-40:REPORT] I[] G[AUTO_FIT:REPORT,DATUM-40:REPORT,GEOM_ARROW_TANGENT:REPORT,LABEL_MOVED:REPORT] E[R1]"],
@@ -792,11 +802,11 @@ const CHAR_137_INTENT: Record<string, [string, string]> = {
   // exactly as R137_KEY (key/band bytes + KEY_LAYOUT). Row 42d (C45) adds, on the sync path only: one crossing fewer
   // (2 -> 1, same 166 x 190.5 mm; the GEOM_EDGE_CROSS verdict stays) and an EDGE_LANES note for the lanes drawn. The
   // auto path keeps ELK (R3/R4), so its bytes move by the key rows only.
-  "engine-rev-a/svg/fixtures/row162_large_layered.json#": [`${R137_KEY}; row 42d facing sides (1 crossing fewer, sync)`, "5dc9c8a3d9e70777 ea8f7d397f16783f d24e79a324319b30 ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,GEOM_EDGE_COLLINEAR:REPORT,GEOM_EDGE_CROSS:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT,NODE_ORDER:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,ELK_LAYOUT:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT] E[R3/R4]"],
+  "engine-rev-a/svg/fixtures/row162_large_layered.json#": [`${R137_KEY}; row 42d facing sides (1 crossing fewer, sync); ${R137_FX}; FX-4 GEOM_EDGE_SHARED report`, "6a2b7c79cad23cf9 ea8f7d397f16783f 7dc54925350e9efe ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,GEOM_EDGE_COLLINEAR:REPORT,GEOM_EDGE_CROSS:REPORT,GEOM_EDGE_SHARED:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT,NODE_ORDER:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,ELK_LAYOUT:REPORT,GEOM_EDGE_SHARED:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT] E[R3/R4]"],
   // 1.3.7 FX-3 (C63, value measured in FX-2): row 42d draws row162_elk_not_better with no crossing or collinear run
   // (an improvement; R4 -> R2); the key rows move the bytes as R137_KEY. FX-3 runs the discarded first routing and the
   // 42d trials quiet, so only the routes drawn leave an EDGE_LANES note (one, not four).
-  "engine-rev-a/svg/fixtures/row162_elk_not_better.json#": [`${R137_KEY}; row 42d facing sides (R4 -> R2, no crossing)`, "1071117ade5d9eeb ea8f7d397f16783f 1071117ade5d9eeb ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT,NODE_ORDER:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT,NODE_ORDER:REPORT] E[R2]"],
+  "engine-rev-a/svg/fixtures/row162_elk_not_better.json#": [`${R137_KEY}; row 42d facing sides (R4 -> R2, no crossing); ${R137_FX}; FX-4 GEOM_EDGE_SHARED report`, "90e35e3f78e6dc80 ea8f7d397f16783f 90e35e3f78e6dc80 ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,GEOM_EDGE_SHARED:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT,NODE_ORDER:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,GEOM_EDGE_SHARED:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT,NODE_ORDER:REPORT] E[R2]"],
 }
 describe("char", () => {
   let corpus: CharEntry[] = []

@@ -106,10 +106,14 @@ describe("WS-1: framed A3/A1 sheet on the stand-alone export (F9)", () => {
     expect(out).not.toContain('data-sheet="register"')
     const t = textOf(out)
     for (const v of ["JUDUL", "Lapis alir pos", "A-01", "tanpa skala", "INTERNAL", "GAMBAR 2.1", "Arus data mengalir", "SUMBER", "KETERANGAN"]) expect(t).toContain(v)
-    // every title-block field was given: no SHEET_FIELD_MISSING for the eight fields (owner/sheet stay notices)
+    // every title-block field was given: no SHEET_FIELD_MISSING for the eight fields; FX-6: owner and sheet now have
+    // their fallbacks (org.shortName, 1/1), so the register strip reads "GSP · A-01 ... LEMBAR 1 DARI 1" in Indonesian
     const missing = (r.extra as Rec[]).filter((x) => x.checkId === "SHEET_FIELD_MISSING")
     for (const m of missing) expect(m.status).toBe("REPORT")
     expect(missing.every((m) => /OWNER|SHEET|owner|sheet|lembar|pemilik/i.test(m.detail))).toBe(true)
+    expect(missing.filter((m) => /'(owner|sheet)'/.test(m.detail))).toEqual([])
+    for (const v of ["GSP", "LEMBAR", "1 DARI 1", "TANGGAL TERBIT"]) expect(t).toContain(v)
+    for (const v of [">OWNER<", ">SHEET<", ">DWG NO.<", ">TITLE<", ">SCALE<", ">CLASS<"]) expect(out).not.toContain(v)
     // the page figure is still the plain page SVG
     expect(entry.svg).not.toContain("data-sheet")
   })

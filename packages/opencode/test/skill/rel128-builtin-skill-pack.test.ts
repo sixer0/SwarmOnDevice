@@ -545,9 +545,10 @@ describe("swarm-whats-new", () => {
 
   // 1.3.7 row 123-E (senior SR-12, owner rule: size gates may be raised when the growth is explained): 16 -> 17 KiB for
   // the agent-facing 1.3.7 lines (U9 key notice, framed sheets, PAGE_NEAR_EMPTY, merge check); follows check-whats-new.ts.
-  test("text: built-in shape, at most 17 KB, one section per version newest first, nothing classified", () => {
+  // 1.3.7 FX-10 (C80, C81; same owner rule): 17 -> 18 KiB for the C75/C77 agent-facing lines; follows check-whats-new.ts.
+  test("text: built-in shape, at most 18 KB, one section per version newest first, nothing classified", () => {
     expectBuiltinShape(text)
-    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(17 * 1024)
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(18 * 1024)
     const at = VERSIONS.map((version) => text.indexOf(`\n## ${version}`))
     for (const [index, position] of at.entries()) expect(position > 0 ? VERSIONS[index] : `missing ${VERSIONS[index]}`).toBe(VERSIONS[index]!)
     expect(at).toEqual([...at].sort((a, b) => a - b))

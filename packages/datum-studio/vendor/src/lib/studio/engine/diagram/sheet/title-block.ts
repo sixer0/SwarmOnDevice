@@ -3,8 +3,12 @@
  * strip and the title block of a framed A3 or A1 sheet. Standalone export only, like the frame of row 73.
  *
  * Two parts, both at the bottom of the inner frame:
- * - the title strip: one row across the full frame width (prior art bingkai_lembar.py, TITLE_H 11 mm), cells
- *   OWNER | TITLE | DWG NO. | REV | SHEET | SCALE | CLASS (the ISO 7200 identification row);
+ * - the title strip: one row across the full frame width (prior art bingkai_lembar.py, TITLE_H 11 mm). Since 1.3.7
+ *   row FX-6 (C75, F119-4) it is the register block DATUM that the owner's standard puts as the foot of the sheet
+ *   under the title block (Panduan Diagram Bab 07 §7.4 "Register block DATUM menjadi kaki lembar di bawah blok
+ *   judul", drawn in Gambar 7.1): `<pemilik> · <nomor gambar>`, `REV <huruf> · <tanggal>`, `LEMBAR n DARI N`, and the
+ *   classification at the right in seal colour, top rule seal 0.35 mm, one mono line. It replaced the English
+ *   OWNER | TITLE | DWG NO. | REV | SHEET | SCALE | CLASS cells; judul and skala stay in the title block;
  * - the title block: a box of labelled rows on the right, standing on the strip (owner sample Gambar 21.5: label
  *   column in small capitals ink400, value column ink900, hairline rules between rows). Its rows are KERTAS
  *   (derived from `sheet.size`) and then the fields of the template parameter `sheet.titleBlock.fields`
@@ -22,6 +26,7 @@
  */
 import type { DiagramFramedSheetTitleBlock } from "../../../contract";
 import type { StudioTier } from "../../../contract/enums";
+import { PARAMS_COLOR_TYPE } from "../../../params/color-type";
 import { PARAMS_FIGURE } from "../../../params/figure";
 import { DiagramDefect } from "../core/defect";
 import { pyFixed } from "../core/pyfmt";
@@ -47,12 +52,15 @@ export const TITLE_FIELD_KEYS: readonly TitleFieldKey[] = Object.freeze([
   "klasifikasi",
 ]);
 
-/** Printed label of each field in the title block (OQ-6: "JUDUL", a noun phrase, not "judul satu kalimat"). */
+/**
+ * Printed label of each field in the title block (OQ-6: "JUDUL", a noun phrase, not "judul satu kalimat"). The names
+ * are the field names of Bab 07 Tabel 7.3 (FX-6: "Tanggal terbit", as in Gambar 7.1 TANGGAL TERBIT).
+ */
 export const TITLE_FIELD_LABEL: Readonly<Record<TitleFieldKey, string>> = Object.freeze({
   judul: "JUDUL",
   nomor: "NOMOR GAMBAR",
   revisi: "REVISI",
-  tanggal: "TANGGAL",
+  tanggal: "TANGGAL TERBIT",
   skala: "SKALA",
   pembuat: "PEMBUAT",
   pemeriksa: "PEMERIKSA",
@@ -81,17 +89,20 @@ const META_FALLBACK: Partial<Record<TitleFieldKey, keyof TitleBlockMeta>> = {
   klasifikasi: "classification",
 };
 
-/** Strip cells: label, source field and width share (prior art bingkai_lembar.py). */
 type StripField = TitleFieldKey | "owner" | "sheet";
-const STRIP_CELLS: readonly { label: string; field: StripField; share: number }[] = Object.freeze([
-  { label: "OWNER", field: "owner", share: 0.1 },
-  { label: "TITLE", field: "judul", share: 0.4 },
-  { label: "DWG NO.", field: "nomor", share: 0.18 },
-  { label: "REV", field: "revisi", share: 0.06 },
-  { label: "SHEET", field: "sheet", share: 0.08 },
-  { label: "SCALE", field: "skala", share: 0.07 },
-  { label: "CLASS", field: "klasifikasi", share: 0.11 },
-]);
+/**
+ * Register block DATUM in the strip (Bab 07 §7.4, Gambar 7.1): three segments from the left, at the shares of the
+ * Gambar 7.1 generator (x 0, 44, 88 of 166 mm), each a run of label (ink400) and value (ink900, 600) on one mono line;
+ * the classification ends at the right edge in seal colour. `REG_LABEL` is the printed prefix of each segment.
+ */
+const REG_SEGMENT_SHARE = Object.freeze([0, 44 / 166, 88 / 166]);
+export const REG_LABEL = Object.freeze({ rev: "REV", lembar: "LEMBAR", sep: "·", of: "DARI" });
+/** Mono advance in em (Gambar 7.1 generator: len(label) * 0.6 * size). */
+const ADV_MONO_EM = 0.6;
+/** Seal colour of the register rule and classification (DATUM §4a; template catalogue `color.wrapper.seal`). */
+const SEAL = `#${String(PARAMS_COLOR_TYPE.find((d) => d.key === "color.wrapper.seal")?.default ?? "6E1420")}`;
+/** Register top rule: seal 0.35 mm (Bab 07 §7.4). */
+const REG_RULE_MM = 0.35;
 
 /** Strip height on A3 (prior art TITLE_H); A1 multiplies every size by SHEET_TEXT_MIN_MM.A1 / A3 (1.4). */
 export const TITLE_STRIP_MM = 11.0;
@@ -110,14 +121,12 @@ const ADV_CAPS_EM = 0.62;
 /** Box stroke (sample 21.5: 0.4 ink700), row rules (0.2 ink200), strip top rule (prior art 0.5). */
 const BOX_STROKE_MM = 0.4;
 const RULE_STROKE_MM = 0.2;
-const STRIP_RULE_MM = 0.5;
-const CELL_RULE_MM = 0.25;
 
 export interface TitleBlockCell {
   /** Contract field, or `owner` / `sheet` (document metadata), or `kertas` (derived from the size). */
   field: string;
   label: string;
-  /** The printed value; empty when missing. In the strip a value may print on two lines. */
+  /** The printed value; empty when missing (strip `sheet`: "n DARI N"). */
   value: string;
   source: "spec" | "document" | "derived" | "missing";
   rect: SheetRect;
@@ -158,7 +167,8 @@ export interface SheetTitleBlock {
 
 const f2 = (x: number): string => pyFixed(x, 2);
 const len = (s: string): number => [...s].length;
-const widthMm = (s: string, sizeMm: number, caps = false): number => len(s) * sizeMm * (caps ? ADV_CAPS_EM : ADV_EM);
+const widthMm = (s: string, sizeMm: number, caps = false, mono = false): number =>
+  len(s) * sizeMm * (mono ? ADV_MONO_EM : caps ? ADV_CAPS_EM : ADV_EM);
 
 function catalogueFields(): readonly string[] {
   const p = PARAMS_FIGURE.find((d) => d.key === "sheet.titleBlock.fields");
@@ -241,32 +251,82 @@ export function buildTitleBlock(sheet: Pick<SheetFrame, "size" | "frame">, input
   const out: string[] = [`<g data-sheet="title-block">`];
   out.push(
     `<path d="M${f2(strip.x)} ${f2(strip.y)} L${f2(frameRight)} ${f2(strip.y)}" fill="none" ` +
-      `stroke="${INTERIOR.ink700}" stroke-width="${f2(STRIP_RULE_MM)}"/>`,
+      `stroke="${SEAL}" stroke-width="${f2(REG_RULE_MM)}"/>`,
   );
-  let cx = strip.x;
-  STRIP_CELLS.forEach((c, i) => {
-    // The last cell takes the remainder so the cells meet the frame exactly.
-    const w = i === STRIP_CELLS.length - 1 ? frameRight - cx : strip.width * c.share;
-    const rect: SheetRect = { x: cx, y: strip.y, width: w, height: stripH };
-    const r = resolved.get(c.field)!;
-    if (i) {
-      out.push(
-        `<path d="M${f2(cx)} ${f2(strip.y)} L${f2(cx)} ${f2(frameBottom)}" fill="none" ` +
-          `stroke="${INTERIOR.ink700}" stroke-width="${f2(CELL_RULE_MM)}"/>`,
+  // Register block DATUM (Bab 07 §7.4): `<pemilik> · <nomor>`, `REV <huruf> · <tanggal>`, `LEMBAR n DARI N`, then
+  // the classification at the right. Runs on one mono baseline; a missing value prints nothing (and its notice below).
+  const base = strip.y + stripH / 2 + 0.35 * valueMm;
+  const val = (f: StripField) => resolved.get(f)!.value;
+  const sheetText = (v: string) => {
+    const m = /^(\d+)\s*\/\s*(\d+)$/.exec(v);
+    return m ? `${m[1]} ${REG_LABEL.of} ${m[2]}` : v;
+  };
+  type Run = { text: string; field: StripField; value: boolean };
+  const segments: { runs: Run[]; fields: StripField[] }[] = [
+    {
+      fields: ["owner", "nomor"],
+      runs: [
+        { text: val("owner"), field: "owner", value: true },
+        ...(val("owner") && val("nomor") ? [{ text: REG_LABEL.sep, field: "nomor" as const, value: false }] : []),
+        { text: val("nomor"), field: "nomor", value: true },
+      ],
+    },
+    {
+      fields: ["revisi", "tanggal"],
+      runs: [
+        { text: REG_LABEL.rev, field: "revisi", value: false },
+        { text: val("revisi"), field: "revisi", value: true },
+        ...(val("revisi") && val("tanggal") ? [{ text: REG_LABEL.sep, field: "tanggal" as const, value: false }] : []),
+        { text: val("tanggal"), field: "tanggal", value: true },
+      ],
+    },
+    {
+      fields: ["sheet"],
+      runs: [
+        { text: REG_LABEL.lembar, field: "sheet", value: false },
+        { text: sheetText(val("sheet")), field: "sheet", value: true },
+      ],
+    },
+  ];
+  const kelas = val("klasifikasi");
+  const kelasW = widthMm(kelas, valueMm, false, true);
+  const kelasRect: SheetRect = { x: frameRight - kelasW - 2 * padX, y: strip.y, width: kelasW + 2 * padX, height: stripH };
+  segments.forEach((s, i) => {
+    const x0 = strip.x + strip.width * REG_SEGMENT_SHARE[i]!;
+    const x1 = i + 1 < segments.length ? strip.x + strip.width * REG_SEGMENT_SHARE[i + 1]! : kelasRect.x;
+    const rect: SheetRect = { x: x0, y: strip.y, width: x1 - x0, height: stripH };
+    let x = x0 + padX;
+    for (const r of s.runs.filter((r) => r.text)) {
+      // The owner prints in the label colour, as "GSP · " in Gambar 7.1; values in ink900 600.
+      const ink = r.value && r.field !== "owner" ? INTERIOR.ink900 : INTERIOR.ink400;
+      const role = r.value ? "strip-value" : "strip-label";
+      out.push(textEl(x, base, r.text, valueMm, ink, r.value && r.field !== "owner" ? 600 : 400, role, r.field, FACES.mono));
+      x += widthMm(r.text + " ", valueMm, false, true);
+    }
+    if (x - widthMm(" ", valueMm, false, true) > x1 - padX + 1e-9) {
+      throw new DiagramDefect(
+        `segmen register '${s.fields.join(" + ")}' tidak muat di strip judul; persingkat nilainya (Bab 07 §7.4)`,
+        {
+          checkId: SHEET_OVERFLOW_CHECK,
+          pointer: s.fields.some((f) => f === "owner" || f === "sheet") ? "/sheet" : `/sheet/titleBlock/${s.fields[0]}`,
+          code: "FIGURE_OVER_CAPACITY",
+        },
       );
     }
-    out.push(textEl(cx + padX, strip.y + 3.0 * k, c.label, labelMm, INTERIOR.ink400, 400, `strip-label`, c.field));
-    const lines = r.value ? fitLines(r.value, w - 2 * padX, valueMm, c.label, c.field) : [];
-    const weight = c.field === "nomor" || c.field === "klasifikasi" ? 600 : 400;
-    if (lines.length === 1) {
-      out.push(textEl(cx + padX, strip.y + 8.0 * k, lines[0]!, valueMm, INTERIOR.ink900, weight, "strip-value", c.field));
-    } else if (lines.length === 2) {
-      out.push(textEl(cx + padX, strip.y + 6.2 * k, lines[0]!, valueMm, INTERIOR.ink900, weight, "strip-value", c.field));
-      out.push(textEl(cx + padX, strip.y + 9.4 * k, lines[1]!, valueMm, INTERIOR.ink900, weight, "strip-value", c.field));
+    for (const f of s.fields) {
+      const label = f === "revisi" ? REG_LABEL.rev : f === "sheet" ? REG_LABEL.lembar : "";
+      const value = f === "sheet" ? sheetText(val(f)) : val(f);
+      stripCells.push({ field: f, label, value, source: resolved.get(f)!.source, rect });
     }
-    stripCells.push({ field: c.field, label: c.label, value: lines.join(" "), source: r.source, rect });
-    cx += w;
   });
+  if (kelas) {
+    out.push(
+      `<text x="${f2(frameRight - padX)}" y="${f2(base)}" font-family="${FACES.mono}" font-weight="600" ` +
+        `font-size="${pyFixed(valueMm, 3)}" fill="${SEAL}" text-anchor="end" data-tb="strip-value" ` +
+        `data-field="klasifikasi">${xmlEscapeText(kelas)}</text>`,
+    );
+  }
+  stripCells.push({ field: "klasifikasi", label: "", value: kelas, source: resolved.get("klasifikasi")!.source, rect: kelasRect });
 
   // ---- block ----
   const rows: { field: string; label: string; value: string; source: TitleBlockCell["source"] }[] = [
@@ -328,7 +388,8 @@ export function buildTitleBlock(sheet: Pick<SheetFrame, "size" | "frame">, input
       pointer: contractField ? `/sheet/titleBlock/${c.field}` : "/sheet",
       message: contractField
         ? `medan blok judul '${c.field}' kosong: isi sheet.titleBlock.${c.field} atau metadata dokumen; nilai tidak dikarang`
-        : `medan strip judul '${c.field}' kosong: isi dari metadata dokumen; nilai tidak dikarang`,
+        : `medan register '${c.field}' (${c.field === "owner" ? "pemilik sah" : "lembar"}) kosong: isi dari metadata ` +
+          `dokumen; nilai tidak dikarang`,
     });
   }
 
@@ -353,32 +414,11 @@ function textEl(
   weight: 400 | 600,
   role: string,
   field: string,
+  face: string = FACES.condensed,
 ): string {
   return (
-    `<text x="${f2(x)}" y="${f2(y)}" font-family="${FACES.condensed}" font-weight="${weight}" ` +
+    `<text x="${f2(x)}" y="${f2(y)}" font-family="${face}" font-weight="${weight}" ` +
     `font-size="${pyFixed(sizeMm, 3)}" fill="${fill}" text-anchor="start" data-tb="${role}" ` +
     `data-field="${field}">${xmlEscapeText(text)}</text>`
-  );
-}
-
-/** One line, or two split at a space; longer is refused (prior art: never truncate a register value). */
-function fitLines(value: string, room: number, sizeMm: number, label: string, field: string): string[] {
-  if (widthMm(value, sizeMm) <= room) return [value];
-  const words = value.split(" ");
-  for (let i = words.length - 1; i > 0; i--) {
-    const a = words.slice(0, i).join(" ");
-    const b = words.slice(i).join(" ");
-    if (widthMm(a, sizeMm) <= room) {
-      if (widthMm(b, sizeMm) <= room) return [a, b];
-      break;
-    }
-  }
-  throw new DiagramDefect(
-    `nilai sel ${label} (${len(value)} karakter) tidak muat dua baris di strip judul; persingkat nilainya`,
-    {
-      checkId: SHEET_OVERFLOW_CHECK,
-      pointer: field === "owner" || field === "sheet" ? "/sheet" : `/sheet/titleBlock/${field}`,
-      code: "FIGURE_OVER_CAPACITY",
-    },
   );
 }

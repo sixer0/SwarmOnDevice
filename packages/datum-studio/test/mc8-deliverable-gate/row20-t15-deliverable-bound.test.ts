@@ -17,7 +17,7 @@ import type { NewMission } from "../../src/store/mission/index.ts"
 import { BUILTIN_MISSION_TYPES } from "../../src/store/mission/builtin-types.ts"
 import * as RD from "../../src/mcp-host/mission/row-defaults.ts"
 import { nextCall, MISSION_SKILL } from "../../src/mcp-host/mission/next-call.ts"
-import { closeStores, openStore, RUN, row, seedDocument, U1, type Rec, type Tx } from "../mc5-row-close-gate/_seed.ts"
+import { closeStores, openStore, PASS, RUN, row, seedDocument, seedOutput, seedRecord, U1, type Rec, type Tx } from "../mc5-row-close-gate/_seed.ts"
 
 type S = Record<string, any>
 const documentOutputDefault = (RD as S).documentOutputDefault as ((id: string) => string) | undefined
@@ -130,11 +130,21 @@ describe("row 20 AC-T15-2..4: DELIVERABLE_NOT_BOUND, then the existing gate", ()
     expect(rowOf(m, "2").status).toBe("running")
   })
 
-  test("AC-T15-3: once a document of this mission carries row-2-doc (written, not rendered), DELIVERABLE_NOT_IN_PROJECT takes over", async () => {
+  test("AC-T15-3: once a document of this mission carries row-2-doc and a checked render of it exists, DELIVERABLE_NOT_IN_PROJECT takes over", async () => {
     const m = await created(T15_ROWS(), ["2"])
-    await tx((t) => seedDocument(t, { mission: m, docKey: "row-2-doc" }))
+    await tx((t) => {
+      const d = seedDocument(t, { mission: m, docKey: "row-2-doc" })
+      seedRecord(t, seedOutput(t, store.rootDir, d, { format: "PDF" }), d, PASS)
+    })
     const det = await refused("bound", move(m, "2", "needs-review"), "DELIVERABLE_NOT_IN_PROJECT")
     expect(det.row).toBe("2")
+  })
+
+  test("1.3.7 FX-7 (C77): written, not rendered: no project copy is due before the render gate", async () => {
+    const m = await created(T15_ROWS(), ["2"])
+    await tx((t) => seedDocument(t, { mission: m, docKey: "row-2-doc" }))
+    await move(m, "2", "needs-review")
+    expect(rowOf(m, "2").status).toBe("needs-review")
   })
 
   test("a document of ANOTHER mission with the same docKey does not bind the row", async () => {

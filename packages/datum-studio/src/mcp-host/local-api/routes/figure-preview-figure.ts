@@ -30,7 +30,7 @@ import { resolveDiagramGrid } from "@/lib/studio/engine/diagram/core/grid";
 import { DIAGRAM_LAYOUTS } from "@/lib/studio/contract/dispatch";
 import { glyphSet, mapBlock, storedComposeContext, type ComposeWarning } from "@/lib/studio/services/compose";
 import { templateForDoc } from "@/lib/studio/services/render/common";
-import { ArtifactSpecReader, LABELS_UNCHECKED_TEXT, LABELS_VERIFIED_CHECK, LABELS_VERIFIED_HUMAN_CHECK, chartSvg, diagramApparatusOptions, diagramCaptionOption, diagramLabelsUnchecked, diagramSpecForBlock } from "@/lib/studio/services/render/figures";
+import { ArtifactSpecReader, LABELS_UNCHECKED_TEXT, LABELS_VERIFIED_CHECK, LABELS_VERIFIED_HUMAN_CHECK, chartSvg, diagramApparatusOptions, diagramCaptionOption, diagramLabelsUnchecked, diagramSpecForBlock, templateOrgShortName } from "@/lib/studio/services/render/figures";
 import { capacityMessage, figureBytesIssues, figureCapacityIssuesFor, type CapacityIssue } from "@/lib/studio/services/render/figure-limits";
 import { renderVegaFigure, vegaCodeOf } from "@/lib/studio/services/render/vega-figure";
 import { figureFileName } from "@/lib/studio/services/render/naming";
@@ -476,7 +476,8 @@ export async function renderResolved(
     const doc = o.document ?? DOCUMENT_OF.get(block);
     // Row 123-D (SR-10): the export's title-block helper; no render tier here, so the document tier (else NOTA), which
     // is the tier a render of this document gets unless it is given another one explicitly.
-    const framed = framedSheetSvg(solo.sheet, r, sheetTitleInput(solo.id, (doc as { doc?: { meta?: unknown } } | undefined)?.doc?.meta));
+    // Row FX-9 (FX-6 request): the template's org.shortName as the export passes it (WS-2 byte identity).
+    const framed = framedSheetSvg(solo.sheet, r, sheetTitleInput(solo.id, (doc as { doc?: { meta?: unknown } } | undefined)?.doc?.meta, undefined, templateOrgShortName(tpl)));
     shown = framed;
     for (const n of framed.notices) {
       const failing = n.level === "fail";

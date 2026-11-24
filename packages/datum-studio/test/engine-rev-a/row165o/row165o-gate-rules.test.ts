@@ -198,7 +198,16 @@ function defaultFilled(svg: string): string[] {
 
 describe("C204 item 4: figure SVG elements carry an explicit fill (hatch lines fill none)", () => {
   test("case 04 (both layout paths): no element without an explicit fill; hatch groups fill none; no #000000", async () => {
+    // Swarm 1.3.7 row FX-9 (C75/C78, F119-2): as authored, the accent node is an outline with no hatch (FX-5); the hatch
+    // groups are checked on the same figure with that node classed secondary (135 hatch, the only hatched class).
     for (const r of [build.buildDiagramSvg(structuredClone(CASE04), { release: false }), await elk.buildDiagramSvgAuto(structuredClone(CASE04), { release: false })]) {
+      expect(defaultFilled(r.svg)).toEqual([])
+      expect(r.svg).not.toContain("data-hatch")
+      expect(r.svg.toLowerCase()).not.toMatch(/#000000\b|#000\b/)
+    }
+    const SEC = structuredClone(CASE04)
+    for (const n of SEC.nodes) if (n.class?.accent) { delete n.class.accent; n.class.secondary = true }
+    for (const r of [build.buildDiagramSvg(structuredClone(SEC), { release: false }), await elk.buildDiagramSvgAuto(structuredClone(SEC), { release: false })]) {
       expect(defaultFilled(r.svg)).toEqual([])
       const hatch = [...r.svg.matchAll(/<g [^>]*data-hatch="[^"]*"[^>]*>/g)].map((m) => m[0])
       expect(hatch.length).toBeGreaterThan(0)
@@ -210,11 +219,15 @@ describe("C204 item 4: figure SVG elements carry an explicit fill (hatch lines f
   test("every node shape hatched (stadium, parallelogram, hexagon, cylinder, circle, bus, doubled, shadowed, box)", async () => {
     // One shape per figure (DATUM-35: one symbol dialect per figure); every node accent = hatched. "diamond" is a
     // decision and needs labelled exits (P3), which this material lacks; its hatch path is the same clipped group.
+    // Swarm 1.3.7 row FX-9 (C75/C78): every node secondary = hatched (an accent node is outline-only since FX-5).
     const shapes = ["stadium", "parallelogram", "hexagon", "cylinder", "circle", "bus", "doubled", "shadowed", "box"]
     const built: string[] = []
     for (const shape of shapes) {
       const s = structuredClone(CASE04)
-      s.nodes = s.nodes.map((n: any) => ({ ...n, shape, class: { ...(n.class ?? {}), accent: true } }))
+      s.nodes = s.nodes.map((n: any) => {
+        const { accent: _accent, ...rest } = n.class ?? {}
+        return { ...n, shape, class: { ...rest, secondary: true } }
+      })
       // A shape the layout refuses on this material (width, P3) is skipped: a validation refusal, not a fill question.
       const r = await elk.buildDiagramSvgAuto(s, { release: false }).catch((e: Error) => (e?.name === "DiagramDefect" ? null : Promise.reject(e)))
       if (!r) continue

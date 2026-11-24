@@ -8,7 +8,7 @@
 import { symbolBody } from "../../symbols";
 import { KEY_SAMPLE_MM } from "./bands";
 import type { KeySample } from "./key";
-import { MARK_COLOUR_TOKENS, edgeDash, edgeStrokeWidth } from "./svg";
+import { ACCENT_NODE_STROKE_MM, MARK_COLOUR_TOKENS, edgeDash, edgeStrokeWidth } from "./svg";
 import { EDGE_KINDS, MARKS, STROKE_PRIMARY, pt2mm, role } from "./tokens";
 
 /** Height (mm) of one key sample; the width is `KEY_SAMPLE_MM` (spec F 5: 6.0 x 3.0 mm, corpus 6 x 3 mm). */
@@ -19,8 +19,13 @@ export const KEY_SAMPLE_LINE_RISE_MM = 0.7;
 type BoxStyle = "accent" | "secondary" | "external";
 /** Box stroke token per node style, as `nodeStrokeToken` (core/sheet.ts) draws those nodes. */
 const KEY_BOX_TOKEN: Readonly<Record<BoxStyle, string>> = { accent: "signal", secondary: "ink700", external: "ink400" };
-/** Hatch angle per node style (row 165C vector hatch, `hatchLinesSvg`); null = no hatch. */
-const KEY_BOX_HATCH: Readonly<Record<BoxStyle, 45 | 135 | null>> = { accent: 45, secondary: 135, external: null };
+/**
+ * Hatch angle per node style (row 165C vector hatch, `hatchLinesSvg`); null = no hatch. Row FX-5 (C75, F119-2): the
+ * accent ("subjek utama") sample is an outline with no hatch, as `nodeHatchAngle` now draws the accent node.
+ */
+const KEY_BOX_HATCH: Readonly<Record<BoxStyle, 45 | 135 | null>> = { accent: null, secondary: 135, external: null };
+/** Row FX-5: outline weight per node style, as `nodeOutlineStrokeMm` draws those nodes. */
+const KEY_BOX_STROKE_MM: Readonly<Record<BoxStyle, number>> = { accent: ACCENT_NODE_STROKE_MM, secondary: STROKE_PRIMARY, external: STROKE_PRIMARY };
 
 /** The paint of one sample: sizes in mm, colours as diagram tokens (each renderer resolves and formats them). */
 export type KeySamplePaint =
@@ -73,7 +78,7 @@ export function keySamplePaint(sample: KeySample): KeySamplePaint | undefined {
   }
   if (sample.kind === "box") {
     const style = sample.style as BoxStyle;
-    return { kind: "box", widthMm: W, heightMm: H, strokeToken: KEY_BOX_TOKEN[style], hatchAngle: KEY_BOX_HATCH[style], strokeWidthMm: STROKE_PRIMARY };
+    return { kind: "box", widthMm: W, heightMm: H, strokeToken: KEY_BOX_TOKEN[style], hatchAngle: KEY_BOX_HATCH[style], strokeWidthMm: KEY_BOX_STROKE_MM[style] ?? STROKE_PRIMARY };
   }
   if (sample.kind !== "glyph") return undefined;
   // A printed mark: the key carries the glyph itself ("◇"); the mark name ("PEMASOK") is accepted too.

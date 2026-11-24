@@ -313,5 +313,9 @@ describe("row 69: estimate equals build (one reserveBands)", () => {
       }
     }
     expect(compared).toBeGreaterThanOrEqual(20); // 24 renders on 2026-11-23
-  });
+    // 1.3.7 FX-9 (C78): explicit timeout. The loop builds every parity and Rev A fixture 4 times (about 100 builds) and
+    // takes 4.5-5.5 s under the parallel-row load, past bun's 5 s default. Measured: the git HEAD vendor tree, the tree
+    // with FX-4's lint/route/autofit reverted and the current tree take the same time (9.0-11.5 s for two passes each),
+    // so the cost is the build count, not FX-4's GEOM_EDGE_SHARED lint, and nothing in lint.ts to make cheaper.
+  }, 30_000);
 });

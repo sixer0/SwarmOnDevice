@@ -7,9 +7,11 @@ import {
   CHILDREN_OPEN_REASONS,
   DOC_REV_TARGET_OPEN_REASONS,
   EXTEND_NEEDS_USER_DECISION_REASONS,
+  GATE_UNDECIDED_REASONS,
   OUTPUT_MISSING_CAUSES,
   STORE_ERROR_CODES,
   STORE_ERROR_CODES_1_3_7,
+  STORE_ERROR_CODES_FX8,
 } from "../../src/store/errors.ts"
 import { MISSION_SKILL, NEXT_REASON_KEYS, nextCall } from "../../src/mcp-host/mission/next-call.ts"
 
@@ -25,6 +27,8 @@ const REASONS: [code: string, field: "reason" | "cause", tokens: readonly string
   ["APPROVAL_NEEDS_USER_DECISION", "reason", ["person-asked", "unattested", "extension", "stale-decision"]],
   // RC-1 R2b (row 54 approve-guard.ts).
   ["APPROVAL_ANSWER_NOT_APPROVE", "reason", ["not-an-approval-request"]],
+  // 1.3.7 FX-10 (FX-8, C77 F-2): decision-sync.ts gateUndecided.
+  ["GATE_UNDECIDED", "reason", GATE_UNDECIDED_REASONS],
 ]
 
 const wellFormed = (hint: string) => {
@@ -107,5 +111,33 @@ describe("1.3.7 changed hints", () => {
 
   test("MISSION_ID_TAKEN names the holder", () => {
     expect(nextCall("MISSION_ID_TAKEN")).toContain("rincian.holder.session")
+  })
+
+  // 1.3.7 FX-10 (FX-8 request, C77 F-2 / F-4).
+  test("the FX-8 codes have hints of their own, distinct from the 17", () => {
+    for (const code of STORE_ERROR_CODES_FX8) {
+      expect((STORE_ERROR_CODES as readonly string[]).filter((c) => c === code)).toHaveLength(1)
+      wellFormed(nextCall(code))
+    }
+    expect(new Set([...STORE_ERROR_CODES_1_3_7, ...STORE_ERROR_CODES_FX8].map((c) => nextCall(c))).size).toBe(19)
+  })
+
+  test("GATE_UNDECIDED says to open a request naming the row and wait for the person", () => {
+    const hint = nextCall("GATE_UNDECIDED")
+    expect(hint).toContain("studio_mission_request_decision naming this row (rincian.row) in blockingRows")
+    expect(hint).toContain("wait for the person's answer")
+    expect(hint).toContain("the plan's approval does not count")
+  })
+
+  test("SCOPE_OPEN says to supersede the open scope request or wait for the answer", () => {
+    const hint = nextCall("SCOPE_OPEN")
+    expect(hint).toContain("supersedes: [the ids in rincian.open]")
+    expect(hint).toContain("wait for the person's answer")
+  })
+
+  test("OUTPUT_STALE names mission and row on studio_render (FX-7 open point)", () => {
+    const hint = nextCall("OUTPUT_STALE")
+    wellFormed(hint)
+    expect(hint).toContain("call studio_render with mission and row: <this row> (rincian.row)")
   })
 })

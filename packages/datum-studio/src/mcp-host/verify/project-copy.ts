@@ -497,7 +497,9 @@ export async function projectCopyAfterRender(
       const merged = await store.transaction(async (tx) => {
         const before = missions.rowContract(found.mission, row, tx).deliverables
         const next = mergeRowDeliverables(before, copied.files)
-        if (JSON.stringify(next.list) !== JSON.stringify(before)) missions.setRowDeliverables(tx, found.mission, row, next.list)
+        // 1.3.7 FX-7 (C77): written on every recorded render, an unchanged list (a reused same-sha copy) included: its
+        // row-change event is the render record the done gate reads for a folder output (output-gate.ts renderRecorded).
+        missions.setRowDeliverables(tx, found.mission, row, next.list)
         // Row 137 (SD-6, spec D C-05): the revision is linked to the mission (and row) that made the copy, so the panel
         // lists a document the mission does not own and the next render without arguments finds this mission (WR-06).
         tx.run("INSERT OR IGNORE INTO mission_document (mission_id, document_id, revision_no, row_id, time_linked) VALUES (?, ?, ?, ?, ?)", [found.mission, render.documentId, render.revisionNo, row, tx.now])

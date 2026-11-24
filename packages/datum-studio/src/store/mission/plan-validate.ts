@@ -19,6 +19,7 @@ import {
   EDIT_KINDS,
   FIGURE_WORDS,
   GATE_AGENT,
+  NARRATIVE_WORDS,
   PAIR_KEY,
   PLAN_INVALID_RULES_MAX,
   PLAN_RULE_IDS,
@@ -167,8 +168,9 @@ function pairKey(title: string): string | null {
   return m ? `${m[1]}${m[2]}`.toLowerCase() : null
 }
 
+/** A draft row that draws a figure; a combined narrative-and-figure row (FX-8, L-2, skill D-4) is not one. */
 function isFigureRow(r: PlanRow): boolean {
-  return r.kind === "draft" && FIGURE_WORDS.test(r.title)
+  return r.kind === "draft" && FIGURE_WORDS.test(r.title) && !NARRATIVE_WORDS.test(r.title)
 }
 
 // PV-03 (D5): a figure row needs a :B dependency on the narrative row of the same chapter or function.

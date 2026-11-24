@@ -27,6 +27,7 @@ import { diagramFitActive } from "../fit/state";
 import {
   ANNOTATION_BRACKET_MM,
   dataFoldMm,
+  innerWidthMm,
   isLabelBelow,
   labelBelowOutline,
   labelBelowStrokeMm,
@@ -182,10 +183,13 @@ function markAttrs(kind: "node" | "link", opts: SvgMarkOptions, series?: string)
 
 const r2 = (v: number): string => pyNum(v, 2);
 
-/** Isian simpul: arsiran 45 (aksen), 135 (sekunder), atau none. */
+/**
+ * Isian simpul: arsiran 135 (sekunder) atau none. Swarm 1.3.7 row FX-5 (C75, F119-2): the accent (subject) node has no
+ * fill; it is drawn as the owner standard draws it, an outline in `signal` at `ACCENT_NODE_STROKE_MM`.
+ */
 export function nodeFill(nd: Pick<SheetNode, "spec">): string {
   const c = nd.spec.class ?? {};
-  if (c.accent) return "url(#datum-hatch45)";
+  if (c.accent) return "none";
   if (c.secondary) return "url(#datum-hatch135)";
   return "none";
 }
@@ -830,10 +834,49 @@ export function nodeSymbolSvg(nd: SheetNode): string {
 export const HATCH_PITCH_MM = 1.6;
 export const HATCH_STROKE_MM = 0.3;
 
-/** Row 165C (F113-10): hatch angle of a node (45 accent, 135 secondary, as `nodeFill`), null = no hatch. */
+/**
+ * Swarm 1.3.7 row FX-5 (C75, F119-2): outline weight of the accent (subject) node. The owner standard draws the subject
+ * box as a paper box with a `signal` outline heavier than the other nodes (corpus Gambar 12.3 and every corpus figure:
+ * 0.50 mm against 0.30 mm; datum_diagram.py `STROKE_ACCENT if n.accent else STROKE_NODE`; Bab 06 tabel 6.2), never a
+ * hatch: the hatch ran under the label. The same 1.6 ratio as the accent connector (`edgeStrokeWidth`), so the sheet
+ * gains no new line weight, and the subject still reads in a black-and-white copy by weight (Bab 06 aturan 5, GD-06-21).
+ */
+// Row FX-9: rounded to the 0.01 mm grid; `shapeSvg` prints the weight as given, and 0.45 * 1.6 printed 0.7200000000000001.
+export const ACCENT_NODE_STROKE_MM = Math.round(STROKE_PRIMARY * 1.6 * 100) / 100;
+
+/** Row FX-5: outline weight of a box-like node (`nodeSvg`): `ACCENT_NODE_STROKE_MM` for the accent node, else primary. */
+export function nodeOutlineStrokeMm(nd: Pick<SheetNode, "spec">): number {
+  return nd.spec.class?.accent ? ACCENT_NODE_STROKE_MM : STROKE_PRIMARY;
+}
+
+/**
+ * Swarm 1.3.7 row FX-9 (C78, after FX-5 / F119-2): font weight of the subject (accent) node's label. The owner corpus
+ * prints the subject label at 600 (datum_diagram.py and Gambar 12.3: the Switch Inti label is semibold); every other
+ * node label stays at the caption weight (400).
+ */
+export const SUBJECT_LABEL_WEIGHT = 600;
+
+/**
+ * Row FX-9: the label weight of node `nd` for the printed label `lines`; undefined = the caption weight. Layout is
+ * unchanged: lines and positions are planned at 400 (`fit/text.ts`), so the semibold weight is used only when every
+ * line, measured semibold, still fits the width the planner allows a 400 line (`fitsOneLine`: inner + half the caption
+ * pad). Otherwise the label keeps 400 (the outline still marks the subject), so a bold label never runs out of its box.
+ */
+export function nodeLabelWeight(nd: Pick<SheetNode, "spec" | "w" | "h">, lines: ReadonlyArray<string>): number | undefined {
+  if (!nd.spec.class?.accent) return undefined;
+  const pt = role("caption").size;
+  const limit = innerWidthMm(nd.spec.shape, nd.w, nd.h) + pt2mm(pt) * 1.2 * 0.5;
+  const fits = lines.every((l) => measure(pyStr(l), pt, "struct", { bold: true }) <= limit + 1e-9);
+  return fits ? SUBJECT_LABEL_WEIGHT : undefined;
+}
+
+/**
+ * Row 165C (F113-10): hatch angle of a node (135 secondary, as `nodeFill`), null = no hatch. Row FX-5 (C75, F119-2):
+ * the accent node is never hatched (it was 45 since the 1.2.0 vendor import); accent wins over secondary.
+ */
 export function nodeHatchAngle(nd: Pick<SheetNode, "spec">): 45 | 135 | null {
   const c = nd.spec.class ?? {};
-  if (c.accent) return 45;
+  if (c.accent) return null;
   if (c.secondary) return 135;
   return null;
 }
@@ -1151,7 +1194,9 @@ export function nodeSvg(nd: SheetNode, opts: NodeSvgOptions = {}): string[] {
   const n = nd.spec;
   // Row 165C (F113-9/F113-10): outline inset at the sheet edge; hatch drawn as vector lines under the outline.
   const { canvas, shadowDrawn, markEnds, ...markOpts } = opts;
-  const g = insetForStroke(nd, canvas, STROKE_PRIMARY);
+  // Row FX-5 (C75, F119-2): the accent node's outline is heavier (a bus rail keeps its own weight).
+  const sw = (n.shape ?? "box") === "bus" ? STROKE_PRIMARY : nodeOutlineStrokeMm(nd);
+  const g = insetForStroke(nd, canvas, sw);
   const angle = (n.shape ?? "box") === "bus" ? null : nodeHatchAngle(nd);
   const out: string[] = [];
   const cx = nd.x + nd.w / 2.0;
@@ -1175,15 +1220,15 @@ export function nodeSvg(nd: SheetNode, opts: NodeSvgOptions = {}): string[] {
       if (ground) out.push(ground);
     }
   }
-  out.push(shapeSvg(g, nodeStrokeToken(nd), "none", { ...markOpts, strokeW: STROKE_PRIMARY, shadowUnderlay: !shadowed, textBottomMm: nodeTextBottom(nd, fit) }));
+  out.push(shapeSvg(g, nodeStrokeToken(nd), "none", { ...markOpts, strokeW: sw, shadowUnderlay: !shadowed, textBottomMm: nodeTextBottom(nd, fit) }));
   const sym = nodeSymbolSvg(nd); // row 124 (CP-45): specified symbol, drawn before the texts
   if (sym) out.push(sym);
   if (fit) {
-    out.push(svgTextLines(fit.label, { role: "caption", colourToken: "ink900" }));
+    out.push(svgTextLines(fit.label, { role: "caption", colourToken: "ink900", weight: nodeLabelWeight(nd, fit.label.lines) })); // FX-9
     if (fit.sub) out.push(svgTextLines(fit.sub, { role: "source_line" }));
     else if (n.sub) out.push(svgText(cx, cy + capMm, n.sub, { role: "source_line" }));
   } else {
-    out.push(svgText(cx, cy, n.label, { role: "caption", colourToken: "ink900" }));
+    out.push(svgText(cx, cy, n.label, { role: "caption", colourToken: "ink900", weight: nodeLabelWeight(nd, [pyStr(n.label)]) })); // FX-9
     if (n.sub) out.push(svgText(cx, cy + capMm, n.sub, { role: "source_line" }));
   }
   if (n.mark) out.push(markGlyphSvg(nd, markEnds));
@@ -1231,7 +1276,7 @@ function labelBelowNodeSvg(nd: SheetNode, opts: NodeSvgOptions): string[] {
     texts.push(svgText(at.x, at.y, n.tag, { role: "table_header", colourToken: "ink400", anchor: at.anchor }));
   }
   if (fit) {
-    texts.push(svgTextLines(fit.label, { role: "caption", colourToken: "ink900" }));
+    texts.push(svgTextLines(fit.label, { role: "caption", colourToken: "ink900", weight: nodeLabelWeight(nd, fit.label.lines) })); // FX-9
     if (fit.sub) texts.push(svgTextLines(fit.sub, { role: "source_line" }));
   }
   out.push(`<g data-label-pos="below">${texts.join("")}</g>`);

@@ -26,7 +26,9 @@ const MIN_SECTION_BYTES = 400
 // 1.3.7 row 123-E (senior SR-12; owner rule: size gates are our own fences, raise when the growth is explained):
 // 16 KiB -> 17 KiB for the agent-facing 1.3.7 lines (U9 key notice, framed sheets, PAGE_NEAR_EMPTY, merge check)
 // that did not fit in the 19 B left after row 115.
-const MAX_BYTES = 17_408
+// 1.3.7 FX-10 (C80, C81; same owner rule): 17 KiB -> 18 KiB for the agent-facing C75/C77 lines (gate answer,
+// scope request, renders at S9-1/S10-1 with fileId, GEOM_EDGE_SHARED, subject outline, sheet strip): +689 B to 17 734 B; 698 B left.
+const MAX_BYTES = 18_432
 const SKILL = path.join("packages", "opencode", "src", "skill", "swarm-whats-new.md")
 const CHANGELOG = "CHANGELOG.md"
 const PACKAGE = path.join("packages", "desktop", "package.json")

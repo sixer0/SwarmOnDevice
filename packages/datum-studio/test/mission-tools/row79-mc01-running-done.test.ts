@@ -58,8 +58,9 @@ function seedUnrenderedDeliverable(mission: string) {
     [dId, `79/GSP/KT/XI/2026-${dId}`, `79-GSP-KT-XI-2026-${dId}`, tId, t0, t0, mission],
   )
   db.run(
-    `INSERT INTO revision (id, document_id, revision_no, parent_revision_no, template_version_id, snapshot, snapshot_sha256, input_sha256, doc_rev, change_what, change_why, change_impact, created_by, time_created)
-     VALUES (?, ?, 1, NULL, ?, '{}', ?, ?, 'A', 'w', 'y', 'i', 'swarm', ?)`,
+    // 1.3.7 FX-7 (C77): an unrendered revision closes on its write checks; INCOMPLETE fails them, so the gate refuses.
+    `INSERT INTO revision (id, document_id, revision_no, parent_revision_no, template_version_id, snapshot, snapshot_sha256, input_sha256, doc_rev, change_what, change_why, change_impact, created_by, time_created, completeness)
+     VALUES (?, ?, 1, NULL, ?, '{}', ?, ?, 'A', 'w', 'y', 'i', 'swarm', ?, 'INCOMPLETE')`,
     [rId, dId, vId, "d".repeat(64), "e".repeat(64), t0],
   )
   db.close()

@@ -14,12 +14,12 @@
  *   drafts included), approve answers on gate/release/publish blockers, words older than the request, short quotes
  *   that bind to no option, and a quote already used to answer another request of the mission.
  */
-import { StoreError } from "../errors.ts"
+import { StoreError, type GATE_UNDECIDED_REASONS } from "../errors.ts"
 import { sha256Hex } from "../ids.ts"
 import type { SqlParam } from "../driver-types.ts"
 import type { Row, StoreTx } from "../types.ts"
 import { readyRows, type DepEdge, type GraphRow } from "./derive.ts"
-import { APPROVAL_EXCLUDED_MARKS, APPROVE_OPTION_RE } from "./plan-rules.ts"
+import { APPROVAL_EXCLUDED_MARKS, APPROVE_OPTION_RE, SCOPE_ACCEPT_OPTION } from "./plan-rules.ts"
 import type { DecisionAnswer, DecisionRequest, MissionDecision, MissionWriteOptions, NewDecisionRequest, RowKind } from "./types.ts"
 import { assertDecisionAnswer, assertDecisionRequest } from "./validate.ts"
 
@@ -160,6 +160,55 @@ function openRequests(k: DecisionSyncKernel, q: SyncReader, mission: string): De
     .map((r) => k.getDecisionRequest(mission, r.request_id, q)!)
 }
 
+// ── FX-8 (C77 F-4): one open scope request per mission ──────────────────────────────────────────────────────────
+
+/**
+ * A scope request is recognised by its option ids, narrowly: it offers `SCOPE_ACCEPT_OPTION` (the shipped
+ * enterprise-mission skill section 1 asks the S0 scope question with options `scope-accept` and `scope-revise`; no
+ * other shipped text uses that id). Topic and context are not read: a scope request has neither.
+ */
+export function isScopeRequest(r: Pick<NewDecisionRequest, "options">): boolean {
+  return Array.isArray(r.options) && r.options.some((o) => o?.id === SCOPE_ACCEPT_OPTION)
+}
+
+// ── FX-8 (C77 F-2): a gate row closes only on the person's answer ───────────────────────────────────────────────
+
+export type GateUndecidedReason = (typeof GATE_UNDECIDED_REASONS)[number]
+
+/**
+ * The decision requests that name `rowId` in `blockingRows`, read for the gate done check. A gate row may go done only
+ * when one of them is answered by the person (`answered_by = 'user'`: the card from an attested Mission Control
+ * session, or a verified chat quote per B8, the only two paths that store a `by: user` answer), whatever the option
+ * id, and none of them is still open (the person's newest word is pending). A controller or subagent answer never
+ * counts, and neither does an answer given before the mission's latest approval: the plan-approval request lists
+ * every row in blockingRows, and approving the plan is not passing its gates (row 120 walk, D-4 then row 17).
+ * Returns null when the row may close, else the refusal reason and the request ids involved.
+ */
+export function gateUndecided(q: SyncReader, mission: string, rowId: string): { reason: GateUndecidedReason; requests: string[] } | null {
+  const approvedSeq = Number(q.get<{ s: number | null }>("SELECT max(seq) AS s FROM mission_event WHERE mission_id = ? AND verb IN ('approve', 'status') AND to_status = 'approved'", [mission])?.s ?? 0)
+  const named = q
+    .all<{ request_id: string; status: string; answered_by: string | null; blocking_rows: string | null; answer_seq: number | null }>(
+      `SELECT r.request_id, r.status, r.answered_by, r.blocking_rows,
+         (SELECT max(e.seq) FROM mission_event e WHERE e.mission_id = r.mission_id AND e.verb = 'decision'
+            AND CASE WHEN json_valid(e.detail) THEN json_extract(e.detail, '$.action') = 'answer' AND json_extract(e.detail, '$.request') = r.request_id ELSE 0 END) AS answer_seq
+       FROM mission_decision_request r WHERE r.mission_id = ? AND r.status IN ('open', 'answered') ORDER BY r.time_created, r.request_id`,
+      [mission],
+    )
+    .filter((r) => {
+      try {
+        const rows = JSON.parse(r.blocking_rows ?? "[]") as unknown
+        return Array.isArray(rows) && rows.includes(rowId)
+      } catch {
+        return false
+      }
+    })
+  const open = named.filter((r) => r.status === "open").map((r) => r.request_id)
+  if (open.length > 0) return { reason: "request-open", requests: open }
+  if (named.some((r) => r.status === "answered" && r.answered_by === "user" && Number(r.answer_seq ?? 0) > approvedSeq)) return null
+  if (named.length > 0) return { reason: "not-answered-by-person", requests: named.map((r) => r.request_id) }
+  return { reason: "no-request", requests: [] }
+}
+
 function released(k: DecisionSyncKernel, tx: StoreTx, mission: string, rows: readonly string[]): string[] {
   const g = k.graph(tx, mission)
   const ready = new Set(readyRows(g.rows, g.deps, new Set(k.requestBlocks(tx, mission).keys())))
@@ -199,6 +248,18 @@ export function openRequest(
       req.blockingRows ?? [],
     )
     if (overlap.length > 0) throw new StoreError("DECISION_REQUEST_OVERLAP", "an open request blocks the same rows", { mission, request: req.id, overlap, fix: "supersedes" })
+  }
+  // FX-8 (C77 F-4): the scope question is asked once; a revised scope supersedes the open one (skill section 1).
+  if (isScopeRequest(req)) {
+    const gone = new Set(supersedes ?? [])
+    const scopeOpen = open.filter((r) => !gone.has(r.id) && isScopeRequest(r)).map((r) => r.id)
+    if (scopeOpen.length > 0)
+      throw new StoreError("SCOPE_OPEN", `a scope request is already open (${scopeOpen.join(", ")}): send the revised scope with supersedes: [${scopeOpen.join(", ")}]`, {
+        mission,
+        request: req.id,
+        open: scopeOpen,
+        fix: "supersedes",
+      })
   }
   tx.run(
     "INSERT INTO mission_decision_request (mission_id, request_id, question, context, options, recommended, blocking_rows, status, requested_by, time_created, topic, proposal) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",

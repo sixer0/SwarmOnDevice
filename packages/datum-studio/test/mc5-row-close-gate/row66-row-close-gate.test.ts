@@ -131,8 +131,9 @@ describe("R2: labels_verified false closes the row with the marker", () => {
 
   test("the awaiting deliverable does not hide a refused one: refused, no marker written", async () => {
     await deliverable("6", "label", { lint: lint({ labels: ["2.1.2"] }) })
-    await deliverable("6", "belum", { checks: null })
-    const d = await refusedWith("one awaiting + one not checked", done("6"), "OUTPUT_UNVERIFIED")
+    // 1.3.7 FX-7 (C77): a never-checked deliverable closes on its write checks now, so the refused one is a failed check.
+    await deliverable("6", "belum", { checks: [{ id: "OVERLAP_CLIP", status: "FAIL", findings: [{ code: "OVERLAP", page: 3, address: null, label: null, detail: "x" }] }] })
+    const d = await refusedWith("one awaiting + one failed check", done("6"), "OUTPUT_UNVERIFIED")
     expect((d.deliverables as Rec[]).map((x) => x.docKey)).toEqual(["row-6-belum"])
     expect(rowOf("6").awaitingHumanCheck).toBeUndefined()
   })
@@ -255,6 +256,9 @@ describe("R4: everything else still refuses", () => {
       const old = t.get<{ id: string }>("SELECT id FROM revision WHERE document_id = ? AND revision_no = 1", [d.documentId])!
       const out = seedOutput(t, ROOT, { documentId: d.documentId, revisionId: old.id }, { format: "PDF" })
       seedRecord(t, out, { revisionId: old.id }, PASS)
+      // 1.3.7 FX-7 (C77): an unrendered current revision closes on its write checks (output-gate C5); a failed release
+      // lint fails them, so the old NOT_RENDERED refusal is what the gate gives.
+      t.run("UPDATE revision SET release_status = 'FAIL' WHERE id = ?", [d.revisionId])
     })
     const d = await refusedWith("older revision only", done("14"), "OUTPUT_UNVERIFIED")
     expect(reasons(d)).toEqual(["-:NOT_RENDERED"])

@@ -77,6 +77,15 @@ const planUnderRules = (m: string, rowId: string) =>
 const plannedBefore137 = (m: string, rowId: string) =>
   tx((t) => t.run("INSERT INTO mission_event (mission_id, row_id, actor, verb, to_status, detail, time_created) VALUES (?, ?, 'swarm', 'row-add', 'pending', NULL, ?)", [m, rowId, t.now]))
 
+/**
+ * 1.3.7 FX-10 (FX-8, C77 F-2): a gate row closes only on the person's answer to a request that names it in
+ * blockingRows, given after the plan's approval. The fixture opens that request and answers it as the person.
+ */
+async function decideGate(m: string, gateRow: string, req = "D-1", decisionId = "U1") {
+  await tx((t) => M.requestDecision(t, m, { id: req, question: `Gate ${gateRow} passed?`, options: ["pass", "hold"].map((o) => ({ id: o, label: o, consequence: `choose ${o}` })), blockingRows: [gateRow] } as never))
+  await answer(m, req, "pass", decisionId)
+}
+
 /** An approved mission (autonomous self-approval, no request: the 1.3.6 flow). */
 async function approvedMission(m: string, rows?: S[], planned: string[] = []) {
   await draft(m, rows)
@@ -176,6 +185,7 @@ describe("B2 done evidence is wired into transitionRow / closeChecks", () => {
     const m = "2026-11-23_r92-t3-1"
     // 1.3.7 (TM-1a, PV-07): a gate row is the controller's
     await approvedMission(m, [row("46", { kind: "gate", phase: "verification", agent: "controller" })])
+    await decideGate(m, "46") // FX-10: the person's answer first, so the done below is refused for the start alone
     const r = await patch(m, [{ id: "46", status: "running" }, { id: "46", status: "done", note: "verified" }])
     expect(r.results.map((x) => [x.ok, x.code])).toEqual([
       [true, undefined],
@@ -361,6 +371,7 @@ describe("D2 heartbeat is wired into get and list", () => {
   test("fastClose is measured from the latest move to running, not the first start", async () => {
     const m = "2026-11-23_r92-fast"
     await approvedMission(m, [row("1", { kind: "gate", phase: "verification", agent: "controller" })]) // TM-1a: PV-07
+    await decideGate(m, "1") // FX-10 (C77 F-2): the gate closes only on the person's answer
     await patch(m, [{ id: "1", status: "running" }])
     const r = await patch(m, [{ id: "1", status: "done", note: "ok" }])
     expect(r.results[0]!.message).toContain("flagged fastClose")

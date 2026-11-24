@@ -49,6 +49,13 @@ and a tool's description or refusal disagree, the tool is right. Codes in capita
 - Render reports PAGE_NEAR_EMPTY when a figure leaves a page almost empty: fix the layout, nothing moves alone.
 - Merge check: a row bound to a document whose checks hold merge-check is refused CHAPTER_INCOMPLETE at done when a
   chapter lacks heading text, an opening paragraph, or a figure number and caption.
+- A gate row closes only after the person answers a request naming it in blockingRows, after the plan's approval
+  (GATE_UNDECIDED). One open scope question per mission; a new one names it in supersedes (SCOPE_OPEN). Plan
+  rules judge one call's added rows together.
+- A row's own Studio document closes on its write checks. Render whole documents only at S9-1 and S10-1, with
+  mission and the render row (row). finalFiles entries carry fileId for `studio_file_verify`.
+- Diagrams: two connectors drawn as one line fail GEOM_EDGE_SHARED (give each its lane); the main subject is a
+  heavy accent outline, not hatched; a framed sheet strip prints GSP, REV, LEMBAR n DARI N and the class.
 Limits: chat answers are unattested; another root session can still write a held mission.
 
 ## 1.3.6
