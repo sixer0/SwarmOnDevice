@@ -68,7 +68,8 @@ and a tool's description or refusal disagree, the tool is right. Codes in capita
   resource project-database:collect, :analyse, :check are refused at done DATA_COLLECTION_NOT_STORED,
   ANALYSIS_WITHOUT_QUERY, DATA_CHECK_NOT_CLEAN (S9 numbers against the database). PV-11 warns on an unmarked row.
 - XLSX formulas are never calculated: counted without a cached value, they import empty. Ask the person to save
-  the file in Excel or export CSV, then import again; never fill them by hand calculation.
+  the file in Excel or export CSV, then import again; never fill them by hand calculation. DATA_IMPORT_TOO_LARGE
+  limit time (10 s per import) or xlsx-tag: split the file or export CSV.
 - Source conflicts are findings (CF-NNNNNN) and never block S9 or S10; never delete or overwrite to hide one.
   Moving a mission into a group folder copies docs/00_register/ (origin kept; skipped with a finding when the
   group has its own).
