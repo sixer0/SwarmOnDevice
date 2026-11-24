@@ -499,7 +499,8 @@ describe("row 119b: export seam (row 120 renderer)", () => {
       expect(readdirSync(path.join(PROJECT, "docs")).sort()).toEqual([M1])
       expect(readdirSync(path.join(PROJECT, "docs", M1)).sort()).toEqual(["05_implementation"])
       const w = await call(c, "studio_mission_export", { mission: M1, write: true })
-      expect(w.files.map((f: S) => f.path)).toEqual([`docs/${M1}/identification/02_structured_rows.md`, `docs/${M1}/status.md`, `docs/${M1}/decisions.md`, `docs/${M1}/delegation.md`])
+      // 1.3.7 row 123-A (SR-2): the default file set gains `readme` (row 66, SD-8, EXPORT_PATHS.readme); the fake renderer names it readme.md.
+      expect(w.files.map((f: S) => f.path)).toEqual([`docs/${M1}/identification/02_structured_rows.md`, `docs/${M1}/status.md`, `docs/${M1}/decisions.md`, `docs/${M1}/delegation.md`, `docs/${M1}/readme.md`])
       for (const f of w.files) exportedFiles.push(f.path)
       expect(readFileSync(path.join(PROJECT, "docs", M1, "decisions.md"), "utf8")).toBe(`# decisions of ${M1}\n`)
       expect(code(await call(c, "studio_mission_export", { mission: M1, write: true }))).toBe("FILE_EXISTS")

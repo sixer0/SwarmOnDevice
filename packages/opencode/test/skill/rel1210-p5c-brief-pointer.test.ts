@@ -90,8 +90,10 @@ describe("swarm-whats-new 1.3.0 brief (N10-185)", () => {
   })
 
   // 1.3.3 (owner standard 2026-11-18): 16 KiB, the cap of script/swarm/check-whats-new.ts (was 12,288 bytes).
-  test("the file is at most 16,384 bytes", () => {
-    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(16_384)
+  // 1.3.7 row 123-E (senior SR-12, owner rule: size gates may be raised when the growth is explained): 17 KiB, for the
+  // agent-facing 1.3.7 lines (U9 key notice, framed sheets, PAGE_NEAR_EMPTY, merge check); follows check-whats-new.ts.
+  test("the file is at most 17,408 bytes", () => {
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(17_408)
   })
 
   test("the 1.3.0 section carries the device-only memory, owner-message and vault inbox lines", () => {

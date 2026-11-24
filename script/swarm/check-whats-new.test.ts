@@ -45,9 +45,10 @@ describe("check-whats-new", () => {
     expect(checkWhatsNew({ version: "1.3.4", skill: shaped, changelog: changelog("1.3.4") }).join("\n")).toContain(
       "call-shaped text",
     )
-    const big = skill("1.3.4", "x".repeat(17_000))
+    // 1.3.7 row 123-E (SR-12): cap raised 16 384 -> 17 408 B in check-whats-new.ts; the oversized sample grows with it.
+    const big = skill("1.3.4", "x".repeat(18_000))
     expect(checkWhatsNew({ version: "1.3.4", skill: big, changelog: changelog("1.3.4") }).join("\n")).toContain(
-      "at most 16384",
+      "at most 17408",
     )
   })
 

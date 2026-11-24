@@ -302,13 +302,35 @@ export function nextUserDecisionId(q: SyncReader, mission: string): string {
   return `U${max + 1}`
 }
 
-/** SEC R-05: a quote shorter than CHAT_QUOTE_SHORT_CHARS binds only to the recommended option or to an option it names (id or label). */
-export function shortQuoteBinds(quote: string, option: { id: string; label: string }, recommended: string | undefined): boolean {
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+/**
+ * 1.3.7 row 123-D (C67 SEC-3): does a short quote name this option? The id counts only as a whole token (an id may hold
+ * `-` and `_`, so those join a token: "b" is not named by "approve-b"); the label only as whole words, any run of
+ * spaces between them. Case-insensitive. A substring is never enough ("ya" does not name `a`, "ok" does not name `o`).
+ */
+export function quoteNamesOption(quote: string, option: { id: string; label: string }): boolean {
+  const q = normaliseQuote(quote)
+  const id = new RegExp(`(?<![\\p{L}\\p{N}_-])${escapeRe(option.id)}(?![\\p{L}\\p{N}_-])`, "iu")
+  if (id.test(q)) return true
+  const words = normaliseQuote(option.label).split(" ").filter((w) => w !== "")
+  if (words.length === 0) return false
+  return new RegExp(`(?<![\\p{L}\\p{N}])${words.map(escapeRe).join("\\s+")}(?![\\p{L}\\p{N}])`, "iu").test(q)
+}
+
+/**
+ * SEC R-05: a quote shorter than CHAT_QUOTE_SHORT_CHARS binds only to the recommended option or to an option it names.
+ * 1.3.7 row 123-D (C67 SEC-3): "names" is `quoteNamesOption` (whole token or label words, not a substring). With the
+ * request's `options` given: a quote that names exactly one option binds that option only (not the recommended one);
+ * a quote that names two or more binds nothing (ambiguous); a quote that names none binds the recommended option.
+ */
+export function shortQuoteBinds(quote: string, option: { id: string; label: string }, recommended: string | undefined, options?: ReadonlyArray<{ id: string; label: string }>): boolean {
   const q = normaliseQuote(quote)
   if (q.length >= CHAT_QUOTE_SHORT_CHARS) return true
-  if (recommended !== undefined && option.id === recommended) return true
-  const low = q.toLowerCase()
-  return low.includes(option.id.toLowerCase()) || low.includes(normaliseQuote(option.label).toLowerCase())
+  const named = (options ?? [option]).filter((o) => quoteNamesOption(q, o)).map((o) => o.id)
+  if (options !== undefined && named.length > 1) return false
+  if (named.length === 1) return named[0] === option.id
+  return recommended !== undefined && option.id === recommended
 }
 
 export function answerFromChat(
@@ -344,7 +366,7 @@ export function answerFromChat(
   const option = req.options.find((o) => o.id === a.option)
   if (!option) throw new StoreError("OPTION_UNKNOWN", "answer names an option that is not offered", { mission, request: requestId, option: a.option, options: req.options.map((o) => o.id) })
   // SEC R-05: "ok" proves only that the person typed "ok"; it binds to the recommended option or to an option it names.
-  if (!shortQuoteBinds(quote, option, req.recommended)) refuse("quote-ambiguous", requestId)
+  if (!shortQuoteBinds(quote, option, req.recommended, req.options)) refuse("quote-ambiguous", requestId)
   // SEC R-06 (RC-12): one (message, quote) answers at most one request of the mission.
   const quoteSha = sha256Hex(quote)
   const reused = tx.get<{ request_id: string }>("SELECT request_id FROM mission_decision_request WHERE mission_id = ? AND chat_message_id = ? AND chat_quote_sha256 = ?", [mission, a.messageID, quoteSha])

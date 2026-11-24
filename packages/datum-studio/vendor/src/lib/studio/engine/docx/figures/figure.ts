@@ -55,8 +55,9 @@ import { apparatusLabelRunText, artifactLabelText, keyLineText, provenanceMarkLa
 import { KEY_ROW_SEP, mapKeyRowText } from "../../diagram/core/sheet";
 import type { KeyEntry, KeySample } from "../../diagram/core/key";
 import { KEY_SAMPLE_MM } from "../../diagram/core/bands";
-import { EDGE_KINDS, INTERIOR, MARKS, STROKE_PRIMARY } from "../../diagram/core/tokens";
-import { HATCH_PITCH_MM, HATCH_STROKE_MM, edgeDash, edgeStrokeWidth } from "../../diagram/core/svg";
+import { EDGE_KINDS, INTERIOR, MARKS } from "../../diagram/core/tokens";
+import { HATCH_PITCH_MM, HATCH_STROKE_MM } from "../../diagram/core/svg";
+import { KEY_SAMPLE_H_MM, keySamplePaint } from "../../diagram/core/key-sample"; // row 123-C (SR-4): the one sample paint
 import { figureTitleLine } from "../../html/tables/figure";
 import { encodePngRgba } from "../wrapper/media";
 import { decorativeInlineRunXml } from "../blocks/media";
@@ -263,8 +264,8 @@ export function keyRowXml(keyRowIn: FigureCommon["keyRow"], ctx: RenderContext, 
 
 /** Job log code: a key entry whose sample cannot be drawn in Word is printed as text only (spec F 5, risk R6). */
 export const KEY_SAMPLE_TEXT_ONLY = "KEY_SAMPLE_TEXT_ONLY" as const;
-/** Sample picture height (spec F 5: a 6 x 3 mm picture). */
-export const KEY_SAMPLE_HEIGHT_MM = 3.0;
+/** Sample picture height (spec F 5: a 6 x 3 mm picture); row 123-C: the core value (core/key-sample.ts). */
+export const KEY_SAMPLE_HEIGHT_MM = KEY_SAMPLE_H_MM;
 /**
  * Vertical position of the sample run, half-points (-3 = 1.5 pt down). The key row has an exact 9 pt line
  * (`figure.keyRow`); a 3 mm (8.5 pt) picture standing on the baseline would rise above the line top and Word clips
@@ -310,20 +311,24 @@ function hexRgb(hex: string): readonly [number, number, number] {
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
-/** Paint layers of a sample in mm (origin top left, y down), bottom layer first; undefined = cannot be drawn here. */
+/**
+ * Paint layers of a sample in mm (origin top left, y down), bottom layer first; undefined = cannot be drawn here.
+ * Row 123-C (SR-4): the numbers and tokens (stroke width, dash array and its centred phase, box stroke token, hatch
+ * angle) are core/key-sample.ts `keySamplePaint`, the paint the SVG and HTML keys print too; only the raster hit tests
+ * live here (the DOCX renderer is synchronous and has no SVG rasteriser).
+ */
 function samplePaints(sample: KeySample): Paint[] | undefined {
-  const W = KEY_SAMPLE_MM;
-  const H = KEY_SAMPLE_HEIGHT_MM;
   if (sample.kind === "line") {
-    const style = EDGE_KINDS[sample.edgeKind];
-    if (!style) return undefined;
-    // Same stroke width and dash array (mm) as the connector and the HTML sample (core/svg.ts edgeStrokeWidth/edgeDash).
-    const half = edgeStrokeWidth(sample.edgeKind) / 2;
-    const dash = (edgeDash(sample.edgeKind) ?? "").split(",").filter((s) => s !== "").map(Number);
-    const period = dash.reduce((a, b) => a + b, 0);
+    if (!EDGE_KINDS[sample.edgeKind]) return undefined;
+    const p = keySamplePaint(sample);
+    if (p?.kind !== "line") return undefined;
+    const H = p.heightMm;
+    const half = p.strokeWidthMm / 2;
+    const dash = p.pattern;
+    const period = p.periodMm;
     // The pattern is centred on the 6 mm sample (the rest of the period after the first dash sits in the middle).
     // From x = 0 the long dashes (7.1 mm, alert and verify) would fill the whole sample and read as a solid line.
-    const phase = period > 0 ? dash[0] - (W - (period - dash[0])) / 2 : 0;
+    const phase = p.phaseMm;
     const onDash = (x: number): boolean => {
       if (!(period > 0)) return true;
       let t = (((x + phase) % period) + period) % period;
@@ -333,14 +338,18 @@ function samplePaints(sample: KeySample): Paint[] | undefined {
       }
       return false;
     };
-    return [{ rgb: hexRgb(INTERIOR[style.colour]), hit: (x, y) => Math.abs(y - H / 2) <= half && onDash(x) }];
+    return [{ rgb: hexRgb(INTERIOR[p.colourToken]), hit: (x, y) => Math.abs(y - H / 2) <= half && onDash(x) }];
   }
   if (sample.kind === "box") {
-    // Node stroke token as `nodeStrokeToken` (core/sheet.ts): accent signal, external ink400, otherwise ink700.
-    const stroke = sample.style === "accent" ? "signal" : sample.style === "external" ? "ink400" : "ink700";
-    const sw = STROKE_PRIMARY;
+    const p = keySamplePaint(sample);
+    if (p?.kind !== "box") return undefined;
+    const W = p.widthMm;
+    const H = p.heightMm;
+    // A malformed style (carrier input) keeps the 1.3.7 row 85 reading: ink700 outline, no hatch.
+    const stroke = p.strokeToken ?? "ink700";
+    const sw = p.strokeWidthMm;
     const paints: Paint[] = [];
-    const angle = sample.style === "accent" ? 45 : sample.style === "secondary" ? 135 : null;
+    const angle = p.hatchAngle ?? null;
     if (angle !== null) {
       // Hatch as core/svg.ts `hatchLinesSvg`: lines x cos a + y sin a = pitch k, ink400, 0.3 mm, inside the box.
       const c = Math.cos((angle * Math.PI) / 180);

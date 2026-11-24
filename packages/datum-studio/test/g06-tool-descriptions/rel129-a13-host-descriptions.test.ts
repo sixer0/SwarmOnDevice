@@ -18,7 +18,9 @@ const HOST_DESCRIPTION_MAX = 450
 // 1.3.7 rows 137 + 91 + 101 + 107 + 104 + 106 + 66 (moved in row 116): +4335 B to 78_594 (studio_render mission/row/wait/jobId
 // wrapper args; rowPatch.replaces; approve refusals; decision tools supersedes/docRevIssue/via/quote/reason; rowPatch.children
 // + include children; set_status draft/extend/quote and record_finding item; mission_export readme), measured outside the sandbox
-const HOST_TOOLS_LIST_BASE_BYTES = 78_594
+// 1.3.7 row 123-G (C71): +36 B, set_status description restores "never refused for a missing export" and
+// MEMORY_INDEX_UNCHECKED (row 106 had dropped both while the behaviour stayed).
+const HOST_TOOLS_LIST_BASE_BYTES = 78_630
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")

@@ -140,12 +140,12 @@
   "row116_137": "2026-11-23: 1.3.7 row 116 (A-7, BC-37: single provenance writer). 35 vendor files re-pinned (files[].patch_row116_137, before = the sha256 pinned at 320726ebaa, the 1.3.6 build; per-file rows in the note), 8 NEW Swarm files added (status added): src/lib/studio/engine/diagram/core/bands.ts, src/lib/studio/engine/diagram/core/key.ts, src/lib/studio/engine/diagram/sheet/frame.ts, src/lib/studio/engine/diagram/sheet/register-panel.ts, src/lib/studio/engine/diagram/sheet/title-block.ts, src/lib/studio/engine/docx/figures/page-fill.ts, src/lib/studio/services/render/pdf-page-fill.ts, src/lib/studio/services/render/standalone.ts. counts recomputed from files[]: {\"files\":628,\"copied\":369,\"patched\":197,\"replaced\":12,\"added\":50,\"bytes\":10777637} -> {\"files\":636,\"copied\":363,\"patched\":203,\"replaced\":12,\"added\":58,\"bytes\":11006718}. patch_rows += row116-137-integration"
  },
  "counts": {
-  "files": 636,
+  "files": 639,
   "copied": 363,
   "patched": 203,
   "replaced": 12,
-  "added": 58,
-  "bytes": 11006718
+  "added": 61,
+  "bytes": 11024924
  },
  "files": [
   {
@@ -2656,9 +2656,10 @@
   {
    "path": "src/lib/studio/engine/diagram/build/route.ts",
    "status": "patched",
-   "bytes": 36148,
+   "bytes": 36744,
    "source_sha256": "2189c545c59473987ba23d3dc64eeeaf9c336c0624c0e9029a34a29773ffa769",
-   "sha256": "6fec66fbf2b0f5c6f17a8f588a01adb447d2a2704c09f21aa79e1e461eab14cd",
+   "sha256": "0305f00cdeb00698bba03dfda198c4e67a6419d505eae1a02a1b8c47004c666a",
+   "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"6fec66fbf2b0f5c6f17a8f588a01adb447d2a2704c09f21aa79e1e461eab14cd","after_sha256":"0305f00cdeb00698bba03dfda198c4e67a6419d505eae1a02a1b8c47004c666a"},
    "patch_row116_137": {"id":"row116-swarm-1-3-7-integration","row":"116","decision":"1.3.7 A-7, BC-37 (row 116 is the single provenance writer; one note per file)","summary":"Swarm 1.3.7 patch, rows 42d: net change since 320726ebaa (1.3.6); per-row detail in docs/2026-11-23_swarm_1_3_7_patch/delegation_progress/rows/<row>.md","diff_base":"sha256 pinned at 320726ebaa","before_sha256":"dd103eccccd69da5fd2f77ec5d4a5596561268806955230076e7c4bd4685a8c4","after_sha256":"6fec66fbf2b0f5c6f17a8f588a01adb447d2a2704c09f21aa79e1e461eab14cd"},
    "patch_row129-30b": {"id": "129-30b-a08", "row": "30b", "decision": "1.2.9 AC-A08 (B9-A08; N9-107; C63, C10(a), 01a AT-A08)", "summary": "finish(): the detour restart (row 68a C166 (4)) also takes a box end that runs along its side after the detour, outside legacy flows; the box exemption (!boxLike) stays for legacy flows only (family flow without direction, frozen at 1.2.5 by 01e A15; RN-12); the legacyFlow predicate moved above finish, unchanged", "diff_base": "sha256 before this row", "before_sha256": "b50455a969333f8bb004d2d9856aba3879b4d0b0f2c20cac87e7e4d69007ec6d", "after_sha256": "b1c543b2b1762dd9947c25555b4e3520fcf6d48bb648e892b232b9d2a976719a", "diff": "docs/2026-11-14_swarm_1_2_9_patch/implementation/30b_row30b_diffs/engine_diagram_build_route.ts.diff", "diff_sha256": "a95725817418df6b5cc9b76128a85fa9fabb807d829c58c86cbc09c387f07eef"},
    "patch_row129-26": {"id": "129-26-a02-zero-length", "row": "26", "decision": "1.2.9 AC-A02 (B9-A02; N9-101, N9-203; C12 OP13-1, 01a AT-A02)", "summary": "routePlaced wraps the unchanged body (now routePlacedEdges) and marks the routes of a legacy flow (family flow without direction, frozen at 1.2.5 by 01e A15) with keepLinkRepeats, so their link paths keep repeated vertices (C12); other routes drop them when drawn", "diff_base": "sha256 before this row", "before_sha256": "9881fc6ecf3a86cbd621dff430718c7a20d8384e0cb8232e0d8a9eece987072e", "after_sha256": "b50455a969333f8bb004d2d9856aba3879b4d0b0f2c20cac87e7e4d69007ec6d", "diff": "docs/2026-11-14_swarm_1_2_9_patch/implementation/26_row26_diffs/engine_diagram_build_route.ts.diff", "diff_sha256": "5e31d8e16eb23b58a30686b5ea5f7e197aacdce44f5d4754854dc06aad8ddda1"},
@@ -2720,9 +2721,10 @@
   {
    "path": "src/lib/studio/engine/diagram/build/svg.ts",
    "status": "patched",
-   "bytes": 78548,
+   "bytes": 76231,
    "source_sha256": "a9ab8856426161f4b087bb26315fdd57c534ba81ee3e9d8117eb271d683c4ea0",
-   "sha256": "4f3119602d15eca78f3db54b37c38dec26fc053c442df35d2495db8d064a6b1b",
+   "sha256": "04322f2302d672ba5870fcb06cbb9779185de3351ff5d8b63641002c14ded34c",
+   "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"4f3119602d15eca78f3db54b37c38dec26fc053c442df35d2495db8d064a6b1b","after_sha256":"04322f2302d672ba5870fcb06cbb9779185de3351ff5d8b63641002c14ded34c"},
    "patch_row116_137": {"id":"row116-swarm-1-3-7-integration","row":"116","decision":"1.3.7 A-7, BC-37 (row 116 is the single provenance writer; one note per file)","summary":"Swarm 1.3.7 patch, rows 69, 86, 96, IP-3a, W3F-3, W3F-4: net change since 320726ebaa (1.3.6); per-row detail in docs/2026-11-23_swarm_1_3_7_patch/delegation_progress/rows/<row>.md","diff_base":"sha256 pinned at 320726ebaa","before_sha256":"2fd5d9bb8b5791c31676cfc2501c274311359a7de3d10471639bbba5c8c721a8","after_sha256":"4f3119602d15eca78f3db54b37c38dec26fc053c442df35d2495db8d064a6b1b"},
    "patch_row129-61": {"id": "129-61-a03", "row": "61", "decision": "1.2.9 AC-A03.61 (N9-102 block .61; C91 markers; 60_a03_list.md)", "summary": "A03: the names of this file with no reader outside it lose `export` (declaration, body and values unchanged); test-only exports in this file carry `/** @internal test seam */` (comment only). No behaviour change", "diff_base": "sha256 before this row", "before_sha256": "bccdff5e20dc0fa157ddf6f0d96d355afc1fdc7597270666566a2026804c53b1", "after_sha256": "286f613fec2eac92d5d4a8b2b690c39fe286074415bf9d2bfccdd48946500e6f", "diff": "docs/2026-11-14_swarm_1_2_9_patch/implementation/61_row61_diffs/engine_diagram_build_svg.ts.diff", "diff_sha256": "c4e8503c65eb5cd520df0f34ac2a957b64e3c86114c95353aa7016007c8f114b"},
    "patch_row129-66a": {"id": "129-66a-a05-mark-off-axis", "row": "66a", "decision": "1.2.9 AC-A05 follow-up (gate 66 finding F1, C77; N9-204; legacy-flow freeze C10(a)/C12)", "summary": "the node pass gives a marked circle the [outer point, end point] pair of every connector end (markEnds) so core markGlyphAnchor keeps its mark off a connector's axis; legacy flows (zoneClearOn false) get none and keep their bytes", "diff_base": "sha256 before this row", "before_sha256": "7538c7f6356589451f587a0b1acf97828c62c1a6f48572488f4ba6240ba5f715", "after_sha256": "bccdff5e20dc0fa157ddf6f0d96d355afc1fdc7597270666566a2026804c53b1", "diff": "docs/2026-11-14_swarm_1_2_9_patch/implementation/66a_row66a_diffs/engine_diagram_build_svg.ts.diff", "diff_sha256": "461ef591b82601cc39d162c1ede9113ab88aa0e01940b9bf612664ebfded645c"},
@@ -2803,9 +2805,10 @@
   {
    "path": "src/lib/studio/engine/diagram/core/estimate.ts",
    "status": "patched",
-   "bytes": 14113,
+   "bytes": 12996,
    "source_sha256": "d4b599ce20ffe1c0047b067c6c5ccce2796a94d9398c55777906b86b0084d6db",
-   "sha256": "2f9e0d925f45428fc7eef1893f00ccf4582aed8c1e87d9742068ef5e994eac95",
+   "sha256": "fee70d490306468fdbf95d6aefb99b583bd1bf2b667098a36cb5561b40197094",
+   "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"2f9e0d925f45428fc7eef1893f00ccf4582aed8c1e87d9742068ef5e994eac95","after_sha256":"fee70d490306468fdbf95d6aefb99b583bd1bf2b667098a36cb5561b40197094"},
    "patch_row116_137": {"id":"row116-swarm-1-3-7-integration","row":"116","decision":"1.3.7 A-7, BC-37 (row 116 is the single provenance writer; one note per file)","summary":"Swarm 1.3.7 patch, rows 69, 96, IP-3a, W3F-3, W3F-4: net change since 320726ebaa (1.3.6); per-row detail in docs/2026-11-23_swarm_1_3_7_patch/delegation_progress/rows/<row>.md","diff_base":"sha256 pinned at 320726ebaa","before_sha256":"8c440326b5b48bf7c99a48957ae9220bb779d1600c4917da4d32b65103b05801","after_sha256":"2f9e0d925f45428fc7eef1893f00ccf4582aed8c1e87d9742068ef5e994eac95"},
    "patch_rowINT1_item5": {"id": "rowINT1_item5", "row": "INT-1", "decision": "1.2.6 integration pass INT-1 item 5 (row 62 follow-up, T-06; register E-10)", "summary": "estimate-time DATUM-25 refusal (twin of build/svg.ts) appends colourCountDetail: each counted value (diagramColourValues) with its sources (diagramColourSources) and the remainder 'sisa'; id, count, limit and leading text unchanged", "diff_base": "sha256 before this row", "before_sha256": "75bcb5ff733943de9410d54ebefefa9d17677ec8300cfb6fdcb546a8d847bf9e", "after_sha256": "c8bd0f8bb658346aa5e4ee255a9ff80e05f486292e6ffe9654eb51f14b72fcaa", "diff": "docs/2026-11-12_swarm_1_2_6_patch/implementation/int1_diffs/src_lib_studio_engine_diagram_core_estimate.ts.diff", "diff_sha256": "2fae1ad508451667cb24949eb231e07c938d7df15eadd7add5915d1b0bbc531c"},
    "patch_row158": {
@@ -3534,9 +3537,10 @@
   {
    "path": "src/lib/studio/engine/docx/figures/figure.ts",
    "status": "patched",
-   "bytes": 39534,
+   "bytes": 39742,
    "source_sha256":"162caf854d5a50a9f77894f5bea5ff34d5c52e17f7c0383d7892779326add516",
-   "sha256": "3372408a4de2450db939a8c375bce138fccf351437a1b0f2783364b7c0e12933",
+   "sha256": "41ff5b98e87c4a0831970576bffe653b74336cfc02452fab076c928d8c0fd3a1",
+   "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"3372408a4de2450db939a8c375bce138fccf351437a1b0f2783364b7c0e12933","after_sha256":"41ff5b98e87c4a0831970576bffe653b74336cfc02452fab076c928d8c0fd3a1"},
    "patch_row116_137": {"id":"row116-swarm-1-3-7-integration","row":"116","decision":"1.3.7 A-7, BC-37 (row 116 is the single provenance writer; one note per file)","summary":"Swarm 1.3.7 patch, rows 43, 85: net change since 320726ebaa (1.3.6); per-row detail in docs/2026-11-23_swarm_1_3_7_patch/delegation_progress/rows/<row>.md","diff_base":"sha256 pinned at 320726ebaa","before_sha256":"80f46dcf994874e0a4d41f9fb3e75f0ed63ed6c28d797282583f844f1113c9d6","after_sha256":"3372408a4de2450db939a8c375bce138fccf351437a1b0f2783364b7c0e12933"},
    "patch_rowPU2_135": {"id": "rowPU2-135-print-filter", "row": "PU-2", "decision": "1.3.5 spec 04 PU-2 (U12, U16, C55; AC-PUS-5)", "summary": "sourceLineXml (figure SUMBER): only isPrintedMark marks; no PROVENANS key when none remains; P5-23 warns only when the source has no provenance at all", "diff_base": "sha256 before this row (= the entry sha256 at HEAD 47a4b2d2ee)", "before_sha256": "a2b80b4d05e79b35858fa6bb2e31a138867d9170848439850d0217afc84a4680", "after_sha256": "80f46dcf994874e0a4d41f9fb3e75f0ed63ed6c28d797282583f844f1113c9d6", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/pu2_diffs/engine_docx_figures_figure.ts.diff", "diff_sha256": "302114feddf7ac51e227678c98344633617cd08c17eab775ef9979b46f7ef6bc"},
    "patch": {
@@ -3584,9 +3588,10 @@
   {
    "path": "src/lib/studio/engine/docx/figures/store.ts",
    "status": "patched",
-   "bytes": 8212,
+   "bytes": 8918,
    "source_sha256": "e49c175293178c18cf695f174edba21e2c5d6a142a27d6f3a8e8fd33ad6650fc",
-   "sha256": "193fd0f7de62ab47fde442815b98126d8e5c3bed109f67df3179dc7927a64d53",
+   "sha256": "9662540157683b1473b24e8214189717e5cdbb4860ab90823f823f531436e5db",
+   "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"193fd0f7de62ab47fde442815b98126d8e5c3bed109f67df3179dc7927a64d53","after_sha256":"9662540157683b1473b24e8214189717e5cdbb4860ab90823f823f531436e5db"},
    "patch_row116_137": {"id":"row116-swarm-1-3-7-integration","row":"116","decision":"1.3.7 A-7, BC-37 (row 116 is the single provenance writer; one note per file)","summary":"Swarm 1.3.7 patch, rows 71: net change since 320726ebaa (1.3.6); per-row detail in docs/2026-11-23_swarm_1_3_7_patch/delegation_progress/rows/<row>.md","diff_base":"sha256 pinned at 320726ebaa","before_sha256":"e52e5df552206908cc0c6d0d30ca8ea42b819ce51914178647a13e2e43769b3e","after_sha256":"193fd0f7de62ab47fde442815b98126d8e5c3bed109f67df3179dc7927a64d53"},
    "patch_row68": {"id": "row68-t15-partial-docx", "row": "68", "decision": "1.2.6 patch T-15 (U3; register N-036 FIGURE_PREPARE_FAILED, E-15 FIGURE_PLACEHOLDER reused; row143a CHAR unchanged)", "summary": "prepareFigureStore no longer rethrows a per-figure failure: an svgFor or rasterize error (or a failure the caller reports through NEW option failureFor when svgFor returns undefined) stores a FIGURE_PREPARE_FAILED marker entry (no svg/png, `failed: {code, message, causeCode}`), logs it at error level with that code, and drops partial sheets of that figure; other figures stay intact. RENDER_TIMEOUT still rethrows. Re-exports FIGURE_PREPARE_FAILED, FigurePrepareFailure, figurePrepareFailureOf from ./log", "before_sha256": "e49c175293178c18cf695f174edba21e2c5d6a142a27d6f3a8e8fd33ad6650fc", "after_sha256": "c7fc8778fb423545dd9dfa63c7dcd14f6cd2bd351fdf775b533b82926bf8a98c", "diff": "docs/2026-11-12_swarm_1_2_6_patch/implementation/68_row68_diffs/src_lib_studio_engine_docx_figures_store.ts.diff", "diff_sha256": "9e2970492fcbdfd9e09ac3f03ce6394c578408780f044151e0c5bddd96b9dde7"},
    "patch_rowFX7b": {"id": "fx-7b-c19f-job-abort", "row": "FX-7b", "decision": "1.2.6 review wave F, C19f (M3 S1, N4, N5; follow-up of row 68 T-15)", "summary": "ABORTING_CODES (RENDER_TIMEOUT by code) removed; new option isJobAbort(): the caller's job state decides whether a figure failure aborts the whole job (default never). A per-figure browser RENDER_TIMEOUT is a FIGURE_PREPARE_FAILED marker", "before_sha256": "c7fc8778fb423545dd9dfa63c7dcd14f6cd2bd351fdf775b533b82926bf8a98c", "after_sha256": "e52e5df552206908cc0c6d0d30ca8ea42b819ce51914178647a13e2e43769b3e", "diff": "docs/2026-11-12_swarm_1_2_6_patch/implementation/fx7_diffs/FX-7b_src_lib_studio_engine_docx_figures_store.ts.diff", "diff_sha256": "f37818495d02c55b4c7de70d48913c9c662737a4f2a698f3582d0d506e6d1338"}
@@ -4371,9 +4376,10 @@
   {
    "path": "src/lib/studio/engine/html/tables/apparatus.ts",
    "status": "patched",
-   "bytes": 18364,
+   "bytes": 17096,
    "source_sha256":"ecc83839437cf2b9f7060144d1f0ffdf59dda7656c3baebd9c5e131408fcdcdc",
-   "sha256": "bd76846f17f5f85255c36c7bebdf8379ad93540ee94862139b63ec499a59c776",
+   "sha256": "8f35eb29bce40f4a32c9515759ed2c5e4ae4f3ee138ce3f03e8e42921ed155f0",
+   "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"bd76846f17f5f85255c36c7bebdf8379ad93540ee94862139b63ec499a59c776","after_sha256":"8f35eb29bce40f4a32c9515759ed2c5e4ae4f3ee138ce3f03e8e42921ed155f0"},
    "patch_row116_137": {"id":"row116-swarm-1-3-7-integration","row":"116","decision":"1.3.7 A-7, BC-37 (row 116 is the single provenance writer; one note per file)","summary":"Swarm 1.3.7 patch, rows 31b, 84, IP-3a: net change since 320726ebaa (1.3.6); per-row detail in docs/2026-11-23_swarm_1_3_7_patch/delegation_progress/rows/<row>.md","diff_base":"sha256 pinned at 320726ebaa","before_sha256":"18d980d83e6a3aaf6423352dea4e083ec5ef4c44f75d286ed38029cf3c494454","after_sha256":"bd76846f17f5f85255c36c7bebdf8379ad93540ee94862139b63ec499a59c776"},
    "patch_rowPU2_135": {"id": "rowPU2-135-print-filter", "row": "PU-2", "decision": "1.3.5 spec 04 PU-2 (U12, U16, C55; AC-PUS-5)", "summary": "provenanceHtml prints only isPrintedMark marks; sourceInner omits the PROVENANS key and spacer when no printed mark remains", "diff_base": "sha256 before this row (= the entry sha256 at HEAD 47a4b2d2ee)", "before_sha256": "dbf8fa668ddead154fba27fc82b8732ca8b9d02e319ba16a56426b291c13de9d", "after_sha256": "18d980d83e6a3aaf6423352dea4e083ec5ef4c44f75d286ed38029cf3c494454", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/pu2_diffs/engine_html_tables_apparatus.ts.diff", "diff_sha256": "75dff067579ade298604b922a786dab01a84424f2a213fafeaefd46a9e9e0151"},
    "patch": {
@@ -5350,9 +5356,10 @@
   {
    "path": "src/lib/studio/services/compose/blocks.ts",
    "status": "patched",
-   "bytes": 32045,
+   "bytes": 32336,
    "source_sha256": "111e9a84d36f7ce54bbde3c5fd386a8114e5066dd2474879c189c171e27c05e2",
-   "sha256": "d0896d9195dc5caeff73f8e9235f0e1e24c59f199782c0583c6e7aab6a9d0778",
+   "sha256": "a51287e62f1dac17c85e868c385e990a6a548260b931b13b72000566de6dc29b",
+   "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"d0896d9195dc5caeff73f8e9235f0e1e24c59f199782c0583c6e7aab6a9d0778","after_sha256":"a51287e62f1dac17c85e868c385e990a6a548260b931b13b72000566de6dc29b"},
    "patch_row116_137": {"id":"row116-swarm-1-3-7-integration","row":"116","decision":"1.3.7 A-7, BC-37 (row 116 is the single provenance writer; one note per file)","summary":"Swarm 1.3.7 patch, rows 72, 72b, 88, IP-3a, IP-4: net change since 320726ebaa (1.3.6); per-row detail in docs/2026-11-23_swarm_1_3_7_patch/delegation_progress/rows/<row>.md","diff_base":"sha256 pinned at 320726ebaa","before_sha256":"1932282247eb26caa20fc0b719f7fe27398352f87aae2e59f981974199aa621e","after_sha256":"d0896d9195dc5caeff73f8e9235f0e1e24c59f199782c0583c6e7aab6a9d0778"},
    "patch_row58": {"id": "128-58-block-spec-fields", "row": "58", "decision": "1.2.8 row 58 (AC-VIS10, N8-382; user item 7)", "summary": "diagramSpec: copies the four 1.2.8 spec-level fields lane_orientation, phases, pools, jumps when present (absent = no key, older blocks byte-identical); before, a block with phases was refused P1-containers and lane_orientation/jumps were ignored on the block path", "diff_base": "sha256 before this row", "before_sha256": "210040d74db349db2457ad22d4c048fa03f5fdbf7f591c68f630ec6e9e520db0", "after_sha256": "0ca8fe67b1e3f6185611b84e21f8624e754a240a540f7f1b893ed966b54082ec", "diff": "docs/2026-11-13_swarm_1_2_8_patch/implementation/58_row58_diffs/services_compose_blocks.ts.diff", "diff_sha256": "da850bb43559387c4f4cfc02224e63ba8cbfa929810477074f3b1801cd6dd568"},
    "patch_row45":{"id": "row45-t11-direction-contract", "row": "45", "decision": "1.2.6 patch T-11 contract (register N-109; 01e §3.1)", "summary": "diagramSpec: copies spec.direction when present (absent = no key, legacy JSON unchanged)", "before_sha256": "85567a74c851e1c37bbbc0293a2c3ca3154a63fffed802e7f66ea291a0ffe6d6", "after_sha256": "210040d74db349db2457ad22d4c048fa03f5fdbf7f591c68f630ec6e9e520db0", "diff": "docs/2026-11-12_swarm_1_2_6_patch/implementation/45_row45_diffs/src_lib_studio_services_compose_blocks.ts.diff", "diff_sha256": "2be8d541ccb05c54a4dc6c48f8f0077f9595403b25836fc24a2e54a860d42191"},
@@ -5954,9 +5961,10 @@
   {
    "path": "src/lib/studio/services/render/figures.ts",
    "status": "patched",
-   "bytes": 26772,
+   "bytes": 28393,
    "source_sha256": "58003ca9140dc752efaf2a6ef824763f8129763c966f4639008a22928218fc7c",
-   "sha256": "837721bfce27b0c4ba1ae28a9a98a700a04f649aa948b1df12da7ff1f4005f9b",
+   "sha256": "71f5b0072fe0ad7448b0314069e45536e4dd205ab750235b9a0090ec96789184",
+   "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"837721bfce27b0c4ba1ae28a9a98a700a04f649aa948b1df12da7ff1f4005f9b","after_sha256":"71f5b0072fe0ad7448b0314069e45536e4dd205ab750235b9a0090ec96789184"},
    "patch_row116_137": {"id":"row116-swarm-1-3-7-integration","row":"116","decision":"1.3.7 A-7, BC-37 (row 116 is the single provenance writer; one note per file)","summary":"Swarm 1.3.7 patch, rows 71, IP-3a, IP-4: net change since 320726ebaa (1.3.6); per-row detail in docs/2026-11-23_swarm_1_3_7_patch/delegation_progress/rows/<row>.md","diff_base":"sha256 pinned at 320726ebaa","before_sha256":"d1feb59f28a3c6759a7e3f9481179b422aaa9dc92f5e59ff20d218342e344c7d","after_sha256":"837721bfce27b0c4ba1ae28a9a98a700a04f649aa948b1df12da7ff1f4005f9b"},
    "patch_row163b": {"id": "row163b-render-figures-vega", "row": "163b", "decision": "C155 (Vega chart family on the agent render path)", "summary": "chart branch of buildFigures: a spec whose kind vegaCodeOf maps (V-01..V-08, DF-01/02/03/07/09/13) goes through assertFigureCapacity then `await renderVegaFigure(...)` (vega-figure.ts); other charts unchanged. Applied on top of row162b", "diff_base": "patch_row162b.after_sha256", "before_sha256": "54159a43f080a4ee3210863f3cba23e54439e85e8d9b98c7cc027ba050db99db", "after_sha256": "2907a709f92b103d7c0224817b33cf3b0e52a24c0705e06cabb48cb47d001b79", "diff_file": "docs/2026-11-06_swarm_1_2_0_datum_installer/implementation/122_row163b_diffs/services_render_figures.ts.diff", "diff_sha256": "c5d26babac5fcd427e501a5e9c59c206c6e72ec52ed50d5dfe63916e8b6ee490"},
    "patch_row162b": {
@@ -7021,18 +7029,44 @@
   {
    "path": "src/lib/studio/services/render/pdf-page-fill.ts",
    "status": "added",
-   "bytes": 32325,
+   "bytes": 33897,
    "source_sha256": null,
-   "sha256": "a6dab79a0974f58e072c039c0267e8e9b98a04000bbe381c79177d3e65611c19",
+   "sha256": "4e490809adf61922ab3d621e4eaa6949f9e66d28804d249ff6d8ee877b910f2a",
+   "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"a6dab79a0974f58e072c039c0267e8e9b98a04000bbe381c79177d3e65611c19","after_sha256":"4e490809adf61922ab3d621e4eaa6949f9e66d28804d249ff6d8ee877b910f2a"},
    "note": "NEW Swarm file of 1.3.7 row 43b (no clone original); registered by row 116"
   },
   {
    "path": "src/lib/studio/services/render/standalone.ts",
    "status": "added",
-   "bytes": 5998,
+   "bytes": 12314,
    "source_sha256": null,
-   "sha256": "c409e974e3692281efd6a2d7bc6293ff23311ff9cb3602e6ba7588b842a1411e",
+   "sha256": "322004049dbfeee97b5641d0d48ad06317feefacc0f7ff275e881bcbd4698dac",
+   "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"c409e974e3692281efd6a2d7bc6293ff23311ff9cb3602e6ba7588b842a1411e","after_sha256":"322004049dbfeee97b5641d0d48ad06317feefacc0f7ff275e881bcbd4698dac"},
    "note": "NEW Swarm file of 1.3.7 row 71 (no clone original); registered by row 116"
+  },
+  {
+   "path": "src/lib/studio/engine/diagram/core/key-chain.ts",
+   "status": "added",
+   "bytes": 4031,
+   "source_sha256": null,
+   "sha256": "88883cc7a84a929a45d72953ab44a7c150733e9e0807f21697313f65a4cc6ef8",
+   "note": "NEW Swarm file (no clone original); registered by 123F-137: Swarm vendor change since the previous provenance run; see the row notes of 123F-137"
+  },
+  {
+   "path": "src/lib/studio/engine/diagram/core/key-sample.ts",
+   "status": "added",
+   "bytes": 5214,
+   "source_sha256": null,
+   "sha256": "261ee54f87c25191d9cf306d1fa6a858043f908931abaec359fd1f0270a4bbd6",
+   "note": "NEW Swarm file (no clone original); registered by 123F-137: Swarm vendor change since the previous provenance run; see the row notes of 123F-137"
+  },
+  {
+   "path": "src/lib/studio/engine/diagram/sheet/title-input.ts",
+   "status": "added",
+   "bytes": 2353,
+   "source_sha256": null,
+   "sha256": "d7652b6271f78140fc5d23e9301321ee517aace3db077abb60923c36f5528ddd",
+   "note": "NEW Swarm file (no clone original); registered by 123F-137: Swarm vendor change since the previous provenance run; see the row notes of 123F-137"
   }
  ],
  "patch_rows": [
@@ -7227,6 +7261,7 @@
   "rowSK3-135-agent-guide",
   "rowF17-135-legend-margin",
   "rowF19-135-provenance-status",
-  "row116-137-integration"
+  "row116-137-integration",
+  "row123F-137"
  ]
 }

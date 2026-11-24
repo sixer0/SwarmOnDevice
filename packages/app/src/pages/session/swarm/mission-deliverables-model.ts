@@ -289,32 +289,47 @@ export type MissionFinalFile = {
 const FINAL_FORMAT_ORDER = ["PDF", "DOCX", "HTML"]
 
 /**
- * 1.3.7 row 79 (B9, SD 3.9): the one final file the header names. The newest `final` Studio deliverable (the last in
- * the host's order) that has a present copy of its latest revision; of that revision, PDF first, then DOCX, HTML,
- * then any other. Older revisions are never named. Both copy shapes count (A-02). null = no line.
+ * 1.3.7 row 123-B (SR-3): the one rule for "the newest final file", shared by the Mission Control header
+ * (`missionFinalFile`) and the done notice (mission-alerts.ts `missionDoneFactsOfGet`). `inHostOrder` is the host's
+ * order, which is newest first (`readDeliverables`: `ORDER BY d.time_updated DESC`): the newest document is the first
+ * one listed. Of that document's files, PDF first, then DOCX, HTML, then any other. undefined = none.
+ */
+export function newestFinalFile<T extends { documentId: string; format: string }>(inHostOrder: readonly T[]): T | undefined {
+  const newest = inHostOrder[0]?.documentId
+  if (newest === undefined) return undefined
+  const rank = (file: T) => {
+    const at = FINAL_FORMAT_ORDER.indexOf(file.format)
+    return at === -1 ? FINAL_FORMAT_ORDER.length : at
+  }
+  return inHostOrder.filter((file) => file.documentId === newest).sort((a, b) => rank(a) - rank(b))[0]
+}
+
+/**
+ * 1.3.7 row 79 (B9, SD 3.9): the one final file the header names. The newest `final` Studio deliverable (the first in
+ * the host's newest-first order, `newestFinalFile`) that has a present copy of its latest revision; of that revision,
+ * PDF first, then DOCX, HTML, then any other. Older revisions are never named. Both copy shapes count (A-02).
+ * null = no line.
  */
 export function missionFinalFile(
   model: Pick<MissionVM, "deliverables"> | null | undefined,
   directory?: string,
   sessionDirectory: string | undefined = directory,
 ): MissionFinalFile | null {
-  const rank = (link: DeliverableLink) => {
-    const at = FINAL_FORMAT_ORDER.indexOf(link.format)
-    return at === -1 ? FINAL_FORMAT_ORDER.length : at
+  const candidates = (model?.deliverables ?? [])
+    .filter((d) => (d.origin ?? "studio") === "studio" && d.status === "final")
+    .flatMap((d) =>
+      latestLinks(deliverableLinks(d.projectFiles, directory, sessionDirectory))
+        .filter((link) => link.present)
+        .map((link) => ({ documentId: d.documentId, format: link.format, docRev: d.docRev, link })),
+    )
+  const picked = newestFinalFile(candidates)
+  if (!picked) return null
+  return {
+    documentId: picked.documentId,
+    name: displayName(fileNameOf(picked.link.path)),
+    revision: picked.link.revision || displayName(picked.docRev),
+    link: picked.link,
   }
-  const finals = (model?.deliverables ?? []).filter((d) => (d.origin ?? "studio") === "studio" && d.status === "final")
-  for (const d of [...finals].reverse()) {
-    const current = latestLinks(deliverableLinks(d.projectFiles, directory, sessionDirectory)).filter((l) => l.present)
-    if (current.length === 0) continue
-    const link = [...current].sort((a, b) => rank(a) - rank(b))[0]!
-    return {
-      documentId: d.documentId,
-      name: displayName(fileNameOf(link.path)),
-      revision: link.revision || displayName(d.docRev),
-      link,
-    }
-  }
-  return null
 }
 
 /** Row 73's entry: the links of a row's deliverable(s), or of one document, from the same view model. */

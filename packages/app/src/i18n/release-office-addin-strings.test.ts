@@ -110,9 +110,11 @@ describe("Office Add-in desktop strings (EN, ID)", () => {
     expect(DESKTOP_NATIVE_ENGLISH["desktop.officeAddin.pair.deny"]).toBe("Deny")
   })
 
-  test("the exemption pin is 369 at both sites (349 + 17 C13 + 1 C49 + 2 C65)", async () => {
+  // 1.3.7 row 123-A: 369 -> 380 follows the guard (1.3.7 row 34, + 11 approved keys, moved in row 116).
+  test("the exemption pin is 380 at both sites (349 + 17 C13 + 1 C49 + 2 C65 + 11 of 1.3.7 row 34)", async () => {
     const guard = await Bun.file(new URL("./parity-exemption-guard.test.ts", import.meta.url)).text()
-    expect(guard.split("toBe(369)").length - 1).toBe(2)
+    expect(guard.split("toBe(380)").length - 1).toBe(2)
+    expect(guard.split("toBe(369)").length - 1).toBe(0)
     expect(guard.split("toBe(367)").length - 1).toBe(0)
     expect(guard.split("toBe(366)").length - 1).toBe(0)
     expect(guard.split("toBe(349)").length - 1).toBe(0)

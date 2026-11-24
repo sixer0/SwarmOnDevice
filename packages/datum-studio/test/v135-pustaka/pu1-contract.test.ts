@@ -190,7 +190,17 @@ describe("AC-PUS-3: DATUM-22, D20, C-31 and the stored corpus", () => {
       // digraphs), so the benchmark loses one C-30 REPORT per tier (a bare "◇"). C-30 is report-only: it is compared apart,
       // statuses PASS/REPORT only and never more REPORT lines than base; every other check id:status is still equal.
       const noC30 = (all: Record<string, string[]>) => Object.fromEntries(Object.entries(all).map(([t, xs]) => [t, xs.filter((x) => !x.startsWith("C-30:"))]))
-      expect({ name: v.name, release: v.release, all: noC30(v.all) }).toEqual({ name: b.name, release: b.release, all: noC30(b.all) })
+      // 1.3.7 row 123-A: DATUM-40 (row 89) and DATUM-41 (row 97) are new checks the 1.3.5 base cannot hold. They are
+      // pinned exactly here (NOTA: NOT_RUN, TERBIT: PASS on every corpus entry) and removed before the base comparison,
+      // so every pre-1.3.7 check id:status and the release verdict still equal base.
+      const NEW_137 = /^DATUM-4[01]:/
+      expect(Object.fromEntries(Object.entries(v.all).map(([t, xs]) => [t, xs.filter((x) => NEW_137.test(x))]))).toEqual({
+        NOTA: ["DATUM-40:NOT_RUN", "DATUM-41:NOT_RUN"],
+        TERBIT: ["DATUM-40:PASS", "DATUM-41:PASS"],
+      })
+      const no137 = (all: Record<string, string[]>) => Object.fromEntries(Object.entries(all).map(([t, xs]) => [t, xs.filter((x) => !NEW_137.test(x))]))
+      expect(Object.values(b.all).flat().filter((x) => NEW_137.test(x))).toEqual([])
+      expect({ name: v.name, release: v.release, all: noC30(no137(v.all)) }).toEqual({ name: b.name, release: b.release, all: noC30(b.all) })
       for (const [t, xs] of Object.entries(v.all)) {
         const c30 = (ys: string[]) => ys.filter((x) => x.startsWith("C-30:"))
         expect(c30(xs).filter((x) => x !== "C-30:PASS" && x !== "C-30:REPORT")).toEqual([])

@@ -11,7 +11,6 @@
  * setelah atribut Python. Deterministik: tanpa jam, acak, atau I/O.
  */
 import type { DiagramFamily, LayoutFn, LintIssue, RoutedEdge, StudioDiagramV1, SvgResult } from "../../../contract";
-import { DiagramOverCapacity } from "../../figure-capacity"; // IP-3a (C41)
 import {
   APPARATUS_REQUIRED_COMMENT,
   captionSvg,
@@ -65,14 +64,12 @@ import {
   type BandOptions,
   figureSourceText,
   type FigureBands,
-  keyDefaultRowsDroppedNote,
   keyLayoutNote,
-  keyLegacyFallbackEntries,
-  keySampleFallbackEntries,
-  keySampleTextOnlyNote,
   noteBandLines,
   reserveBands,
 } from "../core/bands";
+// Row 123-C (SR-5): the key fallback chain (IP-3a C41, W3F-3 C51/C53) and band options shared with core/estimate.ts.
+import { keyBandOptions, withKeyFallback } from "../core/key-chain";
 import type { KeyEntry } from "../core/key";
 import { routeSequenceMessages, type SequenceLayout } from "../layout-b";
 import { flowDirectionOf, flowSerialisedNote } from "../layout-a/flow";
@@ -85,11 +82,12 @@ import { poolFlowCrossesNotes, type SwimFrame, type SwimPool } from "../layout-b
 import { reorderPlaced } from "./order";
 import { capacityRetry, isCapacityReject, withAction } from "./capacity";
 import { crossingHops, routePlaced, routeStyleOfPath, type HoppedEdge } from "./route";
-import { canonicalSymbolId, symbolBody } from "../../symbols";
+import { canonicalSymbolId } from "../../symbols";
 // Swarm 1.3.7 row 96 (F3): key samples in the key band.
 import { BAND_DEFAULT_LABELS, type KeyCell, KEY_SAMPLE_GAP_MM, KEY_SAMPLE_MM } from "../core/bands";
-import { edgeDash, edgeStrokeWidth, escAttr, FACES, hatchLinesSvg } from "../core";
+import { escAttr, FACES, hatchLinesSvg } from "../core";
 import type { KeySample } from "../core/key";
+import { KEY_SAMPLE_LINE_RISE_MM, keySamplePaint } from "../core/key-sample"; // row 123-C (SR-4): the one sample paint
 import { colourBudgetDetail, diagramColourSources, svgColourBudget } from "../core/colour"; // row 62 (T-06); 1.3.3 row 57 (ST-6)
 import { edgeArrowsOfPaths, edgeLineDash, nodeShadowSvg, type EdgeArrows } from "../core/svg"; // row 57 (VIS-7); row 57b: shared path-edge matching; row 57c: node shadow; 1.2.9 row 27: edgeLineDash
 import { labelAtBaseline, runOrder, spotClear } from "../fit/labels"; // row 57b (VIS-9); row 57c: runOrder, spotClear
@@ -198,8 +196,8 @@ export interface DiagramBuildOptions {
   keyLang?: "ID" | "EN";
 }
 
-/** Row 54 (ST-5): default label word of an author note row. */
-const DEFAULT_NOTE_LABEL = "CATATAN";
+/** Row 54 (ST-5): default label word of an author note row (row 123-C: the bands' default, one value). */
+const DEFAULT_NOTE_LABEL = BAND_DEFAULT_LABELS.note;
 /** Row 54: attribute on every line of an author note row; its value is the 1-based index of the entry in `notes[]`. */
 const NOTE_MARK_ATTR = "data-st-note";
 
@@ -217,8 +215,8 @@ function specNoteLines(s: Pick<StudioDiagramV1, "notes">, W: number, label: stri
   return noteBandLines(s, W, label);
 }
 
-/** Row 124 (CP-28/48): default caption label word (manual Rev A ID edition, DT-15). */
-export const DEFAULT_FIGURE_LABEL = "GAMBAR";
+/** Row 124 (CP-28/48): default caption label word (manual Rev A ID edition, DT-15); row 123-C: the bands' default. */
+export const DEFAULT_FIGURE_LABEL = BAND_DEFAULT_LABELS.figure;
 
 /**
  * Swarm patch (row 124, CP-45; SM-01 / SM-04, ID p.66): every node symbol must be a library symbol
@@ -691,20 +689,12 @@ export function routeFor(s: StudioDiagramV1, p: Placement): { paths: RoutedEdge[
  */
 export { stripSourceLead } from "../core/bands";
 
-/** Swarm 1.3.7 row 69: the band options of a build (same words as the drawing; core/estimate.ts passes the same). */
+/**
+ * Swarm 1.3.7 row 69: the band options of a build (same words as the drawing). Row 123-C (SR-5): built by the one
+ * `keyBandOptions` (core/key-chain.ts) that core/estimate.ts uses too.
+ */
 function bandOptionsOf(s: StudioDiagramV1, opts: DiagramBuildOptions, grid: DiagramGrid, keyEntries?: readonly KeyEntry[]): BandOptions {
-  return {
-    ...(keyEntries !== undefined ? { keyEntries } : {}), // IP-3a (C41): the text-only fallback key
-    ...(opts.keyLang !== undefined ? { keyLang: opts.keyLang } : {}),
-    apparatus: s.apparatus ?? "page",
-    widthMm: Number(s.width_mm),
-    maxHeightMm: grid.maxHeightMm,
-    figureLabel: opts.figureLabel ?? DEFAULT_FIGURE_LABEL,
-    ...(opts.keyLabel !== undefined ? { keyLabel: opts.keyLabel } : {}),
-    noteLabel: opts.noteLabel ?? DEFAULT_NOTE_LABEL,
-    ...(opts.keyRowText ? { keyRowText: opts.keyRowText } : {}),
-    ...(opts.provenance ? { provenance: opts.provenance } : {}),
-  };
+  return keyBandOptions(s, opts, grid.maxHeightMm, keyEntries);
 }
 
 // ------------------------------------------------------------------ Swarm row 165P: figure apparatus order
@@ -826,29 +816,15 @@ function withPoolNotes(s: StudioDiagramV1, r: DiagramSvgResult): DiagramSvgResul
  * W3F-3 (C51, principle C21/C41): when the text key is refused too (or there is no text fallback), one last render with
  * the 1.3.6 key (author and symbol rows, without the automatic default rows; `keyLegacyFallbackEntries`) and the
  * KEY_DEFAULT_ROWS_DROPPED notice, so a figure that fitted in 1.3.6 still fits. Its refusal is the figure's refusal.
+ * Row 123-C (SR-5): the chain is the one `withKeyFallback` (core/key-chain.ts) that core/estimate.ts runs too.
  */
 function buildOnce(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramBuildDeps): DiagramSvgResult {
-  const withNote = (r: DiagramSvgResult, note: DiagramGeometryIssue): DiagramSvgResult => ({ ...r, report: { ...r.report, geometry: [...(r.report.geometry ?? []), note] } });
-  const legacy = (err: unknown): DiagramSvgResult => {
-    const o = bandOptionsOf(s, opts, resolveDiagramGrid(opts.grid));
-    const entries = keyLegacyFallbackEntries(s, o, err);
-    if (!entries || !(err instanceof DiagramOverCapacity)) throw err;
-    return withNote(buildOnceWith(s, opts, deps, entries), keyDefaultRowsDroppedNote(s, o, err));
-  };
-  try {
-    return buildOnceWith(s, opts, deps);
-  } catch (e) {
-    const grid = resolveDiagramGrid(opts.grid);
-    const textOnly = keySampleFallbackEntries(s, bandOptionsOf(s, opts, grid), e);
-    if (!textOnly || !(e instanceof DiagramOverCapacity)) return legacy(e);
-    let r: DiagramSvgResult;
-    try {
-      r = buildOnceWith(s, opts, deps, textOnly);
-    } catch (e2) {
-      return legacy(e2);
-    }
-    return withNote(r, keySampleTextOnlyNote(e));
-  }
+  return withKeyFallback(
+    s,
+    () => bandOptionsOf(s, opts, resolveDiagramGrid(opts.grid)),
+    (keyEntries) => buildOnceWith(s, opts, deps, keyEntries),
+    (r, note) => ({ ...r, report: { ...r.report, geometry: [...(r.report.geometry ?? []), note] } }),
+  );
 }
 
 function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: DiagramBuildDeps, keyEntries?: readonly KeyEntry[]): DiagramSvgResult {
@@ -1280,14 +1256,6 @@ function captionWrapNote(capLines: number, srcLines: number, W: number): Diagram
   return { checkId: "CAPTION_WRAP", status: "REPORT", detail: `${detail}; saran: ${suggest}`, suggest };
 }
 
-/** Row 96 (F3): sample box height (corpus 6 x 3 mm; html/tables/apparatus.ts `KEY_SAMPLE_H_MM`). */
-const KEY_SAMPLE_H_MM = 3.0;
-/** Row 96: a line sample sits 0.70 mm above the label baseline (corpus 12.3: label y 221.44, line y 220.74). */
-const KEY_SAMPLE_LINE_RISE_MM = 0.7;
-/** Row 96: box and glyph stroke token per box style, as `nodeStrokeToken` draws those nodes (and the HTML sample). */
-const KEY_BOX_TOKEN: Readonly<Record<"accent" | "secondary" | "external", string>> = { accent: "signal", secondary: "ink700", external: "ink400" };
-const KEY_BOX_HATCH: Readonly<Record<"accent" | "secondary" | "external", 45 | 135 | null>> = { accent: 45, secondary: 135, external: null };
-
 /**
  * Swarm 1.3.7 row 96 (F3, spec F section 5): the key band drawn from its cells. `y0` = baseline of the first key line.
  * The label (KETERANGAN / KEY) starts the first line; each cell prints its sample at `xMm` and its label lines
@@ -1312,40 +1280,31 @@ function keyCellsSvg(cells: readonly KeyCell[], label: string, y0: number, textO
  * `d0 - (6 - (period - d0)) / 2`, so the 7.1 mm dashes of alert and verify still show a gap). A box or glyph is 3 mm high
  * and starts at the key text's cap rise (`FOOT_ROW_RISE_EM` of the role), so it never reaches above the key line into
  * the drawing (row 40 clearance; decision R96-2). "" = no sample (text-only entry, or an unknown symbol).
+ * Row 123-C (SR-4): the numbers, tokens, dash phase, hatch and glyph size come from core/key-sample.ts `keySamplePaint`
+ * (shared with the HTML and DOCX keys); this function only places and serialises them.
  */
 function keySampleSvg(sample: KeySample, x: number, base: number): string {
-  const W = KEY_SAMPLE_MM;
-  const H = KEY_SAMPLE_H_MM;
+  const p = keySamplePaint(sample);
+  if (!p) return "";
+  const W = p.widthMm;
+  const H = p.heightMm;
   const top = base - FOOT_ROW_RISE_EM * pt2mm(role("table_header").size);
-  if (sample.kind === "line") {
-    const dash = edgeDash(sample.edgeKind);
-    const d = (dash ?? "").split(",").filter((s) => s !== "").map(Number);
-    const period = d.reduce((a, b) => a + b, 0);
-    const phase = period > 0 ? (((d[0] - (W - (period - d[0])) / 2) % period) + period) % period : 0;
+  if (p.kind === "line") {
     const y = pyNum(base - KEY_SAMPLE_LINE_RISE_MM, 2);
-    const dashAttr = dash ? ` stroke-dasharray="${dash}" stroke-dashoffset="${pyNum(phase, 2)}"` : "";
-    return `<line x1="${pyNum(x, 2)}" y1="${y}" x2="${pyNum(x + W, 2)}" y2="${y}" fill="none" stroke="${colourOf(EDGE_KINDS[sample.edgeKind].colour)}" stroke-width="${pyNum(edgeStrokeWidth(sample.edgeKind), 2)}"${dashAttr}/>`;
+    const dashAttr = p.dash ? ` stroke-dasharray="${p.dash}" stroke-dashoffset="${pyNum(p.dashOffsetMm, 2)}"` : "";
+    return `<line x1="${pyNum(x, 2)}" y1="${y}" x2="${pyNum(x + W, 2)}" y2="${y}" fill="none" stroke="${colourOf(p.colourToken)}" stroke-width="${pyNum(p.strokeWidthMm, 2)}"${dashAttr}/>`;
   }
-  if (sample.kind === "box") {
-    const sw = STROKE_PRIMARY;
-    const angle = KEY_BOX_HATCH[sample.style];
-    const hatch = angle === null ? "" : hatchLinesSvg(x + sw, top + sw, W - 2 * sw, H - 2 * sw, angle);
-    return `${hatch}<rect x="${pyNum(x + sw / 2, 2)}" y="${pyNum(top + sw / 2, 2)}" width="${pyNum(W - sw, 2)}" height="${pyNum(H - sw, 2)}" fill="none" stroke="${colourOf(KEY_BOX_TOKEN[sample.style])}" stroke-width="${pyNum(sw, 2)}"/>`;
+  if (p.kind === "box") {
+    const sw = p.strokeWidthMm;
+    const hatch = p.hatchAngle === null ? "" : hatchLinesSvg(x + sw, top + sw, W - 2 * sw, H - 2 * sw, p.hatchAngle as 45 | 135);
+    return `${hatch}<rect x="${pyNum(x + sw / 2, 2)}" y="${pyNum(top + sw / 2, 2)}" width="${pyNum(W - sw, 2)}" height="${pyNum(H - sw, 2)}" fill="none" stroke="${colourOf(p.strokeToken as string)}" stroke-width="${pyNum(sw, 2)}"/>`;
   }
-  if (sample.kind !== "glyph") return "";
-  // A printed mark: the key carries the glyph itself ("◇"); the mark name is accepted too.
-  const mark = (Object.keys(MARKS) as Array<keyof typeof MARKS>).find((k) => k === sample.symbol || MARKS[k] === sample.symbol);
-  if (mark !== undefined) {
-    const size = Math.min(H * 0.8, pt2mm(role("register_block").size) * 1.2);
-    const fill = colourOf(MARK_COLOUR_TOKENS[mark as keyof typeof MARK_COLOUR_TOKENS] ?? "signal");
-    return `<text x="${pyNum(x + W / 2, 2)}" y="${pyNum(top + H / 2 + size * 0.35, 2)}" font-family="${escAttr(String(FACES.mono))}" font-size="${pyNum(size, 3)}" fill="${fill}" text-anchor="middle">${escText(String(MARKS[mark]))}</text>`;
+  if (p.kind === "mark") {
+    return `<text x="${pyNum(x + W / 2, 2)}" y="${pyNum(top + H / 2 + p.sizeMm * 0.35, 2)}" font-family="${escAttr(String(FACES.mono))}" font-size="${pyNum(p.sizeMm, 3)}" fill="${colourOf(p.fillToken)}" text-anchor="middle">${escText(p.glyph)}</text>`;
   }
-  // A library symbol (row 124): its cell scaled into an H x H square in the middle of the sample; stroke widths divided
-  // by the scale so every line keeps its library weight (as `nodeSymbolSvg`). The build refused unknown ids earlier.
-  const body = symbolBody(sample.symbol);
-  const sc = H / body.cellMm;
-  const markup = body.markup.replace(/stroke-width="([\d.]+)"/g, (_m, w: string) => `stroke-width="${pyNum(Number(w) / sc, 3)}"`);
-  return `<g transform="translate(${pyNum(x + (W - H) / 2, 2)} ${pyNum(top, 2)}) scale(${Math.round(sc * 10000) / 10000})">${markup}</g>`;
+  // A library symbol (row 124); the build refused unknown ids earlier.
+  const markup = p.markup.replace(/stroke-width="([\d.]+)"/g, (_m, w: string) => `stroke-width="${pyNum(Number(w) / p.scale, 3)}"`);
+  return `<g transform="translate(${pyNum(x + (W - H) / 2, 2)} ${pyNum(top, 2)}) scale(${Math.round(p.scale * 10000) / 10000})">${markup}</g>`;
 }
 
 /** Swarm 1.3.7 row 69 (spec F 2.3 step 7): the band line counts in the furniture report (figure apparatus). */

@@ -14,17 +14,9 @@ import { DiagramDefect } from "./defect";
 import { DiagramOverCapacity } from "../../figure-capacity";
 import { pyFixed, pyRound0 } from "./pyfmt";
 import { colourBudgetDetail, diagramColourBudget, diagramColourSources, diagramColourValues } from "./colour"; // INT-1 (row 62 twin); row 57
-import {
-  assertBandsFit,
-  BAND_DEFAULT_LABELS,
-  type BandOptions,
-  type BandProvenance,
-  keyDefaultRowsDroppedNote,
-  keyLegacyFallbackEntries,
-  keySampleFallbackEntries,
-  keySampleTextOnlyNote,
-  reserveBands,
-} from "./bands"; // Swarm 1.3.7 row 69 (U5); IP-3a (C41) text-only key fallback; W3F-3 1.3.6 key fallback
+import { assertBandsFit, type BandProvenance, reserveBands } from "./bands"; // Swarm 1.3.7 row 69 (U5)
+// Row 123-C (SR-5): the key fallback chain and band options shared with build/svg.ts (IP-3a C41, W3F-3 C51/C53).
+import { keyBandOptions, withKeyFallback } from "./key-chain";
 import type { KeyEntry } from "./key";
 import { Sheet } from "./sheet";
 import { assertValidSpec } from "./spec";
@@ -92,44 +84,19 @@ export function tokenFloorChecks(): ["DATUM-28", "DATUM-27"] {
  * `DiagramDefect` untuk cacat yang juga dilempar Python sebelum rute.
  */
 export function estimate(s: StudioDiagramV1, layout?: LayoutFn, opts: { grid?: DiagramGrid; apparatus?: EstimateApparatusWords } = {}): DiagramEstimate {
-  try {
-    return estimateWith(s, layout, opts);
-  } catch (e) {
-    // Swarm 1.3.7 IP-3a (C41): the build's text-only key fallback (build/svg.ts `buildOnce`), so estimate == build.
-    // W3F-3 (C51): then the 1.3.6 key (no automatic default rows), as the build does.
-    const o = bandOptionsOf(s, opts);
-    const legacy = (err: unknown): DiagramEstimate => {
-      const entries = keyLegacyFallbackEntries(s, o, err);
-      if (!entries || !(err instanceof DiagramOverCapacity)) throw err;
-      return { ...estimateWith(s, layout, opts, entries), notices: [keyDefaultRowsDroppedNote(s, o, err)] };
-    };
-    const textOnly = keySampleFallbackEntries(s, o, e);
-    if (!textOnly || !(e instanceof DiagramOverCapacity)) return legacy(e);
-    let r: DiagramEstimate;
-    try {
-      r = estimateWith(s, layout, opts, textOnly);
-    } catch (e2) {
-      return legacy(e2);
-    }
-    return { ...r, notices: [keySampleTextOnlyNote(e)] };
-  }
+  // Swarm 1.3.7 IP-3a (C41) / W3F-3 (C51): the build's key fallback chain (text-only key, then the 1.3.6 key); since
+  // row 123-C (SR-5) one shared function (core/key-chain.ts), so estimate == build by construction.
+  return withKeyFallback(
+    s,
+    () => bandOptionsOf(s, opts),
+    (keyEntries) => estimateWith(s, layout, opts, keyEntries),
+    (r, notice) => ({ ...r, notices: [notice] }),
+  );
 }
 
-/** Row 69 / IP-3a: the band options the estimate reserves with (the build's `bandOptionsOf`, build/svg.ts). */
-function bandOptionsOf(s: StudioDiagramV1, opts: { grid?: DiagramGrid; apparatus?: EstimateApparatusWords }, keyEntries?: readonly KeyEntry[]): BandOptions {
-  const words = opts.apparatus ?? {};
-  return {
-    ...(keyEntries !== undefined ? { keyEntries } : {}),
-    ...(words.keyLang !== undefined ? { keyLang: words.keyLang } : {}),
-    apparatus: s.apparatus ?? "page",
-    widthMm: Number(s.width_mm),
-    maxHeightMm: resolveDiagramGrid(opts.grid).maxHeightMm,
-    figureLabel: words.figureLabel ?? BAND_DEFAULT_LABELS.figure,
-    keyLabel: words.keyLabel ?? BAND_DEFAULT_LABELS.key,
-    noteLabel: words.noteLabel ?? BAND_DEFAULT_LABELS.note,
-    ...(words.keyRowText ? { keyRowText: words.keyRowText } : {}),
-    ...(words.provenance ? { provenance: words.provenance } : {}),
-  };
+/** Row 69 / IP-3a: the band options the estimate reserves with (core/key-chain.ts `keyBandOptions`, as the build). */
+function bandOptionsOf(s: StudioDiagramV1, opts: { grid?: DiagramGrid; apparatus?: EstimateApparatusWords }, keyEntries?: readonly KeyEntry[]) {
+  return keyBandOptions(s, opts.apparatus ?? {}, resolveDiagramGrid(opts.grid).maxHeightMm, keyEntries);
 }
 
 function estimateWith(

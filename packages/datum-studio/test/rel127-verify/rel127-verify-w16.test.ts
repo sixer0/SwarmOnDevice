@@ -51,7 +51,12 @@ describe("rel127 VERIFY W-16: decision register at mission close", () => {
   test("guide pin: the studio_mission_set_status description states the register at done and no refusal for a missing export", async () => {
     const tools = await s.client.listTools()
     const desc = String(tools.tools.find((t) => t.name === "studio_mission_set_status")?.description ?? "")
-    expect(desc).toContain("done returns the decision register decisions {count, ids}")
-    expect(desc).toContain("closing is not refused for a missing export")
+    // 1.3.7 row 123-A: re-pinned to the row 106 description (d6c7f687fe). It no longer says "closing is not refused for
+    // a missing export"; the close refusals it lists name no export code, and the test above proves the close itself.
+    // 1.3.7 row 123-G (C70): the no-refusal statement is back in short words.
+    expect(desc).toContain("done returns decisions {count, ids}")
+    expect(desc).toContain("never refused for a missing export")
+    expect(desc).toContain("A Swarm close may be refused MEMORY_INDEX_MISSING or DOC_REV_TARGET_OPEN;")
+    expect(desc).not.toMatch(/EXPORT/)
   })
 })

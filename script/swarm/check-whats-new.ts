@@ -23,7 +23,10 @@ import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 
 const MIN_SECTION_BYTES = 400
-const MAX_BYTES = 16_384
+// 1.3.7 row 123-E (senior SR-12; owner rule: size gates are our own fences, raise when the growth is explained):
+// 16 KiB -> 17 KiB for the agent-facing 1.3.7 lines (U9 key notice, framed sheets, PAGE_NEAR_EMPTY, merge check)
+// that did not fit in the 19 B left after row 115.
+const MAX_BYTES = 17_408
 const SKILL = path.join("packages", "opencode", "src", "skill", "swarm-whats-new.md")
 const CHANGELOG = "CHANGELOG.md"
 const PACKAGE = path.join("packages", "desktop", "package.json")

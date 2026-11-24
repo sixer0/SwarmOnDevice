@@ -42,6 +42,13 @@ and a tool's description or refusal disagree, the tool is right. Codes in capita
   escalation: ESCALATION_NO_ANSWER; carry on, list the call.
 - Diagrams: spec.title is the conclusion, notes[] print as CATATAN, key is automatic (KETERANGAN, KEY in
   English), legend[] as symbol and label; reserved bands, never over the drawing (DATUM-33-pita).
+- Key notices: KEY_SAMPLE_TEXT_ONLY prints the key without samples. KEY_DEFAULT_ROWS_DROPPED leaves default rows out
+  to fit: if the reader needs those meanings, adjust or redraw (legend entries, shorter labels, split, wider sheet);
+  else say why in the row note.
+- Framed A3/A1 sheet (sheet.size): standalone export only; a document ignores it (SHEET_IN_DOCUMENT).
+- Render reports PAGE_NEAR_EMPTY when a figure leaves a page almost empty: fix the layout, nothing moves alone.
+- Merge check: a row bound to a document whose checks hold merge-check is refused CHAPTER_INCOMPLETE at done when a
+  chapter lacks heading text, an opening paragraph, or a figure number and caption.
 Limits: chat answers are unattested; another root session can still write a held mission.
 
 ## 1.3.6

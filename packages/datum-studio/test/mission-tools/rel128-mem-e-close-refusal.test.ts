@@ -185,7 +185,12 @@ describe("N8-348 MEM-e host half: the done close and the mission index entry", (
 
   test("the set_status description and the guide line 6/6 name the check", async () => {
     const t = (await swarm.listTools()).tools.find((x) => x.name === "studio_mission_set_status")!
-    expect(t.description).toContain("A Swarm close is refused MEMORY_INDEX_MISSING until the project memory holds the mission's index entry; other callers get warning MEMORY_INDEX_UNCHECKED.")
+    // 1.3.7 row 123-A: re-pinned to the row 106 description (reopen clause added, close refusals listed in one sentence;
+    // d6c7f687fe). The MEMORY_INDEX_UNCHECKED warning is no longer named in the description (pin_debt.md, row 123-A).
+    // 1.3.7 row 123-G (C70): the warning for non-Swarm callers is named again.
+    expect(t.description).toContain(
+      "A Swarm close may be refused MEMORY_INDEX_MISSING or DOC_REV_TARGET_OPEN; others: warning MEMORY_INDEX_UNCHECKED.",
+    )
     const res = await swarm.readResource({ uri: "studio://skema/mission" })
     const text = (res.contents[0] as { text: string }).text
     expect(text).toContain("Lifecycle 6/6 done: every row done or dropped (MISSION_ROWS_OPEN otherwise), the final report written and its mission index entry remembered (MEMORY_INDEX_MISSING otherwise, Swarm only), then one studio_mission_set_status {to: done}.")

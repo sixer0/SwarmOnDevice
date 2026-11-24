@@ -25,6 +25,7 @@ import type { ChartLang } from "../../engine/chart/core/lang";
 import { APPARATUS_TEXT, keyLineText, wrapperLangOf, type WrapperLang } from "../../engine/front/texts";
 import { type DiagramBuildOptions } from "../../engine/diagram/build";
 import { blockKeyEntries, blockKeyRow, keyRowNotice } from "../../engine/diagram/core/sheet";
+import { sheetTitleInput } from "../../engine/diagram/sheet/title-input";
 import { FIGURE_LABELS, FIGURE_LABEL_SPACING } from "../../engine/docx/figures/defaults";
 import { buildDiagramSvgAuto } from "../../engine/diagram/elk";
 import { diagramLabelsUnchecked, LABELS_UNCHECKED_TEXT } from "../../engine/lint/structure/checks-d";
@@ -331,10 +332,8 @@ export async function buildFigures(i: {
       // (frame, zone grid, title block, optional register) around this figure, placed unchanged. A sheet refusal
       // (judul > 25, text under the sheet floor, register overflow) takes the catch below: no file, a named job error.
       if (solo.sheet !== undefined) {
-        const m = i.snapshot.doc.meta as Partial<Record<"rev" | "issueDate" | "classification", unknown>>;
-        const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" ? v : undefined);
-        const meta = { number: solo.id, revision: str(m.rev), date: str(m.issueDate), classification: str(m.classification) };
-        const framed = framedSheetSvg(solo.sheet, r, { meta, tier: i.tier });
+        // Row 123-D (SR-10): the title-block fallbacks come from the one shared helper the preview also uses.
+        const framed = framedSheetSvg(solo.sheet, r, sheetTitleInput(solo.id, i.snapshot.doc.meta, i.tier));
         for (const n of framed.notices) {
           extra.push({ checkId: n.code, status: n.level === "fail" ? "FAIL" : "REPORT", detail: `diagram ${current}: ${n.message}`, address: block.address ?? undefined });
         }

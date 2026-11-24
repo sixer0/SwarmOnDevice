@@ -331,7 +331,10 @@ describe("row 62: no agent tool input reaches the raise", () => {
   test("only the handler imports the raise function; only the answer tool may import the handler", () => {
     expect(importers("labels-verified-raise")).toEqual(["src/mcp-host/mission/labels-check.ts"])
     const users = importers("labels-check.ts").filter((p) => p !== "src/mcp-host/mission/labels-check.ts")
-    for (const p of users) expect(p).toBe("src/mcp-host/mission/mission-tools.ts")
+    // 1.3.7 row 123-A (SEC-1): the answer tools moved from mission-tools.ts to decision-tools.ts (row 107, d6c7f687fe).
+    // The allow-list names decision-tools.ts only; mission-tools.ts no longer imports the handler and may not again.
+    for (const p of users) expect(p).toBe("src/mcp-host/mission/decision-tools.ts")
+    expect(users).toEqual(["src/mcp-host/mission/decision-tools.ts"])
   })
 
   test("the handler is not exported by a barrel and takes the raise decision from the store, not from its arguments", () => {

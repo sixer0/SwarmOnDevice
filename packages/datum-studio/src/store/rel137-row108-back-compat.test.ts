@@ -74,7 +74,8 @@ const newItem = (m: string): RowDeliverable => ({ path: `docs/${m}/11_deliverabl
 
 const PERSON: MissionWriteOptions = { attested: true }
 const ROOT: MissionWriteOptions = { autonomousMode: true }
-const EXPORT_FILES = ["blueprint", "status", "decisions", "delegation"] as const
+// 1.3.7 row 123-A (SR-2): `readme` is the fifth export file since row 66 (EXPORT_PATHS.readme, d6c7f687fe).
+const EXPORT_FILES = ["blueprint", "status", "decisions", "delegation", "readme"] as const
 
 function openDb(dir: string): SqliteDb {
   mkdirSync(dir, { recursive: true })

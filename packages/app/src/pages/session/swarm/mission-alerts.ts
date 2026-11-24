@@ -16,7 +16,7 @@
 import { createEffect, untrack, type Accessor } from "solid-js"
 import type { MissionGetWire, MissionOption, MissionStatus, MissionVM } from "./mission-model"
 import type { MissionSource } from "./mission-poll"
-import { deliverableLinks, latestLinks, missionFinalFile } from "./mission-deliverables-model"
+import { deliverableLinks, latestLinks, missionFinalFile, newestFinalFile } from "./mission-deliverables-model"
 
 export const MISSION_ALERTS_KEY = "swarm.missionAlerts.v1"
 export const MISSION_ALERTS_MAX = 200
@@ -133,13 +133,15 @@ export function missionFinalFilesOf(get: MissionGetWithFinalFiles): MissionFinal
 
 /**
  * Done notice facts from a get: count = final Studio deliverables with a present latest-revision copy (the row 79
- * count); path = finalFiles[0] when it is a safe absolute path, else none (never another revision, never a lookup).
+ * count); path = the newest final file (`newestFinalFile`, the header's rule; finalFiles[0] in the host's order) when
+ * it is a safe absolute path, else none (never another revision, never a lookup).
  */
 export function missionDoneFactsOfGet(get: MissionGetWithFinalFiles): MissionDoneFacts {
   const count = (get.deliverables ?? []).filter(
     (d) => d.final === true && (d.projectFiles ?? []).some((p) => p.latest && p.present),
   ).length
-  const first = missionFinalFilesOf(get)[0]?.absolutePath
+  // Row 123-B (SR-3): the header's rule (`newestFinalFile`), so header and notice name the same, newest file.
+  const first = newestFinalFile(missionFinalFilesOf(get))?.absolutePath
   const path = first && FINAL_PATH_SAFE.test(first) && FINAL_PATH_ABSOLUTE.test(first) ? first : undefined
   return path ? { count, path } : { count }
 }

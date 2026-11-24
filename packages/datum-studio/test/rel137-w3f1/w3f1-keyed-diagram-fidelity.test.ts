@@ -6,6 +6,9 @@
 // Material: the row 143a case 01 kit (Gambar 4.1, address 4.1.2), rendered in process; no browser, no store.
 import { describe, expect, test } from "bun:test"
 import { checkDocxFidelity, checkHtmlFidelity, fidelityExpectationFromSnapshot } from "../../src/mcp-host/verify/fidelity"
+import { useStudioEnv } from "../ported/_env"
+// 1.3.7 row 123 (C73): own the studio env so the file passes in any run order (STORAGE_ROOT_FORBIDDEN otherwise).
+useStudioEnv()
 
 const K = await import("../engine-rev-a/row143a/_kit")
 

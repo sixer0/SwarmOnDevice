@@ -11,9 +11,9 @@ import { apparatusLabelRunText, artifactLabelText, keyLineText, provenanceMarkLa
 import { mapKeyRowText } from "../../diagram/core/sheet";
 import { KEY_ENTRY_GAP_MM, KEY_SAMPLE_GAP_MM, KEY_SAMPLE_MM } from "../../diagram/core/bands";
 import type { KeyEntry, KeySample } from "../../diagram/core/key";
-import { EDGE_KINDS, FACES, MARKS, STROKE_PRIMARY, colourOf, pt2mm, role as diagramRole } from "../../diagram/core/tokens";
-import { MARK_COLOUR_TOKENS, edgeDash, edgeStrokeWidth, hatchLinesSvg } from "../../diagram/core/svg";
-import { symbolBody } from "../../symbols";
+import { FACES, colourOf } from "../../diagram/core/tokens";
+import { hatchLinesSvg } from "../../diagram/core/svg";
+import { KEY_SAMPLE_H_MM, KEY_SAMPLE_LINE_RISE_MM, keySamplePaint } from "../../diagram/core/key-sample"; // row 123-C (SR-4)
 import { escText } from "./escape";
 import { inlineHtml, inlinePlain, paraHtml } from "./inline";
 import { color, css, fontFamily, hexCss, labels, markColor, markGlyph, pBool, pNum, pStr, role, ruleCss, runCss } from "./style";
@@ -159,10 +159,10 @@ function idKeyLine<T extends Inline | undefined>(x: T, ctx: RenderContext): T {
 }
 
 // ------------------------------------------------------------------ Swarm 1.3.7 row 84 (spec F 5, F3)
-/** Height (mm) of one key sample box; the width is `KEY_SAMPLE_MM` (spec F 5: 6.0 x 3.0 mm). */
-export const KEY_SAMPLE_H_MM = 3.0;
-/** Corpus 12.3: the sample line lies 0.70 mm above the label baseline. */
-export const KEY_SAMPLE_RISE_MM = 0.7;
+/** Height (mm) of one key sample box; the width is `KEY_SAMPLE_MM` (spec F 5: 6.0 x 3.0 mm). Row 123-C: core value. */
+export { KEY_SAMPLE_H_MM };
+/** Corpus 12.3: the sample line lies 0.70 mm above the label baseline (row 123-C: core/key-sample.ts value). */
+export const KEY_SAMPLE_RISE_MM = KEY_SAMPLE_LINE_RISE_MM;
 /** Corpus 12.3 (row 32 note): gap from the KETERANGAN label to the first entry, about 1.75 mm. */
 export const KEY_LABEL_GAP_MM = 1.75;
 /** Distance from the sample's bottom edge down to the baseline, so the line midline sits `KEY_SAMPLE_RISE_MM` above it. */
@@ -171,56 +171,40 @@ const KEY_SAMPLE_DROP_MM = KEY_SAMPLE_H_MM / 2 - KEY_SAMPLE_RISE_MM;
 /** One page key entry as compose carries it (`keyEntries`, spec F 5.1, internal block field). */
 export type KeyEntryHtml = Pick<KeyEntry, "symbol" | "sample" | "label">;
 
-const BOX_TOKEN: Readonly<Record<"accent" | "secondary" | "external", string>> = { accent: "signal", secondary: "ink700", external: "ink400" };
-const BOX_HATCH: Readonly<Record<"accent" | "secondary" | "external", 45 | 135 | null>> = { accent: 45, secondary: 135, external: null };
 const f2 = (v: number): string => String(Math.round(v * 100) / 100);
 
 /**
  * Inner markup (user units = mm, box 0..KEY_SAMPLE_MM x 0..KEY_SAMPLE_H_MM) of one key sample, drawn with the values the
  * drawing prints (spec F 5: same dash pattern, colour token and weight as the connector; node stroke token and hatch
  * for a box; the symbol or mark glyph), so DATUM-25 counts no new colour. "" = no sample (`none`, unknown symbol).
- * Every element lies inside the sample box. Shared with the DOCX (row 85) and SVG (row 96) key forms.
+ * Every element lies inside the sample box. Row 123-C (SR-4): the paint (numbers, tokens, the C29 centred dash phase,
+ * hatch, glyph size) is core/key-sample.ts `keySamplePaint`, which the SVG key (build/svg.ts `keySampleSvg`, row 96) and
+ * the DOCX key picture (docx/figures/figure.ts `keySamplePng`, row 85) read too; this function only writes the HTML form.
  */
 export function keySampleMarkup(sample: KeySample): string {
-  const W = KEY_SAMPLE_MM;
-  const H = KEY_SAMPLE_H_MM;
   try {
-    if (sample.kind === "line") {
-      const dash = edgeDash(sample.edgeKind);
+    const p = keySamplePaint(sample);
+    if (!p) return "";
+    const W = p.widthMm;
+    const H = p.heightMm;
+    if (p.kind === "line") {
       const y = f2(H / 2);
-      // Swarm 1.3.7 IP-3a (C29): the dash pattern is centred on the 6 mm sample, as the DOCX (row 85) and SVG (row 96)
-      // samples: phase `d0 - (6 - (period - d0)) / 2`, normalised to [0, period), so long dashes still show a gap.
-      const d = (dash ?? "").split(",").filter((t) => t.trim() !== "").map(Number);
-      const period = d.reduce((a, b) => a + b, 0);
-      const phase = period > 0 ? (((d[0] - (W - (period - d[0])) / 2) % period) + period) % period : 0;
-      const dashAttr = dash ? ` stroke-dasharray="${escText(dash)}" stroke-dashoffset="${f2(phase)}"` : "";
-      return `<line x1="0" y1="${y}" x2="${f2(W)}" y2="${y}" stroke="${colourOf(EDGE_KINDS[sample.edgeKind].colour)}" stroke-width="${f2(edgeStrokeWidth(sample.edgeKind))}"${dashAttr}/>`;
+      const dashAttr = p.dash ? ` stroke-dasharray="${escText(p.dash)}" stroke-dashoffset="${f2(p.dashOffsetMm)}"` : "";
+      return `<line x1="0" y1="${y}" x2="${f2(W)}" y2="${y}" stroke="${colourOf(p.colourToken)}" stroke-width="${f2(p.strokeWidthMm)}"${dashAttr}/>`;
     }
-    if (sample.kind === "box") {
-      const sw = STROKE_PRIMARY;
-      const angle = BOX_HATCH[sample.style];
-      const hatch = angle === null ? "" : hatchLinesSvg(sw, sw, W - 2 * sw, H - 2 * sw, angle);
-      return `${hatch}<rect x="${f2(sw / 2)}" y="${f2(sw / 2)}" width="${f2(W - sw)}" height="${f2(H - sw)}" fill="none" stroke="${colourOf(BOX_TOKEN[sample.style])}" stroke-width="${f2(sw)}"/>`;
+    if (p.kind === "box") {
+      const sw = p.strokeWidthMm;
+      const hatch = p.hatchAngle === null ? "" : hatchLinesSvg(sw, sw, W - 2 * sw, H - 2 * sw, p.hatchAngle as 45 | 135);
+      return `${hatch}<rect x="${f2(sw / 2)}" y="${f2(sw / 2)}" width="${f2(W - sw)}" height="${f2(H - sw)}" fill="none" stroke="${colourOf(p.strokeToken as string)}" stroke-width="${f2(sw)}"/>`;
     }
-    if (sample.kind === "glyph") {
-      // A printed mark: row 70 carries the glyph itself ("◇"); the mark name ("PEMASOK") is accepted too.
-      const mark = (Object.keys(MARKS) as Array<keyof typeof MARKS>).find((k) => k === sample.symbol || MARKS[k] === sample.symbol);
-      if (mark !== undefined) {
-        const fill = colourOf(MARK_COLOUR_TOKENS[mark as keyof typeof MARK_COLOUR_TOKENS] ?? "signal");
-        const size = Math.min(H * 0.8, pt2mm(diagramRole("register_block").size) * 1.2);
-        return `<text x="${f2(W / 2)}" y="${f2(H / 2 + size * 0.35)}" font-family="${escText(String(FACES.mono))}" font-size="${f2(size)}" fill="${fill}" text-anchor="middle">${escText(String(MARKS[mark]))}</text>`;
-      }
-      // A node symbol (row 124): the library cell scaled into an H x H square in the middle of the sample; stroke
-      // widths divided by the scale, so every line keeps its library weight (as `nodeSymbolSvg`).
-      const body = symbolBody(sample.symbol);
-      const sc = H / body.cellMm;
-      const markup = body.markup.replace(/stroke-width="([\d.]+)"/g, (_m, w: string) => `stroke-width="${f2(Number(w) / sc)}"`);
-      return `<g transform="translate(${f2((W - H) / 2)} 0) scale(${Math.round(sc * 10000) / 10000})">${markup}</g>`;
+    if (p.kind === "mark") {
+      return `<text x="${f2(W / 2)}" y="${f2(H / 2 + p.sizeMm * 0.35)}" font-family="${escText(String(FACES.mono))}" font-size="${f2(p.sizeMm)}" fill="${colourOf(p.fillToken)}" text-anchor="middle">${escText(p.glyph)}</text>`;
     }
+    const markup = p.markup.replace(/stroke-width="([\d.]+)"/g, (_m, w: string) => `stroke-width="${f2(Number(w) / p.scale)}"`);
+    return `<g transform="translate(${f2((W - H) / 2)} 0) scale(${Math.round(p.scale * 10000) / 10000})">${markup}</g>`;
   } catch {
     return ""; // unknown symbol or token: the entry prints text-only, as a `none` sample
   }
-  return "";
 }
 
 /** Inline `<svg class="st-key-sample">` of one entry (6 x 3 mm), "" when the entry has no sample. */

@@ -85,7 +85,7 @@ describe("AC-HNA (b) studio_write with a {diagram} block", () => {
     await reviseRoundTrip(h, doc)
   }, 60_000)
 
-  test("budget: vendor default tools/list < 30 000 B, host < 74 000 B, vendor descriptions <= 450", async () => {
+  test("budget: vendor default tools/list < 30 000 B, host < 80 000 B, vendor descriptions <= 450", async () => {
     const hostBytes = await h.toolsBytes()
     const { connect } = await import("../ported/mcp/mcp-harness")
     const c = await connect({ env: { STUDIO_MCP_TOOLSETS: "reports,documents,query" } })
@@ -95,7 +95,9 @@ describe("AC-HNA (b) studio_write with a {diagram} block", () => {
     console.log(`[rel128-hna-b] tools/list vendor default ${vendorBytes} B, host ${hostBytes} B, longest vendor description ${longest}`)
     expect(vendorBytes).toBeLessThan(30_000)
     // 1.3.5 CS-7c: +studio_text_check (C44)
-    expect(hostBytes).toBeLessThan(75_000)
+    // 1.3.7 row 116 (C61): +4 335 B from decision/extend/children/render fields (78 594 B measured); owner rule: size
+    // fences flexible when explained. Cap 75 000 -> 80 000 (applied at this site in row 123-A).
+    expect(hostBytes).toBeLessThan(80_000)
     expect(longest).toBeLessThanOrEqual(450)
   }, 60_000)
 })

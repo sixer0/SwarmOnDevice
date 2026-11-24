@@ -72,6 +72,8 @@ describe("1.3.7 store error codes (row 144)", () => {
       "quote-before-close",
       "quote-too-short",
       "not-linked",
+      // 1.3.7 row 123-A: IP-4 (C48), thrown by row 106's set_status reopen check (mission-tools.ts refuseReusedQuote).
+      "quote-reused",
     ])
     expect([...DOC_REV_TARGET_OPEN_REASONS]).toEqual(["no-request", "request-open", "not-issued"])
     expect([...OUTPUT_MISSING_CAUSES]).toEqual(["missing", "link", "not-file", "empty", "document", "document-foreign"])

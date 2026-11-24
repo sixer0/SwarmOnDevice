@@ -37,6 +37,14 @@ export const PAGE_FILL_UNMEASURED = "PAGE_FILL_UNMEASURED" as const;
 export const PDF_FILL_MAX_STREAM_BYTES = 32 * 1024 * 1024;
 /** Pages read at most; a longer PDF is UNMEASURED (the notice is advice, not worth an unbounded parse). */
 export const PDF_FILL_MAX_PAGES = 2000;
+/** Swarm 1.3.7 row 123-D (SEC-2): input PDF bytes at most; a larger PDF is UNMEASURED without parsing. */
+export const PDF_FILL_MAX_PDF_BYTES = 256 * 1024 * 1024;
+/** Swarm 1.3.7 row 123-D (SEC-2): ToUnicode entries per CMap at most (bfchar + every bfrange code), checked before writing. */
+export const PDF_FILL_MAX_CMAP_ENTRIES = 1 << 20;
+/** Swarm 1.3.7 row 123-D (SEC-2): the error a malformed or oversized CMap throws; readPdfPageGeometry turns it into null. */
+export const PDF_FILL_CMAP_LIMIT = "PDF_FILL_CMAP_LIMIT" as const;
+/** Widest character code a CMap may use (4 bytes, PDF 32000-1 9.7.6.2). */
+const MAX_CMAP_CODE = 0xffffffff;
 /** Content operators interpreted per page at most (form XObjects included). */
 const MAX_OPS_PER_PAGE = 2_000_000;
 const MAX_FORM_DEPTH = 8;
@@ -351,9 +359,24 @@ interface FontInfo {
 
 const NO_FONT: FontInfo = { width: 1, map: new Map() };
 
-/** bfchar / bfrange entries of a ToUnicode CMap. */
+/**
+ * bfchar / bfrange entries of a ToUnicode CMap. Swarm 1.3.7 row 123-D (SEC-2, CWE-835): a code that is not a safe
+ * integer of at most 32 bits, or a CMap of more than PDF_FILL_MAX_CMAP_ENTRIES entries, throws PDF_FILL_CMAP_LIMIT
+ * before any loop runs (a code at or above 2^53 never advanced `c++` and hung the host). The caller treats it as
+ * an unreadable PDF (null, UNMEASURED).
+ */
 export function parseToUnicode(cmap: string): Map<number, string> {
   const map = new Map<number, string>();
+  let entries = 0;
+  const code = (h: string): number => {
+    const n = parseInt(h, 16);
+    if (!Number.isSafeInteger(n) || n < 0 || n > MAX_CMAP_CODE) throw new Error(PDF_FILL_CMAP_LIMIT);
+    return n;
+  };
+  const take = (n: number): void => {
+    entries += n;
+    if (entries > PDF_FILL_MAX_CMAP_ENTRIES) throw new Error(PDF_FILL_CMAP_LIMIT);
+  };
   const utf16 = (h: string): string => {
     if (h.length <= 2) return h === "" ? "" : String.fromCharCode(parseInt(h, 16));
     let o = "";
@@ -361,20 +384,25 @@ export function parseToUnicode(cmap: string): Map<number, string> {
     return o;
   };
   for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
-    for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>/g)) map.set(parseInt(m[1], 16), utf16(m[2]));
+    for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>/g)) {
+      take(1);
+      map.set(code(m[1]), utf16(m[2]));
+    }
   }
   for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
     for (const m of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<[0-9A-Fa-f]*>|\[[^\]]*\])/g)) {
-      const lo = parseInt(m[1], 16);
-      const hi = Math.min(parseInt(m[2], 16), lo + 0xffff);
+      const lo = code(m[1]);
+      const hi = Math.min(code(m[2]), lo + 0xffff);
       if (m[3].startsWith("[")) {
         const items = [...m[3].matchAll(/<([0-9A-Fa-f]*)>/g)].map((x) => utf16(x[1]));
+        take(Math.max(0, Math.min(hi - lo + 1, items.length)));
         for (let c = lo; c <= hi && c - lo < items.length; c++) map.set(c, items[c - lo]);
       } else {
         const base = m[3].slice(1, -1);
         if (base.length < 4) continue;
         const head = utf16(base.slice(0, -4));
         const last = parseInt(base.slice(-4), 16);
+        take(Math.max(0, hi - lo + 1));
         for (let c = lo; c <= hi; c++) map.set(c, head + String.fromCharCode((last + (c - lo)) & 0xffff));
       }
     }
@@ -665,7 +693,8 @@ function linesOf(runs: readonly Run[]): PdfTextLine[] {
  */
 export function readPdfPageGeometry(pdf: Uint8Array): PdfPageGeometry[] | null {
   try {
-    if (pdf.byteLength < 8 || Buffer.from(pdf.subarray(0, 5)).toString("latin1") !== "%PDF-") return null;
+    // Row 123-D (SEC-2): an input over the size cap is unknown, never parsed.
+    if (pdf.byteLength < 8 || pdf.byteLength > PDF_FILL_MAX_PDF_BYTES || Buffer.from(pdf.subarray(0, 5)).toString("latin1") !== "%PDF-") return null;
     const file = new PdfFile(pdf);
     if (file.unsupported) return null;
     const pages = file.pages();

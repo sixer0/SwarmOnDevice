@@ -14,7 +14,7 @@
  * apart from `./limits` -> services/render/figure-limits (what ./limits re-exports). `ArtifactSpecReader`
  * is row 109's: an `{ artifactId }` reference is ARTIFACT_NOT_FOUND (store M07 has no artifacts).
  */
-import type { AnyNormSnapshot, BlockV2, NormBlock, ResolvedTemplate, StudioChartV1, StudioDiagramV1, StudioTier, SvgResult } from "@/lib/studio/contract";
+import type { AnyNormSnapshot, BlockV2, NormBlock, ResolvedTemplate, StudioChartV1, StudioDiagramV1, SvgResult } from "@/lib/studio/contract";
 import { StudioEngineError } from "@/lib/studio/contract/errors";
 import { applyChartIntent, orientationTarget } from "@/lib/studio/engine/chart/core";
 import { figureGrid } from "@/lib/studio/engine/chart/core/guards";
@@ -37,6 +37,7 @@ import { figureFileName } from "@/lib/studio/services/render/naming";
 import { documentSheetNotice, figureNumberOf, framedSheetSvg, standaloneDiagramSpec, standaloneProvenance } from "@/lib/studio/services/render/standalone";
 import { SHEET_IN_DOCUMENT } from "@/lib/studio/engine/diagram/sheet/frame";
 import { SHEET_FIELD_MISSING } from "@/lib/studio/engine/diagram/sheet/title-block";
+import { sheetTitleInput } from "@/lib/studio/engine/diagram/sheet/title-input";
 import { rasterizeSvg } from "@/lib/studio/engine/browser";
 import { previewLintParity, type PreviewNotRun } from "./figure-preview-parity";
 
@@ -473,10 +474,9 @@ export async function renderResolved(
   let shown: { svg: string; widthMm: number; heightMm: number } = r;
   if (solo !== null && solo.sheet !== undefined) {
     const doc = o.document ?? DOCUMENT_OF.get(block);
-    const m = ((doc as { doc?: { meta?: unknown } } | undefined)?.doc?.meta ?? {}) as Partial<Record<"rev" | "issueDate" | "classification" | "tier", unknown>>;
-    const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" ? v : undefined);
-    const meta = { number: solo.id, revision: str(m.rev), date: str(m.issueDate), classification: str(m.classification) };
-    const framed = framedSheetSvg(solo.sheet, r, { meta, tier: (str(m.tier) as StudioTier | undefined) ?? "NOTA" });
+    // Row 123-D (SR-10): the export's title-block helper; no render tier here, so the document tier (else NOTA), which
+    // is the tier a render of this document gets unless it is given another one explicitly.
+    const framed = framedSheetSvg(solo.sheet, r, sheetTitleInput(solo.id, (doc as { doc?: { meta?: unknown } } | undefined)?.doc?.meta));
     shown = framed;
     for (const n of framed.notices) {
       const failing = n.level === "fail";

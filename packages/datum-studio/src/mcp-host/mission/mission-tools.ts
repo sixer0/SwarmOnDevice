@@ -45,9 +45,11 @@ import type { MissionOpenItem } from "../../store/mission/types.ts"
  */
 export const PATCH_HINT_CODES: ReadonlySet<string> = new Set(["DONE_WITHOUT_START", "OUTPUT_MISSING", "OUTPUT_STALE", "ROW_REWRITE_REFUSED", "CHAPTER_INCOMPLETE"])
 import { fillMissionDefaults, phaseCollapse, withDefaultsNamed, withPhaseCollapseNamed, type MissionTypeLookup } from "./row-defaults.ts"
+export { mergeCheckRefusals } from "./merge-refusals.ts"
 import { finalFileLines, finalFilesOf, readActivityAt, readDeliverables, readFinalFiles, readMessagesTail, type OutputVerificationSource } from "./deliverables.ts"
 import { EXPORT_PATHS, LEGACY_EXPORT_PATHS, README_MARKER, type ExportFileKey } from "./export/render.ts"
 import { knowledgeLines, rowKnowledgeMatcher } from "./knowledge-on-row.ts"
+import { mergeCheckRefusals } from "./merge-refusals.ts"
 
 /** The part of SqliteStudioStore the mission tools use (row 126/155: + the G4 source, row 149's listOutputVerifications, see deliverables.ts). */
 export interface MissionHostStore extends OutputVerificationSource {
@@ -347,76 +349,14 @@ export function planWriteOptions(args: Record<string, unknown>, s: HostToolSessi
   return { ...writeOptions(args, s), planDefaults: { outputs: plannedDefaults.get(args) ?? [] } }
 }
 
-/** 1.3.7 row 104 (spec B1 7): one reply line per row whose children changed (`new` = declared in this call). */
-function childLines(children: ReadonlyArray<{ row: string; changes: readonly ChildChange[] }>): string[] {
-  return children.map((c) => `children (row ${c.row}): ${c.changes.map((x) => `${x.child} ${x.from ?? "new"} -> ${x.to}${x.fields ? ` (${x.fields.join(", ")})` : ""}`).join(", ")}`)
-}
-
-/**
- * 1.3.7 row 146 (spec A 4.3 as amended by RC-6, gap G-1): the merge check (row 44) at the done gate. The store cannot
- * import mcp-host (SB1 2.1 layering), so the check runs here, in the same write transaction, just before
- * `M.updateRows`. `update_row` is the only path that moves a mission row to `done` (a work report moves a row at most
- * to needs-review, `applyReport`; children close their own status only), so this is the hook.
- *
- * Applies to a patch with `status: "done"` whose row may go done now (running or needs-review; other moves are left to
- * the store's STATUS_TRANSITION) and whose `checks` (the patch's `set.checks` when given, else the stored field) hold the
- * token `merge-check`. The documents checked are those bound to the row: docKey `row-<R>-<name>` of this mission
- * (output-gate.ts §7.1) and the F2/F3 document targets of its `output` that resolve under this mission's authority;
- * each at its current revision snapshot (`{doc, numbering}`; a v2 snapshot carries the composed v1 `doc`). A row
- * with no bound document is not checked. Returns the refusal per patch (CHAPTER_INCOMPLETE, details.chapters).
- */
-export function mergeCheckRefusals(tx: StoreTx, M: MissionStore, mission: string, patches: readonly RowPatch[]): Map<RowPatch, StoreError> {
-  const out = new Map<RowPatch, StoreError>()
-  const done = patches.filter((p) => p?.status === "done")
-  if (done.length === 0) return out
-  const got = M.get(mission, tx)
-  if (!got) return out
-  for (const p of done) {
-    const row = (got.mission.rows ?? []).find((r) => r.id === p.id)
-    if (!row || !ROW_TRANSITIONS[row.status].includes("done")) continue
-    const set = (p.set ?? {}) as { checks?: string; output?: string }
-    const trigger = mergeCheckTrigger(set.checks ?? row.checks)
-    if (!trigger.mergeCheck) continue
-    for (const snapshot of rowDocumentSnapshots(tx, mission, row.id, set.output ?? row.output)) {
-      const r = mergeCheck(snapshot, { closingChapters: trigger.closingChapters })
-      if (r.ok) continue
-      out.set(p, chapterIncompleteError(r.chapters))
-      break
-    }
-  }
-  return out
-}
-
 /** Row 146: a merge-check refusal inside an accepted call, shaped as a store patch refusal plus its `details`. */
 function mergeRefusalResult(p: RowPatch, e: StoreError): RowPatchResult & { details?: Record<string, unknown> } {
   return { id: p.id, ok: false, code: e.code, message: e.message.slice(e.code.length + 2), ...(e.details ? { details: e.details } : {}) }
 }
 
-/** Current revision snapshots of the documents bound to a row (row 146), parsed; an unreadable snapshot is skipped. */
-function rowDocumentSnapshots(tx: StoreTx, mission: string, rowId: string, output: string | undefined): unknown[] {
-  const ids = tx
-    .all<{ id: string; mission_doc_key: string }>(
-      "SELECT id, mission_doc_key FROM document WHERE mission_folder = ? AND archived = 0 AND (contract_kind IS NULL OR contract_kind <> ?) AND mission_doc_key LIKE 'row-%' ORDER BY mission_doc_key, id",
-      [mission, WORK_REPORT_CONTRACT_KIND],
-    )
-    .filter((d) => ROW_DELIVERABLE_KEY.exec(d.mission_doc_key)?.[1] === rowId)
-    .map((d) => d.id)
-  // Paths (F1) are not documents, so the absolute-path form (projectDir) is not needed here.
-  const targets = typeof output === "string" ? parseRowOutput(output, mission, rowId) : []
-  for (const t of targets) {
-    if (t.kind !== "document") continue
-    const id = typeof t.docKey === "string" ? resolveMissionDocKey(tx, mission, t.docKey)?.documentId : typeof t.documentId === "string" && docRevAuthority(tx, mission, t.documentId) !== null ? t.documentId : undefined
-    if (id !== undefined && !ids.includes(id)) ids.push(id)
-  }
-  return ids.flatMap((id) => {
-    const rev = tx.get<{ snapshot: string }>("SELECT r.snapshot FROM document d JOIN revision r ON r.document_id = d.id AND r.revision_no = d.current_revision_no WHERE d.id = ?", [id])
-    if (!rev) return []
-    try {
-      return [JSON.parse(rev.snapshot) as unknown]
-    } catch {
-      return []
-    }
-  })
+/** 1.3.7 row 104 (spec B1 7): one reply line per row whose children changed (`new` = declared in this call). */
+function childLines(children: ReadonlyArray<{ row: string; changes: readonly ChildChange[] }>): string[] {
+  return children.map((c) => `children (row ${c.row}): ${c.changes.map((x) => `${x.child} ${x.from ?? "new"} -> ${x.to}${x.fields ? ` (${x.fields.join(", ")})` : ""}`).join(", ")}`)
 }
 
 /** 1.2.8 row 39 (N8-014): text of the warning on a done close Swarm's memory did not check. */
@@ -811,7 +751,9 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
       "studio_mission_set_status",
       "Change mission status",
       // 1.3.7 row 106 (spec B2 3.2 text, 414 chars): + the reopen of a done mission for the person's revision.
-      "Mission status (§2.2): running, paused, done (all rows done or dropped) or cancelled (needs decision). Closing releases locks and withdraws open requests; done returns decisions {count, ids}. A Swarm close may be refused MEMORY_INDEX_MISSING or DOC_REV_TARGET_OPEN. Reopen a done mission for the person's revision: to draft, extend {kind, reason, targetRev?}, quote (their exact chat words); same id and documents.",
+      // 1.3.7 row 123-G (C70): the two 320726ebaa statements are back (no refusal for a missing export, W-16; warning
+      // MEMORY_INDEX_UNCHECKED for non-Swarm callers); the reopen clause is shortened to fit 450 chars (quote detail in its schema).
+      "Mission status (§2.2): running, paused, done (rows done or dropped) or cancelled (needs decision). Closing releases locks and withdraws open requests; never refused for a missing export. done returns decisions {count, ids}. A Swarm close may be refused MEMORY_INDEX_MISSING or DOC_REV_TARGET_OPEN; others: warning MEMORY_INDEX_UNCHECKED. Reopen a done mission for the person: to draft, extend {kind, reason, targetRev?}, quote (their words); same id.",
       false,
       async (a, s) => {
         const mission = a.mission as string

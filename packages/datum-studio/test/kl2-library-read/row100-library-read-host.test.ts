@@ -15,7 +15,9 @@ import type { MissionRowInput } from "../../src/store/mission/index.ts"
 // 1.3.5 CS-7c: +studio_text_check (C44)
 // 1.3.7 rows 137 + 91 + 101 + 107 + 104 + 106 + 66 (moved in row 116): +4335 B to 78_594 (studio_render wrapper args,
 // rowPatch.replaces/children, approve refusals, decision tools, set_status/record_finding, mission_export readme), measured
-const HOST_TOOLS_LIST_BASE_BYTES = 78_594
+// 1.3.7 row 123-G (C71): +36 B, set_status description restores "never refused for a missing export" and
+// MEMORY_INDEX_UNCHECKED (row 106 had dropped both while the behaviour stayed).
+const HOST_TOOLS_LIST_BASE_BYTES = 78_630
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
