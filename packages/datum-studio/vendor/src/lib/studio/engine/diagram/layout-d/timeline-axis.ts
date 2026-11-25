@@ -31,7 +31,7 @@ const REL_STEPS: Record<string, number[]> = {
 };
 const MAX_TICKS = 10;
 
-export interface TimelineAxis {
+interface TimelineAxis {
   kind: "absolute" | "relative";
   /** Axis ends on the time scale (absolute: minutes since 1970 in the written zone; relative: units). */
   t0: number;
@@ -39,7 +39,7 @@ export interface TimelineAxis {
   unit?: string;
 }
 
-export interface TimelineTick {
+interface TimelineTick {
   t: number;
   text: string;
 }

@@ -148,7 +148,7 @@ export interface BackfillRecord {
 /** Why a record reads as invalid (for logs and refusal details; never file text). */
 type BackfillRecordFault = "not-file" | "too-large" | "unreadable" | "json" | "shape"
 
-export type BackfillRecordRead = { state: "absent" } | { state: "invalid"; fault: BackfillRecordFault } | { state: "valid"; record: BackfillRecord }
+type BackfillRecordRead = { state: "absent" } | { state: "invalid"; fault: BackfillRecordFault } | { state: "valid"; record: BackfillRecord }
 
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v)

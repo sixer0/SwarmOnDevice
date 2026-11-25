@@ -16,13 +16,13 @@ import { treeColumns } from "./tree-columns";
 
 type Pt = readonly [number, number];
 /** A parent with 2+ branches: trunk from its out terminal to the bus across their axes. */
-export interface SldRankedSplit {
+interface SldRankedSplit {
   readonly id: string;
   readonly trunk: readonly [Pt, Pt];
   readonly bus: readonly [Pt, Pt];
 }
 /** Rule 9: hairline between two adjacent switching devices at mid-height, `label` above. */
-export interface SldRankedInterlock {
+interface SldRankedInterlock {
   readonly between: readonly [string, string];
   readonly label: string;
   readonly line: readonly [Pt, Pt];

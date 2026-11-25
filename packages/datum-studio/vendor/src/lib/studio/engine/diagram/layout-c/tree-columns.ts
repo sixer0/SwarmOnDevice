@@ -5,7 +5,7 @@
  */
 
 /** The columns of a forest (read by rows 61a and 65b). */
-export interface TreeColumns {
+interface TreeColumns {
   /** Columns used (fewer after the comb). */
   readonly cols: number;
   /** Leaf count before the comb (the row-mode width). */

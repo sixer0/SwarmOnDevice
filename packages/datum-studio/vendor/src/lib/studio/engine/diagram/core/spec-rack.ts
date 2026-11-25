@@ -19,12 +19,12 @@ const idOf = (n: Rec): string => String(n.id ?? "?").slice(0, 64);
 const isUnitInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1;
 
 /** True when `spec` is a rack elevation (F11-B 3.1.1: the switch is the presence of `units`). */
-export function isRackElevationSpec(spec: Rec): boolean {
+function isRackElevationSpec(spec: Rec): boolean {
   return given(spec, "units");
 }
 
 /** A device of an elevation spec whose `u` and `size` are valid integers (others are refused by R3 or the schema). */
-export interface RackSpan {
+interface RackSpan {
   index: number;
   id: string;
   /** Lowest U. */
