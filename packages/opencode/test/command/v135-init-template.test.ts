@@ -48,6 +48,8 @@ const REGISTER_TEXT_PATTERN = /^\[swarm-init (L1|L2-[a-z]{2,12})\] \S.*$/
 const SKILLS = ["swarm-workflow", "mission-control", "datum-house-style", "gsp-document-prose", "knowledge-library", "obsidian-memory"]
 // 1.3.6 row 40b (U8): the workflow skills step 4 names in addition.
 const SKILLS_136 = ["swarm-grading", "analyst-roles", "architect-roles", "design-spec", "team-protocol"]
+// 1.3.8 H138-01 (U20, C133): the 1.3.7 skills step 4 names in addition.
+const SKILLS_137 = ["enterprise-mission", "database-standard", "project-glossary"]
 const STUDIO_TOOLS = ["studio_mission_create", "studio_document_create", "studio_text_check", "studio_templates_list"]
 const REFUSALS = ["INIT_BLOCK_USER_LINES", "INIT_BLOCK_OUTSIDE_CHANGED", "INIT_BLOCK_NOT_APPENDED"]
 // SI-1: the library rule stays in the skill body; the template states the exception for this run only.
@@ -135,11 +137,18 @@ describe("IN-3: /init template", () => {
   it.live("AC-INI-1: every skill named is a built-in, every tool named exists", () =>
     Effect.promise(async () => {
       for (const name of SKILLS) expect(Skill.RESERVED_SKILL_NAMES.has(name) ? name : `not built in: ${name}`).toBe(name)
-      // Studio tools: host kept tools, mission tools and the text check host extension (read-only imports).
+      // Studio tools: host kept tools, mission tools, the text check host extension and (1.3.8 H138-01) the data tools
+      // (read-only imports).
       const table: S = await import(path.join(STUDIO, "mcp-host/tool-table.ts"))
       const schemas: S = await import(path.join(STUDIO, "mcp-host/mission/schemas.ts"))
       const textCheck: S = await import(path.join(STUDIO, "mcp-host/text-check.ts"))
-      const known = new Set<string>([...table.HOST_KEPT_TOOLS, ...schemas.MISSION_TOOL_NAMES, textCheck.TEXT_CHECK_TOOL])
+      const data: S = await import(path.join(STUDIO, "data-store/constants.ts"))
+      const known = new Set<string>([
+        ...table.HOST_KEPT_TOOLS,
+        ...schemas.MISSION_TOOL_NAMES,
+        textCheck.TEXT_CHECK_TOOL,
+        ...data.DATA_TOOL_NAMES,
+      ])
       const named = new Set([...flat.matchAll(/(datum-studio_)?(studio_[a-z_]*[a-z])\b/g)].map((m) => {
         expect(m[1] ? "prefixed" : `no server prefix on ${m[2]}`).toBe("prefixed")
         return m[2]!
@@ -249,6 +258,23 @@ describe("IN-3: /init template", () => {
       )
       // U20 stays: improve, never replace.
       expect(flat).toContain("/init strengthens the person's instructions; it never replaces them.")
+    }),
+  )
+
+  // 1.3.8 H138-01 (U20, C133): step 4 names the 1.3.7 skills; step 5 checks the data tool and says the project
+  // database is optional, before the "no mission" sentence.
+  it.live("1.3.8 H138-01: step 4 names the 1.3.7 skills, step 5 checks data_open and the optional database", () =>
+    Effect.sync(() => {
+      const step = flat.slice(flat.indexOf("4. Workflow."), flat.indexOf("5. Studio and Mission Control."))
+      for (const name of SKILLS_137) {
+        expect(step).toContain(name)
+        expect(Skill.RESERVED_SKILL_NAMES.has(name) ? name : `not built in: ${name}`).toBe(name)
+      }
+      const step5 = flat.slice(flat.indexOf("5. Studio and Mission Control."), flat.indexOf("6. Memory and Obsidian."))
+      expect(step5).toContain("datum-studio_studio_data_open")
+      expect(step5).toContain("The project database `docs/00_register/data/project.sqlite` is optional")
+      expect(flat.indexOf("is optional")).toBeGreaterThan(-1)
+      expect(flat.indexOf("is optional")).toBeLessThan(flat.indexOf("Do not create a mission for /init."))
     }),
   )
 

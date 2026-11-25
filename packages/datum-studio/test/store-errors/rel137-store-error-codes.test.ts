@@ -115,8 +115,9 @@ describe("1.3.7 G-14b D-1 store codes", () => {
     })
   }
 
-  test("they are the last three entries, in register order (49, 50, 51)", () => {
-    expect((STORE_ERROR_CODES as readonly string[]).slice(-3)).toEqual(G14B_D1)
+  test("they are the three entries before the 1.3.8 codes, in register order (49, 50, 51)", () => {
+    // 1.3.8 row 52 appended MISSION_HELD after them; the slice moves by that one entry.
+    expect((STORE_ERROR_CODES as readonly string[]).slice(-4, -1)).toEqual(G14B_D1)
   })
 
   test("OUTPUT_MISSING causes stay register 1.2's; the F4 causes are G-14b's own list (output-gate.ts)", () => {

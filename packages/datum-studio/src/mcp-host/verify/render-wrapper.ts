@@ -81,6 +81,7 @@ import { fidelityExpectationFromSnapshot, figureBlockFor } from "./fidelity.ts"
 import { overlapCoverageText } from "./overlap-clip.ts"
 import { projectCopyAfterRender, projectCopyLines, projectCopySkipped, WORKING_ROW_PATTERN, type ProjectCopyCaller, type ProjectCopyReply, type ProjectCopyStore, type ProjectCopyTarget } from "./project-copy.ts"
 import { MISSION_ID_PATTERN } from "../mission/schemas.ts"
+import { SAFE_PATH_LONG } from "../safe-path.ts"
 import { allUnknownOutput, isVerifyFormat, outputState, verifyOutputs, type VerifyOptions, type VerifyOutputFile } from "./verify-outputs.ts"
 
 export const RENDER_VERIFY_TOOL = "studio_render"
@@ -639,8 +640,6 @@ function isRegularFile(p: string): boolean {
   }
 }
 
-const FIGURE_PATH_SAFE = /^[A-Za-z0-9 _.,()@:/\\-]{1,1024}$/
-
 /** Reply text of `figures` (safe tokens only, MCP-D4): a label shows only when it is a safe token. */
 /** @internal test seam */
 export function figureLines(r: { items: RenderFigureFile[]; truncated: number }): string[] {
@@ -649,7 +648,7 @@ export function figureLines(r: { items: RenderFigureFile[]; truncated: number })
   const label = (s: string | null) => (s && /^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,79}$/.test(s) ? `"${s}"` : "?")
   return [
     `figures: ${r.items.length} files (absolute paths in the Studio store; open them read-only, copy before you change one)`,
-    ...r.items.map((f) => `  ${f.format} ${label(f.label)} block=${tok(f.blockId)} ${f.path && FIGURE_PATH_SAFE.test(f.path) ? f.path : f.path ? "path=structuredContent.figures" : "path=none (file not in the store)"} sha256=${SHA256.test(f.sha256) ? f.sha256 : "?"}`),
+    ...r.items.map((f) => `  ${f.format} ${label(f.label)} block=${tok(f.blockId)} ${f.path && SAFE_PATH_LONG.test(f.path) ? f.path : f.path ? "path=structuredContent.figures" : "path=none (file not in the store)"} sha256=${SHA256.test(f.sha256) ? f.sha256 : "?"}`),
     ...(r.truncated > 0 ? [`  ${r.truncated} more figure files not listed (reply cap ${RENDER_FIGURES_MAX}); render one chapter to list them`] : []),
   ]
 }

@@ -12,3 +12,5 @@
 export { layoutSld, layoutSldDetail, type SldBus, type SldDetail, type SldLayoutOptions } from "./sld";
 export { layoutRack, layoutRackDetail, type RackDetail } from "./rack";
 export { layoutGraph, layoutGraphDetail, type GraphDetail, type GraphRowpack } from "./graph";
+// Swarm 1.3.8 row 54a (K-28): the AND/OR tree; row 65b fills the layout, this export stays.
+export { layoutGateTree, gatetreeColumnCapacity } from "./gatetree";

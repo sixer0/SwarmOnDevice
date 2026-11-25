@@ -132,6 +132,33 @@ export const MC_ANSWER_PROMPT_PREFIXES: readonly string[] = ["Mission control: D
  * message, as `{messageID, time}` of the original. The quote proof uses those, never the replay's new id and time.
  */
 export const CHAT_QUOTE_REPLAY_OF = "swarmReplayOf"
+/**
+ * 1.3.8 row 86a (SEC 5.1, R-08, N-16..N-18): the text-part metadata key the app sets on a prompt it wrote itself (a
+ * Mission Control answer or instruction, the Office document context), and its closed value list. A deny-only mark: a
+ * part carrying one is never the person's words. The route keeps a caller's value only when it is in the list.
+ */
+export const APP_ORIGIN_META = "swarmAppOrigin"
+export const APP_ORIGINS: readonly string[] = ["mc-answer", "mc-instruction", "office-context"]
+/**
+ * 1.3.8 row 86a (SEC 5.3, D-SEC-3): the text-part metadata key the prompt routes write, and only they, on a part the
+ * person typed in the Swarm window (the request carried the desktop nonce). The quote proof counts only such parts.
+ */
+export const PERSON_TYPED_META = "swarmPersonTyped"
+/**
+ * 1.3.8 row 86a (SEC 5.2, FR-2): text-part metadata keys only Swarm's own code may write. The prompt routes delete each
+ * from a caller's parts before the message is stored, so no caller can re-date, type or re-label a part.
+ */
+export const SERVER_PART_META: readonly string[] = [
+  CHAT_QUOTE_REPLAY_OF,
+  PERSON_TYPED_META,
+  "lateAnswer",
+  "autonomyReport",
+  "compaction_continue",
+  "empty_step_continue",
+  "text_call_correction",
+  "command",
+  "arguments",
+]
 
 /**
  * The `_meta` of one call: fixed, or read when the call is made (so a mode switched off holds from the next call). The

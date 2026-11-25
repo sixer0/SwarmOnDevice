@@ -358,10 +358,15 @@ function keyFallbackApplies(o: BandOptions, err: unknown): err is DiagramOverCap
 /** @internal test seam */
 export const KEY_DEFAULT_ROWS_DROPPED = "KEY_DEFAULT_ROWS_DROPPED" as const;
 
+/** SR-17 (1.3.8 row 102): the one rule that keeps a row in the 1.3.6 key; the dropped-rows notice uses it too. */
+function keptInLegacyKey(e: KeyEntry): boolean {
+  return e.labelSource === "author" || e.group === "symbols";
+}
+
 /** The key rows 1.3.6 printed (`legendRows` 1.3.6: author rows plus library symbol rows), text-only. */
 function legacyKeyEntries(entries: readonly KeyEntry[]): KeyEntry[] {
   return entries
-    .filter((e) => e.labelSource === "author" || e.group === "symbols")
+    .filter(keptInLegacyKey)
     .map((e) => (e.sample.kind === "none" ? e : { ...e, sample: { kind: "none" as const } }));
 }
 
@@ -389,8 +394,8 @@ export function keyDefaultRowsDroppedNote(
 ): { checkId: typeof KEY_DEFAULT_ROWS_DROPPED; status: "REPORT"; detail: string; suggest: string } {
   const d = err.details as { reason?: string; measured?: number; limit?: number };
   const entries = sampledKeyEntries(spec, o.keyRowText, o.keyLang);
-  const kept = new Set(legacyKeyEntries(entries).map((e) => e.label));
-  const left = entries.filter((e) => !kept.has(e.label)).map((e) => e.label);
+  // SR-17: select by the drop rule, not by label (a default row sharing an author row's label was dropped unnamed).
+  const left = entries.filter((e) => !keptInLegacyKey(e)).map((e) => e.label);
   return {
     checkId: KEY_DEFAULT_ROWS_DROPPED,
     status: "REPORT",

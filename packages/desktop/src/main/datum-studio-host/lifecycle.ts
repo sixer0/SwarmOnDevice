@@ -57,6 +57,12 @@ export type StudioHostStartOptions = {
   onUnexpectedExit?: (code: number) => void
   /** Aborting during start (a quit) stops the child at once instead of waiting for the ready timeout. */
   signal?: AbortSignal
+  /**
+   * 1.3.8 row 88 (H138-11 R-16, N-19): this launch's caller key (made once in index.ts, the same value the sidecar gets).
+   * Sent only in the start message; never in createHostEnv, the descriptor or a log line. Every host start of this
+   * launch passes the same value (RC-5). A malformed key, or one equal to the token or Mission Control key, is dropped.
+   */
+  callerKey?: string
   /** Row 127: X-Studio-Caller-Cwd of mission control (default `<stateHome>/swarm/datum-studio-mission-control`). */
   missionCallerCwd?: string
   /** 1.3.3 row 100: the bundled technical library, passed as STUDIO_LIBRARY_ROOT (start.ts `studioLibraryRoot`). */
@@ -155,6 +161,13 @@ export async function startStudioHost(opts: StudioHostStartOptions): Promise<Stu
   // 1.2.8 SR8-05 (row 45c): per-launch Mission Control key. Lives only in the start message and the mission client's
   // closure: never in createHostEnv, the descriptor (datum-studio.env) or a log line.
   const missionControlKey = randomBytes(32).toString("hex")
+  // Row 88 (R-16): the host refuses a start whose callerKey is malformed or reused (protocol.ts isHostCommand), so a bad
+  // value is dropped here and the host starts without one (every call unproven). The log line names no value.
+  const callerKey =
+    opts.callerKey !== undefined && /^[0-9a-f]{64}$/.test(opts.callerKey) && opts.callerKey !== token && opts.callerKey !== missionControlKey
+      ? opts.callerKey
+      : undefined
+  if (opts.callerKey !== undefined && callerKey === undefined) opts.log("error", "datum-studio-host", "caller key malformed; host starts without it")
   const child = opts.fork(opts.entryPath, [], {
     cwd: opts.layout.root,
     env: createHostEnv(opts),
@@ -253,6 +266,7 @@ export async function startStudioHost(opts: StudioHostStartOptions): Promise<Stu
       assetRepoRoot: opts.layout.assetRepoRoot,
       release: STUDIO_RELEASE,
       missionControlKey,
+      ...(callerKey === undefined ? {} : { callerKey }),
     })
   }).catch(async (error) => {
     await stopChild()

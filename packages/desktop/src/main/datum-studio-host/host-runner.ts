@@ -111,6 +111,8 @@ export function runStudioHost(port: ParentPortLike, load: () => Promise<StudioHo
         hostname: command.hostname,
         port: 0,
         ...(command.missionControlKey ? { missionControlKey: command.missionControlKey } : {}),
+        // 1.3.8 row 88 (R-16): the per-launch caller key goes to the server only (proof check: DS row 90).
+        ...(command.callerKey ? { callerKey: command.callerKey } : {}),
         // G-6b2: the query transport over this parent port (G-6b1's client wraps it with the host-side deadline).
         queryBroker: queries.broker,
         log,

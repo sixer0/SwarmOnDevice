@@ -32,6 +32,7 @@ import { StoreError } from "../errors.ts"
 // gate owns the `DataEvidenceReader` interface below, data-store implements it).
 import { RAW_TABLE_ROWS_WARN } from "../../data-store/constants.ts"
 import type { OutputUnverifiedReason, RevisionNotFinalReason, RevisionOutputVerification } from "../types.ts"
+import { isPlainSegment, walkProjectPath } from "./deliverable-path.ts"
 import { docRevAuthority, resolveMissionDocKey } from "./doc-authority.ts"
 import type { MissionReader } from "./mission-store.ts"
 import { PROJECT_DATABASE_MARKERS, projectDatabaseRoles, type DataEvidenceRef, type OutputTarget } from "./output-target.ts"
@@ -724,13 +725,14 @@ function plannedUnderRules(q: MissionReader, mission: string, rowId: string): bo
 
 type EvidenceFail = { code: "OUTPUT_MISSING"; details: Record<string, unknown> } | { code: "OUTPUT_STALE"; details: Record<string, unknown> }
 
-const EVIDENCE_CONTROL = /[\u0000-\u001f\u007f]/
-
-/** The plain segments of a project-relative path, or null (absolute, `\`, control character, empty, `.` or `..`). */
+/**
+ * The plain segments of a project-relative path, or null (absolute, `\`, control character, empty, `.` or `..`).
+ * 1.3.8 SR-7 (row 94): each segment is judged by deliverable-path.ts `isPlainSegment`, the one segment rule.
+ */
 function plainSegments(rel: string): string[] | null {
-  if (typeof rel !== "string" || rel === "" || isAbsolute(rel) || rel.startsWith("/") || rel.includes("\\") || EVIDENCE_CONTROL.test(rel)) return null
+  if (typeof rel !== "string" || rel === "" || isAbsolute(rel) || rel.startsWith("/")) return null
   const parts = rel.split("/")
-  return parts.every((s) => s !== "" && s !== "." && s !== "..") ? parts : null
+  return parts.every(isPlainSegment) ? parts : null
 }
 
 function lstatOrNull(p: string): Stats | null {
@@ -742,19 +744,15 @@ function lstatOrNull(p: string): Stats | null {
 }
 
 /**
- * The lstat walk (as `deliverablePath`): every segment below the project folder is looked at; a symbolic link at any of
- * them is `link`, a parent that is not a folder is `not-file`. Returns the final entry's stats, or the failing cause.
+ * The lstat walk, an adapter over deliverable-path.ts `walkProjectPath` (1.3.8 SR-7, row 94): every segment below the
+ * project folder is looked at; a symbolic link at any of them is `link`, a parent that is not a folder is `not-file`.
+ * Returns the final entry's stats, or the failing cause.
+ * b2_output_parent_dir_symlink_refused: a link at any segment, the output's parents included, is never followed.
  */
 function walk(projectDir: string, parts: string[]): { st: Stats; abs: string } | { cause: "missing" | "link" | "not-file" } {
-  for (const i of parts.keys()) {
-    const st = lstatOrNull(join(projectDir, ...parts.slice(0, i + 1)))
-    if (!st) return { cause: "missing" }
-    // b2_output_parent_dir_symlink_refused: a link at any segment, the output's parents included, is never followed.
-    if (st.isSymbolicLink()) return { cause: "link" }
-    if (i < parts.length - 1 && !st.isDirectory()) return { cause: "not-file" }
-    if (i === parts.length - 1) return { st, abs: join(projectDir, ...parts) }
-  }
-  return { cause: "missing" }
+  const w = walkProjectPath(projectDir, parts)
+  if (w.kind === "entry") return { st: w.st, abs: w.abs }
+  return { cause: w.kind === "absent" ? "missing" : w.kind === "link" ? "link" : "not-file" }
 }
 
 function fileEvidence(projectDir: string | null, rowId: string, rel: string, startAt: number): EvidenceFail | null {

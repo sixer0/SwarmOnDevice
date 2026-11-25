@@ -28,9 +28,12 @@ import {
 
 export const DATA_GUIDE_URI = "studio://guide/data"
 export const DATA_GUIDE_NAME = "guide-data"
-/** Register cap table: the guide text is at most this many UTF-8 bytes. */
+/**
+ * Register cap table: the guide text is at most this many UTF-8 bytes.
+ * 1.3.8 row 84 (H138-09, K-08): 8 000 + 459 B measured (backfill fix line and historical-data line) + 256 B = 8 715.
+ */
 /** @internal test seam */
-export const DATA_GUIDE_MAX_BYTES = 8_000
+export const DATA_GUIDE_MAX_BYTES = 8_715
 /** The guide is listed and readable while this tool is active (register section 1). */
 export const DATA_GUIDE_TOOL = "studio_data_open" as const
 
@@ -87,6 +90,7 @@ export const DATA_FIX_LINES: Readonly<Record<DataRefusalCode | DataRowDoneCode, 
   DATA_QUERY_UNKNOWN: "save the SQL (`save: {purpose}`) or create the view first.",
   DATA_COLLECTION_NOT_STORED: "the collect row has no import or upsert of its own: import or upsert with this row, name the token.",
   ANALYSIS_WITHOUT_QUERY: "the analyse row has no query run of its own: query with this row, cite data:Q- or data:v_ in the output.",
+  DATA_BACKFILL_RECORD_INVALID: "docs/00_register/backfill.json is not a valid record; record the answer again with studio_data_backfill answer (the old file is kept as backfill.json.bak).",
   DATA_CHECK_NOT_CLEAN: "fix each DATA_VALUE_MISMATCH and DATA_REF_UNKNOWN (findings below), then re-run studio_data_check with this row.",
 }
 
@@ -110,6 +114,7 @@ const FIX_GROUPS: ReadonlyArray<[string, ReadonlyArray<DataRefusalCode | DataRow
   ["upsert", ["DATA_ENTITY_UNKNOWN", "DATA_MAPPING_MISSING", "DATA_SOURCE_REF_INVALID", "DATA_TYPE_INVALID", "DATA_CONFLICT_UNKNOWN"]],
   ["query", ["DATA_QUERY_INVALID", "DATA_QUERY_DENIED", "DATA_QUERY_MULTI", "DATA_QUERY_NOT_READ_ONLY", "DATA_QUERY_TIMEOUT", "DATA_QUERY_UNAVAILABLE", "DATA_QUERY_UNKNOWN"]],
   ["row done (studio_mission_update_row)", [...DATA_ROW_DONE_CODES]],
+  ["backfill (studio_data_backfill)", ["DATA_BACKFILL_RECORD_INVALID"]],
 ]
 
 export function dataGuideText(): string {
@@ -145,6 +150,7 @@ export function dataGuideText(): string {
     "- Document numbers: a register entry from the reply's `registerEntry` (src = the token); tables say \"Sumber: basis data proyek, Q-0007\".",
     "- Copy the reply's `data-log:` line into the note.",
     `- Row markers in \`resources\`: project-database:collect | :analyse | :check. A Markdown data table of ${RAW_TABLE_ROWS_WARN}+ rows draws DATA_RAW_IN_MARKDOWN: import it.`,
+    "- Historical data: studio_data_backfill status needs no mission and no database. Record the person's yes or no once with answer; a yes needs the drafted mission and approves nothing. Record each source as moved, partial or not moved, with the refusal code for not moved.",
     "",
     "## Refusal fixes",
     ...fixes,

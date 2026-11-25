@@ -25,7 +25,7 @@ interface DataCodeEntry {
   readonly owner: string
 }
 
-/** Register 2.1, rows 1-48, in register order. */
+/** Register 2.1, rows 1-48, in register order, then 1.3.8 row 49 (N-06). */
 /** @internal test seam */
 export const DATA_CODES = {
   DATA_ABBREVIATION_DECISION: { kind: "R", owner: "G-2d" },
@@ -76,6 +76,8 @@ export const DATA_CODES = {
   GLOSSARY_MEANING_DIFFERS: { kind: "F", owner: "G-8" },
   GLOSSARY_SYNONYM_USED: { kind: "F", owner: "G-8" },
   GLOSSARY_TERM_UNKNOWN: { kind: "F", owner: "G-8" },
+  // 1.3.8 register row 49 (N-06, decision C15): backfill.json exists but is not a valid record; the read fails closed.
+  DATA_BACKFILL_RECORD_INVALID: { kind: "R", owner: "MIG-80" },
 } as const satisfies Record<string, DataCodeEntry>
 
 type DataCode = keyof typeof DATA_CODES

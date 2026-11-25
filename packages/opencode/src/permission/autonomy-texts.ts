@@ -107,15 +107,25 @@ export const OWN_API_AUTO_APPROVE_RUN_TEXT =
   "This call did not run. An agent may not start Swarm with --auto, --yolo or --dangerously-skip-permissions: that run would approve its own permission prompts, past what the person allowed this session. Do the work with the tools you were given, or start the run without that flag, and list anything that needs the person in your final message."
 
 /**
+ * 1.3.8 row 91 (H138-11 R-16, D-SEC-8, N-15): X `own_api` with reason `studio_launcher`, an agent's shell starting DATUM
+ * Studio's launcher or bridge, or setting STUDIO_AGENT_ID. A second layer only: the per-launch caller key is the control.
+ */
+/** @internal test seam */
+export const OWN_API_STUDIO_LAUNCHER_TEXT =
+  "This call did not run. An agent may not start DATUM Studio's own connection or set STUDIO_AGENT_ID. Swarm already connects you to Studio through the datum-studio tools, and a second connection could speak for Swarm without the person. Use the tools you were given; if they are missing or failing, say so in your final message for the person."
+
+/**
  * 1.2.7 F-4 (N7-136): the closed reason list of an X `own_api`. Without a reason the address was named in the call.
  * 1.2.7 U-10: `person_only`, the `swarm autonomy` command. 1.2.8 row 36d: `auto_approve_run`, a nested auto-approving run.
+ * 1.3.8 row 91: `studio_launcher`, the Studio launcher, bridge or a STUDIO_AGENT_ID assignment in an agent's shell.
  */
-export type OwnApiReason = "config_file" | "unresolved_target" | "person_only" | "auto_approve_run"
+export type OwnApiReason = "config_file" | "unresolved_target" | "person_only" | "auto_approve_run" | "studio_launcher"
 
 /** The text of an X `own_api`: `OWN_API_UNRESOLVED_TEXT` for a reason of the closed list, else `OWN_API_TEXT`. */
 export function ownApiText(reason: string | undefined): string {
   if (reason === "person_only") return OWN_API_PERSON_ONLY_TEXT
   if (reason === "auto_approve_run") return OWN_API_AUTO_APPROVE_RUN_TEXT
+  if (reason === "studio_launcher") return OWN_API_STUDIO_LAUNCHER_TEXT
   return reason === "config_file" || reason === "unresolved_target" ? OWN_API_UNRESOLVED_TEXT : OWN_API_TEXT
 }
 

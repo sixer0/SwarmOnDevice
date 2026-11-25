@@ -11,6 +11,7 @@ import { Session } from "@/session/session"
 import { SessionCompaction } from "@/session/compaction"
 import { MessageV2 } from "@/session/message-v2"
 import { SessionPrompt } from "@/session/prompt"
+import { PersonPart } from "@/session/person-part"
 import { SessionRevert } from "@/session/revert"
 import { SessionRunState } from "@/session/run-state"
 import { SessionStatus } from "@/session/status"
@@ -18,6 +19,7 @@ import { SessionSummary } from "@/session/summary"
 import { Todo } from "@/session/todo"
 import { MessageID, PartID, SessionID } from "@/session/schema"
 import { NamedError } from "@opencode-ai/core/util/error"
+import { Database } from "@opencode-ai/core/database/database"
 import { Cause, Effect, Option, Schema, Scope } from "effect"
 import * as Stream from "effect/Stream"
 import { InstanceState } from "@/effect/instance-state"
@@ -63,6 +65,25 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
     const events = yield* EventV2Bridge.Service
     const scope = yield* Scope.Scope
     const late = yield* LateAnswer.make
+    const database = yield* Database.Service
+
+    // 1.3.8 row 86b (RC-1, F-1): a caller may name a new message or part id (the APP makes optimistic ids) but never one
+    // that is already stored, or the upsert would rewrite that message's time or that part (re-date door). Refused with
+    // BadRequest before anything is stored; SessionPrompt refuses again underneath. The log carries ids only.
+    const refuseReused = (sessionID: SessionID, input: { readonly messageID?: string; readonly parts?: readonly object[] }) =>
+      SessionPrompt.reusedId(input).pipe(
+        Effect.provideService(Database.Service, database),
+        Effect.flatMap((kind) =>
+          kind
+            ? Effect.logWarning("caller id already stored, refused", {
+                source: "SessionHttpApi.refuseReused",
+                sessionID,
+                kind,
+                messageID: input.messageID,
+              }).pipe(Effect.andThen(Effect.fail(new HttpApiError.BadRequest({}))))
+            : Effect.void,
+        ),
+      )
 
     const list = Effect.fn("SessionHttpApi.list")(function* (ctx: { query: typeof ListQuery.Type }) {
       const directory = ctx.query.directory ? yield* InstanceState.directory : undefined
@@ -247,6 +268,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       payload: typeof InitPayload.Type
     }) {
       yield* requireSession(ctx.params.sessionID)
+      yield* refuseReused(ctx.params.sessionID, { messageID: ctx.payload.messageID })
       yield* promptSvc
         .command({
           sessionID: ctx.params.sessionID,
@@ -300,14 +322,25 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       return true
     })
 
+    // 1.3.8 row 86a (SEC 5.2-5.3, D-SEC-3): caller-set trust marks are removed from the parts, and the typed mark is
+    // written only when the request carries this launch's desktop nonce. Never refuses. The `command` route takes file
+    // parts only (SessionPrompt.CommandInput), and its template part is written by the server after this point.
+    const routeParts = <P extends { readonly type: string }>(parts: readonly P[]) =>
+      HttpServerRequest.HttpServerRequest.pipe(
+        Effect.map((request) => PersonPart.sanitizeRouteParts(parts, request.headers)),
+      )
+
     const prompt = Effect.fn("SessionHttpApi.prompt")(function* (ctx: {
       params: { sessionID: SessionID }
       payload: typeof PromptPayload.Type
     }) {
       yield* requireSession(ctx.params.sessionID)
+      yield* refuseReused(ctx.params.sessionID, ctx.payload)
+      const parts = yield* routeParts(ctx.payload.parts)
       const message = yield* promptSvc
         .prompt({
           ...ctx.payload,
+          parts,
           sessionID: ctx.params.sessionID,
         })
         .pipe(Effect.mapError(() => new HttpApiError.BadRequest({})))
@@ -321,7 +354,9 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       payload: typeof PromptPayload.Type
     }) {
       yield* requireSession(ctx.params.sessionID)
-      yield* promptSvc.prompt({ ...ctx.payload, sessionID: ctx.params.sessionID }).pipe(
+      yield* refuseReused(ctx.params.sessionID, ctx.payload)
+      const parts = yield* routeParts(ctx.payload.parts)
+      yield* promptSvc.prompt({ ...ctx.payload, parts, sessionID: ctx.params.sessionID }).pipe(
         Effect.catchCause((cause) =>
           Effect.gen(function* () {
             yield* Effect.logError("prompt_async failed", { sessionID: ctx.params.sessionID, cause })
@@ -341,6 +376,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       payload: typeof CommandPayload.Type
     }) {
       yield* requireSession(ctx.params.sessionID)
+      yield* refuseReused(ctx.params.sessionID, ctx.payload)
       return yield* promptSvc
         .command({ ...ctx.payload, sessionID: ctx.params.sessionID })
         .pipe(Effect.mapError(() => new HttpApiError.BadRequest({})))
@@ -351,6 +387,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       payload: typeof ShellPayload.Type
     }) {
       yield* requireSession(ctx.params.sessionID)
+      yield* refuseReused(ctx.params.sessionID, { messageID: ctx.payload.messageID })
       return yield* SessionError.mapBusy(promptSvc.shell({ ...ctx.payload, sessionID: ctx.params.sessionID }))
     })
 
@@ -418,7 +455,11 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       ) {
         return yield* new HttpApiError.BadRequest({})
       }
-      return yield* session.updatePart(payload)
+      // 1.3.8 row 86b (RC-1 companion, found in this row): this route rewrites a stored part from the caller's body, so
+      // it must not carry the server-only marks either. They are removed and the typed mark is never written here (no
+      // nonce is honoured), so a rewritten part can no longer be quoted as the person's words. Fail safe.
+      const [clean] = PersonPart.sanitizeRouteParts([payload], {})
+      return yield* session.updatePart(clean as SessionV1.Part)
     })
 
     return handlers

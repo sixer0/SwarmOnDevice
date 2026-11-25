@@ -345,7 +345,7 @@ const P9_DASH_PATTERNS: readonly ParamDef[] = DASH_PATTERNS.map((p, i) =>
 
 const P9: readonly ParamDef[] = [
   d("P9-01", "diagram.family", "Keluarga diagram", "enum", null, "K", "DT-35", "L2106, L2138-2163, DD125-135", {
-    enum: ["layered", "topology", "stack", "flow", "swimlane", "sequence", "sld", "rack", "graph"],
+    enum: ["layered", "topology", "stack", "flow", "swimlane", "sequence", "sld", "rack", "graph", "gatetree", "relmatrix", "timeline", "scaleplan"], // 1.3.8 row 54a (P-8)
     classNote: "K (pemilik); dipilih PRISMA, tidak pernah DATUM; tanpa default",
   }),
   // R01 (F-023): kosong = belum diberi nomor (default ""), selain itu <bab>.<urut>.

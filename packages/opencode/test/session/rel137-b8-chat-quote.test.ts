@@ -45,9 +45,15 @@ const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex")
 type AnyPart = Record<string, unknown>
 let seq = 0
 const textPart = (text: string, extra: AnyPart = {}): AnyPart => ({ type: "text", text, ...extra })
+// 1.3.8 row 86a (SEC 9 pin move): a person's text part as the prompt route stores it from the Swarm window carries the
+// typed mark (D-SEC-3); synthetic and ignored parts never do. rel138-r08-r16-person-words.test.ts covers unmarked parts.
+const typed = (p: AnyPart): AnyPart =>
+  p.type === "text" && p.synthetic !== true && p.ignored !== true
+    ? { ...p, metadata: { [McpCatalog.PERSON_TYPED_META]: true, ...(p.metadata as AnyPart | undefined) } }
+    : p
 const user = (id: string, time: number, parts: AnyPart[]) => ({
   info: { id, sessionID: "ses_q", role: "user", time: { created: time }, agent: "build", model: {} },
-  parts: parts.map((p) => ({ id: `prt_${++seq}`, sessionID: "ses_q", messageID: id, ...p })),
+  parts: parts.map((p) => ({ id: `prt_${++seq}`, sessionID: "ses_q", messageID: id, ...typed(p) })),
 })
 const assistant = (id: string, time: number, parts: AnyPart[], summary = false) => ({
   info: { id, sessionID: "ses_q", role: "assistant", time: { created: time }, ...(summary ? { summary: true } : {}) },
@@ -532,7 +538,14 @@ const createUserMessage = (sessionID: SessionID, text: string, created: number) 
       model: ref,
       time: { created },
     })
-    yield* ssn.updatePart({ id: PartID.ascending(), messageID: msg.id, sessionID, type: "text", text })
+    yield* ssn.updatePart({
+      id: PartID.ascending(),
+      messageID: msg.id,
+      sessionID,
+      type: "text",
+      text,
+      metadata: { [McpCatalog.PERSON_TYPED_META]: true }, // 1.3.8 row 86a: typed in the Swarm window
+    })
     return msg
   })
 

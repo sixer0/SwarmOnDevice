@@ -21,6 +21,9 @@
  *        this row's and is newer than the row start is decided at done from the database (output-gate.ts).
  * A path into another mission's docs or deliverables folder is never a target (O5 of the enterprise-mission audit).
  */
+// 1.3.8 SR-7 (row 94): the path segment rule and the folder names come from the one deliverable path module (it
+// imports only types.ts and the vendored revision label, so there is no cycle).
+import { isPlainSegment, MISSION_DELIVERABLES_FOLDER, MISSION_DOCS_DIR, PROJECT_DELIVERABLES_DIR } from "./deliverable-path.ts"
 
 /** Forms of SB1 2.3 plus F1R (RC-16) and F4 (G-14b). */
 /** @internal test seam */
@@ -114,16 +117,16 @@ export function projectDatabaseRoles(resources: unknown): Set<ProjectDatabaseRol
   return out
 }
 
-/** Same pattern as `output-gate.ts` ROW_DELIVERABLE_KEY (kept local so this module stays dependency-free). */
+/** Same pattern as `output-gate.ts` ROW_DELIVERABLE_KEY. Kept local (SR-7 7-4): output-gate.ts imports this module, so importing it back would be a cycle. */
 const DOC_KEY_RE = /^row-([1-9][0-9]{0,3}[a-z]?)-[a-z0-9]+(-[a-z0-9]+)*$/
 const DOCUMENT_ID_RE = /^[a-z0-9]{25}$/
 const NN_FOLDER_RE = /^\d\d_[a-z0-9_]+$/
-/** Mission id pattern of the mission schema (`$defs/MissionId`). */
+/** Mission id pattern of the mission schema (`$defs/MissionId`). Kept local (SR-7 7-4): its store twin, validate.ts, pulls in Ajv. */
 const MISSION_ID_RE = /^\d{4}-\d{2}-\d{2}[_-][a-z0-9][a-z0-9_-]{0,80}$/
 /** @internal test seam */
 export const REGISTER_FOLDER = "00_register"
-/** @internal test seam */
-export const DELIVERABLES_FOLDER = "11_deliverables"
+/** @internal test seam (1.3.8 SR-7, row 94: the one value is deliverable-path.ts `MISSION_DELIVERABLES_FOLDER`) */
+export const DELIVERABLES_FOLDER = MISSION_DELIVERABLES_FOLDER
 
 const TOKEN_SPLIT = /[\s,;+`()]+/
 /** Sentence punctuation that may trail a token in prose ("lihat 02_research/01_a.md."). */
@@ -138,10 +141,13 @@ export function outputTokens(output: string): string[] {
     .filter((t) => t.length > 0)
 }
 
-/** `<rest>` rules (F1, F1R, F1L): no `..`, no empty segment, no backslash; a trailing `/` marks a folder. */
+/**
+ * `<rest>` rules (F1, F1R, F1L): every segment plain (deliverable-path.ts `isPlainSegment`: no `.`, `..`, empty
+ * segment, backslash or control character); a trailing `/` marks a folder. 1.3.8 SR-7 D-3 (row 94): a control
+ * character now stops the path being a target here, as `..` does, instead of the gate refusing it later.
+ */
 function restOk(segments: readonly string[]): boolean {
-  if (segments.length === 0) return false
-  return segments.every((s) => s.length > 0 && s !== ".." && s !== "." && !s.includes("\\"))
+  return segments.length > 0 && segments.every(isPlainSegment)
 }
 
 function splitPath(p: string): { segments: string[]; folder: boolean } {
@@ -163,7 +169,7 @@ function projectPathTarget(rel: string, raw: string, missionId: string): OutputT
   const { segments, folder } = splitPath(rel)
   const kind = folder ? "folder" : "file"
   const [root, second, ...rest] = segments
-  if (root === "docs") {
+  if (root === MISSION_DOCS_DIR) {
     if (second === REGISTER_FOLDER) {
       if (rest.length === 0 ? !folder : !restOk(rest)) return null
       return { form: "F1R", kind, raw, path: segments.join("/") }
@@ -176,7 +182,7 @@ function projectPathTarget(rel: string, raw: string, missionId: string): OutputT
     const form: OutputForm = folderName === DELIVERABLES_FOLDER ? "F1L" : "F1"
     return { form, kind, raw, path: segments.join("/") }
   }
-  if (root === "deliverables") {
+  if (root === PROJECT_DELIVERABLES_DIR) {
     if (second !== missionId) return null
     // Legacy copy folder: the bare `deliverables/<mission>/` names the folder; a name below it names a file or folder.
     if (rest.length === 0) return folder ? { form: "F1L", kind: "folder", raw, path: `deliverables/${missionId}` } : null

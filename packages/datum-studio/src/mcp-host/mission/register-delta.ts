@@ -148,6 +148,12 @@ interface RegisterReply {
   outside: { path: string; reason: "PATH_OUTSIDE_ROOT" }[]
   malformed: number[]
   truncated?: true
+  /**
+   * 1.3.8 row 78.2 (P-10 3.5, O-DATA-1): listed sources absent here that the carry recorded as present in the original
+   * project (`carry.json` `originOnly`). Moved out of `missing`; present only when not empty. Read time, so a path that
+   * later arrives here leaves the list by itself.
+   */
+  inOrigin?: { id: string; path: string }[]
 }
 /** `registerReason`: project-outside-root (M1), register-absent, register-not-file, register-too-large, register-unreadable. */
 export type RegisterReason = "project-outside-root" | "register-absent" | "register-not-file" | "register-too-large" | "register-unreadable"
@@ -234,14 +240,47 @@ async function hashFile(abs: string, seen: Stats, budget: { bytes: number; maxBy
 }
 
 /** Reads the register file: regular file only, no link on the way, at most `max` bytes. */
-async function readRegister(projectDir: string, max: number): Promise<{ text: string } | { reason: RegisterReason }> {
-  const at = await lookup(projectDir, REGISTER_REL_PATH)
+function readRegister(projectDir: string, max: number): Promise<{ text: string } | { reason: RegisterReason }> {
+  return readSmallFile(projectDir, REGISTER_REL_PATH, max)
+}
+
+/** The carry record of a register copied by a rehome (OC rehome.ts writes it; read as JSON, no OC import). */
+const CARRY_REL_PATH = "docs/00_register/carry.json"
+
+/**
+ * 1.3.8 row 78.2 (P-10 3.5): the `originOnly[].path` values of a version 1 carry record, read with the register's own
+ * bounded reader (regular file, no link, at most `max` bytes). Anything else (absent, too large, not JSON, other
+ * version, bad entries) gives no paths: the reply then stays as in 1.3.7.
+ */
+async function readOriginOnly(projectDir: string, max: number): Promise<Set<string>> {
+  const out = new Set<string>()
+  const f = await readSmallFile(projectDir, CARRY_REL_PATH, max)
+  if (!("text" in f)) return out
+  let rec: unknown
+  try {
+    rec = JSON.parse(f.text)
+  } catch {
+    return out
+  }
+  if (!rec || typeof rec !== "object" || Array.isArray(rec)) return out
+  const r = rec as Record<string, unknown>
+  if (r.version !== 1 || !Array.isArray(r.originOnly)) return out
+  for (const e of r.originOnly) {
+    const p = e && typeof e === "object" ? (e as Record<string, unknown>).path : undefined
+    if (isPlainRelPath(p)) out.add(p)
+  }
+  return out
+}
+
+/** One small project file: regular file only, no link on the way, at most `max` bytes. */
+async function readSmallFile(projectDir: string, rel: string, max: number): Promise<{ text: string } | { reason: RegisterReason }> {
+  const at = await lookup(projectDir, rel)
   if (at.kind === "absent") return { reason: "register-absent" }
   if (at.kind !== "file") return { reason: at.kind === "not-file" && at.why === "unreadable" ? "register-unreadable" : "register-not-file" }
   if (at.st.size > max) return { reason: "register-too-large" }
   let fh
   try {
-    fh = await open(path.join(projectDir, REGISTER_REL_PATH), OPEN_FLAGS)
+    fh = await open(path.join(projectDir, rel), OPEN_FLAGS)
   } catch {
     return { reason: "register-unreadable" }
   }
@@ -387,10 +426,14 @@ export async function computeRegister(input: ComputeRegisterInput): Promise<Regi
   for (const s of parsed.sources) if (!seen.has(s.path)) notChecked.add(s.path)
 
   const d = registerDelta(reg.text, files, { notChecked })
+  // Row 78.2: `missing` holds only absent paths (links, non-files and unchecked paths are elsewhere), so "still absent
+  // here" is already true for every entry; the carry record is read only when something is missing.
+  const originOnly = d.missing.length > 0 ? await readOriginOnly(projectDir, lim.registerMaxBytes) : new Set<string>()
+  const inOrigin = d.missing.filter((m) => originOnly.has(m.path))
   const reply: RegisterReply = {
     path: REGISTER_REL_PATH,
     changed: d.changed,
-    missing: d.missing,
+    missing: inOrigin.length > 0 ? d.missing.filter((m) => !originOnly.has(m.path)) : d.missing,
     new: d.new,
     unchanged: d.unchanged,
     notFile,
@@ -398,5 +441,6 @@ export async function computeRegister(input: ComputeRegisterInput): Promise<Regi
     malformed: d.malformed,
   }
   if (truncated) reply.truncated = true
+  if (inOrigin.length > 0) reply.inOrigin = inOrigin
   return { register: reply }
 }

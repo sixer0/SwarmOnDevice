@@ -18,13 +18,8 @@
  * Fail closed as G-14b/G-14c: a file SQLite cannot open, a foreign `application_id`, a missing table or a read error
  * answer `unavailable`, which the gate refuses for a marked check row and never turns into a pass.
  */
-import { openSqlite } from "#sqlite"
-import type { SqliteDb } from "../store/driver-types.ts"
 import type { DataCheckRun, DataCheckRuns, DataEvidenceReader } from "../store/mission/output-gate.ts"
-import { DATA_APPLICATION_ID } from "./constants.ts"
 import { ProjectDataCollection } from "./data-collection.ts"
-import { projectDataFile, type ProjectDataEvidenceOptions } from "./data-evidence.ts"
-import type { DataLogger } from "./data-host.ts"
 
 /** At most this many checked documents of one row are read (a check row checks a handful; the cap bounds the read). */
 /** @internal test seam */
@@ -32,31 +27,8 @@ export const CHECK_RUN_DOCUMENTS_MAX = 50
 
 /** The `MissionStoreHost.dataEvidence` reader with every G-14 question (F4 tokens, inputs, raw tables, check runs). */
 export class ProjectDataAnalysis extends ProjectDataCollection implements DataEvidenceReader {
-  private readonly analysisLog: DataLogger
-  private readonly openAnalysisDb: (file: string) => SqliteDb
-
-  constructor(opts: ProjectDataEvidenceOptions = {}) {
-    super(opts)
-    this.analysisLog = opts.log ?? (() => {})
-    this.openAnalysisDb = opts.openDb ?? ((file) => openSqlite(file, { readonly: true }))
-  }
-
   rowCheckRuns(projectDir: string, mission: string, row: string): DataCheckRuns {
-    const file = projectDataFile(projectDir)
-    if (file === null) return { state: "no-database" }
-    const unavailable = (e: unknown, why: string): DataCheckRuns => {
-      this.analysisLog("warn", "ProjectDataAnalysis.rowCheckRuns", e, { file, why, mission, row })
-      return { state: "unavailable" }
-    }
-    let db: SqliteDb
-    try {
-      db = this.openAnalysisDb(file)
-    } catch (e) {
-      return unavailable(e, "open")
-    }
-    try {
-      const app = Number(Object.values(db.get<Record<string, unknown>>("PRAGMA application_id") ?? {})[0] ?? 0)
-      if (app !== DATA_APPLICATION_ID) return unavailable(null, "application_id")
+    return this.withDataFile(projectDir, "ProjectDataAnalysis.rowCheckRuns", { mission, row }, (db, unavailable) => {
       if (!db.get("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'meta_check_run'")) return unavailable(null, "no-table")
       // Newest run per document of this mission and row (ran_at, then id: two runs in one millisecond keep the later).
       const rows = db.all<{ document_id: string; revision_no: number; data_value_mismatch: number; data_ref_unknown: number; ran_at: string }>(
@@ -69,6 +41,7 @@ export class ProjectDataAnalysis extends ProjectDataCollection implements DataEv
           ORDER BY c.document_id LIMIT ?3`,
         [mission, row, CHECK_RUN_DOCUMENTS_MAX],
       )
+      // Kept as `Date.parse(String(...))`, not msOf: a non-text ran_at must parse as before (spec data R-5).
       const runs: DataCheckRun[] = rows.map((r) => ({
         documentId: String(r.document_id),
         revisionNo: Number(r.revision_no),
@@ -76,15 +49,7 @@ export class ProjectDataAnalysis extends ProjectDataCollection implements DataEv
         dataRefUnknown: Number(r.data_ref_unknown ?? 0),
         ranAt: Number.isFinite(Date.parse(String(r.ran_at))) ? Date.parse(String(r.ran_at)) : 0,
       }))
-      return { state: "records", runs }
-    } catch (e) {
-      return unavailable(e, "read")
-    } finally {
-      try {
-        db.close()
-      } catch {
-        // already closed
-      }
-    }
+      return { state: "records" as const, runs }
+    })
   }
 }

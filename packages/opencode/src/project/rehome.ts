@@ -20,6 +20,7 @@ import { Flock } from "@opencode-ai/core/util/flock"
 import { Project } from "@opencode-ai/schema/project"
 import { ProjectMemory } from "@opencode-ai/schema/project-memory"
 import { Memory } from "@/memory/memory"
+import { REGISTER_FILE_READ_MAX_BYTES, RegisterPathCheck, rewriteRegisterBytes, type RegisterTextKind } from "./register-paths"
 
 /** One folder level, at most 60 characters, no leading dot, no slash (N8-150); see `groupNameOk` for the rest. */
 export const GROUP_NAME_PATTERN = /^[^./\\][^/\\]{0,59}$/
@@ -952,8 +953,27 @@ async function carryRegister(ports: Ports, journal: Journal, step: JournalStep, 
       throw error
     })
   }
-  for (const file of plan.register.files.filter((item) => item.path !== DATA_FILE))
-    await copyOne(path.join(source, file.path), path.join(target, file.path), step.data, copied, save)
+  // 1.3.8 row 78.1 (P-10): sources.md and digests/*.md are rewritten in flight, so `copied[]` holds the written bytes.
+  const paths: CarryPaths = {
+    ctx: {
+      missionId: journal.missionId,
+      group: path.basename(plan.to),
+      groupPrefix: path.dirname(path.resolve(plan.to)) === path.resolve(plan.from),
+    },
+    check: new RegisterPathCheck(plan.to, plan.from, CARRY_MAX_FILES),
+    rewritten: [],
+    originOnly: [],
+    warnings: [],
+  }
+  for (const file of plan.register.files.filter((item) => item.path !== DATA_FILE)) {
+    const kind = file.path === "sources.md" ? "sources" : /^digests\/[^/]+\.md$/.test(file.path) ? "digest" : undefined
+    const from = path.join(source, file.path)
+    const to = path.join(target, file.path)
+    if (kind) await copyRewritten(from, to, file.path, kind, paths, step.data, copied, save)
+    else await copyOne(from, to, step.data, copied, save)
+  }
+  if (paths.check.unchecked.size) paths.warnings.push(`register paths: ${paths.check.unchecked.size} not checked`)
+  if (paths.warnings.length) journal.warnings = [...(journal.warnings ?? []), ...paths.warnings]
   if (plan.register.files.some((item) => item.path === DATA_FILE))
     await carryDataFile(path.join(source, DATA_FILE), path.join(target, DATA_FILE), step.data, copied, save)
 
@@ -970,6 +990,9 @@ async function carryRegister(ports: Ports, journal: Journal, step: JournalStep, 
     ...(journal.approvalMission ? { approvalMission: journal.approvalMission } : {}),
     carriedAt: new Date().toISOString(),
     files: copied.map((item) => ({ path: path.relative(target, item.file), bytes: item.bytes, sha256: item.sha256 })),
+    // P-10 M-3: optional, version stays 1 (D-2); `files[].sha256` is the hash of the bytes in G.
+    ...(paths.rewritten.length ? { rewritten: paths.rewritten } : {}),
+    ...(paths.originOnly.length ? { originOnly: paths.originOnly } : {}),
   }
   await writeSynced(`${record}.${process.pid}.tmp`, record, JSON.stringify(body, null, 2) + "\n")
 }
@@ -1015,6 +1038,75 @@ async function copyOne(
   delete data.writing
   await save()
   return entry
+}
+
+type CarryPaths = {
+  ctx: { missionId: string; group: string; groupPrefix: boolean }
+  check: RegisterPathCheck
+  rewritten: { path: string; sha256Before: string; sha256After: string }[]
+  originOnly: { file: string; line: number; path: string }[]
+  warnings: string[]
+}
+
+/**
+ * P-10 M-2: `copyOne` with the path spans rewritten (register-paths.ts). Same journal protocol (`writing` before the
+ * `wx` create, source opened without following, fstat re-check). Read bounded: a file above 1 MiB is copied unchanged
+ * by `copyOne`, with a warning. The recorded hash and size are those of the bytes written.
+ */
+async function copyRewritten(
+  from: string,
+  to: string,
+  rel: string,
+  kind: RegisterTextKind,
+  paths: CarryPaths,
+  data: Record<string, unknown>,
+  copied: CopiedFile[],
+  save: () => Promise<void>,
+) {
+  const input = await fs.open(from, READ_NO_FOLLOW)
+  let before: Buffer | undefined
+  try {
+    const stat = await input.stat()
+    if (!stat.isFile()) throw new Error("register origin changed")
+    if (stat.size <= REGISTER_FILE_READ_MAX_BYTES) {
+      const buffer = Buffer.alloc(REGISTER_FILE_READ_MAX_BYTES + 1)
+      let length = 0
+      for (;;) {
+        const read = await input.read(buffer, length, buffer.length - length, null)
+        if (!read.bytesRead) break
+        length += read.bytesRead
+        if (length === buffer.length) break
+      }
+      if (length <= REGISTER_FILE_READ_MAX_BYTES) before = buffer.subarray(0, length)
+    }
+  } finally {
+    await input.close()
+  }
+  if (!before) {
+    paths.warnings.push(`register paths: ${rel} not rewritten (above 1 MiB)`)
+    return copyOne(from, to, data, copied, save)
+  }
+  const result = await rewriteRegisterBytes(before, kind, paths.ctx, paths.check)
+  data.writing = to
+  await save()
+  const output = await fs.open(to, "wx", 0o644).catch(async (error: unknown) => {
+    delete data.writing
+    await save()
+    throw error
+  })
+  try {
+    await output.writeFile(result.bytes)
+    await output.sync()
+  } finally {
+    await output.close()
+  }
+  const sha256 = createHash("sha256").update(result.bytes).digest("hex")
+  copied.push({ file: to, bytes: result.bytes.length, sha256 })
+  if (result.changed)
+    paths.rewritten.push({ path: rel, sha256Before: createHash("sha256").update(before).digest("hex"), sha256After: sha256 })
+  for (const item of result.originOnly) paths.originOnly.push({ file: rel, ...item })
+  delete data.writing
+  await save()
 }
 
 /**

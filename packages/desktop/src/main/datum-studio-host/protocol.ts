@@ -2,7 +2,7 @@
 // Shared by the main-side lifecycle (lifecycle.ts) and the host-side runner (host-runner.ts). No Electron import.
 
 export const STUDIO_HOST_SERVICE_NAME = "datum-studio-host"
-export const STUDIO_RELEASE = "1.3.7"
+export const STUDIO_RELEASE = "1.3.8"
 
 /** main -> host. The endpoint token travels only in this message: never in env, argv or a log line. */
 export type HostStartCommand = {
@@ -26,6 +26,13 @@ export type HostStartCommand = {
    * Optional on the wire: a start without it attests no session.
    */
   missionControlKey?: string
+  /**
+   * 1.3.8 row 88 (H138-11 R-16, N-19): per-launch caller key, 32 random bytes hex, distinct from `token` and
+   * `missionControlKey`. The same value the sidecar gets in its start message; DS checks `studio/callerProof` with it
+   * (row 90). Travels only in this message (never in env, argv, `datum-studio.env`, the Keychain or a log line).
+   * Optional on the wire: a start without it proves no `swarm` call.
+   */
+  callerKey?: string
 }
 
 export type HostStopCommand = { type: "stop" }
@@ -232,6 +239,8 @@ export type HostServerStartOptions = {
   port: number
   /** 1.2.8 SR8-05: the per-launch Mission Control key from the start message (host side: row 45b). */
   missionControlKey?: string
+  /** 1.3.8 row 88 (R-16): the per-launch caller key from the start message (DS `StudioHostServerOptions.callerKey`, row 90). */
+  callerKey?: string
   /** G-6b2 (delta Q 3.5): the parent-port transport of the host-side query client (DS option of G-6b1). */
   queryBroker?: QueryBroker
   log: (level: "info" | "warn" | "error", source: string, message: string, context?: Record<string, unknown>) => void
@@ -258,6 +267,8 @@ export function isHostCommand(value: unknown): value is HostCommand {
   if (v.type !== "start") return false
   const strings = ["token", "storeRoot", "storeLogFile", "templatesDir", "assetRepoRoot", "release"] as const
   if (v.missionControlKey !== undefined && !(typeof v.missionControlKey === "string" && MISSION_CONTROL_KEY_RE.test(v.missionControlKey))) return false
+  // Row 88 (R-16): same shape as the Mission Control key, and never equal to the token or that key.
+  if (v.callerKey !== undefined && !(typeof v.callerKey === "string" && MISSION_CONTROL_KEY_RE.test(v.callerKey) && v.callerKey !== v.token && v.callerKey !== v.missionControlKey)) return false
   return v.hostname === "127.0.0.1" && strings.every((k) => typeof v[k] === "string" && (v[k] as string).length > 0)
 }
 

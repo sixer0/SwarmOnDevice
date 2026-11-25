@@ -12,6 +12,7 @@ import { MCP } from "@/mcp"
 import { McpCatalog } from "@/mcp/catalog"
 import { DatumStudioMcp } from "@/mcp/datum-studio"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
+import { PersonPart } from "./person-part"
 import { Effect } from "effect"
 
 /** @internal test seam */
@@ -239,9 +240,9 @@ export function personTextOf(message: SessionV1.WithParts | undefined): string |
   if (!message || message.info.role !== "user") return undefined
   const own = message.parts.filter(
     (part): part is SessionV1.TextPart =>
-      part.type === "text" &&
-      part.synthetic !== true &&
-      part.ignored !== true &&
+      // 1.3.8 row 86a (SEC 5.2): the proof's predicate without the typed mark (late answers, command templates and
+      // app-made parts are not the person's words).
+      PersonPart.personPart(part, { requireTyped: false }) &&
       // A compaction replay of an older message (SEC R-07, T-12) is not a new ask.
       !(part.metadata !== undefined && McpCatalog.CHAT_QUOTE_REPLAY_OF in part.metadata),
   )

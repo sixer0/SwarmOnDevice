@@ -290,6 +290,7 @@ const UNTRANSLATED_KEY_PRESENCE_EXEMPTION: readonly string[] = [
   "desktop.patch.picker.title",
   "desktop.patch.picker.filter",
   "desktop.patch.cancel",
+  "desktop.patch.ok", // 1.3.8 row 53 (H138-18, N-54): one-button patch notice, en + id only
   "desktop.patch.invalid.message",
   "desktop.patch.invalid.detail",
   "desktop.patch.newKey.message",
@@ -384,6 +385,8 @@ const UNTRANSLATED_KEY_PRESENCE_EXEMPTION: readonly string[] = [
   "session.mission.deliverable.final",
   "session.mission.deliverable.verified",
   "session.mission.deliverable.unverified",
+  "session.mission.deliverable.changed", // 1.3.8 row 53 (H138-14, N-52): per-copy badge, en + id only
+  "session.mission.deliverable.notChecked", // 1.3.8 row 53 (H138-14, N-53): per-copy badge, en + id only
   "session.mission.deliverable.notInProject",
   "session.mission.deliverable.open",
   "session.mission.prompt.answer",

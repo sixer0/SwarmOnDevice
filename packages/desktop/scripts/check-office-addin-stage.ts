@@ -52,6 +52,7 @@ export const MANIFEST_VERSIONS: readonly { release: string; version: string }[] 
   { release: "1.3.5", version: "1.0.0.4" },
   { release: "1.3.6", version: "1.0.0.5" },
   { release: "1.3.7", version: "1.0.0.6" },
+  { release: "1.3.8", version: "1.0.0.7" },
 ]
 
 type Paths = { desktop: string; addin: string }

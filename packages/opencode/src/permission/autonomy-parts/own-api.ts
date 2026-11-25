@@ -1198,6 +1198,72 @@ export function runsAutoApproveRun(command: unknown, depth = 0): boolean {
   )
 }
 
+/** 1.3.8 row 91: the Studio launcher by every name it ships under (DT scripts, the `~/.local/bin/datum-studio` wrapper). */
+const STUDIO_LAUNCHER = /^datum-studio(?:-launcher(?:\.sh|\.cmd)?)?$/i
+/** The Studio bridge script, run by a JavaScript runtime. */
+const STUDIO_BRIDGE = /^datum-studio-bridge\.[cm]?[jt]s$/i
+/** Inside another program's code: the launcher file or the bridge script named (not the bare `datum-studio` folder name). */
+const STUDIO_LAUNCHER_IN_TEXT = /(?:^|[^\w.-])datum-studio-(?:launcher(?:\.sh|\.cmd)?|bridge\.[cm]?[jt]s)(?![\w.-])/i
+/** Inside another program's code: STUDIO_AGENT_ID given a value (`os.environ["STUDIO_AGENT_ID"] =`, `{STUDIO_AGENT_ID: …}`). */
+const STUDIO_AGENT_ID_IN_TEXT = /\bSTUDIO_AGENT_ID\b['"\]\s]*(?:=(?!=)|:)|SetEnvironmentVariable\s*\(\s*['"]STUDIO_AGENT_ID/i
+/** Words that run the command after them for this guard: the client wrappers, every shell, and cmd's own. */
+const LAUNCHER_WRAPPERS: ReadonlySet<string> = new Set([
+  ...CLIENT_WRAPPERS, ...DeletionWords.SHELLS, "cmd", "cmd.exe", "start", "call", "source", ".",
+])
+/** Programs that set a variable named in their words (`export`, cmd's `set`, `setx`). */
+const VARIABLE_SETTERS: ReadonlySet<string> = new Set(["export", "declare", "typeset", "local", "readonly", "set", "setx"])
+const namesStudioAgentId = (word: string) => /^STUDIO_AGENT_ID(?:=|$)/i.test(word)
+
+/**
+ * 1.3.8 row 91 (H138-11 R-16, D-SEC-8): a shell command that starts DATUM Studio's launcher (`datum-studio-launcher`,
+ * `.sh`, `.cmd`, or the `datum-studio` wrapper), runs the bridge script with a runtime, or sets STUDIO_AGENT_ID (an
+ * assignment word, `export`, `env`, cmd `set`, `setx`, PowerShell `$env:`), read past assignments and wrappers, through a
+ * shell's `-c`, `cmd /c` or `eval` two deep, and inside a program that runs other code. Reading those files (`cat`,
+ * `grep`) or `$STUDIO_AGENT_ID`, and test runs that do not name the launcher, are not this rule. A second layer only: it
+ * is lexical and an obfuscated command passes it; the caller key (studio/callerProof) is the control.
+ */
+export function runsStudioLauncher(command: unknown, depth = 0): boolean {
+  if (typeof command !== "string") return false
+  return liftSubstitutions(command).some((part) =>
+    shellSegments(substituteAssignments(part)).some((words) => {
+      let index = 0
+      while (index < words.length) {
+        const word = words[index]!
+        if (/^[A-Za-z_]\w*=/.test(word)) {
+          if (namesStudioAgentId(word)) return true
+          index++
+          continue
+        }
+        const name = path.basename(word).toLowerCase()
+        if (!LAUNCHER_WRAPPERS.has(name)) break
+        index++
+        const cmdLike = name === "cmd" || name === "cmd.exe" || name === "start" || name === "call"
+        while (
+          index < words.length &&
+          (words[index]!.startsWith("-") || /^\d+[smhd]?$/.test(words[index]!) || (cmdLike && /^\/[a-z?]+$/i.test(words[index]!)))
+        )
+          index++
+        if (name === "eval" || DeletionWords.SHELLS.has(name) || cmdLike || name === "source" || name === ".")
+          return depth < 2 && runsStudioLauncher(words.slice(index).join(" "), depth + 1)
+      }
+      const program = words[index]
+      if (program === undefined) return false
+      const rest = words.slice(index + 1)
+      const base = path.basename(program)
+      if (STUDIO_LAUNCHER.test(base)) return true
+      if (/^\$env:STUDIO_AGENT_ID(?:=|$)/i.test(program)) return program.includes("=") || (rest[0] ?? "").startsWith("=")
+      if (VARIABLE_SETTERS.has(base.toLowerCase()))
+        return rest.some((word) => !word.startsWith("-") && namesStudioAgentId(word))
+      // The bundled `swarm` runtime runs a script too; only its script word is read, never a prompt's text.
+      if (SWARM_CLI.test(base)) return rest.some((word) => STUDIO_BRIDGE.test(path.basename(word)))
+      if (!AUTONOMY_RUNNERS.has(base)) return false
+      if (rest.some((word) => STUDIO_BRIDGE.test(path.basename(word)))) return true
+      const text = ` ${rest.join(" ")}`
+      return STUDIO_LAUNCHER_IN_TEXT.test(text) || STUDIO_AGENT_ID_IN_TEXT.test(text)
+    }),
+  )
+}
+
 /**
  * 1.2.7 row 47j (U9-3): a simple command (past assignments and wrappers, through a shell's `-c` or an `eval`, as
  * `runsAutonomyCommand` reads it) whose program is `graft` and whose first word that is no option is `init`. A program

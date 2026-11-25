@@ -56,8 +56,8 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { Database } from "@opencode-ai/core/database/database"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { ProviderV2 } from "@opencode-ai/core/provider"
-import { eq } from "drizzle-orm"
-import { SessionTable } from "@opencode-ai/core/session/sql"
+import { eq, inArray } from "drizzle-orm"
+import { MessageTable, PartTable, SessionTable } from "@opencode-ai/core/session/sql"
 import { SessionReminders } from "./reminders"
 import { SessionTools } from "./tools"
 import { detectTextCall, type TextCallTool } from "./text-call"
@@ -212,6 +212,17 @@ const layer = Layer.effect(
     const flags = yield* RuntimeFlags.Service
     const database = yield* Database.Service
     const { db } = database
+    // 1.3.8 row 86b (RC-1): second layer under the routes' BadRequest pre-check, for every writer of a caller-chosen id
+    // (createUserMessage, shellImpl, command). Runs before the first write; a hit is a defect, nothing is stored.
+    const refuseReused = (input: { readonly messageID?: string; readonly parts?: readonly object[] }) =>
+      reusedId(input).pipe(
+        Effect.provideService(Database.Service, database),
+        Effect.flatMap((kind) =>
+          kind
+            ? Effect.die(new NamedError.Unknown({ message: `Refused: this ${kind} id is already stored (RC-1).` }))
+            : Effect.void,
+        ),
+      )
     const ops = Effect.fn("SessionPrompt.ops")(function* () {
       return {
         cancel: (sessionID: SessionID) => cancel(sessionID),
@@ -525,6 +536,7 @@ const layer = Layer.effect(
         Effect.gen(function* () {
           const markReady = ready ? ready.open.pipe(Effect.asVoid) : Effect.void
           const { msg, part, cwd } = yield* Effect.gen(function* () {
+            yield* refuseReused({ messageID: input.messageID })
             const ctx = yield* InstanceState.context
             const session = yield* sessions.get(input.sessionID).pipe(Effect.orDie)
             if (session.revert) {
@@ -707,6 +719,7 @@ const layer = Layer.effect(
     })
 
     const createUserMessage = Effect.fn("SessionPrompt.createUserMessage")(function* (input: PromptInput) {
+      yield* refuseReused(input)
       const agentName = input.agent
       const ag = agentName ? yield* agents.get(agentName) : yield* agents.defaultInfo()
       if (!ag) {
@@ -1783,6 +1796,7 @@ const layer = Layer.effect(
     })
 
     const command = Effect.fn("SessionPrompt.command")(function* (input: CommandInput) {
+      yield* refuseReused(input)
       yield* Effect.logInfo("command", {
         "session.id": input.sessionID,
         command: input.command,
@@ -1958,6 +1972,41 @@ export const PromptInput = Schema.Struct({
   ),
 })
 export type PromptInput = Schema.Schema.Type<typeof PromptInput>
+
+/**
+ * 1.3.8 row 86b (RC-1, finding F-1 "re-date door"): which caller-chosen id is already stored, or undefined. The message
+ * and part stores upsert on the id alone (CORE session/projector.ts:260-271, 316-320), so a caller that names an
+ * existing message id rewrites that message's stored data, `time.created` included, in any session, and an existing
+ * part id rewrites that part. A message id that is already stored, a part id that is already stored, or the same part id
+ * twice in one request is refused before anything is written. Ids the caller leaves out are made fresh and never hit.
+ */
+export const reusedId = Effect.fn("SessionPrompt.reusedId")(function* (input: {
+  readonly messageID?: string
+  readonly parts?: readonly object[]
+}) {
+  const partIDs = (input.parts ?? []).flatMap((part) =>
+    "id" in part && typeof part.id === "string" && part.id !== "" ? [part.id] : [],
+  )
+  if (new Set(partIDs).size !== partIDs.length) return "part" as const
+  const { db } = yield* Database.Service
+  if (input.messageID) {
+    const row = yield* db
+      .select({ id: MessageTable.id })
+      .from(MessageTable)
+      .where(eq(MessageTable.id, MessageID.make(input.messageID)))
+      .get()
+      .pipe(Effect.orDie)
+    if (row) return "message" as const
+  }
+  if (partIDs.length === 0) return undefined
+  const row = yield* db
+    .select({ id: PartTable.id })
+    .from(PartTable)
+    .where(inArray(PartTable.id, partIDs.map((id) => PartID.make(id))))
+    .get()
+    .pipe(Effect.orDie)
+  return row ? ("part" as const) : undefined
+})
 
 export class LoopInput extends Schema.Class<LoopInput>("SessionPrompt.LoopInput")({
   sessionID: SessionID,

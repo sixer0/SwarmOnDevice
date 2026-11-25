@@ -15,6 +15,7 @@ import { checkAppExists, resolveAppPath } from "./apps"
 import { CHANNEL } from "./constants"
 import { registerIpcHandlers, sendDeepLinks, sendMenuCommand } from "./ipc"
 import { createDesktopNonce } from "./desktop-nonce"
+import { createCallerKey } from "./sidecar-start"
 import { forwardInitializationFailure } from "./initialization"
 import { exportDebugLogs, initCrashReporter, initLogging, startNetLog, write as writeLog } from "./logging"
 import { createMenu } from "./menu"
@@ -288,6 +289,16 @@ const main = Effect.gen(function* () {
   // local sidecar was started with it (not for the v2 background CLI).
   const desktopNonce = createDesktopNonce()
   let localDesktopNonce: string | undefined
+  // 1.3.8 row 88 (H138-11 R-16, N-19): one caller key per launch, in memory only, made beside the desktop nonce. It goes
+  // to the sidecar and the datum-studio-host only in their start messages (sidecar-start.ts, lifecycle.ts), never to env,
+  // disk, the Keychain, the renderer or a log. Both starts of this launch get this same value (RC-5). If generation
+  // fails the app runs without one: every Studio call from Swarm is then unproven (spec SEC 5.4).
+  let callerKey: string | undefined
+  try {
+    callerKey = createCallerKey()
+  } catch {
+    logger.error("caller key generation failed; Studio calls from this launch stay unproven")
+  }
 
   yield* Effect.promise(() => app.whenReady())
 
@@ -318,6 +329,7 @@ const main = Effect.gen(function* () {
     appPath: app.getAppPath(),
     stateHome,
     env: process.env,
+    callerKey,
     log: (level, source, message, context) => writeLog(source, message, context, level),
     startBridge: (options) => sidecarRenderEnv.track(startRenderBridge(options)),
   })
@@ -620,6 +632,7 @@ const main = Effect.gen(function* () {
         userDataPath: app.getPath("userData"),
         renderEnv,
         desktopNonce: localDesktopNonce,
+        callerKey,
         onStdout: (message) => writeLog("server", "stdout", { message }),
         onStderr: (message) => writeLog("server", "stderr", { message }, "warn"),
         onExit: (code) => writeLog("utility", "sidecar exited", { code }, "warn"),

@@ -166,8 +166,8 @@ export const UNDRAWN_CHART_CODES: readonly UndrawnChartCode[] = codeRange<Undraw
 /** E18 — semua 76 kode. */
 export const CHART_CODES: readonly ChartCode[] = [...DRAWN_CHART_CODES, ...UNDRAWN_CHART_CODES];
 
-/** E19 */
-export const DIAGRAM_FAMILIES = ["layered", "topology", "stack", "flow", "swimlane", "sequence", "sld", "rack", "graph"] as const;
+/** E19. Swarm 1.3.8 row 54a (F11, register section 3): four new ids appended, so existing indexes keep their place. */
+export const DIAGRAM_FAMILIES = ["layered", "topology", "stack", "flow", "swimlane", "sequence", "sld", "rack", "graph", "gatetree", "relmatrix", "timeline", "scaleplan"] as const;
 export type DiagramFamily = (typeof DIAGRAM_FAMILIES)[number];
 
 /** E20 */

@@ -316,3 +316,59 @@ export interface DataToolIO {
   studio_data_query: { input: DataQueryInput; output: DataQueryOutput }
   studio_data_check: { input: DataCheckInput; output: DataCheckOutput }
 }
+
+// ---- 1.3.8 MIG (H138-09, "backfill"): the raw-data scan (spec MIG 4, 6.2; row 79a, data-store/backfill-scan.ts) ----
+
+/** One importable part of a candidate: a Markdown table (`tableIndex`, 1-based as the importer) or a JSON array. */
+export interface BackfillPart {
+  tableIndex?: number
+  jsonPointer?: string
+  rows: number
+}
+
+/** A file that holds raw data (MIG 4.2). `path` is project-relative and raw: a reply neutralises it (open.ts rule). */
+export interface BackfillCandidate {
+  path: string
+  kind: ImportFormat
+  bytes: number
+  /** Absent when `tooLarge` (never hashed). */
+  sha256?: string
+  /** Markdown and JSON only; CSV and XLSX are one part each without an index. */
+  parts: BackfillPart[]
+  /** Body rows (md, json), data lines (csv); absent for xlsx (not parsed at scan time). */
+  rows?: number
+  /** Over `IMPORT_FILE_MAX_BYTES`: listed, not hashed, recorded as not moved by the flow (MIG 4.3). */
+  tooLarge?: true
+  /** Only the first `RAW_TABLE_READ_MAX_BYTES` were counted (md, csv). */
+  partialRead?: true
+}
+
+/** Why the scan did not walk the folder at all. */
+export type BackfillRootSkip = "root-too-broad" | "root-unreadable"
+
+/** Why a file was not considered (counted, never listed with content). */
+export type BackfillSkipReason = "json-unread" | "json-invalid" | "not-regular" | "unreadable" | "outside"
+
+export interface BackfillScanResult {
+  /** Set when the folder was refused as a whole (RC-11: home, `/` or a volume root): nothing below was looked at. */
+  rootSkipped?: BackfillRootSkip
+  candidates: BackfillCandidate[]
+  /** Data files whose name looks like a credential (`BACKFILL_SECRET_NAME_RE`): never read, never offered. */
+  flagged: Array<{ path: string; reason: "secret-name" }>
+  /** Totals over `candidates`. */
+  files: number
+  tables: number
+  rows: number
+  /** A cap (files, bytes or time) ended the walk. */
+  truncated: boolean
+  /** Links met (never followed). */
+  links: number
+  skipped: Partial<Record<BackfillSkipReason, number>>
+}
+
+/** MIG 4.4: what the project database already holds. `unreadable` = the state `blocked` of MIG 6.2. */
+export interface BackfillCoverage {
+  database: "absent" | "present" | "unreadable"
+  /** Candidates with their still-uncovered parts only; fully covered ones are left out. Empty when `unreadable`. */
+  uncovered: BackfillCandidate[]
+}

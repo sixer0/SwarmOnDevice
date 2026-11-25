@@ -29,6 +29,7 @@ import type { StudioTier } from "../../../contract/enums";
 import { PARAMS_COLOR_TYPE } from "../../../params/color-type";
 import { PARAMS_FIGURE } from "../../../params/figure";
 import { DiagramDefect } from "../core/defect";
+import { measure } from "../../chart/core/textfit";
 import { pyFixed } from "../core/pyfmt";
 import { FACES, INTERIOR } from "../core/tokens";
 import { xmlEscapeText } from "../core/xml";
@@ -118,9 +119,8 @@ const TITLE_BLOCK_LABEL_COL_MM = 20.5;
 const ROW_PITCH_EM = 2.4;
 /** Label size as a share of the value size (sample 21.5: 1.976 / 2.293). */
 const LABEL_SHARE = 0.8;
-/** Average advance of a glyph, in em (condensed face): mixed case, and capitals for the labels. */
-const ADV_EM = 0.52;
-const ADV_CAPS_EM = 0.62;
+/** Points per mm: condensed widths go through textfit `measure` (calibrated Plex Condensed table; 1.3.8 SR-14). */
+const PT_PER_MM = 72 / 25.4;
 /** Box stroke (sample 21.5: 0.4 ink700), row rules (0.2 ink200), strip top rule (prior art 0.5). */
 const BOX_STROKE_MM = 0.4;
 const RULE_STROKE_MM = 0.2;
@@ -170,8 +170,9 @@ export interface SheetTitleBlock {
 
 const f2 = (x: number): string => pyFixed(x, 2);
 const len = (s: string): number => [...s].length;
-const widthMm = (s: string, sizeMm: number, caps = false, mono = false): number =>
-  len(s) * sizeMm * (mono ? ADV_MONO_EM : caps ? ADV_CAPS_EM : ADV_EM);
+/** Printed width: mono runs at 0.6 em (as textfit's mono), condensed runs measured with the weight they print in. */
+const widthMm = (s: string, sizeMm: number, caps = false, mono = false, bold = false): number =>
+  mono ? len(s) * sizeMm * ADV_MONO_EM : measure(s, sizeMm * PT_PER_MM, "struct", { bold, caps });
 
 function catalogueFields(): readonly string[] {
   const p = PARAMS_FIGURE.find((d) => d.key === "sheet.titleBlock.fields");
@@ -345,7 +346,7 @@ export function buildTitleBlock(sheet: Pick<SheetFrame, "size" | "frame">, input
     TITLE_BLOCK_LABEL_COL_MM * k,
     Math.max(...rows.map((r) => widthMm(r.label, labelMm, true))) + 2 * padX,
   );
-  const valueCol = Math.max(...rows.map((r) => widthMm(r.value, valueMm))) + 2 * padX;
+  const valueCol = Math.max(...rows.map((r) => widthMm(r.value, valueMm, false, false, r.field === "judul"))) + 2 * padX;
   const blockW = Math.max(TITLE_BLOCK_MIN_WIDTH_MM * k, labelCol + valueCol);
   if (blockW > TITLE_BLOCK_MAX_WIDTH_MM * k + 1e-9) {
     throw new DiagramDefect(

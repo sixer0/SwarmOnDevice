@@ -30,7 +30,7 @@ Date: 2026-11-17.
 
 ### p039.jpg - Figure 8.3 "One identifier names one object for its whole life, from the KAK clause to the label on the installed device and the CMDB record." and Figure 8.4 "The drawing register lists every sheet with discipline, level, status and revision, sorted by number so the series digit groups the set."
 - Domain / type: drawing-set framework (chapter 8) / identifier anatomy with leader lines plus a 9-box thread; framed register sheet GEN-001.
-- Imitate: the 9-box left-to-right thread (KAK, REQ, register, sheet, BoQ, label on device, test, as-built, CMDB) with one amber box and a KEY row; register columns DWG NO., TITLE, DISC, LVL, STATUS, REV; one amber row for the sheet under discussion; revision history rows that say what changed; frame with zones 1-8 across and A-F down; title strip (owner, title, dwg no., rev, sheet, scale, class).
+- Imitate: the 9-box left-to-right thread (KAK, REQ, register, sheet, BoQ, label on device, test, as-built, CMDB) with one amber box and a KEY row; register columns DWG NO., TITLE, DISC, LVL, STATUS, REV; one amber row for the sheet under discussion; revision history rows that say what changed; frame with zones 1-8 across and A-F down; register block under the title block (GSP · <nomor gambar>, REV <huruf> · <tanggal>, LEMBAR n DARI N, classification in seal colour; Bab 07 §7.4).
 - Rules: FW-01, FW-02, FW-03, FW-12, SHT-03, SHT-05, DOC-05, PER-04, GRM-09. Studio today: no as a framed sheet (the thread alone is a yes as a flow; the register content can be a `registerTable` block).
 - Cannot express: frame, grid zones, title strip, identifier anatomy with leader callouts.
 

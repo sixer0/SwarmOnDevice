@@ -66,6 +66,17 @@ export const FIGURE_BOUNDS = {
   diagramPools: 4,
   diagramVia: 8,
   /**
+   * Swarm 1.3.8 row 54b (H138-04 F11; F11-A 8, F11-B 9 C5): sld interlocks, sequence fragments, operand separators per
+   * fragment, characters of a fragment guard, relmatrix cells (25 x 25 = `diagramNodes` squared) and characters of a
+   * timeline time value (`YYYY-MM-DDTHH:MM`).
+   */
+  diagramInterlocks: 8,
+  diagramFragments: 8,
+  diagramFragmentSplits: 4,
+  diagramGuard: 40,
+  diagramMatrixCells: 625,
+  diagramTimeText: 16,
+  /**
    * Panjang teks diagram yang masuk loop tata letak mesin (karakter): judul, label simpul/sub/tepi/zona, sumber,
    * butir legenda/catatan. Sama dengan `maxLength` skema diagram v1; cek kapasitas memakainya juga untuk spec
    * terkomposisi dari blok v2 (judul = caption) dan spec tersimpan. `sourcesTotal` = jumlah karakter semua butir

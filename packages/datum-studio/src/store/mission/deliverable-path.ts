@@ -40,8 +40,11 @@ export const MISSION_DELIVERABLES_FOLDER = "11_deliverables"
 /** C0 controls and DEL: never part of a stored or built deliverable path (security review 3.9, p14). */
 const CONTROL_CHAR = /[\u0000-\u001f\u007f]/
 
-/** One plain path segment: not empty, not `.` or `..`, no `/`, no `\`, no control character. */
-function isPlainSegment(s: unknown): s is string {
+/**
+ * One plain path segment: not empty, not `.` or `..`, no `/`, no `\`, no control character.
+ * 1.3.8 SR-7 (row 94): exported so output-gate.ts and output-target.ts judge segments with this one rule.
+ */
+export function isPlainSegment(s: unknown): s is string {
   return typeof s === "string" && s !== "" && s !== "." && s !== ".." && !s.includes("/") && !s.includes("\\") && !CONTROL_CHAR.test(s)
 }
 
@@ -127,14 +130,38 @@ export function deliverablePath(projectDir: string, mission: string, rel: string
   const current = parts[0] === MISSION_DOCS_DIR && parts[1] === mission && parts[2] === MISSION_DELIVERABLES_FOLDER && parts.length >= 4
   if ((!legacy && !current) || !parts.every(isPlainSegment)) return { ok: false, reason: "outside" }
   const abs = path.join(projectDir, ...parts)
-  for (const i of parts.keys()) {
-    const st = lstatOf(path.join(projectDir, ...parts.slice(0, i + 1)))
-    if (st === "error" || st === undefined) return { ok: true, abs, present: false }
-    const at = parts.slice(0, i + 1).join("/")
-    if (st.isSymbolicLink()) return { ok: false, reason: "link", at }
-    if (i < parts.length - 1 ? !st.isDirectory() : !st.isFile()) return { ok: false, reason: "not-file", at, abs }
-  }
+  const w = walkProjectPath(projectDir, parts)
+  if (w.kind === "absent") return { ok: true, abs, present: false }
+  if (w.kind === "link") return { ok: false, reason: "link", at: w.at }
+  if (w.kind === "not-dir") return { ok: false, reason: "not-file", at: w.at, abs }
+  if (!w.st.isFile()) return { ok: false, reason: "not-file", at: parts.join("/"), abs }
   return { ok: true, abs, present: true }
+}
+
+/**
+ * The result of `walkProjectPath`: `absent` (a segment is not there, or lstat failed on it), `link` (a symbolic link at
+ * `at`), `not-dir` (a parent at `at` that is not a folder), or `entry` (the final entry's lstat, any type, and its path).
+ * `at` is project-relative (`/`-joined segments).
+ */
+type ProjectPathWalk = { kind: "absent" } | { kind: "link"; at: string } | { kind: "not-dir"; at: string } | { kind: "entry"; st: Stats; abs: string }
+
+/**
+ * 1.3.8 SR-7 (row 94): the one lstat walk below a project folder. Every segment of `parts` is looked at with lstat, in
+ * order; a symbolic link at any of them (the parents included) is never followed, and a parent that is not a folder
+ * stops the walk. The caller checks `parts` first (`isPlainSegment`); an empty `parts` is `absent`. Never throws.
+ * Used by `deliverablePath` and by output-gate.ts (`walk`).
+ */
+export function walkProjectPath(projectDir: string, parts: readonly string[]): ProjectPathWalk {
+  for (const i of parts.keys()) {
+    const abs = path.join(projectDir, ...parts.slice(0, i + 1))
+    const st = lstatOf(abs)
+    if (st === "error" || st === undefined) return { kind: "absent" }
+    const at = parts.slice(0, i + 1).join("/")
+    if (st.isSymbolicLink()) return { kind: "link", at }
+    if (i === parts.length - 1) return { kind: "entry", st, abs }
+    if (!st.isDirectory()) return { kind: "not-dir", at }
+  }
+  return { kind: "absent" }
 }
 
 /**

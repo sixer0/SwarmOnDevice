@@ -27,6 +27,7 @@
 import type { DiagramFramedSheetRegister } from "../../../contract";
 import { FIGURE_BOUNDS } from "../../../contract/schema/figure-bounds";
 import { DiagramDefect } from "../core/defect";
+import { measure } from "../../chart/core/textfit";
 import { pyFixed } from "../core/pyfmt";
 import { FACES, INTERIOR } from "../core/tokens";
 import { xmlEscapeText } from "../core/xml";
@@ -51,9 +52,8 @@ export const REGISTER_HEADING = "REGISTER";
 /** @internal test seam */
 export const REGISTER_SOURCE_PREFIX = "Sumber: ";
 
-/** Average advance of a glyph in em, condensed face (same estimate as title-block.ts). */
-const ADV_EM = 0.52;
-const ADV_CAPS_EM = 0.62;
+/** Points per mm: every width goes through textfit `measure` (calibrated Plex Condensed table; 1.3.8 SR-14). */
+const PT_PER_MM = 72 / 25.4;
 /** Line pitch and row padding as multiples of the text size. A text spans baseline - 0.8 em .. baseline + 0.2 em. */
 const LINE_EM = 1.3;
 const ROW_PAD_EM = 0.4;
@@ -104,8 +104,9 @@ export interface SheetRegisterPanel {
 const f2 = (x: number): string => pyFixed(x, 2);
 const chars = (s: string): string[] => [...s];
 const len = (s: string): number => chars(s).length;
-const adv = (sizeMm: number, caps: boolean): number => sizeMm * (caps ? ADV_CAPS_EM : ADV_EM);
-const widthMm = (s: string, sizeMm: number, caps = false): number => len(s) * adv(sizeMm, caps);
+/** Printed width; column headings (`caps`) print in 600 and are measured as capitals, so never narrower than printed. */
+const widthMm = (s: string, sizeMm: number, caps = false): number =>
+  measure(s, sizeMm * PT_PER_MM, "struct", { bold: caps, caps });
 
 function refuse(message: string, pointer: string, code: "FIGURE_OVER_CAPACITY" | "SCHEMA_INVALID"): never {
   throw new DiagramDefect(`${REGISTER_REFUSAL_REASON}: ${message}`, { checkId: SHEET_OVERFLOW_CHECK, pointer, code });
@@ -121,22 +122,32 @@ function clean(v: unknown): string {
 /** @internal test seam */
 export function wrapRegisterText(text: string, room: number, sizeMm: number, caps = false): string[] {
   if (!text) return [];
-  const per = Math.max(1, Math.floor((room + 1e-9) / adv(sizeMm, caps)));
+  const fits = (s: string): boolean => widthMm(s, sizeMm, caps) <= room + 1e-9;
   const pieces: { s: string; glued: boolean }[] = [];
   for (const word of text.split(" ")) {
-    const cs = chars(word);
-    if (cs.length <= per) {
+    if (fits(word)) {
       pieces.push({ s: word, glued: false });
       continue;
     }
-    for (let i = 0; i < cs.length; i += per) pieces.push({ s: cs.slice(i, i + per).join(""), glued: i > 0 });
+    // Break between characters at the measured room; at least one character a piece.
+    let piece = "";
+    let glued = false;
+    for (const c of chars(word)) {
+      if (piece && !fits(piece + c)) {
+        pieces.push({ s: piece, glued });
+        piece = "";
+        glued = true;
+      }
+      piece += c;
+    }
+    if (piece) pieces.push({ s: piece, glued });
   }
   const lines: string[] = [];
   let cur = "";
   for (const p of pieces) {
     if (!cur) {
       cur = p.s;
-    } else if (!p.glued && len(cur) + 1 + len(p.s) <= per) {
+    } else if (!p.glued && fits(`${cur} ${p.s}`)) {
       cur = `${cur} ${p.s}`;
     } else {
       lines.push(cur);
@@ -237,7 +248,7 @@ export function buildRegisterPanel(
     const texts = [columns[j]!, ...rows.map((r) => r[j]!)];
     const nat = Math.max(widthMm(columns[j]!, t, true), ...rows.map((r) => widthMm(r[j]!, t))) + 2 * padX;
     const longestWord = Math.max(
-      ...texts.flatMap((s, n) => s.split(" ").map((w) => Math.min(len(w), COL_WORD_CHARS) * adv(t, n === 0))),
+      ...texts.flatMap((s, n) => s.split(" ").map((w) => widthMm(chars(w).slice(0, COL_WORD_CHARS).join(""), t, n === 0))),
     );
     natural.push(nat);
     least.push(Math.min(nat, Math.max(COL_MIN_MM * k, longestWord) + 2 * padX));

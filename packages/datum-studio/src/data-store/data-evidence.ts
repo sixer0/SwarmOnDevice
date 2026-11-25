@@ -70,10 +70,13 @@ const TABLE_OF: Record<DataEvidenceRef["kind"], string> = {
   view: "meta_query_run",
 }
 
+type Unavailable = { state: "unavailable" }
+type NoDatabase = { state: "no-database" }
+
 /** The `MissionStoreHost.dataEvidence` reader the Studio store hands to the mission store. */
 export class ProjectDataEvidence implements DataEvidenceReader {
-  private readonly log: DataLogger
-  private readonly openDb: (file: string) => SqliteDb
+  protected readonly log: DataLogger
+  protected readonly openDb: (file: string) => SqliteDb
 
   constructor(opts: ProjectDataEvidenceOptions = {}) {
     this.log = opts.log ?? (() => {})
@@ -85,21 +88,7 @@ export class ProjectDataEvidence implements DataEvidenceReader {
   }
 
   facts(projectDir: string, ref: DataEvidenceRef, mission: string, row: string): DataEvidenceFacts {
-    const file = projectDataFile(projectDir)
-    if (file === null) return { state: "no-database" }
-    const unavailable = (e: unknown, why: string): DataEvidenceFacts => {
-      this.log("warn", "ProjectDataEvidence.facts", e, { file, kind: ref.kind, why, mission, row })
-      return { state: "unavailable" }
-    }
-    let db: SqliteDb
-    try {
-      db = this.openDb(file)
-    } catch (e) {
-      return unavailable(e, "open")
-    }
-    try {
-      const app = Number(Object.values(db.get<Record<string, unknown>>("PRAGMA application_id") ?? {})[0] ?? 0)
-      if (app !== DATA_APPLICATION_ID) return unavailable(null, "application_id")
+    return this.withDataFile(projectDir, "ProjectDataEvidence.facts", { kind: ref.kind, mission, row }, (db, unavailable) => {
       const table = TABLE_OF[ref.kind]
       if (!db.get("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", [table])) return unavailable(null, "no-table")
       if (ref.kind === "import" || ref.kind === "upsert") {
@@ -117,6 +106,37 @@ export class ProjectDataEvidence implements DataEvidenceReader {
         [mission, row, key, ref.hash.length, ref.hash],
       )
       return { state: "records", own: r?.own == null ? null : msOf(r.own), foreign: Number(r?.other ?? 0) === 1 }
+    })
+  }
+
+  /**
+   * 1.3.8 row 76.1 (spec data D-1 R-2): the skeleton every question shares. No file -> `no-database`; then one
+   * read-only connection through `openDb` (`why` "open"), the `application_id` check ("application_id"), the
+   * question's own table checks and query in `fn`, a throw -> "read", and a close in `finally` whose error is swallowed.
+   * `unavailable` logs one `warn` under the question's `source` with `{file, ...context, why}`.
+   */
+  protected withDataFile<T>(
+    projectDir: string,
+    source: string,
+    context: Record<string, unknown>,
+    fn: (db: SqliteDb, unavailable: (e: unknown, why: string) => Unavailable) => T,
+  ): T | NoDatabase | Unavailable {
+    const file = projectDataFile(projectDir)
+    if (file === null) return { state: "no-database" }
+    const unavailable = (e: unknown, why: string): Unavailable => {
+      this.log("warn", source, e, { file, ...context, why })
+      return { state: "unavailable" }
+    }
+    let db: SqliteDb
+    try {
+      db = this.openDb(file)
+    } catch (e) {
+      return unavailable(e, "open")
+    }
+    try {
+      const app = Number(Object.values(db.get<Record<string, unknown>>("PRAGMA application_id") ?? {})[0] ?? 0)
+      if (app !== DATA_APPLICATION_ID) return unavailable(null, "application_id")
+      return fn(db, unavailable)
     } catch (e) {
       return unavailable(e, "read")
     } finally {

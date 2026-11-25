@@ -265,13 +265,22 @@ describe("R3/R4: large layered figure", () => {
     expect(r.svg).toBe(build.buildDiagramSvg(clone(NOT_BETTER), { release: false }).svg);
   });
 
-  // 1.3.7 FX-2: R4 keeps its case. NOT_BETTER without edge 4 (t1n0 -> t2n1 "Ethernet"; the "kendali" edge on the same
-  // pair stays) has 1 route defect in the old router and 2 in ELK's best candidate (measured at 1.3.7 with row 42d on).
-  const NOT_BETTER_R4 = (() => {
-    const s = clone(NOT_BETTER);
-    s.edges.splice(4, 1);
-    return s;
-  })();
+  // 1.3.8 row 73 (SR-15, H138-13, spec DIAG 4.3): R4 has its own frozen fixture, row162_r4_dedicated.json. It was
+  // written once from the 1.3.7 FX-2 variant (NOT_BETTER without edge 4, t1n0 -> t2n1 "Ethernet") and no longer reads
+  // NOT_BETTER. No fixture is independent of the router, so the test states what it relies on first: the original layout
+  // has >= 1 route defect and ELK's best candidate has more (1 and 2 at b14aa8750a). A router change (row 74) that breaks
+  // that fails here with a precondition message instead of drifting silently to R2; keep it green or replace the fixture
+  // with a recorded reason.
+  const NOT_BETTER_R4 = fixture("row162_r4_dedicated.json");
+  test("R4 fixture preconditions: original has a route defect, ELK's best candidate has more", async () => {
+    const d0 = routeDefects(build.buildDiagramSvg(clone(NOT_BETTER_R4), { release: false }).svg);
+    const { decision } = await auto(clone(NOT_BETTER_R4));
+    const guard = `R4 guard: original route defects ${d0}, ELK best candidate ${decision.after?.routeDefects}`;
+    console.log(guard);
+    expect(`${guard}; original >= 1: ${d0 >= 1}`).toBe(`${guard}; original >= 1: true`);
+    expect(decision.before?.routeDefects).toBe(d0);
+    expect(`${guard}; ELK has more: ${(decision.after?.routeDefects ?? -1) > d0}`).toBe(`${guard}; ELK has more: true`);
+  });
   test("R4: when ELK is not better the original is kept, with a REPORT line", async () => {
     const before = build.buildDiagramSvg(clone(NOT_BETTER_R4), { release: false });
     const { r, decision } = await auto(clone(NOT_BETTER_R4));

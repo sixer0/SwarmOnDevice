@@ -78,6 +78,7 @@ import { autoFitDiagram, type DiagramGeometryIssue } from "./autofit";
 import type { EdgeLabelPlan } from "../fit/labels";
 import { fitEdgeLabels, noteRows, planBands, shiftPlan, zoneClearOn, zoneGeom } from "./fitlabels";
 import { placeDiagram, type Placement } from "./place";
+import { familyDecorSvg, familyNodeSvg, familyRoute } from "./family-decor"; // 1.3.8 row 54a (F11, K-27): the three hooks
 import { poolFlowCrossesNotes, type SwimFrame, type SwimPool } from "../layout-b/swimlane";
 import { reorderPlaced } from "./order";
 import { capacityRetry, isCapacityReject, withAction } from "./capacity";
@@ -509,6 +510,8 @@ function laneDecorSvg(s: StudioDiagramV1, place: Placement, sheet: Sheet, W: num
     );
     if (gutter) out.push(lineSvg(gutter, lane.y, gutter, lane.y + lane.h, "ink200", STROKE_HAIR));
   }
+  // 1.3.8 row 54a (K-27): family decoration (sld, sequence frames, gatetree glyphs, ...) from layout data; [] elsewhere.
+  out.push(...familyDecorSvg(s, place, sheet, W));
   return out;
 }
 
@@ -680,6 +683,9 @@ export function routeFor(s: StudioDiagramV1, p: Placement): { paths: RoutedEdge[
     const run = routeSequenceMessages(s, lay);
     return { paths: run.paths.map((e) => ({ ...e, d: e.d ?? polylineD(e.points) })), msgEnd: run.msgEnd };
   }
+  // 1.3.8 row 54a (F11-A C-12, F11-B C11c): routes a layout or family module supplies; null keeps the router.
+  const own = familyRoute(s, p);
+  if (own) return { paths: own };
   return { paths: routePlaced(s, p.sheet) };
 }
 
@@ -1095,12 +1101,14 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
     : [];
   nodes.forEach((nd, i) =>
     sheet.addAll(
-      nodeSvg(nd, {
-        index: i,
-        canvas,
-        ...(shadows[i] ? { shadowDrawn: true } : {}),
-        ...(markEnds.length && nd.spec.mark && nd.spec.shape === "circle" ? { markEnds } : {}),
-      }),
+      // 1.3.8 row 54a (F11-B C11b): a family node drawing first; null = the plain node.
+      familyNodeSvg(s, nd, place) ??
+        nodeSvg(nd, {
+          index: i,
+          canvas,
+          ...(shadows[i] ? { shadowDrawn: true } : {}),
+          ...(markEnds.length && nd.spec.mark && nd.spec.shape === "circle" ? { markEnds } : {}),
+        }),
     ),
   );
 

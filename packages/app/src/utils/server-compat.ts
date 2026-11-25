@@ -1,5 +1,6 @@
 import type { ServerApi } from "./server"
 import type { ServerProtocol } from "./server-protocol"
+import { desktopNonce, nonceHeader } from "@/pages/session/map/session-map-model"
 import type { AgentPartInput, FilePartInput, OpencodeClient, Session, TextPartInput } from "@opencode-ai/sdk/v2/client"
 import type {
   Project,
@@ -198,36 +199,41 @@ function createV1Api(input: CompatibleInput): CompatibleApi {
         await legacy().session.abort(value)
       },
       async prompt(value: SessionPromptInput & LegacyPrompt) {
-        await legacy().session.promptAsync({
-          sessionID: value.sessionID,
-          messageID: value.id ?? undefined,
-          agent: value.agent,
-          model: value.model,
-          variant: value.variant,
-          parts: value.legacyParts ?? [
-            { type: "text", text: value.text },
-            ...(value.files ?? []).map((file) => ({
-              type: "file" as const,
-              mime: file.mention ? "text/plain" : mime(file.uri),
-              url: file.uri,
-              filename: file.name,
-              source: file.mention
-                ? {
-                    type: "file" as const,
-                    text: { value: file.mention.text, start: file.mention.start, end: file.mention.end },
-                    path: file.uri,
-                  }
-                : undefined,
-            })),
-            ...(value.agents ?? []).map((agent) => ({
-              type: "agent" as const,
-              name: agent.name,
-              source: agent.mention
-                ? { value: agent.mention.text, start: agent.mention.start, end: agent.mention.end }
-                : undefined,
-            })),
-          ],
-        })
+        await legacy().session.promptAsync(
+          {
+            sessionID: value.sessionID,
+            messageID: value.id ?? undefined,
+            agent: value.agent,
+            model: value.model,
+            variant: value.variant,
+            parts: value.legacyParts ?? [
+              { type: "text", text: value.text },
+              ...(value.files ?? []).map((file) => ({
+                type: "file" as const,
+                mime: file.mention ? "text/plain" : mime(file.uri),
+                url: file.uri,
+                filename: file.name,
+                source: file.mention
+                  ? {
+                      type: "file" as const,
+                      text: { value: file.mention.text, start: file.mention.start, end: file.mention.end },
+                      path: file.uri,
+                    }
+                  : undefined,
+              })),
+              ...(value.agents ?? []).map((agent) => ({
+                type: "agent" as const,
+                name: agent.name,
+                source: agent.mention
+                  ? { value: agent.mention.text, start: agent.mention.start, end: agent.mention.end }
+                  : undefined,
+              })),
+            ],
+          },
+          // 1.3.8 row 85 (SEC 5.3): the per-launch desktop nonce, asked for on each send; the server marks the person's
+          // words typed only with it. App-made prompts carry `swarmAppOrigin`, so they are never typed. Null: no header.
+          { headers: nonceHeader(await desktopNonce()) },
+        )
         return {
           admittedSeq: 0,
           id: value.id ?? "",
@@ -239,21 +245,24 @@ function createV1Api(input: CompatibleInput): CompatibleApi {
         }
       },
       async command(value: SessionCommandInput) {
-        await legacy().session.command({
-          sessionID: value.sessionID,
-          messageID: value.id ?? undefined,
-          command: value.command,
-          arguments: value.arguments ?? "",
-          agent: value.agent ?? undefined,
-          model: value.model ? `${value.model.providerID}/${value.model.id}` : undefined,
-          variant: value.model?.variant,
-          parts: value.files?.map((file) => ({
-            type: "file" as const,
-            mime: mime(file.uri),
-            url: file.uri,
-            filename: file.name,
-          })),
-        })
+        await legacy().session.command(
+          {
+            sessionID: value.sessionID,
+            messageID: value.id ?? undefined,
+            command: value.command,
+            arguments: value.arguments ?? "",
+            agent: value.agent ?? undefined,
+            model: value.model ? `${value.model.providerID}/${value.model.id}` : undefined,
+            variant: value.model?.variant,
+            parts: value.files?.map((file) => ({
+              type: "file" as const,
+              mime: mime(file.uri),
+              url: file.uri,
+              filename: file.name,
+            })),
+          },
+          { headers: nonceHeader(await desktopNonce()) },
+        )
         return {
           admittedSeq: 0,
           id: value.id ?? "",

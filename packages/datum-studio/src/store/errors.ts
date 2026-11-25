@@ -126,12 +126,22 @@ export const STORE_ERROR_CODES = [
   "DATA_COLLECTION_NOT_STORED", // 1.3.7 G-14b (C86 D-1, register G rev 2 #49): row-done refusal raised by G-14c (U16)
   "ANALYSIS_WITHOUT_QUERY", // 1.3.7 G-14b (C86 D-1, register G rev 2 #50): row-done refusal raised by G-14d (U17)
   "DATA_CHECK_NOT_CLEAN", // 1.3.7 G-14b (C86 D-1, CD-7, register G rev 2 #51): row-done refusal raised by G-14d
+  // 1.3.8 row 52 (register 4.1 N-01, MC): a write to a mission held by another root session; raisers are rows 92 (store), 93 (MCP).
+  "MISSION_HELD",
 ] as const
 
 /** 1.3.7 FX-8 (C77): store codes added after register 1.2; reason tokens of GATE_UNDECIDED. */
 /** @internal test seam */
 export const STORE_ERROR_CODES_FX8 = ["GATE_UNDECIDED", "SCOPE_OPEN"] as const
 export const GATE_UNDECIDED_REASONS = ["no-request", "request-open", "not-answered-by-person"] as const
+
+/** 1.3.8 row 52 (register 4.1 N-04): the store codes new in 1.3.8, in register order (pinned by rel138-store-error-codes). */
+/** @internal test seam */
+export const STORE_ERROR_CODES_1_3_8 = ["MISSION_HELD"] as const satisfies readonly StoreErrorCode[]
+
+/** 1.3.8 row 52 (register 4.1 N-02): `details.reason` of MISSION_HELD. */
+/** @internal test seam */
+export const MISSION_HELD_REASONS = ["other-root-session", "caller-unproven"] as const
 
 /** 1.3.7 row 144: the store codes new in 1.3.7, in register 1.2 order (the row 144 test pins this list). */
 /** @internal test seam */

@@ -183,3 +183,18 @@ export const CARRY_QUIET_WAIT_MS = 250
 export const RAW_TABLE_ROWS_WARN = 20
 /** #50 bytes read per output file by the raw-table counter (G-14c). */
 export const RAW_TABLE_READ_MAX_BYTES = 1_048_576
+
+// ---- 1.3.8 MIG (H138-09, "backfill"): the project-wide raw-data scan (spec MIG 4, 15; row 79a) ----
+
+/** MIG 10.4: time budget of the scan behind the session-start fact (`_meta["studio/backfillQuick"]`); else `INVENTORY_MAX_MS`. */
+export const BACKFILL_QUICK_SCAN_MS = 1_500
+/** MIG 6.2: candidates listed in a `status` reply; the rest are counted. */
+export const BACKFILL_LIST_MAX = 200
+/**
+ * MIG / SR Rec-2 (owner U28 question 10): a data file whose name looks like a credential is flagged and never offered
+ * for import; its content is never read or hashed. Matched on the lower-cased base name, whole words only (a separator
+ * or the name's edge on each side), so `keyboard.csv` or `passengers.csv` pass and `api_key.json`, `apiKey.json`,
+ * `service-account.json`, `tokens.csv` or `credentials.json` are flagged.
+ */
+export const BACKFILL_SECRET_NAME_RE =
+  /(?:^|[^a-z0-9])(?:passwords?|passwd|pwd|passphrases?|secrets?|credentials?|creds|tokens?|keys?|apikeys?|api[-_ ]keys?|private[-_ ]?keys?|service[-_ ]?accounts?|id_rsa|id_ed25519|keystore|keychain)(?:[^a-z0-9]|$)/

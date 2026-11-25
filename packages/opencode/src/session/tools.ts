@@ -10,6 +10,7 @@ import { Provider } from "@/provider/provider"
 import { ProviderTransform } from "@/provider/transform"
 import { MCP } from "@/mcp"
 import { McpCatalog } from "@/mcp/catalog"
+import { CallerKey } from "@/server/caller-key"
 import { DatumStudioMcp } from "@/mcp/datum-studio"
 import { Permission } from "@/permission"
 import { Autonomy } from "@/permission/autonomy"
@@ -24,6 +25,7 @@ import type { TaskPromptOps } from "@/tool/task"
 import { type Tool as AITool, tool, jsonSchema, type ToolExecutionOptions, asSchema } from "ai"
 import { Cause, Effect, Option } from "effect"
 import { MessageV2 } from "./message-v2"
+import { PersonPart } from "./person-part"
 import { Session } from "./session"
 import { SessionProcessor } from "./processor"
 import { PartID, type SessionID } from "./schema"
@@ -123,9 +125,8 @@ const quoteOrigin = (value: unknown): { messageID: string; time: number } | unde
  */
 function personWords(msg: SessionV1.WithParts): { text: string; messageID: string; time: number } | undefined {
   if (msg.info.role !== "user") return undefined
-  const own = msg.parts.filter(
-    (part): part is SessionV1.TextPart => part.type === "text" && part.synthetic !== true && part.ignored !== true,
-  )
+  // 1.3.8 row 86a (SEC 5.2-5.3): only parts the person typed in the Swarm window (the route's typed mark) count.
+  const own = msg.parts.filter((part) => PersonPart.personPart(part, { requireTyped: true }))
   const marked = own.filter((part) => part.metadata !== undefined && McpCatalog.CHAT_QUOTE_REPLAY_OF in part.metadata)
   let origin = quoteOrigin({ messageID: msg.info.id, time: msg.info.time.created })
   let parts = own
@@ -729,15 +730,18 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     // (the person turns it on). Only then may the agent self-approve a mission; the model cannot set `_meta`.
     const studio: McpCatalog.CallMeta | undefined =
       entry.source?.server === DatumStudioMcp.DATUM_STUDIO_MCP && entry.source.origin === "global"
-        ? async (args) => ({
-            ...McpCatalog.callerSessionMeta(input.session.id),
-            // 1.3.7 row 134 (CP): a child session names its parent, so the host can refuse a subagent approve (R0).
-            ...(input.session.parentID ? { [McpCatalog.CALLER_PARENT_META]: input.session.parentID } : {}),
-            ...((await run.promise(autonomousOn)) ? { [McpCatalog.AUTONOMOUS_META]: true } : {}),
-            ...(await run.promise(memoryIndexMeta(entry.def.name, args))),
-            // 1.3.7 row 139 (B8): studio/userQuote, the person's words proved from the session store.
-            ...(await run.promise(chatQuoteMeta(entry.def.name, args))),
-          })
+        ? async (args) =>
+            // 1.3.8 row 89 (R-16, RC-3): studio/callerProof is added here only, last, over every key above, with the
+            // per-launch caller key (server/caller-key.ts). No key (not started by the desktop app): no proof key.
+            CallerKey.withProof(entry.def.name, {
+              ...McpCatalog.callerSessionMeta(input.session.id),
+              // 1.3.7 row 134 (CP): a child session names its parent, so the host can refuse a subagent approve (R0).
+              ...(input.session.parentID ? { [McpCatalog.CALLER_PARENT_META]: input.session.parentID } : {}),
+              ...((await run.promise(autonomousOn)) ? { [McpCatalog.AUTONOMOUS_META]: true } : {}),
+              ...(await run.promise(memoryIndexMeta(entry.def.name, args))),
+              // 1.3.7 row 139 (B8): studio/userQuote, the person's words proved from the session store.
+              ...(await run.promise(chatQuoteMeta(entry.def.name, args))),
+            })
         : undefined
     const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout, studio)
     const execute = item.execute

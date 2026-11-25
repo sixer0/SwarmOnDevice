@@ -49,6 +49,7 @@ import type { RowDeliverable } from "../../store/mission/types.ts"
 import type { StoreTx } from "../../store/types.ts"
 import { MISSION_ID_PATTERN } from "../mission/schemas.ts"
 import type { MissionLog } from "../mission/tool-result.ts"
+import { SAFE_REL_PATH } from "../safe-path.ts"
 
 export { PROJECT_DELIVERABLES_DIR }
 /** The row schema's cap on `deliverables` (register section 1). */
@@ -521,7 +522,6 @@ export async function projectCopyAfterRender(
   }
 }
 
-const SAFE_PATH = /^[A-Za-z0-9 _.,()@:/\\-]{1,512}$/
 const plain = (s: string) => s.replace(/[^A-Za-z0-9 _.,:;()@'/\\-]/g, "?").slice(0, 300)
 
 /** Reply text of `projectCopy`: safe characters only (vendor rule MCP-D4); the full object is in structuredContent. */
@@ -530,11 +530,11 @@ export function projectCopyLines(r: ProjectCopyReply): string[] {
     const folder = r.files[0] ? r.files[0].path.slice(0, r.files[0].path.lastIndexOf("/") + 1) : ""
     const where = r.recorded ? `row ${plain(r.row ?? "?")} deliverables updated` : `not recorded on a row: ${plain(r.note ?? "no row")}`
     return [
-      `project copy: OK ${r.files.length} files in ${SAFE_PATH.test(folder) ? folder : "the project deliverables folder"} (${where})`,
-      ...(SAFE_PATH.test(r.dir) ? [`  folder: ${r.dir}`] : []),
+      `project copy: OK ${r.files.length} files in ${SAFE_REL_PATH.test(folder) ? folder : "the project deliverables folder"} (${where})`,
+      ...(SAFE_REL_PATH.test(r.dir) ? [`  folder: ${r.dir}`] : []),
       // row 62 (C-06): the mission the copy went to and the row it is recorded on (ids shape-checked, never echoed raw)
       ...(typeof r.mission === "string" && MISSION_ID.test(r.mission) ? [`  mission: ${r.mission} row ${r.recorded && r.row !== null && WORKING_ROW.test(r.row) ? r.row : "none"}`] : []),
-      ...r.files.map((f) => `  ${f.format} ${SAFE_PATH.test(f.path) ? f.path : "?"} sha256=${SHA256.test(f.sha256) ? f.sha256 : "?"}${f.latest ? " latest" : ""}`),
+      ...r.files.map((f) => `  ${f.format} ${SAFE_REL_PATH.test(f.path) ? f.path : "?"} sha256=${SHA256.test(f.sha256) ? f.sha256 : "?"}${f.latest ? " latest" : ""}`),
       ...(r.dropped ? [`  ${r.dropped} older items left the row's list (the files stay in the folder)`] : []),
       ...(r.recorded && r.note ? [`  note: ${plain(r.note)}`] : []), // row 137: which working mission was chosen (WR-07)
     ]

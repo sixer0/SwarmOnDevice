@@ -36,6 +36,28 @@ const jsonFiles = (dir: string): string[] =>
     .filter((f) => f.endsWith('.json'))
     .sort();
 
+/**
+ * Swarm 1.3.8 row 101 (SR-16, register N-43): the REPORT codes that only describe layout and lose no content. Built
+ * from the distinct REPORT codes the parity diagrams print (row 101 report). A REPORT code not listed here makes a
+ * diagram not clean. KEY_DEFAULT_ROWS_DROPPED is never listed: rows of the key were dropped (content lost, U8).
+ */
+export const CLEAN_NOTICE_CODES: ReadonlySet<string> = new Set([
+  'KEY_LAYOUT', // the key took more than one line (columns or wrap); every row is still printed
+  'EDGE_LANES', // overlapping connector segments moved to their own lanes; no connector removed
+  'LABEL_MOVED', // edge labels moved to a collision-free spot; text unchanged
+  'LABEL_LEADER', // an edge label moved away with a leader line to its edge; text unchanged
+  'RACK_ROUTE', // rack connectors routed in the lane beside the rack body; no connector removed
+]);
+// Seen in the parity diagrams but not admitted: LABEL_NUMBERED (label text replaced by a number + note) and
+// ZONE_LABEL_CLAMP (a zone label wider than the sheet stays outside it). Both change what the reader sees in place.
+
+/** Clean diagram = not auto-fitted, and every geometry entry is a REPORT notice whose code is in CLEAN_NOTICE_CODES. */
+export function isCleanDiagramGeometry(geometry: ReadonlyArray<{ checkId: string; status?: string }> | undefined): boolean {
+  const list = geometry ?? [];
+  if (list.some((g) => g.checkId === 'AUTO_FIT')) return false;
+  return list.every((g) => g.status === 'REPORT' && CLEAN_NOTICE_CODES.has(g.checkId));
+}
+
 /** Semua render fixture paritas yang berhasil dirakit (penolakan dilewati), urutan tetap. */
 export function parityRenders(): ParityRender[] {
   const out: ParityRender[] = [];
@@ -65,10 +87,8 @@ export function parityRenders(): ParityRender[] {
       // 1.3.7 row 116 (C61): a REPORT notice (e.g. KEY_LAYOUT, a key on more than one line) is not a defect; a diagram
       // whose only geometry entries are REPORT notices counts as clean. The ">= 6 clean diagrams" floor stays.
       // GEOM_* geometry-lint findings stay defects, and an AUTO_FIT render stays "fitted" (that is what fitted records).
-      const geometry = (r.report.geometry ?? []) as Array<{ checkId: string; status?: string }>;
-      const fitted = geometry.some((g) => g.checkId === 'AUTO_FIT');
-      const defects = geometry.filter((g) => g.status !== 'REPORT' || g.checkId.startsWith('GEOM_'));
-      out.push({ id: `diagram/${f}@${release ? 'rel' : 'draft'}`, svg: r.svg, clean: !fitted && defects.length === 0 });
+      // 1.3.8 row 101 (SR-16): only REPORT codes in CLEAN_NOTICE_CODES count as clean (see isCleanDiagramGeometry).
+      out.push({ id: `diagram/${f}@${release ? 'rel' : 'draft'}`, svg: r.svg, clean: isCleanDiagramGeometry(r.report.geometry) });
     }
   }
   return out;

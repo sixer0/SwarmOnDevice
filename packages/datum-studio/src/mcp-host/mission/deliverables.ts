@@ -38,6 +38,7 @@ import { deliverablePath, parseRowDeliverables } from "../../store/mission/deliv
 import { WORK_REPORT_CONTRACT_KIND, type MissionReader, type MissionStore } from "../../store/mission/index.ts"
 import { revisionOutputState, ROW_DELIVERABLE_KEY } from "../../store/mission/output-gate.ts"
 import { nativeProjectDir } from "../../store/mission/mission-store.ts"
+import { SAFE_REL_PATH } from "../safe-path.ts"
 import type { MissionMessage, RowDeliverable } from "../../store/mission/types.ts"
 import type { StoreTx } from "../../store/types.ts"
 // Row 123-D (SR-9): the done gate's merge check, the one update_row runs. mission-tools.ts imports this module too; the
@@ -266,15 +267,9 @@ export function readFinalFiles(q: MissionReader, mission: string): FinalFileWire
   return finalFilesOf(readDeliverables(q, mission, new Set(), { closeRefusal: () => null }))
 }
 
-/**
- * 1.3.7 row 66 (spec D 3.9): a path printed in a reply text or linked from a README only when every character is in this
- * set (the same filter as project-copy.ts `projectCopyLines`); no line break, no `<`, `>`, `[`, `]`, backtick or `|`.
- */
-export const FINAL_FILE_SAFE_PATH = /^[A-Za-z0-9 _.,()@:/\\-]{1,512}$/
-
 /** 1.3.7 row 66 (spec D 3.9): one `final file: <absolute path>` text line per final file with a safe path. */
 export function finalFileLines(files: readonly FinalFileWire[]): string[] {
-  return files.filter((f) => FINAL_FILE_SAFE_PATH.test(f.absolutePath)).map((f) => `  final file: ${f.absolutePath}`)
+  return files.filter((f) => SAFE_REL_PATH.test(f.absolutePath)).map((f) => `  final file: ${f.absolutePath}`)
 }
 
 /**

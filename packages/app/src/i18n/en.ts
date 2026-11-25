@@ -980,6 +980,8 @@ export const dict = {
   "session.mission.deliverable.openSystem": "Open",
   "session.mission.deliverable.preview": "Preview",
   "session.mission.deliverable.latest": "Latest",
+  "session.mission.deliverable.changed": "Changed after copy",
+  "session.mission.deliverable.notChecked": "Not checked",
   "session.mission.deliverable.olderRevisions": "Older revisions ({{count}})",
   "session.mission.row.awaitingCheck": "awaiting label check ({{count}} figures)",
   "session.mission.row.awaitingCheckOne": "awaiting label check (1 figure)",

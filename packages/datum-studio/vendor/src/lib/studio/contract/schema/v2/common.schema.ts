@@ -235,6 +235,24 @@ const DIAGRAM_SPEC_V2 = obj(
     // (SF 11, F9; standalone export only). After `tiers`, so earlier names keep their place in a refusal's list.
     title: { type: "string", minLength: 1, maxLength: B.diagramText.title },
     sheet: DIAGRAM_V1_PROPS.sheet,
+    // Swarm 1.3.8 row 54b (F11-A 3.1/4.1 N-F4, F11-B 9 C6): the F11 spec-level fields, same definitions as v1, after
+    // `sheet` (earlier names keep their place). Not `u_height_mm`, `rack_width_mm`: display sizes stay v1-only (F8).
+    // Node and zone fields come with nodes/zones above.
+    interlocks: DIAGRAM_V1_PROPS.interlocks,
+    number_messages: DIAGRAM_V1_PROPS.number_messages,
+    fragments: DIAGRAM_V1_PROPS.fragments,
+    units: DIAGRAM_V1_PROPS.units,
+    rack_face: DIAGRAM_V1_PROPS.rack_face,
+    cells: DIAGRAM_V1_PROPS.cells,
+    time_axis: DIAGRAM_V1_PROPS.time_axis,
+    status_at: DIAGRAM_V1_PROPS.status_at,
+    scale_denominator: DIAGRAM_V1_PROPS.scale_denominator,
+    extent_m: DIAGRAM_V1_PROPS.extent_m,
+    view: DIAGRAM_V1_PROPS.view,
+    north_deg: DIAGRAM_V1_PROPS.north_deg,
+    north_ref: DIAGRAM_V1_PROPS.north_ref,
+    crs: DIAGRAM_V1_PROPS.crs,
+    grid_m: DIAGRAM_V1_PROPS.grid_m,
   },
   ["family", "nodes"],
 );

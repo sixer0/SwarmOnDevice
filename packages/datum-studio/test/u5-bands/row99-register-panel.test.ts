@@ -21,6 +21,7 @@ import {
   wrapRegisterText,
 } from "@/lib/studio/engine/diagram/sheet/register-panel";
 import { DiagramDefect } from "@/lib/studio/engine/diagram/core/defect";
+import { measure } from "@/lib/studio/engine/chart/core/textfit";
 import type { DiagramFramedSheetRegister, DiagramFramedSheetTitleBlock } from "@/lib/studio/contract";
 
 const TB: DiagramFramedSheetTitleBlock = {
@@ -79,10 +80,14 @@ const overlaps = (a: SheetRect, b: SheetRect) =>
   a.x < b.x + b.width - 1e-9 && b.x < a.x + a.width - 1e-9 && a.y < b.y + b.height - 1e-9 && b.y < a.y + a.height - 1e-9;
 const within = (r: SheetRect, o: SheetRect) =>
   r.x >= o.x - 1e-6 && r.y >= o.y - 1e-6 && r.x + r.width <= o.x + o.width + 1e-6 && r.y + r.height <= o.y + o.height + 1e-6;
-/** Estimated text box: the same glyph advance the builder uses (0.52 em, 0.62 em for headings), 0.8 em up, 0.2 em down. */
+/**
+ * Text box with the measured width the builder uses (1.3.8 SR-14, P-D15: textfit `measure`, headings 600 as capitals;
+ * was 0.52 / 0.62 em), 0.8 em up, 0.2 em down.
+ */
+const measuredMm = (s: string, sizeMm: number, header = false): number =>
+  measure(s, (sizeMm * 72) / 25.4, "struct", { bold: header, caps: header });
 const box = (t: T): SheetRect => {
-  const advEm = t.role === "header" ? 0.62 : 0.52;
-  return { x: t.x, y: t.y - 0.8 * t.size, width: [...unescape(t.text)].length * advEm * t.size, height: t.size };
+  return { x: t.x, y: t.y - 0.8 * t.size, width: measuredMm(unescape(t.text), t.size, t.role === "header"), height: t.size };
 };
 
 function sheetWith(size: SheetSize, reg: DiagramFramedSheetRegister | undefined) {
@@ -193,17 +198,20 @@ for (const size of ["A3", "A1"] as SheetSize[]) {
 
 describe("row 99: wrapping", () => {
   test("a long cell wraps to several lines in a narrow column and no line is wider than the column", () => {
-    const { panel } = sheetWith("A3", FULL_REG);
+    // 1.3.8 SR-14 (P-D15): with measured widths FULL_REG's 102-character cell fits a 162 mm panel on one line, so
+    // this case uses cells at the contract limit (120 characters), which still overrun the 180 mm panel and wrap.
+    const long = `${FULL_REG.rows[0]![1]!} ${FULL_REG.rows[0]![1]!}`.slice(0, 120);
+    const { panel } = sheetWith("A3", { ...FULL_REG, rows: FULL_REG.rows.map((r) => [r[0]!, long, ...r.slice(2)]) });
     const c = panel.cells.find((x) => x.row === 0 && x.col === 1)!;
     expect(c.lines.length).toBeGreaterThan(1);
     const w = panel.columns[1]!.width;
-    for (const l of c.lines) expect([...l].length * 0.52 * 2.5).toBeLessThanOrEqual(w);
+    for (const l of c.lines) expect(measuredMm(l, 2.5) + 2 * 1.2).toBeLessThanOrEqual(w + 1e-9);
   });
   test("a word longer than the room is broken between characters, never cut", () => {
     const lines = wrapRegisterText("SRC-0123456789-ABCDEFGHIJ pendek", 10, 2.5);
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.join("").replace(/ /g, "")).toBe("SRC-0123456789-ABCDEFGHIJpendek");
-    for (const l of lines) expect([...l].length * 0.52 * 2.5).toBeLessThanOrEqual(10 + 1e-9);
+    for (const l of lines) expect(measuredMm(l, 2.5)).toBeLessThanOrEqual(10 + 1e-9);
   });
   test("empty text gives no line", () => {
     expect(wrapRegisterText("", 20, 2.5)).toEqual([]);

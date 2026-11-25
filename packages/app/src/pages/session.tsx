@@ -109,7 +109,7 @@ import { createMissionControl, missionSessionsOf, missionSourceOf } from "@/page
 import { useMissionAlerts } from "@/pages/session/swarm/mission-alerts"
 import { chatDecisionOf, createMissionCommand } from "@/pages/session/swarm/mission-decision-card"
 import type { SessionComposerMissions } from "@/pages/session/composer/session-composer-region-controller"
-import { missionWriterOf } from "@/pages/session/swarm/mission-command-model"
+import { type AppOrigin, missionPromptInput, missionWriterOf } from "@/pages/session/swarm/mission-command-model"
 import { agentsFilterFallsBack } from "@/pages/session/swarm/mission-control-layout"
 import type { MissionControlMount } from "@/pages/session/swarm/mission-control"
 import { Identifier } from "@/utils/id"
@@ -1259,17 +1259,34 @@ export default function Page() {
         sessionMap.open()
       },
     })
+  // 1.3.7 row 151 (B8, SB2 2.6): ONE decision controller per session page, shared by the Mission Control panel and
+  // the chat card above the question dock, so an answer on either surface locks the request on both.
+  const missionWriter = missionControl.available ? missionWriterOf(platform) : undefined
+  // 1.3.8 row 85 (R-08): an MC answer / instruction carries its origin mark on the one text part
+  const missionPrompt = (text: string, origin?: AppOrigin) => {
+    const sessionID = swarm.rootID() ?? params.id
+    if (!sessionID) return Promise.reject(new Error("no session"))
+    return sdk().api.session.prompt(missionPromptInput(sessionID, text, origin) as Parameters<
+      ReturnType<typeof sdk>["api"]["session"]["prompt"]
+    >[0])
+  }
+  const missionShared = missionWriter
+    ? createMissionCommand({
+        writer: missionWriter,
+        refresh: () => missionControl.refresh(),
+        prompt: missionPrompt,
+        t: (key, params) => language.t(key as Parameters<typeof language.t>[0], params),
+        plural: language.plural,
+        toast: (text, variant = "success") => showToast({ title: text, variant }),
+      })
+    : undefined
+  // 1.3.7 IP-3c (C46): one controller, passed at construction (SR-18)
   const missions: MissionControlMount | undefined = missionControl.available
     ? {
         control: missionControl,
-        writer: missionWriterOf(platform),
-        prompt: (text) => {
-          const sessionID = swarm.rootID() ?? params.id
-          if (!sessionID) return Promise.reject(new Error("no session"))
-          return sdk().api.session.prompt({ sessionID, text } as Parameters<
-            ReturnType<typeof sdk>["api"]["session"]["prompt"]
-          >[0])
-        },
+        writer: missionWriter,
+        prompt: missionPrompt,
+        shared: missionShared,
         openFile: (path) => tabs().open(file.tab(path)),
         // 1.2.9 row 56b: reveal (showItemInFolder only) for deliverables found outside this session's folder.
         revealFile: platform.revealPath ? (abs) => void platform.revealPath?.(abs).catch(() => false) : undefined,
@@ -1277,22 +1294,13 @@ export default function Page() {
         sessionBusy: (ids) => ids.some((id) => (sync().data.session_status[id]?.type ?? "idle") !== "idle"),
       }
     : undefined
-  // 1.3.7 row 151 (B8, SB2 2.6): ONE decision controller per session page, shared by the Mission Control panel and
-  // the chat card above the question dock, so an answer on either surface locks the request on both. The card shows
-  // the linked mission's open request (row 138 polls the waiting mission while the map is closed) and nothing while
-  // the Agents view already shows its card.
+  // The chat card shows the linked mission's open request (row 138 polls the waiting mission while the map is closed)
+  // and nothing while the Agents view already shows its card.
   const composerMissions: SessionComposerMissions | undefined =
-    missions?.writer && missionControl.available
+    missions && missionWriter && missionShared
       ? {
-          writer: missions.writer,
-          shared: createMissionCommand({
-            writer: missions.writer,
-            refresh: () => missionControl.refresh(),
-            prompt: missions.prompt,
-            t: (key, params) => language.t(key as Parameters<typeof language.t>[0], params),
-            plural: language.plural,
-            toast: (text, variant = "success") => showToast({ title: text, variant }),
-          }),
+          writer: missionWriter,
+          shared: missionShared,
           sessionBusy: missions.sessionBusy,
           decision: () =>
             chatDecisionOf(
@@ -1301,8 +1309,6 @@ export default function Page() {
             ),
         }
       : undefined
-  // 1.3.7 IP-3c (C46): the Mission Control panel uses the same page controller as the chat card (read once at mount).
-  if (missions && composerMissions) missions.shared = composerMissions.shared
   // Leaving a run for a session with no agents (and no mission) leaves nothing to show on that tab. Missions still
   // loading are not a reason to leave it (row 136 L1, C145): decide once the first list answered.
   createEffect(() => {

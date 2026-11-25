@@ -209,7 +209,12 @@ function pv04(g: Graph): PlanIssue[] {
   for (const r of g.live.values()) {
     if (r.kind !== "publish") continue
     const before = reach(r.id, g.bDeps)
-    const missing = edits.filter((id) => id !== r.id && !before.has(id)).sort(byRowId)
+    // 1.3.8 row 110 (L-2): edit rows are seeded by the publish row's own :B links; past them a :C link counts too.
+    const seeds = g.bDeps.get(r.id) ?? []
+    const anyDep = new Map<string, string[]>([...g.deps].map(([k, es]) => [k, es.map((e) => e.dep)]))
+    const edited = new Set(seeds)
+    for (const s of seeds) for (const id of reach(s, anyDep)) edited.add(id)
+    const missing = edits.filter((id) => id !== r.id && !edited.has(id)).sort(byRowId)
     const noRelease = ![...before].some((id) => {
       const k = g.live.get(id)!.kind
       return k === "release" || k === "test"

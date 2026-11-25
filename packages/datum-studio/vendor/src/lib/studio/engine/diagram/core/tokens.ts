@@ -191,7 +191,7 @@ export const ANNOTATION_BRACKET_MM = 1.6;
 export const DIAGRAM_ROLES = ["caption", "source_line", "table_header", "evidence_rail", "register_block"] as const;
 export type DiagramTextRole = keyof typeof DIAGRAM_TOKENS.type.scale_pt | (string & {});
 
-/** P2: 9 keluarga, 7 mesin tata letak. */
+/** P2: 13 keluarga, 11 mesin tata letak (Swarm 1.3.8 row 54a, F11: gatetree, relmatrix, timeline, scaleplan). */
 export const FAMILIES: Readonly<Record<DiagramFamily, { drawWhen: string; engine: string }>> = {
   layered: { drawWhen: "komponen masuk strata: tingkat, zona, lapisan", engine: "layout_layered" },
   topology: { drawWhen: "perangkat dan tautan jaringan; setiap tautan berlabel", engine: "layout_layered" },
@@ -202,6 +202,10 @@ export const FAMILIES: Readonly<Record<DiagramFamily, { drawWhen: string; engine
   sld: { drawWhen: "rantai daya/sinyul digantung dari rel bus", engine: "layout_sld" },
   rack: { drawWhen: "elevasi rak; posisi U menanggung beban", engine: "layout_rack" },
   graph: { drawWhen: "selain itu, ditempatkan lewat col dan row", engine: "layout_graph" },
+  gatetree: { drawWhen: "pohon serangan atau kegagalan; gerbang AND/OR, akar di atas", engine: "layout_gatetree" },
+  relmatrix: { drawWhen: "relasi padat (e/n > 2) sebagai sel matriks", engine: "layout_relmatrix" },
+  timeline: { drawWhen: "peristiwa atau jadwal pada satu sumbu waktu", engine: "layout_timeline" },
+  scaleplan: { drawWhen: "denah atau peta berskala ISO 5455 dengan batang skala", engine: "layout_scaleplan" },
 };
 
 /** Swarm 1.2.8 row 53a (H-D35, ruling D-V1, register N8-245): notation dialects of `SHAPES[s].notation_set`. */

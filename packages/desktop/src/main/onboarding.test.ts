@@ -39,8 +39,8 @@ afterEach(() => {
 
 describe("setup tools offer", () => {
   test("is pending in 1.3.3 when it was never offered", () => {
-    // 1.3.7 row 45 (moved in row 116): release bump 1.3.6 -> 1.3.7.
-    expect(onboarding.SWARM_RELEASE).toBe("1.3.7")
+    // 1.3.7 row 45 (moved in row 116): release bump 1.3.7 -> 1.3.8 (1.3.8 row 51).
+    expect(onboarding.SWARM_RELEASE).toBe("1.3.8")
     expect(onboarding.isSetupToolsOfferPending(home)).toBe(true)
   })
 
@@ -52,8 +52,8 @@ describe("setup tools offer", () => {
 
   test("is not pending once offered in this release, even with nothing installed", () => {
     onboarding.markSetupToolsOffered()
-    // 1.3.7 row 45 (moved in row 116): release bump 1.3.6 -> 1.3.7.
-    expect(values.get(SETUP_TOOLS_OFFERED_RELEASE)).toBe("1.3.7")
+    // 1.3.7 row 45 (moved in row 116): release bump 1.3.7 -> 1.3.8 (1.3.8 row 51).
+    expect(values.get(SETUP_TOOLS_OFFERED_RELEASE)).toBe("1.3.8")
     expect(onboarding.isSetupToolsOfferPending(home)).toBe(false)
   })
 
