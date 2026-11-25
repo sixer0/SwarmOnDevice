@@ -72,6 +72,7 @@ import {
 import { keyBandOptions, withKeyFallback } from "../core/key-chain";
 import type { KeyEntry } from "../core/key";
 import { routeSequenceMessages, type SequenceLayout } from "../layout-b";
+import { sequenceLabelSpot } from "../layout-b/sequence"; // row 130h (F126-1/2)
 import { flowDirectionOf, flowSerialisedNote } from "../layout-a/flow";
 import { tierLabelSvgs, tierNumberingNote, type TierLabelLayoutExtras } from "../layout-a/layered"; // row 69: 98b notice
 import { autoFitDiagram, type DiagramGeometryIssue } from "./autofit";
@@ -92,7 +93,7 @@ import { KEY_SAMPLE_LINE_RISE_MM, keySamplePaint } from "../core/key-sample"; //
 import { colourBudgetDetail, diagramColourSources, svgColourBudget } from "../core/colour"; // row 62 (T-06); 1.3.3 row 57 (ST-6)
 import { edgeArrowsOfPaths, edgeLineDash, nodeShadowSvg, type EdgeArrows } from "../core/svg"; // row 57 (VIS-7); row 57b: shared path-edge matching; row 57c: node shadow; 1.2.9 row 27: edgeLineDash
 import { labelAtBaseline, runOrder, spotClear } from "../fit/labels"; // row 57b (VIS-9); row 57c: runOrder, spotClear
-import type { HeadSize } from "../fit/lint"; // row 57c
+import { sequenceMessageEndDefects, type HeadSize } from "../fit/lint"; // row 57c; row 130h: message-end check
 import { ARROW_SIZES_MM } from "../core/tokens"; // row 57c
 
 /**
@@ -880,6 +881,11 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
   if (s.family === "sequence") {
     sheet.msgEnd = msgEnd;
     ran.push("P2-sequence-time-vertical");
+    // Row 130h (F126-1): every message ends on its own target lifeline (a self-message on its sender's); refused if not.
+    const off = sequenceMessageEndDefects(s.edges ?? [], (place.layout as SequenceLayout).lifelines, paths);
+    if (off.length) {
+      throw new DiagramDefect(`DIAGRAM DEFECT: GEOM_EDGE_END: ${off.map((d) => `${d.text} ${d.other}`).join("; ")} (P2)`, { checkId: "GEOM_EDGE_END" });
+    }
   }
   // Row 57c: the lane / phase / pool decoration is built once, before the labels: the fit placement keeps label bands
   // off its rules and header texts (`fitEdgeLabels` decoration), and the sheet draws the same elements below.
@@ -897,8 +903,10 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
     const heads = labelHeadsOf(s, ps); // row 57c
     const dashes = labelDashOf(s, ps); // 1.2.9 row 27 (AC-A04)
     return ps.map((p, i) => {
-      const [mx, my] = labelPos(p.points, [...sheet.nodes.values()], estTextMm(p.label, "evidence_rail"), rail * 1.4, heads[i], dashes[i]);
-      return [mx, my - pt2mm(1.2)];
+      const lw = estTextMm(p.label, "evidence_rail");
+      const [mx, my] = labelPos(p.points, [...sheet.nodes.values()], lw, rail * 1.4, heads[i], dashes[i]);
+      // Row 130h (F126-1/2): a sequence self-loop or a label that would hide its sender sits above its message.
+      return (s.family === "sequence" ? sequenceLabelSpot(p.points, mx, lw, heads[i], W) : null) ?? [mx, my - pt2mm(1.2)];
     });
   };
   let plan: EdgeLabelPlan | undefined;
@@ -1097,7 +1105,8 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
         return;
       }
       const [mx, my] = labelPos(p.points, nodes, lw, railMm * 1.4, heads[i], dashes[i]);
-      labels.push([mx, my - pt2mm(1.2), p.label, p.kind]);
+      const [lx, ly] = (s.family === "sequence" ? sequenceLabelSpot(p.points, mx, lw, heads[i], W) : null) ?? [mx, my - pt2mm(1.2)]; // row 130h
+      labels.push([lx, ly, p.label, p.kind]);
     });
     hopped.forEach((p, i) => p.hops.forEach(([hx, hy]) => sheet.add(hopSvg(hx, hy, p.kind, arrows[i])))); // row 57b: hop stroke = weight
     for (const [mx, my, lab, kind] of labels) if (!noEmptyLabel(s, lab)) sheet.addAll(edgeLabelSvg(mx, my, lab, kind, W));

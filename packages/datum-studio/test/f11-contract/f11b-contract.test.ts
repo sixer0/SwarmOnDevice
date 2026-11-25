@@ -7,9 +7,8 @@
 //     3.4.3, so they must still pass when the kind rows fill the checks); each kind field is refused on every other
 //     family by its own P1 check; DATUM-49 is REPORT only and silent on a fully covered rack;
 // (d) registry: family enum, FAMILIES, P9-01, layout dispatch to layout-d / layout-c, capacity hints (F11-B 6);
-// (e) phase-aware: while a kind file is still the contract stub, its layout refuses with DIAGRAM_FAMILY_NOT_BUILT; once
-//     the kind row fills its check file, the refuse cases of its rules below run (rule fires, P1-<kind> FAIL); the eight
-//     reference fixtures of F11-B 7 are schema-checked once their row writes them.
+// (e) the refuse cases of every kind's rules run (rule fires, P1-<kind> FAIL); the eight reference fixtures of F11-B 7
+//     are schema-checked, and a missing fixture fails.
 import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
@@ -205,22 +204,6 @@ const failsOf = (body: Rec) => issues(body).filter((i: Rec) => i.status === "FAI
 const kindFails = (body: Rec, kind: Kind) => failsOf(body).filter((i: Rec) => i.checkId === `P1-${kind}`)
 const ran = (body: Rec) => core.checksRunOf(issues(body)) as string[]
 
-const CHECK_FILE: Record<Kind, string> = {
-  rack: "spec-rack.ts",
-  relmatrix: "spec-relmatrix.ts",
-  timeline: "spec-timeline.ts",
-  scaleplan: "spec-scaleplan.ts",
-}
-const src = (rel: string) => readFileSync(path.join(V, "engine", "diagram", rel), "utf8")
-/** A kind's check file is filled once its row replaced the 54c pass-through stub. */
-const checkBuilt = (k: Kind) => !src(path.join("core", CHECK_FILE[k])).includes("Pass-through stub")
-const LAYOUT_FILE: Record<Kind, string> = {
-  rack: "layout-c/rack.ts",
-  relmatrix: "layout-d/relmatrix.ts",
-  timeline: "layout-d/timeline.ts",
-  scaleplan: "layout-d/scaleplan.ts",
-}
-const layoutIsStub = (k: Kind) => src(LAYOUT_FILE[k]).includes("throw new DiagramDefect(`DIAGRAM_FAMILY_NOT_BUILT")
 
 // ================================================================= (a) schema accept
 
@@ -506,8 +489,8 @@ describe("row 55 (c): DATUM-49 (REPORT only, F11-B 4)", () => {
     for (const i of d49) expect(i.status).toBe("REPORT")
     expect(ran(gaps)).not.toContain("DATUM-49")
     expect(failsOf(gaps)).toEqual([])
-    // Once row 67 fills the report: U7 and U9-U12 are the two empty runs.
-    if (checkBuilt("rack")) expect(d49.length).toBe(2)
+    // U7 and U9-U12 are the two empty runs.
+    expect(d49.length).toBe(2)
   })
   test("a legacy rack and the other kinds never carry DATUM-49", () => {
     for (const make of [rackLegacy, relSquare, tlAbs, spPlan]) {
@@ -516,7 +499,7 @@ describe("row 55 (c): DATUM-49 (REPORT only, F11-B 4)", () => {
   })
 })
 
-// ================================================================= (e) refuse cases of the kind rules (once built)
+// ================================================================= (e) refuse cases of the kind rules 
 
 /** One refuse case: the spec breaks exactly one rule of its kind (F11-B section and rule id in the name). */
 type Case = [string, () => Rec]
@@ -581,8 +564,8 @@ const RULES: Record<Kind, Case[]> = {
   ],
 }
 
-describe("row 55 (e): accepted series values of P1-scaleplan R2 (once built)", () => {
-  test.skipIf(!checkBuilt("scaleplan"))("1:1, 1:50, 1:10 000 for a plan; 1:1 000 000 for a map", () => {
+describe("row 55 (e): accepted series values of P1-scaleplan R2 ", () => {
+  test("1:1, 1:50, 1:10 000 for a plan; 1:1 000 000 for a map", () => {
     expect(kindFails({ ...spPlan(), scale_denominator: 1, extent_m: [0.1, 0.08], nodes: [], zones: [] }, "scaleplan")).toEqual([])
     expect(kindFails({ ...spPlan(), scale_denominator: 50 }, "scaleplan")).toEqual([])
     expect(kindFails({ ...spPlan(), scale_denominator: 10000, extent_m: [1000, 800] }, "scaleplan")).toEqual([])
@@ -591,9 +574,9 @@ describe("row 55 (e): accepted series values of P1-scaleplan R2 (once built)", (
 })
 
 for (const kind of KINDS) {
-  describe(`row 55 (e): P1-${kind} refuse cases (run once row ${{ rack: 67, relmatrix: "69a", timeline: "70a", scaleplan: 71 }[kind]} fills ${CHECK_FILE[kind]})`, () => {
+  describe(`row 55 (e): P1-${kind} refuse cases`, () => {
     for (const [name, make] of RULES[kind]) {
-      test.skipIf(!checkBuilt(kind))(name, () => {
+      test(name, () => {
         const s = make()
         expect(v1Issues(s), "refuse cases are schema-valid: the rule is the engine's").toEqual([])
         expect(kindFails(s, kind).length).toBeGreaterThan(0)
@@ -642,20 +625,6 @@ describe("row 55 (d): layout dispatch", () => {
     expect(typeof L.rack).toBe("function")
     for (const f of enums.DIAGRAM_FAMILIES as readonly string[]) expect(typeof L[f], f).toBe("function")
   })
-  const FN: Record<Exclude<Kind, "rack">, () => Rec> = { relmatrix: relSquare, timeline: tlAbs, scaleplan: spPlan }
-  for (const [kind, make] of Object.entries(FN) as Array<[Exclude<Kind, "rack">, () => Rec]>) {
-    test.skipIf(!layoutIsStub(kind))(`${kind}: the contract stub refuses with DIAGRAM_FAMILY_NOT_BUILT (until row fills it)`, () => {
-      let err: any = null
-      try {
-        ;(dispatch.DIAGRAM_LAYOUTS as Rec)[kind](v1(make()), {} as never)
-      } catch (e) {
-        err = e
-      }
-      expect(err).not.toBeNull()
-      expect(String(err?.message)).toContain("DIAGRAM_FAMILY_NOT_BUILT")
-      expect(err?.checkId ?? err?.details?.checkId ?? String(err?.message)).toContain("DIAGRAM_FAMILY_NOT_BUILT")
-    })
-  }
 })
 
 describe("row 55 (d): capacity hints (F11-B 6)", () => {
@@ -680,7 +649,7 @@ describe("row 55 (d): capacity hints (F11-B 6)", () => {
 
 // ================================================================= reference fixtures (F11-B 7), once written
 
-describe("row 55: reference fixtures of F11-B 7 pass the v1 schema once their row writes them", () => {
+describe("row 55: reference fixtures of F11-B 7 pass the v1 schema", () => {
   const DIR = path.resolve(import.meta.dir, "..", "rel138-f11b", "fixtures")
   const NAMES = [
     "dg_rack_elev_gpu",
@@ -694,7 +663,8 @@ describe("row 55: reference fixtures of F11-B 7 pass the v1 schema once their ro
   ]
   for (const name of NAMES) {
     const file = path.join(DIR, `${name}.json`)
-    test.skipIf(!existsSync(file))(name, () => {
+    test(name, () => {
+      expect(existsSync(file), `missing reference fixture ${file}`).toBe(true)
       const spec = JSON.parse(readFileSync(file, "utf8"))
       expect(validateAgainst("studio.diagram/v1", spec)).toEqual([])
     })

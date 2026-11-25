@@ -142,7 +142,7 @@ function fragmentRows(s: StudioDiagramV1, msgY: number, msgStep: number): { mess
 const LABEL_GAP_MM = 1.5;
 function fragmentFrames(s: StudioDiagramV1, rows: readonly FrameRow[], paths: readonly RoutedEdge[], L: Pick<Lattice, "x" | "W">): SequenceFrame[] {
   const span = new Map<FrameRow, [number, number]>();
-  const bands = messageLabelBands(s, paths);
+  const bands = messageLabelBands(s, paths, L.W);
   for (const r of [...rows].sort((a, b) => b.depth - a.depth)) {
     const covered = paths.slice(r.first - 1, r.last);
     const xs = covered.flatMap((p) => p.points.map((pt) => pt[0]));
@@ -175,7 +175,7 @@ function fragmentFrames(s: StudioDiagramV1, rows: readonly FrameRow[], paths: re
  * the drawn heads and leaves no stray dash piece (`spotClear`). The actor-box test of `labelPos` is left out: message
  * rows start two baselines under the actor heads. Empty label = null.
  */
-function messageLabelBands(s: StudioDiagramV1, paths: readonly RoutedEdge[]): Array<[number, number] | null> {
+function messageLabelBands(s: StudioDiagramV1, paths: readonly RoutedEdge[], W: number): Array<[number, number] | null> {
   const arrows = edgeArrowsOfPaths(s.edges ?? [], paths);
   const rail = pt2mm(role("evidence_rail").size);
   const head = (h: EdgeArrows["end"] | EdgeArrows["start"]) => {
@@ -192,9 +192,16 @@ function messageLabelBands(s: StudioDiagramV1, paths: readonly RoutedEdge[]): Ar
       const base = y - pt2mm(1.2);
       return spotClear(p.points, heads, [x - half, base - rail * 1.15, x + half, base + rail * 0.55], dash?.length ? dash : undefined);
     };
+    // Row 130h: a self-loop or a label that would hide its sender sits where `sequenceLabelSpot` puts it.
+    const band = (x: number): [number, number] => {
+      const spot = sequenceLabelSpot(p.points, x, half * 2 - 1.6, heads, W);
+      const cx = spot ? spot[0] : x;
+      return [cx - half, cx + half];
+    };
+    if (isSelfLoop(p.points)) return band(p.points[0][0]);
     const [[ax, ay], [bx, by]] = [p.points[0], p.points[p.points.length - 1]];
     const mid = (ax + bx) / 2;
-    if (clear(mid, (ay + by) / 2)) return [mid - half, mid + half];
+    if (clear(mid, (ay + by) / 2)) return band(mid);
     for (const [[rx, ry], [qx, qy]] of runOrder(p.points)) {
       const len = Math.hypot(qx - rx, qy - ry);
       const n = Math.max(1, Math.floor(len / 2 / 0.25));
@@ -203,12 +210,61 @@ function messageLabelBands(s: StudioDiagramV1, paths: readonly RoutedEdge[]): Ar
           const t = 0.5 + (sgn * k * 0.25) / Math.max(len, 1e-9);
           if (t < 0 || t > 1) continue;
           const x = rx + (qx - rx) * t;
-          if (clear(x, ry + (qy - ry) * t)) return [x - half, x + half];
+          if (clear(x, ry + (qy - ry) * t)) return band(x);
         }
       }
     }
-    return [mid - half, mid + half];
+    return band(mid);
   });
+}
+
+/** Row 130h (F126-1): self-loop width as a share of the lattice column (stays inside half the actor pitch, which is at
+ * least two columns) and its height as a share of the message step (clear of the next message and its label). */
+const SELF_LOOP_W_LATTICE = 0.75;
+const SELF_LOOP_H_STEP = 1 / 3;
+/** Row 130h (F126-2): a label hides its message when the sender end shows less than this much drawn line (mm). */
+const SENDER_VISIBLE_MIN_MM = 1.0;
+/** Row 130h: clearance between a lifted label's knockout band and the message's heads (mm). */
+const LIFT_GAP_MM = 0.4;
+
+type HeadBox = { L: number; W: number } | null | undefined;
+
+/** True when the message is a self-loop (row 130h): it starts and ends on the same lifeline. */
+function isSelfLoop(pts: RoutedEdge["points"]): boolean {
+  return pts.length === 4 && Math.abs(pts[0][0] - pts[3][0]) < 1e-9;
+}
+
+/**
+ * Row 130h (F126-1, F126-2): where a sequence message label goes when the default spot would not serve it; the centre x
+ * and the baseline (mm), or null to keep the default spot (`labelPos` in build/svg.ts, mirrored by `messageLabelBands`).
+ *
+ * - A self-loop: above its top run, starting just right of its own lifeline (UML), so the loop stays drawn.
+ * - A straight message whose knockout band at the default centre `defaultX` leaves less than SENDER_VISIBLE_MIN_MM of
+ *   the line at the sender end (the band then hides who sends: M603 p183 prints labels above a fully drawn line):
+ *   above the line, centred on the span, the band bottom LIFT_GAP_MM over the larger head.
+ * Every other message keeps its spot, so sequences whose labels leave the sender visible keep their bytes.
+ * `lw` = label text width (`estTextMm`, evidence_rail); `W` = sheet width (the band stays on the sheet).
+ */
+export function sequenceLabelSpot(
+  pts: RoutedEdge["points"],
+  defaultX: number,
+  lw: number,
+  heads: { end?: HeadBox; start?: HeadBox } | undefined,
+  W: number,
+): [number, number] | null {
+  if (pts.length < 2) return null;
+  const half = (lw + 1.6) / 2;
+  const rail = pt2mm(role("evidence_rail").size);
+  const headHalf = Math.max(0.3, (heads?.end?.W ?? 0) / 2, (heads?.start?.W ?? 0) / 2);
+  const [xa, y] = pts[0];
+  const base = y - headHalf - LIFT_GAP_MM - rail * 0.55;
+  const onSheet = (cx: number) => Math.max(half, Math.min(W - half, cx));
+  if (isSelfLoop(pts)) return [onSheet(xa + LIFT_GAP_MM + half), base];
+  if (pts.length !== 2) return null;
+  const xb = pts[1][0];
+  const sender = xa < xb ? defaultX - half - xa : xa - (defaultX + half);
+  if (sender >= SENDER_VISIBLE_MIN_MM) return null;
+  return [onSheet((xa + xb) / 2), base];
 }
 
 /** Row 63 (F11-A 4.2 rule 7): `01 label` when `number_messages` is true; the label alone otherwise. */
@@ -243,12 +299,19 @@ function routeOn(
       );
     }
     const xa = xs[a];
-    let xb = xs[b];
-    if (Math.abs(xa - xb) < 1e-9) xb = xa + L.x * 2; // pesan ke diri sendiri: lipatan kecil
-    paths.push({ from: e.from, to: e.to, kind: e.kind, label: numbered(s, i, e.label), points: [[xa, y], [xb, y]] });
+    const xb = xs[b];
+    // Row 130h (F126-1): a message to oneself folds out and back on its own lifeline (UML self-message): right by
+    // SELF_LOOP_W_LATTICE of a lattice column, down SELF_LOOP_H_STEP of a message step, back left to the lifeline, where
+    // the head lands. Until 1.3.8 it ran straight two lattice columns to the right and ended on the next lifeline.
+    const points: RoutedEdge["points"] =
+      a === b
+        ? [[xa, y], [xa + L.x * SELF_LOOP_W_LATTICE, y], [xa + L.x * SELF_LOOP_W_LATTICE, y + msgStep * SELF_LOOP_H_STEP], [xa, y + msgStep * SELF_LOOP_H_STEP]]
+        : [[xa, y], [xb, y]];
+    paths.push({ from: e.from, to: e.to, kind: e.kind, label: numbered(s, i, e.label), points });
     y += msgStep;
   }
-  const msgEnd = paths.length ? Math.max(...paths.map((p) => p.points[0][1])) : msgY;
+  // Row 130h: the lowest point of each message (a self-loop ends below its row); a straight message is its row.
+  const msgEnd = paths.length ? Math.max(...paths.map((p) => Math.max(...p.points.map((q) => q[1])))) : msgY;
   return { paths, msgEnd };
 }
 

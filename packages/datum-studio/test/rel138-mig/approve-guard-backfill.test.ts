@@ -6,16 +6,16 @@
 //
 // Driven through the REAL MissionStore of a SqliteStudioStore and the REAL row 80 `answer` action (missionLookupFromStore).
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { BACKFILL_RECORD_MAX_BYTES, BACKFILL_RECORD_REL } from "../../src/data-store/backfill-record.ts"
+import * as leaf from "../../src/store/project-file-read.ts"
 import { backfillAnswer } from "../../src/mcp-host/data/backfill-tool.ts"
 import { missionLookupFromStore } from "../../src/mcp-host/data/preamble.ts"
 import type { HostToolSession } from "../../src/mcp-host/tool-table.ts"
 import { SqliteStudioStore } from "../../src/store/index.ts"
 import { StoreError } from "../../src/store/errors.ts"
-import { BACKFILL_GUARD_RECORD_MAX_BYTES, BACKFILL_GUARD_RECORD_REL } from "../../src/store/mission/approve-guard.ts"
 import type { MissionWriteOptions } from "../../src/store/mission/types.ts"
 import type { StoreTx } from "../../src/store/types.ts"
 
@@ -134,8 +134,20 @@ describe("row 80b RC-12: the backfill mission is approved on the card only", () 
     expect((await outcome(approve(md, "C1"))).code).toBe("ok")
   })
 
-  test("the guard's record path and cap are row 80's (copies kept off the import cycle)", () => {
-    expect(BACKFILL_GUARD_RECORD_REL).toBe(BACKFILL_RECORD_REL)
-    expect(BACKFILL_GUARD_RECORD_MAX_BYTES).toBe(BACKFILL_RECORD_MAX_BYTES)
+  // Row 130d (review M1): one no-link reader and one pair of constants, in a leaf module both sides import.
+  test("guard and row 80 share the leaf reader and constants; the leaf imports node only, the guard no mission-store value", () => {
+    expect(BACKFILL_RECORD_REL).toBe(leaf.BACKFILL_RECORD_REL)
+    expect(BACKFILL_RECORD_MAX_BYTES).toBe(leaf.BACKFILL_RECORD_MAX_BYTES)
+    const src = (rel: string) => readFileSync(path.join(import.meta.dir, "../../src", rel), "utf8")
+    const specs = (text: string) => [...text.matchAll(/^import\s+(type\s+)?[^"]*?from\s+"([^"]+)"/gm)].map((m) => ({ type: m[1] !== undefined, from: m[2]! }))
+    expect(specs(src("store/project-file-read.ts")).every((i) => i.from.startsWith("node:"))).toBe(true)
+    const guard = specs(src("store/mission/approve-guard.ts"))
+    expect(guard.some((i) => i.from === "../project-file-read.ts")).toBe(true)
+    expect(guard.filter((i) => i.from === "./mission-store.ts").every((i) => i.type)).toBe(true)
+    expect(guard.some((i) => i.from.includes("data-store"))).toBe(false)
+    const rec = src("data-store/backfill-record.ts")
+    expect(rec).toContain('from "../store/project-file-read.ts"')
+    expect(rec).not.toMatch(/function (lstatSegments|readSmallProjectFile)\b/)
+    expect(src("store/mission/approve-guard.ts")).not.toMatch(/BACKFILL_GUARD_|openSync|lstatSync/)
   })
 })

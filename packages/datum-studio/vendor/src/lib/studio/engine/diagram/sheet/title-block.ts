@@ -154,7 +154,7 @@ const TITLE_BLOCK_MAX_WIDTH_MM = 180.0;
 const TITLE_BLOCK_LABEL_COL_MM = 20.5;
 /** Row pitch as a multiple of the value size (sample 21.5: 5.89 mm at 2.29 mm). */
 const ROW_PITCH_EM = 2.4;
-/** Label size as a share of the value size (sample 21.5: 1.976 / 2.293). */
+/** Label size as a share of the value size (sample 21.5: 1.976 / 2.293), floored at the sheet text floor (F126-10). */
 const LABEL_SHARE = 0.8;
 /** Points per mm: condensed widths go through textfit `measure` (calibrated Plex Condensed table; 1.3.8 SR-14). */
 const PT_PER_MM = 72 / 25.4;
@@ -281,7 +281,9 @@ export function buildTitleBlock(sheet: Pick<SheetFrame, "size" | "frame">, input
   // Sizes: A3 is the reference; A1 scales by the text floor ratio so the values stay at the floor.
   const k = SHEET_TEXT_MIN_MM[size] / SHEET_TEXT_MIN_MM.A3;
   const valueMm = SHEET_TEXT_MIN_MM[size];
-  const labelMm = LABEL_SHARE * valueMm;
+  // F126-10 (row 130i): a label is sheet text too, so it never prints under the GD-06-17 floor (Bab 06 l.390); the
+  // sample's 0.8 share would give 2.0 mm on A3 and 2.8 mm on A1. Labels stay apart from values by ink400 and capitals.
+  const labelMm = Math.max(LABEL_SHARE * valueMm, SHEET_TEXT_MIN_MM[size]);
   const padX = 1.5 * k;
   const fr = sheet.frame;
   const frameBottom = fr.y + fr.height;

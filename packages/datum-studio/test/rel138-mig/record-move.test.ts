@@ -10,7 +10,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { createHash } from "node:crypto"
-import { BACKFILL_RECORD_REL, readBackfillRecord } from "../../src/data-store/backfill-record.ts"
+import { BACKFILL_RECORD_REL, readBackfillRecord, writeBackfillRecord } from "../../src/data-store/backfill-record.ts"
+import { BACKFILL_MISSION_SOURCES_MAX } from "../../src/data-store/constants.ts"
 import { isDataToolError } from "../../src/data-store/codes.ts"
 import { openDataFile } from "../../src/data-store/data-file.ts"
 import { resolveDataPath } from "../../src/data-store/data-path.ts"
@@ -128,6 +129,31 @@ describe("row 81 record move: moved, partial, not-moved (MIG 6.2, 8.1)", () => {
     expect(refusal(() => rec(p, { mission: M, row: "2", move: { path: "data/boq.csv", status: "not-moved", reason: "X_Y", importId: "I-000001" } }))?.details).toMatchObject({ reason: "not-with-not-moved" })
     expect(refusal(() => rec(p, { mission: M, row: "2", move: { path: "data/boq.csv", status: "moved", importId: "I-000001", reason: "X_Y" } }))?.details).toMatchObject({ field: "reason" })
     expect(readFileSync(path.join(p.dir, BACKFILL_RECORD_REL), "utf8")).not.toContain("boq")
+  })
+})
+
+describe("row 130d record move: one mission takes at most BACKFILL_MISSION_SOURCES_MAX sources (MIG 7.2)", () => {
+  test("a further source past 480 is refused mission-sources-full; a recorded file (another part, or a replacement) still records", () => {
+    expect(BACKFILL_MISSION_SOURCES_MAX).toBe(480)
+    const p = project()
+    const r = moves(p.dir)
+    const full = Array.from({ length: BACKFILL_MISSION_SOURCES_MAX }, (_, i) => ({ path: `data/f${i}.csv`, status: "not-moved" as const, reason: "DATA_IMPORT_FORMAT", mission: M, row: "2", at: "2026-11-26T03:00:00Z" }))
+    writeBackfillRecord(p.dir, { ...r, moves: full })
+    const before = readFileSync(path.join(p.dir, BACKFILL_RECORD_REL), "utf8")
+    const no = refusal(() => rec(p, { mission: M, row: "2", move: { path: "data/boq.csv", status: "not-moved", reason: "DATA_IMPORT_TOO_LARGE" } }))
+    expect(no).toMatchObject({ code: "SCHEMA_INVALID", details: { field: "move", reason: "mission-sources-full", limit: 480 } })
+    expect(readFileSync(path.join(p.dir, BACKFILL_RECORD_REL), "utf8")).toBe(before)
+    expect(rec(p, { mission: M, row: "2", move: { path: "data/f7.csv", status: "not-moved", reason: "DATA_IMPORT_TOO_LARGE" } }).replaced).toBe(true)
+    expect(rec(p, { mission: M, row: "2", move: { path: "data/f7.csv", tableIndex: 2, status: "not-moved", reason: "DATA_IMPORT_FORMAT" } }).replaced).toBe(false)
+    expect(moves(p.dir).moves).toHaveLength(BACKFILL_MISSION_SOURCES_MAX + 1)
+  })
+
+  test("sources recorded by an earlier mission do not count against the current one", () => {
+    const p = project()
+    const r = moves(p.dir)
+    const old = Array.from({ length: BACKFILL_MISSION_SOURCES_MAX }, (_, i) => ({ path: `data/f${i}.csv`, status: "not-moved" as const, reason: "DATA_IMPORT_FORMAT", mission: "2026-11-20_backfill_p", row: "2", at: "2026-11-20T03:00:00Z" }))
+    writeBackfillRecord(p.dir, { ...r, moves: old })
+    expect(rec(p, { mission: M, row: "2", move: { path: "data/boq.csv", status: "not-moved", reason: "DATA_IMPORT_TOO_LARGE" } }).replaced).toBe(false)
   })
 })
 

@@ -21,6 +21,7 @@ import { StudioEngineError } from "../../contract/errors";
 import type { ChartLang } from "../../engine/chart/core/lang";
 import type { DiagramBuildOptions } from "../../engine/diagram/build";
 import { DiagramDefect } from "../../engine/diagram/core/defect";
+import { groupedInt } from "../../engine/diagram/core/spec-scaleplan";
 import { pyFixed } from "../../engine/diagram/core/pyfmt";
 import {
   buildSheetFrame,
@@ -168,6 +169,68 @@ export function sheetFigureOf(fig: StandaloneFigureSvg): SheetFigure & { body: s
 }
 
 /**
+ * 1.3.8 row 130j (owner U30 "True ratio (1:83)"; F126-3, GD-16-06, GEO-04): a scaleplan placed on a framed sheet at a
+ * scale other than 1.0 (D1-c: shrunk to fit, or enlarged to the text floor) no longer has the author's ratio, so the
+ * title block prints the TRUE ratio of the drawing as placed: 1:round(D / placement scale), D the denominator of the
+ * figure as built. Rules:
+ *  - D is the author's `sheet.titleBlock.skala` ("1:100", "1:1.000") when the figure's own scale bar agrees with it
+ *    within RATIO_MATCH_REL (the bar prints to 0.01 mm); otherwise (the figure was shrunk inside its own build, f < 1,
+ *    or the author's value is not the plan's) D is read from the bar itself, which is true by construction (row 72);
+ *    no bar found: the author's value (brief formula). A missing `skala` is filled from the bar.
+ *  - nearest whole denominator (half up), at least 1; never snapped to the ISO 5455 series (the true ratio is not one);
+ *    thousands grouped with "." as the plan's own scale text ("1:1.667").
+ *  - an author value that is not a ratio ("tanpa skala") is kept as written; another family: unchanged; at scale 1.0
+ *    only an author ratio the bar contradicts by more than RATIO_MATCH_REL is corrected (controller ruling).
+ * Null when nothing is to be printed instead of the author's value.
+ */
+const RATIO_MATCH_REL = 0.005;
+
+function sheetTrueRatio(family: unknown, authorSkala: unknown, figSvg: string, p: Pick<SheetPlacement, "scale">): { printed: string; author?: string } | undefined {
+  if (family !== "scaleplan") return undefined;
+  const unit = Math.abs(p.scale - 1) <= 1e-9;
+  const author = typeof authorSkala === "string" ? authorSkala.replace(/\s+/g, " ").trim() : "";
+  const m = /^1\s*:\s*(\d{1,3}(?:\.\d{3})+|\d+)$/.exec(author);
+  if (author && !m) return undefined;
+  const a = m ? Number(m[1]!.replace(/\./g, "")) : undefined;
+  const bar = figureBarDenominator(figSvg);
+  const agrees = a !== undefined && a > 0 && (bar === null || Math.abs(bar - a) <= RATIO_MATCH_REL * a);
+  // Controller ruling on 130j: at sheet scale 1.0 only an author ratio the bar contradicts (a plan shrunk inside its own
+  // build) is corrected; an agreeing bar, or a missing skala, leaves the sheet byte-identical.
+  if (unit && (agrees || a === undefined)) return undefined;
+  const base = agrees ? a : bar;
+  if (base === null || !(base > 0)) return undefined;
+  const den = Math.max(1, Math.round(base / p.scale));
+  return { printed: `1:${groupedInt(den, ".")}`, ...(author ? { author } : {}) };
+}
+
+/**
+ * Denominator of the figure as built, read from its scale bar (decor/scaleplan.ts): bar length in mm from the first
+ * `data-scale-bar` rect to the end of the last, the metres from the end tick label (decimal comma) and the unit that
+ * opens the scale text under it ("m" / "km"). Null when the figure has no readable bar.
+ */
+function figureBarDenominator(svg: string): number | null {
+  const at = (tag: string, a: string): number => {
+    const v = new RegExp(`\\s${a}="([-\\d.]+)"`).exec(tag);
+    return v ? Number(v[1]) : Number.NaN;
+  };
+  const bars = [...svg.matchAll(/<rect\b[^>]*\bdata-scale-bar="(\d+)"[^>]*>/g)].sort((x, y) => Number(x[1]) - Number(y[1]));
+  if (!bars.length) return null;
+  const first = bars[0]![0];
+  const last = bars[bars.length - 1]![0];
+  const x0 = at(first, "x");
+  const x1 = at(last, "x") + at(last, "width");
+  const yb = at(first, "y") + at(first, "height");
+  const texts = [...svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)].map((t) => ({ x: at(t[1]!, "x"), y: at(t[1]!, "y"), mid: /text-anchor="middle"/.test(t[1]!), s: t[2]!.trim() }));
+  const near = (u: number, v: number) => Math.abs(u - v) <= 0.011;
+  const end = texts.find((t) => t.mid && near(t.x, x1) && t.y > yb && t.y < yb + 8);
+  const unit = end ? texts.find((t) => !t.mid && near(t.x, x0) && t.y > end.y && /^k?m(\s|$)/.test(t.s)) : undefined;
+  if (!end || !unit) return null;
+  const metres = Number(end.s.replace(",", ".")) * (unit.s.startsWith("km") ? 1000 : 1);
+  const len = x1 - x0;
+  return metres > 0 && len > 0 ? (metres * 1000) / len : null;
+}
+
+/**
  * Compose the framed A3/A1 sheet of a stand-alone figure: frame + zone grid, title strip and block, optional register
  * panel, and the figure placed in the remaining drawing area at s = min(fit, max(1.0, floor / smallest text)) (1.3.8 D1-c:
  * enlarged only to the text floor, never to fill). Refusals come from the
@@ -178,13 +241,32 @@ export function framedSheetSvg(sheet: DiagramFramedSheet, fig: StandaloneFigureS
   // The title block needs only the frame rectangle, which does not depend on the bottom reserve; the frame is then
   // rebuilt with the block's reserve so the drawing area stops above the strip and block.
   const bare = buildSheetFrame(sheet.size);
-  const titleBlock = buildTitleBlock(bare, { titleBlock: sheet.titleBlock, meta: input.meta, tier: input.tier });
-  const frame = buildSheetFrame(sheet.size, { reserveBottomMm: titleBlock.reserveBottomMm });
-  const register = sheet.register !== undefined ? buildRegisterPanel(frame, titleBlock, sheet.register) : undefined;
-  const area: SheetFrame = register ? { ...frame, drawingArea: register.drawingArea } : frame;
   const { body, ...figure } = sheetFigureOf(fig);
-  const placement = placeFigureOnSheet(area, figure);
-  const scaleNotice = sheetScaleRatioNotice(input.family, placement); // F11-I (K-44)
+  // 1.3.8 row 130j (U30): `skala` given = the title block prints that value instead of the author's (true ratio).
+  const compose = (skala?: string) => {
+    const tb = skala === undefined ? sheet.titleBlock : { ...(sheet.titleBlock ?? {}), skala };
+    const titleBlock = buildTitleBlock(bare, { titleBlock: tb, meta: input.meta, tier: input.tier });
+    const frame = buildSheetFrame(sheet.size, { reserveBottomMm: titleBlock.reserveBottomMm });
+    const register = sheet.register !== undefined ? buildRegisterPanel(frame, titleBlock, sheet.register) : undefined;
+    const area: SheetFrame = register ? { ...frame, drawingArea: register.drawingArea } : frame;
+    return { titleBlock, frame, register, area, placement: placeFigureOnSheet(area, figure) };
+  };
+  let c = compose();
+  let ratio = sheetTrueRatio(input.family, sheet.titleBlock?.skala, fig.svg, c.placement);
+  // The printed value can widen the block, which moves a register panel and so the placement: re-place until the
+  // printed ratio is the one of the final placement (one extra pass in practice; the bound only stops a cycle).
+  for (let pass = 0; ratio; pass++) {
+    if (pass === 3) sheetRefusal(`skala benar lembar tidak stabil (${ratio.printed}); persingkat isi blok judul atau lepas panel register`);
+    const next = compose(ratio.printed);
+    const again = sheetTrueRatio(input.family, sheet.titleBlock?.skala, fig.svg, next.placement);
+    if (again?.printed === ratio.printed) {
+      c = next;
+      break;
+    }
+    ratio = again;
+  }
+  const { titleBlock, frame, register, area, placement } = c;
+  const scaleNotice = sheetScaleRatioNotice(input.family, placement, ratio); // F11-I (K-44); row 130j corrected text
   const W = frame.width;
   const H = frame.height;
   const svg = [

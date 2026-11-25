@@ -31,11 +31,9 @@
  * the same calls either way, so the guard checks R4, R5 before R3: the refused set is identical, and a controller gets
  * the reason that names the fix (only the person's answer approves).
  */
-import { closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, readSync } from "node:fs"
-import path from "node:path"
 import { StoreError } from "../errors.ts"
-// nativeProjectDir is a hoisted function of mission-store.ts, called only at approve time, so the import cycle is safe.
-import { nativeProjectDir, type MissionReader } from "./mission-store.ts"
+import { BACKFILL_RECORD_MAX_BYTES, BACKFILL_RECORD_REL, nativeProjectDir, readSmallProjectFile } from "../project-file-read.ts"
+import type { MissionReader } from "./mission-store.ts"
 import { APPROVAL_EXCLUDED_MARKS, APPROVE_OPTION_RE } from "./plan-rules.ts"
 import type { MissionDecision, MissionWriteOptions } from "./types.ts"
 
@@ -101,47 +99,6 @@ export function isApprovalRequestContext(context: string | null | undefined): bo
 }
 
 /**
- * 1.3.8 row 80b (RC-12; MIG 5.2, 12.1): the row 80 record, project-relative, and its byte cap. Copies of
- * backfill-record.ts BACKFILL_RECORD_REL / BACKFILL_RECORD_MAX_BYTES, pinned equal by test/rel138-mig/approve-guard-backfill:
- * a static import of backfill-record.ts closes the cycle data-evidence -> data-path -> mission-store -> approve-guard ->
- * backfill-record -> data-evidence (TDZ on ProjectDataEvidence). @internal test seam
- */
-export const BACKFILL_GUARD_RECORD_REL = "docs/00_register/backfill.json"
-/** @internal test seam */
-export const BACKFILL_GUARD_RECORD_MAX_BYTES = 1_048_576
-
-/**
- * The record text when it is a regular file reached without a link at any segment and within the cap; otherwise null.
- * Read-only, bounded, inode-matched after O_NOFOLLOW (the same stance as row 80's reader).
- */
-function readBackfillRecordText(projectDir: string): string | null {
-  const parts = BACKFILL_GUARD_RECORD_REL.split("/")
-  let last: ReturnType<typeof lstatSync> | undefined
-  for (let i = 0; i < parts.length; i++) {
-    const st = lstatSync(path.join(projectDir, ...parts.slice(0, i + 1)), { throwIfNoEntry: false })
-    if (!st || st.isSymbolicLink() || (i < parts.length - 1 ? !st.isDirectory() : !st.isFile())) return null
-    last = st
-  }
-  if (!last || last.size > BACKFILL_GUARD_RECORD_MAX_BYTES) return null
-  const fd = openSync(path.join(projectDir, BACKFILL_GUARD_RECORD_REL), fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0))
-  try {
-    const st = fstatSync(fd)
-    if (!st.isFile() || st.ino !== last.ino || st.dev !== last.dev) return null
-    const buf = Buffer.alloc(BACKFILL_GUARD_RECORD_MAX_BYTES + 1)
-    let got = 0
-    for (;;) {
-      const n = readSync(fd, buf, got, buf.length - got, null)
-      if (n <= 0) break
-      got += n
-      if (got > BACKFILL_GUARD_RECORD_MAX_BYTES) return null
-    }
-    return buf.subarray(0, got).toString("utf8")
-  } finally {
-    closeSync(fd)
-  }
-}
-
-/**
  * 1.3.8 row 80b (RC-12; MIG 5.2, 12.1): true when the backfill record of the mission's own project folder names this
  * mission in a `yes`, as the current answer or in its history (a later `no` does not lift it). The record is read from
  * the folder stored on the mission, never from a caller value, so a record of another folder never matches. The check
@@ -153,9 +110,11 @@ function isBackfillMission(q: MissionReader, mission: string): boolean {
   if (typeof dir !== "string" || dir === "") return false
   let raw: unknown
   try {
-    const text = readBackfillRecordText(nativeProjectDir(dir))
-    if (text === null) return false
-    raw = JSON.parse(text)
+    // The no-link reader backfill-record.ts also uses (leaf module, no import cycle): a link, a non-file or a file
+    // over the cap names nothing.
+    const f = readSmallProjectFile(nativeProjectDir(dir), BACKFILL_RECORD_REL, BACKFILL_RECORD_MAX_BYTES)
+    if (!("text" in f)) return false
+    raw = JSON.parse(f.text)
   } catch {
     return false
   }

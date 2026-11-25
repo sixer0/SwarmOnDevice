@@ -82,6 +82,9 @@ export function createSidecarEnv(
   // Only this launch's Default Project may be named: an inherited value (login shell, a parent test) is dropped first.
   delete env[DEFAULT_PROJECT_DIR_KEY]
   if (defaultProject && isAbsolute(defaultProject) && !/[\0\r\n]/.test(defaultProject)) env[DEFAULT_PROJECT_DIR_KEY] = defaultProject
+  // 1.3.8 row 130c (security L-2, C20/C41): the workspaces feature opens the sync/replay path, so it is never inherited from
+  // the login shell (preferAppEnv); Swarm turns it off for the sidecar whatever the parent env says.
+  env.OPENCODE_EXPERIMENTAL_WORKSPACES = "false"
   return env
 }
 

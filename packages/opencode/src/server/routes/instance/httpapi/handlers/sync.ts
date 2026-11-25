@@ -82,6 +82,8 @@ export const syncHandlers = HttpApiBuilder.group(InstanceHttpApi, "sync", (handl
       batch: readonly EventV2.SerializedEvent[],
       source: string,
     ) {
+      // 1.3.8 row 130b (SEC L-1): every `message.updated` time in the batch counts, not only the first per id; the
+      // projector applies them all, so a second event could re-date the message after the first passed the check.
       const messages = new Map<string, unknown>()
       const parts: string[] = []
       const partMessages: string[] = []
@@ -93,8 +95,10 @@ export const syncHandlers = HttpApiBuilder.group(InstanceHttpApi, "sync", (handl
         if (info && typeof info === "object") {
           if (event.type.startsWith("session.created.") && info.id !== source) return "session_mismatch"
           if (info.sessionID !== undefined && info.sessionID !== source) return "session_mismatch"
-          if (event.type.startsWith("message.updated.") && typeof info.id === "string" && !messages.has(info.id))
+          if (event.type.startsWith("message.updated.") && typeof info.id === "string") {
+            if (messages.has(info.id) && messages.get(info.id) !== info.time?.created) return "redate"
             messages.set(info.id, info.time?.created)
+          }
         }
         if (part && typeof part === "object") {
           if (part.sessionID !== source) return "session_mismatch"

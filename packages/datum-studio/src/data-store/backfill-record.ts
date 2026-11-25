@@ -2,8 +2,8 @@
  * Swarm 1.3.8 row 80 (H138-09, "backfill"; spec MIG 5; register N-24..N-28; security RC-10): the once-per-project
  * answer record `docs/00_register/backfill.json`.
  *
- * Read (MIG 5.4): the bounded small-file reader lifted out of open.ts (`readSmallProjectFile`, also used there for
- * `carry.json` and `sources.md`): no link at any segment, a regular file, inode match after `O_NOFOLLOW`, at most
+ * Read (MIG 5.4): the bounded small-file reader `readSmallProjectFile` of the leaf store/project-file-read.ts (shared
+ * with open.ts and approve-guard.ts): no link at any segment, a regular file, inode match after `O_NOFOLLOW`, at most
  * `BACKFILL_RECORD_MAX_BYTES`. A link, a non-regular file, a file over the cap, bad JSON or a field that breaks MIG 5.2
  * makes the record `invalid`; the caller fails closed (the person is asked again).
  *
@@ -22,15 +22,14 @@ import path from "node:path"
 import { DataToolError } from "./codes.ts"
 import { IMPORT_FILE_MAX_BYTES, MISSION_ID_PATTERN } from "./constants.ts"
 import { ProjectDataEvidence } from "./data-evidence.ts"
+import { BACKFILL_RECORD_MAX_BYTES, BACKFILL_RECORD_REL, lstatSegments, readSmallProjectFile } from "../store/project-file-read.ts"
 
-/** N-25: the record, project-relative. @internal test seam */
-export const BACKFILL_RECORD_REL = "docs/00_register/backfill.json"
+// N-25 / N-27 are defined once, in the leaf module approve-guard.ts reads too; re-exported for this module's callers.
+export { BACKFILL_RECORD_MAX_BYTES, BACKFILL_RECORD_REL }
 /** MIG 5.4: where the bytes of an invalid record are kept before it is replaced. @internal test seam */
 export const BACKFILL_RECORD_BAK_REL = "docs/00_register/backfill.json.bak"
 /** N-26 */
 const BACKFILL_RECORD_VERSION = 1
-/** N-27 (same value as `REGISTER_FILE_READ_MAX_BYTES`). @internal test seam */
-export const BACKFILL_RECORD_MAX_BYTES = 1_048_576
 export const BACKFILL_HISTORY_MAX = 20
 /** @internal test seam */
 export const BACKFILL_MOVES_MAX = 2_000
@@ -49,58 +48,6 @@ const CODE_RE = /^[A-Z][A-Z0-9_]{1,63}$/
 const SOURCE_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,39}$/
 const IMPORT_RE = /^I-[0-9]{6}$/
 const UPSERT_RE = /^U-[0-9]{6}$/
-
-// ---- small project files: no link on the way, regular file, bounded (lifted from open.ts, MIG 5.4) ----
-
-type SmallFile = { text: string } | { reason: "absent" | "not-file" | "too-large" | "unreadable" }
-
-/** lstat of every segment of `rel` under `projectDir`: no link, folders on the way, a regular file at the end. */
-function lstatSegments(projectDir: string, rel: string): { st: Stats } | { reason: "absent" | "not-file" | "unreadable" } {
-  const parts = rel.split("/")
-  for (let i = 0; i < parts.length; i++) {
-    let st: Stats | undefined
-    try {
-      st = lstatSync(path.join(projectDir, ...parts.slice(0, i + 1)), { throwIfNoEntry: false })
-    } catch {
-      return { reason: "unreadable" }
-    }
-    if (!st) return { reason: "absent" }
-    if (st.isSymbolicLink()) return { reason: "not-file" }
-    if (i < parts.length - 1 ? !st.isDirectory() : !st.isFile()) return { reason: i < parts.length - 1 ? "absent" : "not-file" }
-    if (i === parts.length - 1) return { st }
-  }
-  return { reason: "absent" }
-}
-
-/** Reads `<projectDir>/<rel>` when it is a regular file reached without a link and at most `max` bytes. */
-export function readSmallProjectFile(projectDir: string, rel: string, max: number): SmallFile {
-  const at = lstatSegments(projectDir, rel)
-  if ("reason" in at) return at
-  if (at.st.size > max) return { reason: "too-large" }
-  let fd: number
-  try {
-    fd = openSync(path.join(projectDir, rel), fsConstants.O_RDONLY | O_NOFOLLOW | fsConstants.O_NONBLOCK)
-  } catch {
-    return { reason: "unreadable" }
-  }
-  try {
-    const st = fstatSync(fd)
-    if (!st.isFile() || st.ino !== at.st.ino || st.dev !== at.st.dev) return { reason: "not-file" }
-    const buf = Buffer.alloc(max + 1)
-    let got = 0
-    for (;;) {
-      const n = readSync(fd, buf, got, buf.length - got, null)
-      if (n <= 0) break
-      got += n
-      if (got > max) return { reason: "too-large" }
-    }
-    return { text: buf.subarray(0, got).toString("utf8") }
-  } catch {
-    return { reason: "unreadable" }
-  } finally {
-    closeSync(fd)
-  }
-}
 
 // ---- the record (MIG 5.2) ----
 

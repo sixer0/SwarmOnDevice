@@ -18,11 +18,14 @@
  * | none     | no valid answer, no candidate, the scan is complete (or the folder is refused, RC-11)   |
  *
  * A `yes` naming a mission of another project folder makes the record invalid (MIG 12.2: fail closed, so the agent
- * asks). The record itself is row 80's (`docs/00_register/backfill.json`, data-store/backfill-record.ts): its reader is the
- * default of `BackfillStatusDeps.record`; row 80 also adds the `answer` action below. Row 81 adds the `record` action
- * and `moves.unverified`: every `moved` / `partial` entry is re-checked against `meta_import` (MIG 8.2), and one whose
- * import id is missing, absent from the database, or whose `file_sha256` is not the file's current hash is counted
- * unverified, never trusted.
+ * asks). The record is `docs/00_register/backfill.json` (data-store/backfill-record.ts), read by `readRecordView` unless
+ * `BackfillStatusDeps.record` replaces it. The same tool has the `answer` and `record` actions below. `moves.unverified`:
+ * every `moved` / `partial` entry is re-checked against `meta_import` (MIG 8.2), and one whose import id is missing,
+ * absent from the database, or whose `file_sha256` is not the file's current hash is counted unverified, never trusted.
+ *
+ * Secret-named data files (U28 Q10) are never offered: `scan.flagged` counts them (no names) and they stay counted in
+ * `scan.skipped` too. A mission takes at most `BACKFILL_MISSION_SOURCES_MAX` sources (MIG 7.2): `scan.followUp` counts
+ * the uncovered files beyond that, for a follow-up mission.
  *
  * MIG 12.3: candidate paths are project text; they come back through `neutralizeDeep`, named in `untrustedFields`, and
  * only inside the untrusted fence of the text reply. The sentence and the counts carry no path. Log lines carry counts
@@ -49,7 +52,7 @@ import { DataToolError } from "../../data-store/codes.ts"
 import { isPlainSegment } from "../../store/mission/deliverable-path.ts"
 import { StoreError } from "../../store/errors.ts"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { BACKFILL_LIST_MAX } from "../../data-store/constants.ts"
+import { BACKFILL_LIST_MAX, BACKFILL_MISSION_SOURCES_MAX } from "../../data-store/constants.ts"
 import type { DataLogger } from "../../data-store/data-host.ts"
 import type { BackfillCandidate, BackfillScanResult } from "../../data-store/types.ts"
 import { MISSION_ID_PATTERN } from "../mission/schemas.ts"
@@ -83,8 +86,8 @@ export type BackfillRecordView =
 /** Reads `docs/00_register/backfill.json` of a project folder (row 80). */
 export type BackfillRecordReader = (projectDir: string) => BackfillRecordView
 
-/** Row 80: the real reader of `docs/00_register/backfill.json` (no link followed; invalid fails closed). */
-const NO_RECORD_YET: BackfillRecordReader = (projectDir) => {
+/** The production reader of `docs/00_register/backfill.json` (no link followed; invalid fails closed). */
+const readRecordView: BackfillRecordReader = (projectDir) => {
   const r = readBackfillRecord(projectDir)
   if (r.state !== "valid") return { state: r.state }
   return {
@@ -101,7 +104,7 @@ const NO_RECORD_YET: BackfillRecordReader = (projectDir) => {
 export interface BackfillStatusDeps {
   missions: DataMissionLookup
   log?: DataLogger
-  /** Row 80: the record reader (default: every project `absent`). */
+  /** The record reader (default: `readRecordView`, the real `docs/00_register/backfill.json`). */
   record?: BackfillRecordReader
   now?: () => number
   /** Test seams of the scanner (RC-11 home folder, caps). */
@@ -118,6 +121,10 @@ interface BackfillScanSummary {
   truncated: boolean
   /** Files not considered (unreadable, JSON over the read cap, not regular, ...) plus secret-named data files. */
   skipped: number
+  /** Secret-named data files (U28 Q10): never read, never offered; also inside `skipped`. Names are never returned. */
+  flagged: number
+  /** MIG 7.2: uncovered files beyond `BACKFILL_MISSION_SOURCES_MAX`, left for a follow-up mission (only when > 0). */
+  followUp?: number
   listed: number
   more: number
   links: number
@@ -166,8 +173,24 @@ function totalsOf(candidates: readonly BackfillCandidate[]) {
 
 const skippedOf = (s: BackfillScanResult) => Object.values(s.skipped).reduce((n, v) => n + (v ?? 0), 0) + s.flagged.length
 
-/** One plain Indonesian sentence: counts, the answer and a pattern-checked mission id only, never a path. */
+/**
+ * The status sentence plus two notices: the follow-up mission when the files exceed one mission (MIG 7.2), and the
+ * count of secret-named files held back (U28 Q10) where files are offered or looked for. Counts only, never a name.
+ */
 function statusSentence(r: Omit<BackfillStatusReply, "sentence">): string {
+  const parts = [stateSentence(r)]
+  const { followUp, flagged } = r.scan
+  if (followUp && (r.state === "ask" || r.state === "pending")) {
+    parts.push(`Satu misi memuat paling banyak ${BACKFILL_MISSION_SOURCES_MAX} berkas; ${followUp} berkas sisanya dipindahkan dengan misi lanjutan setelah misi ini selesai.`)
+  }
+  if (flagged > 0 && (r.state === "ask" || r.state === "none" || r.state === "unknown")) {
+    parts.push(`${flagged} berkas data bernama seperti kredensial tidak dibaca dan tidak ditawarkan; sampaikan jumlahnya saja kepada pengguna.`)
+  }
+  return parts.join(" ")
+}
+
+/** One plain Indonesian sentence per state: counts, the answer and a pattern-checked mission id only, never a path. */
+function stateSentence(r: Omit<BackfillStatusReply, "sentence">): string {
   const { files, tables, rows } = r.scan
   switch (r.state) {
     case "ask":
@@ -207,7 +230,7 @@ export async function backfillStatus(session: HostToolSession, deps: BackfillSta
   const coverage = backfillCoverage(projectDir, scan.candidates, new BackfillCoverageReader(deps.log ? { log: deps.log } : {}))
 
   // The record (row 80), then the mission it names: a `yes` of another folder's mission is not trusted (MIG 12.2).
-  let view = (deps.record ?? NO_RECORD_YET)(projectDir)
+  let view = (deps.record ?? readRecordView)(projectDir)
   let mission: { id: string; status: string } | null | undefined
   if (view.state === "valid" && view.answer === "yes") {
     const id = view.mission
@@ -224,10 +247,12 @@ export async function backfillStatus(session: HostToolSession, deps: BackfillSta
     ...totalsOf(uncovered),
     truncated: scan.truncated,
     skipped: skippedOf(scan),
+    flagged: scan.flagged.length,
     listed: listed.length,
     more: uncovered.length - listed.length,
     links: scan.links,
     ...(scan.rootSkipped ? { rootSkipped: scan.rootSkipped } : {}),
+    ...(uncovered.length > BACKFILL_MISSION_SOURCES_MAX ? { followUp: uncovered.length - BACKFILL_MISSION_SOURCES_MAX } : {}),
   }
 
   let state: BackfillState
@@ -272,6 +297,8 @@ export async function backfillStatus(session: HostToolSession, deps: BackfillSta
     rows: summary.rows,
     truncated: summary.truncated,
     skipped: summary.skipped,
+    flagged: summary.flagged,
+    followUp: summary.followUp ?? 0,
     links: summary.links,
     rootSkipped: summary.rootSkipped ?? null,
   })
@@ -615,6 +642,13 @@ export function backfillRecord(input: BackfillRecordInput, session: HostToolSess
       const i = moves.findIndex((x) => sameMoveKey(x, m))
       replaced = i >= 0
       if (!replaced && moves.length >= BACKFILL_MOVES_MAX) invalid("move", "moves-full", { limit: BACKFILL_MOVES_MAX }, "the record holds the most moves it can; nothing was recorded")
+      // MIG 7.2: one mission takes at most BACKFILL_MISSION_SOURCES_MAX source files (a file with several parts counts once).
+      if (!replaced) {
+        const own = new Set(moves.filter((x) => x.mission === m.mission).map((x) => x.path))
+        if (!own.has(m.path) && own.size >= BACKFILL_MISSION_SOURCES_MAX) {
+          invalid("move", "mission-sources-full", { limit: BACKFILL_MISSION_SOURCES_MAX }, `this mission already records ${BACKFILL_MISSION_SOURCES_MAX} source files, the most one mission takes; nothing was recorded. Move the rest with a follow-up mission after this one is done`)
+        }
+      }
       moves = replaced ? moves.map((x, k) => (k === i ? m : x)) : [...moves, m]
       entry = m
     } else {

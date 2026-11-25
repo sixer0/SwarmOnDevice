@@ -191,6 +191,12 @@ export const BACKFILL_QUICK_SCAN_MS = 1_500
 /** MIG 6.2: candidates listed in a `status` reply; the rest are counted. */
 export const BACKFILL_LIST_MAX = 200
 /**
+ * MIG 7.2 (K-15): source files one backfill mission takes. Rows B0, BF, BZ plus one row per source must stay within the
+ * 500-row mission cap (n + 3 <= 500). `status` notes when the uncovered files exceed it, and `record` refuses a move of a
+ * further source for a mission that already holds this many; the rest go to a follow-up mission after this one is done.
+ */
+export const BACKFILL_MISSION_SOURCES_MAX = 480
+/**
  * MIG / SR Rec-2 (owner U28 question 10): a data file whose name looks like a credential is flagged and never offered
  * for import; its content is never read or hashed. Matched on the lower-cased base name, whole words only (a separator
  * or the name's edge on each side), so `keyboard.csv` or `passengers.csv` pass and `api_key.json`, `apiKey.json`,

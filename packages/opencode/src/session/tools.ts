@@ -23,7 +23,7 @@ import { Truncate } from "@/tool/truncate"
 import { Plugin } from "@/plugin"
 import type { TaskPromptOps } from "@/tool/task"
 import { type Tool as AITool, tool, jsonSchema, type ToolExecutionOptions, asSchema } from "ai"
-import { Cause, Effect, Option } from "effect"
+import { Cause, Context, Effect, Option } from "effect"
 import { MessageV2 } from "./message-v2"
 import { PersonPart } from "./person-part"
 import { Session } from "./session"
@@ -41,6 +41,9 @@ import { missionTypeSuggestion } from "./system"
 import { Memory } from "@/memory/memory"
 import { VaultMirror } from "@/memory/vault-mirror"
 import { MissionBinding } from "./mission-binding"
+import { Database } from "@opencode-ai/core/database/database"
+import { MessageTable } from "@opencode-ai/core/session/sql"
+import { and, eq, inArray } from "drizzle-orm"
 
 const MCP_RESOURCE_TOOLS = {
   list: "list_mcp_resources",
@@ -123,12 +126,18 @@ const quoteOrigin = (value: unknown): { messageID: string; time: number } | unde
  * the parts that carry `CHAT_QUOTE_REPLAY_OF`, as the original's id and time; a replay whose marks are malformed or
  * disagree is skipped. A message that starts with the app's answer prompt is app-authored and skipped.
  */
-function personWords(msg: SessionV1.WithParts): { text: string; messageID: string; time: number } | undefined {
+function personWords(
+  msg: SessionV1.WithParts,
+  storedTime?: ReadonlyMap<string, number>,
+): { text: string; messageID: string; time: number } | undefined {
   if (msg.info.role !== "user") return undefined
   // 1.3.8 row 86a (SEC 5.2-5.3): only parts the person typed in the Swarm window (the route's typed mark) count.
   const own = msg.parts.filter((part) => PersonPart.personPart(part, { requireTyped: true }))
   const marked = own.filter((part) => part.metadata !== undefined && McpCatalog.CHAT_QUOTE_REPLAY_OF in part.metadata)
-  let origin = quoteOrigin({ messageID: msg.info.id, time: msg.info.time.created })
+  // 1.3.8 row 130b (SEC L-3, C17 follow-up 1): with `storedTime`, a direct message's time is its stored `time_created`
+  // column (no upsert changes it), never the `data` json the view builds `info` from; no stored row, no origin.
+  const time = storedTime ? storedTime.get(msg.info.id) : msg.info.time.created
+  let origin = quoteOrigin({ messageID: msg.info.id, time })
   let parts = own
   if (marked.length > 0) {
     const origins = marked.map((part) => quoteOrigin(part.metadata?.[McpCatalog.CHAT_QUOTE_REPLAY_OF]))
@@ -152,19 +161,23 @@ function personWords(msg: SessionV1.WithParts): { text: string; messageID: strin
  * is shorter than `CHAT_QUOTE_SHORT_CHARS`, else be a part of it. Case is kept.
  * @internal test seam
  */
-export function chatQuoteProof(messages: readonly SessionV1.WithParts[], quote: string): ChatQuoteProof | undefined {
+export function chatQuoteProof(
+  messages: readonly SessionV1.WithParts[],
+  quote: string,
+  storedTime?: ReadonlyMap<string, number>,
+): ChatQuoteProof | undefined {
   const q = normaliseQuote(quote)
   const length = Array.from(q).length
   if (length < McpCatalog.CHAT_QUOTE_MIN_CHARS || length > McpCatalog.CHAT_QUOTE_MAX_CHARS) return undefined
   for (let i = messages.length - 1; i >= 0; i--) {
-    const words = personWords(messages[i]!)
+    const words = personWords(messages[i]!, storedTime)
     if (!words) continue
     const before = messages[i - 1]?.info
     const unmarkedReplay =
       words.messageID === messages[i]!.info.id &&
       before?.role === "assistant" &&
       before.summary === true &&
-      messages.slice(0, i - 1).some((m) => personWords(m)?.text === words.text)
+      messages.slice(0, i - 1).some((m) => personWords(m, storedTime)?.text === words.text)
     if (unmarkedReplay) continue
     const match = length < McpCatalog.CHAT_QUOTE_SHORT_CHARS ? words.text === q : words.text.includes(q)
     if (!match) return undefined
@@ -176,6 +189,37 @@ export function chatQuoteProof(messages: readonly SessionV1.WithParts[], quote: 
   }
   return undefined
 }
+
+/**
+ * 1.3.8 row 130b (SEC L-3): `chatQuoteProof` with each user message's time read from the stored `time_created` column
+ * of this session's message rows. A message with no row in this session gives no direct origin.
+ * @internal test seam
+ */
+export const storedQuoteProof = (sessionID: string, messages: readonly SessionV1.WithParts[], quote: string) =>
+  Effect.gen(function* () {
+    const { db } = yield* Database.Service
+    const ids = messages.filter((m) => m.info.role === "user").map((m) => m.info.id)
+    const rows =
+      ids.length === 0
+        ? []
+        : yield* db
+            .select({ id: MessageTable.id, time_created: MessageTable.time_created })
+            .from(MessageTable)
+            .where(and(eq(MessageTable.session_id, sessionID as never), inArray(MessageTable.id, ids as never[])))
+            .all()
+            .pipe(Effect.orDie)
+    return chatQuoteProof(messages, quote, new Map(rows.map((r) => [r.id as string, r.time_created])))
+  })
+
+/**
+ * 1.3.8 row 130b (SEC L-3, controller ruling): an explicit seam for unit-test layers that stub Session with no database.
+ * Only with it does the quote proof take the message view's time; production never provides it, and without the
+ * database and without this seam the proof is withheld (fail closed).
+ * @internal test seam
+ */
+export class ViewTimeForUnitTests extends Context.Service<ViewTimeForUnitTests, true>()(
+  "@opencode/session/tools/ViewTimeForUnitTests",
+) {}
 
 const SUPPORTED_MCP_RESOURCE_ATTACHMENT_MIMES = new Set([
   "application/pdf",
@@ -255,6 +299,10 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   // Row 197 (S194-01): optional, as in tool.ts, so a resolve without them (unit tests) reads the mode as off.
   const autonomy = Option.getOrUndefined(yield* Effect.serviceOption(Autonomy.Service))
   const sessions = Option.getOrUndefined(yield* Effect.serviceOption(Session.Service))
+  // 1.3.8 row 130b (SEC L-3): the quote proof's stored-time read. prompt.ts provides the database to this resolve; if
+  // it is missing, no proof is given unless a unit-test layer set the explicit `ViewTimeForUnitTests` seam.
+  const database = Option.getOrUndefined(yield* Effect.serviceOption(Database.Service))
+  const viewTimeForUnitTests = Option.isSome(yield* Effect.serviceOption(ViewTimeForUnitTests))
   // SK-g (N8-048): optional too; without it no mission-type line is added.
   const skills = Option.getOrUndefined(yield* Effect.serviceOption(Skill.Service))
   // 1.2.8 row 40h (SK-e, C82): the Skill service's folder list (skills.paths, URL-cache folders) is recorded now, so the
@@ -683,10 +731,18 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     const quote = args.quote
     if (!scoped || typeof quote !== "string" || input.session.parentID || !sessions) return Effect.succeed({})
     return sessions.messages({ sessionID: input.session.id, limit: McpCatalog.CHAT_QUOTE_SCAN_MESSAGES }).pipe(
-      Effect.map((messages): Record<string, unknown> => {
-        const proof = chatQuoteProof(messages, quote)
-        return proof ? { [McpCatalog.USER_QUOTE_META]: proof } : {}
-      }),
+      Effect.flatMap((messages) =>
+        database
+          ? storedQuoteProof(input.session.id, messages, quote).pipe(Effect.provideService(Database.Service, database))
+          : viewTimeForUnitTests
+            ? Effect.succeed(chatQuoteProof(messages, quote))
+            : Effect.logWarning("chat quote proof withheld: no database", {
+                source: "SessionTools.chatQuoteMeta",
+                sessionID: input.session.id,
+                tool: name,
+              }).pipe(Effect.as(undefined)),
+      ),
+      Effect.map((proof): Record<string, unknown> => (proof ? { [McpCatalog.USER_QUOTE_META]: proof } : {})),
       Effect.catchCause((cause) =>
         Effect.logError("chat quote lookup failed", {
           source: "SessionTools.chatQuoteMeta",

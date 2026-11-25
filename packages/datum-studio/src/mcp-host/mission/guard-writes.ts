@@ -46,7 +46,7 @@ import { WORK_REPORT_CONTRACT_KIND } from "../../store/mission/index.ts"
 import type { ReportStatus } from "../../store/mission/types.ts"
 import type { HostToolExtension, HostToolNext, HostToolSession } from "../tool-table.ts"
 import type { MissionHostStore } from "./mission-tools.ts"
-import { actorOf, sessionOf } from "./mission-tools.ts"
+import { writeOptions } from "./mission-tools.ts"
 import { reportFacts } from "./report-facts.ts"
 import { abortAfter, argStr, docKeyExample, docOf, guarded, isOk, JobAbort, linkOf, missionIssues, REPORT_STATUSES, resolveTarget, sc, strip, vendoredDef, withMission, type Target } from "./report-tools.ts"
 import { REPORT_EXTRA_PROPERTIES } from "./schemas.ts"
@@ -109,12 +109,12 @@ export function guardWriteWrappers(store: MissionHostStore, opts: { log: Mission
   }
 
   async function guardedWrite(tool: string, a: Record<string, unknown>, s: HostToolSession, next: HostToolNext, f: WriteFacts): Promise<CallToolResult> {
-    const session = sessionOf(a, s)
-    const actor = actorOf(a, s)
+    // 1.3.8 row 130a (security M-1, C41): the call's identity and caller proof, exactly as writeOptions builds them for
+    // every mission write, so the lease applies to report writes too (never lease rule 1 "trusted code").
+    const wopts = writeOptions(a, s)
     const vend = strip(a, ["session"])
     if (f.mission === null) throw new MissionToolError("MISSION_REQUIRED", "a work report needs a mission: the mission argument names the mission (U19)", { tool, docKey: f.docKey })
     const t: Target = resolveTarget({ mission: f.mission, docKey: f.docKey }, null)
-    const wopts = { ...(actor ? { actor } : {}), ...(session ? { session } : {}) }
     return withStudioTx(async (tx) => {
       const existing = tx.get<{ id: string; current_revision_no: number }>("SELECT id, current_revision_no FROM document WHERE mission_folder = ? AND mission_doc_key = ?", [t.mission, t.docKey])
       if (existing && !linkOf(tx, existing.id)) throw new JobAbort(refusal(tool, "REPORT_NOT_IN_MISSION", "the mission + docKey already hold a document without a mission link", { documentId: existing.id, mission: t.mission, docKey: t.docKey }))
@@ -214,9 +214,7 @@ export function guardWriteWrappers(store: MissionHostStore, opts: { log: Mission
   }
 
   async function guardedCreate(tool: string, a: Record<string, unknown>, s: HostToolSession, next: HostToolNext, intent: CreateIntent): Promise<CallToolResult> {
-    const session = sessionOf(a, s)
-    const actor = actorOf(a, s)
-    const wopts = { ...(actor ? { actor } : {}), ...(session ? { session } : {}) }
+    const wopts = writeOptions(a, s) // row 130a (M-1): lease applies, as above
     return withStudioTx(async (tx) => {
       if (intent.template !== null && isReportTemplate(tx, intent.template)) {
         // A new work report: refused before the vendored call (nothing renders, nothing is written).

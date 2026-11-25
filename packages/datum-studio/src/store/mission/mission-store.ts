@@ -10,6 +10,7 @@ import { homedir } from "node:os"
 import { posix } from "node:path"
 import { StoreError } from "../errors.ts"
 import { translateFtsQuery } from "../fts-query.ts"
+import { nativeProjectDir } from "../project-file-read.ts"
 import { canonicalJson, newId, sha256Hex } from "../ids.ts"
 import type { SqliteDb, SqlParam } from "../driver-types.ts"
 import type { NewDocument, Row, StoreTx } from "../types.ts"
@@ -2798,11 +2799,9 @@ export function storeProjectDir(dir: string): string {
   return `/${dir[0].toUpperCase()}:${dir.slice(2).replaceAll("\\", "/")}`
 }
 
-/** On win32 a stored `/C:/...` dir is `C:\...` on disk; elsewhere (and for POSIX dirs) the stored dir is the path. */
-export function nativeProjectDir(dir: string, platform: NodeJS.Platform = process.platform): string {
-  if (platform !== "win32" || !/^\/[A-Za-z]:(\/|$)/.test(dir)) return dir
-  return `${dir.slice(1, 3)}\\${dir.slice(4).replaceAll("/", "\\")}`
-}
+// nativeProjectDir (a stored `/C:/...` dir is `C:\...` on disk on win32) lives in the leaf ../project-file-read.ts so
+// approve-guard.ts can read it without importing this file; re-exported here for its existing callers.
+export { nativeProjectDir }
 
 /** S186-01: '/', the home folder, a direct child of it ('~/Documents'), or fewer than 4 segments deep. */
 function broadProjectDir(exact: string, home: string): boolean {

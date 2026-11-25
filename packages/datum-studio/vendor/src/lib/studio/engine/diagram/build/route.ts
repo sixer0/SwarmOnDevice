@@ -123,9 +123,6 @@ export function routePlaced(s: StudioDiagramV1, sheet: Sheet): RoutedEdge[] {
   return out;
 }
 
-/** Swarm 1.3.8 row 74: true while `routePlacedEdges` routes the discarded first pass and the facing-side trials. */
-let sharedPassOff = false;
-
 function routePlacedEdges(s: StudioDiagramV1, sheet: Sheet): RoutedEdge[] {
   clearFirstRender(); // Swarm 1.2.8 row 35 (H-NB2): a new first-render routing starts with no recorded self-correction
   const elk = activeElkRoutes(s, sheet);
@@ -134,7 +131,7 @@ function routePlacedEdges(s: StudioDiagramV1, sheet: Sheet): RoutedEdge[] {
     diagramFitNote("RACK_ROUTE", "konektor rak dirute pada jalur di sisi kanan badan rak", "tidak ada");
     return routeRackSide(s, sheet);
   }
-  if (!LONE_NODE_FAMILIES.has(String(s.family))) return routeCleanEnds(s, sheet, new Map());
+  if (!LONE_NODE_FAMILIES.has(String(s.family))) return routeCleanEnds(s, sheet, new Map(), false);
   // Swarm 1.3.7 FX-3 (C63): the first routing and the row 42d trials are discarded when a facing pair is kept, so their
   // fit notes (EDGE_LANES with counts of routes never drawn) must not reach the report. Both run quiet; the routes drawn
   // run last and record theirs. The routing is deterministic, so re-running the first one when no pair is kept gives
@@ -143,16 +140,12 @@ function routePlacedEdges(s: StudioDiagramV1, sheet: Sheet): RoutedEdge[] {
   // so the facing-side decisions (and the bytes of figures they made clean, 12.3) stay as in 1.3.7; the routes drawn
   // (below) run the pass.
   let facing: Map<number, SidePair> | undefined;
-  sharedPassOff = true;
-  try {
-    const first = diagramFitQuiet(() => routeCleanEnds(s, sheet, new Map()));
-    facing = tierFacingSides(s, sheet, first);
-  } finally {
-    sharedPassOff = false;
-  }
+  // Swarm 1.3.8 row 130g (M5, C42): the "pass off" state is an explicit parameter down the call path, not a module flag.
+  const first = diagramFitQuiet(() => routeCleanEnds(s, sheet, new Map(), true));
+  facing = tierFacingSides(s, sheet, first);
   // the final pass runs last, so the first-render record and the fit notes are those of the routes drawn
   clearFirstRender();
-  return routeCleanEnds(s, sheet, facing ?? new Map());
+  return routeCleanEnds(s, sheet, facing ?? new Map(), false);
 }
 
 /**
@@ -202,7 +195,7 @@ function tierFacingSides(s: StudioDiagramV1, sheet: Sheet, first: RoutedEdge[]):
     const trialOver = new Map(pre).set(i, annotationSides(belowSides(down ? ["bottom", "top"] : ["top", "bottom"], a, b), a, b));
     let trial: RoutedEdge[];
     try {
-      trial = diagramFitQuiet(() => routeCleanEnds(s, sheet, trialOver)); // FX-3: a trial that is not drawn leaves no note
+      trial = diagramFitQuiet(() => routeCleanEnds(s, sheet, trialOver, true)); // FX-3: a trial that is not drawn leaves no note
     } catch {
       return; // a detour fails (DATUM-32) with this pair: keep the original sides
     }
@@ -221,7 +214,7 @@ function tierFacingSides(s: StudioDiagramV1, sheet: Sheet, first: RoutedEdge[]):
 }
 
 /** Row 124 loop over `routeWithSides`; `pre` = side pairs fixed before it (row 42d), never rerouted by the loop. */
-function routeCleanEnds(s: StudioDiagramV1, sheet: Sheet, pre: ReadonlyMap<number, SidePair>): RoutedEdge[] {
+function routeCleanEnds(s: StudioDiagramV1, sheet: Sheet, pre: ReadonlyMap<number, SidePair>, sharedPassOff: boolean): RoutedEdge[] {
   const edges = s.edges ?? [];
   // Row 124 (CP-41): route as the original; an edge that runs through one of its own boxes is given
   // the first other side pair whose route is clean (no box crossed, own boxes included). Edges that
@@ -231,7 +224,7 @@ function routeCleanEnds(s: StudioDiagramV1, sheet: Sheet, pre: ReadonlyMap<numbe
   const over = new Map<number, SidePair>(pre);
   const kept = new Set<number>();
   for (let round = 0; round < edges.length; round++) {
-    const out = routeWithSides(s, sheet, over);
+    const out = routeWithSides(s, sheet, over, sharedPassOff);
     // Row 56 (VIS-4): straight and curved edges are never rerouted (a crossing is reported, 01f §3.3).
     const bad = edges.findIndex((e, i) => !over.has(i) && !kept.has(i) && !edgeRouteOf(e) && !glued(e) && throughEnds(out[i].points, nodeOf(sheet, e.from), nodeOf(sheet, e.to)));
     if (bad < 0) return out;
@@ -245,7 +238,7 @@ function routeCleanEnds(s: StudioDiagramV1, sheet: Sheet, pre: ReadonlyMap<numbe
       const trial = new Map(over).set(bad, pair);
       let pts: Pt[];
       try {
-        pts = routeWithSides(s, sheet, trial)[bad].points as Pt[];
+        pts = routeWithSides(s, sheet, trial, sharedPassOff)[bad].points as Pt[];
       } catch {
         continue; // this side pair makes some detour fail (DATUM-32): not a candidate
       }
@@ -257,7 +250,7 @@ function routeCleanEnds(s: StudioDiagramV1, sheet: Sheet, pre: ReadonlyMap<numbe
     if (pick) over.set(bad, pick);
     else kept.add(bad);
   }
-  return routeWithSides(s, sheet, over);
+  return routeWithSides(s, sheet, over, sharedPassOff);
 }
 
 /** Row 57c (C123 item 3): a sideways offset below this (one vertical lattice step) between facing ends is aligned. */
@@ -277,7 +270,7 @@ function narrowLoneNodes(s: StudioDiagramV1, sheet: Sheet): ReadonlySet<string> 
 }
 
 /** The original `route_edges` body; `over` = side pair per edge index chosen by row 124 (CP-41). */
-function routeWithSides(s: StudioDiagramV1, sheet: Sheet, over: ReadonlyMap<number, SidePair>): RoutedEdge[] {
+function routeWithSides(s: StudioDiagramV1, sheet: Sheet, over: ReadonlyMap<number, SidePair>, sharedPassOff: boolean): RoutedEdge[] {
   const edges = s.edges ?? [];
   const nodes = [...sheet.nodes.values()];
   // 1.2.6 row 64 (01e §4.2, routed by row 46): a forward edge of a ranked flow (rank(from) < rank(to))

@@ -284,7 +284,7 @@ function handWrittenReadme(abs: string, nfs: NodeFs): boolean {
 }
 
 /** Declared actor (L2): the argument, else the session's agent. */
-export function actorOf(args: Record<string, unknown>, s: HostToolSession): string | undefined {
+function actorOf(args: Record<string, unknown>, s: HostToolSession): string | undefined {
   if (typeof args.actor === "string") return args.actor
   return ACTOR_RE.test(s.agentId) ? s.agentId : undefined
 }

@@ -1,5 +1,5 @@
 /**
- * Swarm 1.3.8 row 54a stub, filled by row 72 (F11-B 3.4.2 rules 2-7, 3.4.4; Corpus Gambar 9.3): the `scaleplan` render.
+ * Swarm 1.3.8 (F11-B 3.4.2 rules 2-7, 3.4.4; Corpus Gambar 9.3): the `scaleplan` render.
  * Everything is drawn from `layout.scaleplan` (row 71, layout-d/scaleplan.ts), the true-scale plan placement keeps off
  * the lattice (build/place.ts `placeTrueScale`, row 67).
  *

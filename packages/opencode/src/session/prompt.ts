@@ -1617,6 +1617,9 @@ const layer = Layer.effect(
               Effect.provideService(RuntimeFlags.Service, flags),
               // SK-g: the mission-type suggestion line on `studio_mission_create` (N8-048) reads the agent's skills.
               Effect.provideService(Skill.Service, skill),
+              // 1.3.8 row 130b (SEC L-3): the chat-quote proof reads the stored `time_created` column; without the
+              // database it gives no proof (tools.ts chatQuoteMeta), so it is provided here, not left to the caller.
+              Effect.provideService(Database.Service, database),
               // MC-2 (rows 7, 11): a server that had tools has none now. `mcp.tools()` raises it as a defect; it comes
               // back as a value here so the step ends with the named reason. Every other cause is re-raised unchanged.
               Effect.catchCause((cause) => {

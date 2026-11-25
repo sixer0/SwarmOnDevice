@@ -1572,3 +1572,30 @@ export function lintDiagramGeometry(svg: string): DiagramGeomLint {
   for (const d of defects) counts[d.kind]++;
   return { widthMm: W, heightMm: H, counts, defects, score: defects.filter((d) => !T03_KINDS.has(d.kind)).length };
 }
+
+/**
+ * Swarm 1.3.8 row 130h (F126-1): the sequence message ends, read against the spec. The SVG lint above sees a message
+ * that ends on the WRONG lifeline as a valid end (1.3.7 drew `k3 -> k3` as an arrow onto the next lifeline, lint 0), so
+ * this check pairs each routed message with its spec edge (same order, `edges[]`): the start must lie on the sender's
+ * lifeline x and the end on the target's (a self-message on its own), within `EDGE_END_ON_NODE_MM`. Each miss is an
+ * `edgeEndOffNode` naming the message and the lifeline it should end on; build/svg.ts refuses the figure (GEOM_EDGE_END).
+ */
+export function sequenceMessageEndDefects(
+  edges: ReadonlyArray<{ from: string; to: string }>,
+  lifelines: ReadonlyArray<{ id: string; x: number }>,
+  paths: ReadonlyArray<{ points: ReadonlyArray<readonly [number, number]> }>,
+): DiagramGeomDefect[] {
+  const xOf = new Map(lifelines.map((l) => [l.id, l.x]));
+  return paths.flatMap((p, i): DiagramGeomDefect[] => {
+    const e = edges[i];
+    const a = p.points[0];
+    const b = p.points[p.points.length - 1];
+    if (!e || !a || !b) return [];
+    const off = (pt: readonly [number, number], id: string) => {
+      const x = xOf.get(id);
+      return x === undefined || Math.abs(pt[0] - x) > EDGE_END_ON_NODE_MM;
+    };
+    if (!off(a, e.from) && !off(b, e.to)) return [];
+    return [{ kind: "edgeEndOffNode", text: `pesan ${i + 1} (${e.from} -> ${e.to})`, other: `ujung ${b[0].toFixed(2)}, ${b[1].toFixed(2)} bukan pada garis kehidupan ${e.to}` }];
+  });
+}

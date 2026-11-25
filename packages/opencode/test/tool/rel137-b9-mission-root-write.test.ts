@@ -45,7 +45,7 @@ const refusedClass = (exit: Exit.Exit<unknown, unknown>) => {
 describe("B9 mission id pattern equals datum-studio's", () => {
   test("Reach.MISSION_ID_PATTERN is the DS MISSION_ID_PATTERN string", () => {
     const source = readFileSync(
-      path.join(import.meta.dir, "../../../datum-studio/src/mcp-host/mission/schemas.ts"),
+      path.join(import.meta.dir, "../../../datum-studio/src/data-store/constants.ts"),
       "utf8",
     )
     const literal = source.match(/export const MISSION_ID_PATTERN = ("(?:[^"\\]|\\.)*")/)?.[1]

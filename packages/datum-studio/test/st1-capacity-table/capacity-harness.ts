@@ -191,8 +191,7 @@ function graphZones(zones: number): J {
   return { ...s, zones: range(zones).map((c) => ({ id: `z${c}`, label: `Wadah ${c + 1}`, members: [`g0c${c}`, `g1c${c}`] })) }
 }
 
-// Swarm 1.3.8 row 54d (F11-A 3.5/4.5/5.5, F11-B 5; K-14, K-26): builders of the seven F11 kinds' rows. The rows stay
-// red until the layout rows land (stubs refuse DIAGRAM_FAMILY_NOT_BUILT); row 123 regenerates capacity-table.json (P-2).
+// Swarm 1.3.8 (F11-A 3.5/4.5/5.5, F11-B 5; K-14, K-26): builders of the seven F11 kinds' rows. capacity-table.json is regenerated from them (P-2).
 
 /** Ranked sld (F11-A 3.2 trigger 3): one source above one rail, `branches` loads below it. */
 function sldRanked(branches: number): J {
@@ -218,7 +217,18 @@ function gatetree(gates: number, leaves: number): J {
 
 /** Rack elevation (`units` present): devices given as [u, size] pairs. */
 function rackElevation(units: number, devices: Array<[number, number]>): J {
-  return { family: "rack", units, nodes: devices.map(([u, size], i) => node(`d${i}`, i + 1, {}, { u, size })), edges: [] }
+  const nodes = devices.map(([u, size], i) => node(`d${i}`, i + 1, {}, { u, size }))
+  // Every empty U is covered by a "Panel penutup" node (GD-09-09, DATUM-49), so the row measures capacity, not a defect.
+  const used = new Set(devices.flatMap(([u, size]) => range(size).map((k) => u + k)))
+  let blank = 0
+  for (let u = 1; u <= units; u++) {
+    if (used.has(u)) continue
+    let top = u
+    while (top + 1 <= units && !used.has(top + 1)) top++
+    nodes.push(node(`blank${blank++}`, "Panel penutup", {}, { u, size: top - u + 1 }))
+    u = top
+  }
+  return { family: "rack", units, nodes, edges: [] }
 }
 
 /** Relationship matrix: square DSM of `n` nodes (cells i, i+1), or rectangular 12 rows x `cols` columns. */

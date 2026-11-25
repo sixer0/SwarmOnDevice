@@ -1,5 +1,5 @@
 /**
- * Swarm 1.3.8 row 54c (F11-B C9) stub, filled by row 71: the `P1-scaleplan` rules of family `scaleplan` (F11-B 3.4.3).
+ * Swarm 1.3.8 (F11-B C9): the `P1-scaleplan` rules of family `scaleplan` (F11-B 3.4.3).
  * `validateSpec` (core/spec.ts) calls it only for a `scaleplan` spec and turns each entry into one `P1-scaleplan` FAIL
  * (`detail` = refusal text, `pointer` relative to the spec). R1-R7 are spec rules; R8 (a footprint too small for its
  * callout after scaling) depends on the figure width and is refused by the layout (layout-d/scaleplan.ts).

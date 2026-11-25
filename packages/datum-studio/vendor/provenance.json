@@ -145,7 +145,7 @@
   "patched": 207,
   "replaced": 12,
   "added": 83,
-  "bytes": 11333689
+  "bytes": 11348286
  },
  "files": [
   {
@@ -1035,9 +1035,10 @@
   {
    "path": "src/lib/studio/contract/dispatch.ts",
    "status": "patched",
-   "bytes": 4909,
+   "bytes": 4809,
    "source_sha256": "454f5c33e1b6b2bca57011677f9b4f837565de81ba9bf9df0b313ea5d1b49c26",
-   "sha256": "14877db26ac1c3171d93295187a7e791033bb90898d2657f0ca27d0801d453fb",
+   "sha256": "d0a25e9fe609c1ef17f83726982584e61498de1ca3e1572044dca0c26cda1eb8",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"14877db26ac1c3171d93295187a7e791033bb90898d2657f0ca27d0801d453fb","after_sha256":"d0a25e9fe609c1ef17f83726982584e61498de1ca3e1572044dca0c26cda1eb8"},
    "patch_122": {"row":"122","summary":"Regenerated after the last 1.3.8 vendor edit (row 122)","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"454f5c33e1b6b2bca57011677f9b4f837565de81ba9bf9df0b313ea5d1b49c26","after_sha256":"14877db26ac1c3171d93295187a7e791033bb90898d2657f0ca27d0801d453fb"}
   },
   {
@@ -2677,9 +2678,10 @@
   {
    "path": "src/lib/studio/engine/diagram/build/route.ts",
    "status": "patched",
-   "bytes": 40842,
+   "bytes": 40984,
    "source_sha256": "2189c545c59473987ba23d3dc64eeeaf9c336c0624c0e9029a34a29773ffa769",
-   "sha256": "2e2d165ac471c03d82fb6d806b90ba9daa40aba93e929845f2733a9508b5fc3a",
+   "sha256": "d23edb485a18013c7ff5d87fedddb60daef6f2ee0c424ba2fd8467ce59610867",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"2e2d165ac471c03d82fb6d806b90ba9daa40aba93e929845f2733a9508b5fc3a","after_sha256":"d23edb485a18013c7ff5d87fedddb60daef6f2ee0c424ba2fd8467ce59610867"},
    "patch_122": {"row":"122","summary":"Regenerated after the last 1.3.8 vendor edit (row 122)","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"b807aa9929488f29a6343916b057d4bc741f7e919664c9fdf62a09778254d108","after_sha256":"2e2d165ac471c03d82fb6d806b90ba9daa40aba93e929845f2733a9508b5fc3a"},
    "patch_FX4_9_137": {"row":"FX4-9-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of FX4-9-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"0305f00cdeb00698bba03dfda198c4e67a6419d505eae1a02a1b8c47004c666a","after_sha256":"b807aa9929488f29a6343916b057d4bc741f7e919664c9fdf62a09778254d108"},
    "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"6fec66fbf2b0f5c6f17a8f588a01adb447d2a2704c09f21aa79e1e461eab14cd","after_sha256":"0305f00cdeb00698bba03dfda198c4e67a6419d505eae1a02a1b8c47004c666a"},
@@ -2744,9 +2746,10 @@
   {
    "path": "src/lib/studio/engine/diagram/build/svg.ts",
    "status": "patched",
-   "bytes": 79697,
+   "bytes": 80599,
    "source_sha256": "a9ab8856426161f4b087bb26315fdd57c534ba81ee3e9d8117eb271d683c4ea0",
-   "sha256": "b7e5c162d47ec0c619ec1bf9cffaa5db1d6c94ed0b903088fe92e4b3bcce6bd3",
+   "sha256": "8b47f3abc2801457a6503da368b2cc937db9bd08c2710140a220843781630aad",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"b7e5c162d47ec0c619ec1bf9cffaa5db1d6c94ed0b903088fe92e4b3bcce6bd3","after_sha256":"8b47f3abc2801457a6503da368b2cc937db9bd08c2710140a220843781630aad"},
    "patch_122": {"row":"122","summary":"Regenerated after the last 1.3.8 vendor edit (row 122)","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"52e1749dfc15946a00c613a4cfa5329498a6472ecd85ca9f71ba9e069bc2c250","after_sha256":"b7e5c162d47ec0c619ec1bf9cffaa5db1d6c94ed0b903088fe92e4b3bcce6bd3"},
    "patch_123F_5e": {"row":"123F-5e","summary":"F-5e export guard: un-export or mark test seam, no behaviour change","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"04322f2302d672ba5870fcb06cbb9779185de3351ff5d8b63641002c14ded34c","after_sha256":"52e1749dfc15946a00c613a4cfa5329498a6472ecd85ca9f71ba9e069bc2c250"},
    "patch_123F_137": {"row":"123F-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"4f3119602d15eca78f3db54b37c38dec26fc053c442df35d2495db8d064a6b1b","after_sha256":"04322f2302d672ba5870fcb06cbb9779185de3351ff5d8b63641002c14ded34c"},
@@ -3138,9 +3141,10 @@
   {
    "path": "src/lib/studio/engine/diagram/fit/lint.ts",
    "status": "patched",
-   "bytes": 75766,
+   "bytes": 77288,
    "source_sha256": "2b169e21faaa4064307ab8fdcec45c0b7a0d4f9d2982ebc56094d3a704ebc3d8",
-   "sha256": "7ab57ba6fb240454a4a89e61408bfe469ca587673a561eedce3a4783294036c1",
+   "sha256": "afc3d032c3e394a79c7729a1329fbdc05a3bad5094506ce03d6ddb6ea0ac8d66",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"7ab57ba6fb240454a4a89e61408bfe469ca587673a561eedce3a4783294036c1","after_sha256":"afc3d032c3e394a79c7729a1329fbdc05a3bad5094506ce03d6ddb6ea0ac8d66"},
    "patch_122": {"row":"122","summary":"Regenerated after the last 1.3.8 vendor edit (row 122)","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"8d93852420e2ade39288000570db1678242ca78f5631c0820038ced409b2a4a5","after_sha256":"7ab57ba6fb240454a4a89e61408bfe469ca587673a561eedce3a4783294036c1"},
    "patch_FX4_9_137": {"row":"FX4-9-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of FX4-9-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"11182e3ec84bb512d54093d95a92e3293bb236c1445a0c622ce1c403c8f8045f","after_sha256":"8d93852420e2ade39288000570db1678242ca78f5631c0820038ced409b2a4a5"},
    "patch_row129-66q": {"id": "129-66q-whitespace", "row": "66q", "decision": "1.2.9 gate 66p F1, C98 (follow-up of AC-A03.61; row 61 slip)", "summary": "A03 follow-up: the space after `=` that row 61 dropped on this file's declaration lines is restored (`NAME =value` to `NAME = value`); whitespace only, no value, body, signature or export change", "diff_base": "sha256 before this row", "before_sha256": "97a580960e9452c042368d2eaad6e4439b79a379b74568550d191731dd118e74", "after_sha256": "2b5e85cb72c592e5133740fac189b4412a3644efebc2042fcc277ebebc9897d9", "diff": "docs/2026-11-14_swarm_1_2_9_patch/implementation/66q_row66q_diffs/engine_diagram_fit_lint.ts.diff", "diff_sha256": "def835860f97c44a0b802400d6236c060abf0fb3749d5e6bac25054b81fc2dd5"},
@@ -3290,9 +3294,10 @@
   {
    "path": "src/lib/studio/engine/diagram/layout-b/sequence.ts",
    "status": "patched",
-   "bytes": 14638,
+   "bytes": 18236,
    "source_sha256": "1c586003a54a6c25e82ade7f452b34ad589c2dc0ad0a362602596a4bd58862d6",
-   "sha256": "725ea373b1d187ee5b770684d4d8eb3fe4814d656b6488b48133be6f18407e74",
+   "sha256": "0e2e1f636499404c5485ad68746f520aa257fb84a821dadccdae6940f17e66c1",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"725ea373b1d187ee5b770684d4d8eb3fe4814d656b6488b48133be6f18407e74","after_sha256":"0e2e1f636499404c5485ad68746f520aa257fb84a821dadccdae6940f17e66c1"},
    "patch_122": {"row":"122","summary":"Regenerated after the last 1.3.8 vendor edit (row 122)","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"8e8079dbf8fc1ae3979fa95be0d7e69ad2ce9483f0e1b32f80dcecfa785f0b92","after_sha256":"725ea373b1d187ee5b770684d4d8eb3fe4814d656b6488b48133be6f18407e74"},
    "patch_row129": {"id": "row129-swarm-1-3-3-integration", "row": "129", "decision": "C8, C10, C16 (Swarm 1.3.3 wave integration re-pin, one note per file)", "summary": "Swarm 1.3.3 patch, rows 142: net change since d463b707b9; per-row detail in docs/2026-11-17_swarm_1_3_3_patch/implementation/<row>_*.md.", "diff_base": "sha256 pinned at d463b707b9", "before_sha256": "1c586003a54a6c25e82ade7f452b34ad589c2dc0ad0a362602596a4bd58862d6", "after_sha256": "8e8079dbf8fc1ae3979fa95be0d7e69ad2ce9483f0e1b32f80dcecfa785f0b92"}
   },
@@ -7060,9 +7065,10 @@
   {
    "path": "src/lib/studio/engine/diagram/sheet/frame.ts",
    "status": "added",
-   "bytes": 12836,
+   "bytes": 13743,
    "source_sha256": null,
-   "sha256": "d0c9025f8295c97ee90e5ffb977ba5cb46b227166f81bba0740a5e7ab889827a",
+   "sha256": "ad875ac6ff9509ba4a5d0317f0f298730c79a6a3bf464ed5374a20f4542ebc8b",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"d0c9025f8295c97ee90e5ffb977ba5cb46b227166f81bba0740a5e7ab889827a","after_sha256":"ad875ac6ff9509ba4a5d0317f0f298730c79a6a3bf464ed5374a20f4542ebc8b"},
    "patch_122": {"row":"122","summary":"Regenerated after the last 1.3.8 vendor edit (row 122)","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"0a6b821c4bf76a323cae5bc472680828a9d794b510c40df7a23b0e11b5da7e30","after_sha256":"d0c9025f8295c97ee90e5ffb977ba5cb46b227166f81bba0740a5e7ab889827a"},
    "patch_123F_5e": {"row":"123F-5e","summary":"F-5e export guard: un-export or mark test seam, no behaviour change","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"59dae0a1bb7f9964f2874a6294b95f344f2fcd70a5546f8e74b3f7ee3e4fc071","after_sha256":"0a6b821c4bf76a323cae5bc472680828a9d794b510c40df7a23b0e11b5da7e30"},
    "note": "NEW Swarm file of 1.3.7 row 73 (no clone original); registered by row 116"
@@ -7080,9 +7086,10 @@
   {
    "path": "src/lib/studio/engine/diagram/sheet/title-block.ts",
    "status": "added",
-   "bytes": 21664,
+   "bytes": 21978,
    "source_sha256": null,
-   "sha256": "19d9b87487ce0781d0448c77a759cd7d80635fc64b8f4f891935e3bc45e17705",
+   "sha256": "fb15b68bc94d6b83982d14ac61551bf6a4ff2c92fbc488ae31e0fa27181be6cf",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"19d9b87487ce0781d0448c77a759cd7d80635fc64b8f4f891935e3bc45e17705","after_sha256":"fb15b68bc94d6b83982d14ac61551bf6a4ff2c92fbc488ae31e0fa27181be6cf"},
    "patch_122": {"row":"122","summary":"Regenerated after the last 1.3.8 vendor edit (row 122)","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"a193087efbdf631bf7a43a55f488aae83e8b9e932d05d8f420dd0b4f35902812","after_sha256":"19d9b87487ce0781d0448c77a759cd7d80635fc64b8f4f891935e3bc45e17705"},
    "patch_123F_5f": {"row":"123F-5f","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-5f","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"6b3213cb36083da588f4998b84172ac8c436275e99a57ec7013151e0eb29a3cb","after_sha256":"a193087efbdf631bf7a43a55f488aae83e8b9e932d05d8f420dd0b4f35902812"},
    "patch_123F_5e": {"row":"123F-5e","summary":"F-5e export guard: un-export or mark test seam, no behaviour change","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"e95c6d2c1b5ec72d66407fb4d8e65230c43bad633e865f15ad144d5ef199fb2a","after_sha256":"6b3213cb36083da588f4998b84172ac8c436275e99a57ec7013151e0eb29a3cb"},
@@ -7112,9 +7119,10 @@
   {
    "path": "src/lib/studio/services/render/standalone.ts",
    "status": "added",
-   "bytes": 12770,
+   "bytes": 18100,
    "source_sha256": null,
-   "sha256": "0cf866f3f57d01038400004711bb077c54da61f97574d1da6e14c5f7ef1ada14",
+   "sha256": "28f8acc88e97bc5b42877f3e615d0a38f3f56db2f8886d731982c11b4b7e1782",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"0cf866f3f57d01038400004711bb077c54da61f97574d1da6e14c5f7ef1ada14","after_sha256":"28f8acc88e97bc5b42877f3e615d0a38f3f56db2f8886d731982c11b4b7e1782"},
    "patch_122": {"row":"122","summary":"Regenerated after the last 1.3.8 vendor edit (row 122)","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"b3bf881ce182c07a8c4aa123443c48ae95e95745eb33fe83061f3803dd90b1ac","after_sha256":"0cf866f3f57d01038400004711bb077c54da61f97574d1da6e14c5f7ef1ada14"},
    "patch_123F_5f": {"row":"123F-5f","summary":"Swarm vendor change since the previous provenance run; see the row notes of 123F-5f","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"9e8c1d64e07fe09d5627781848392367474cb4e8ec3b9ffd0e87f16b1b89a859","after_sha256":"b3bf881ce182c07a8c4aa123443c48ae95e95745eb33fe83061f3803dd90b1ac"},
    "patch_123F_5e": {"row":"123F-5e","summary":"F-5e export guard: un-export or mark test seam, no behaviour change","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"322004049dbfeee97b5641d0d48ad06317feefacc0f7ff275e881bcbd4698dac","after_sha256":"9e8c1d64e07fe09d5627781848392367474cb4e8ec3b9ffd0e87f16b1b89a859"},
@@ -7162,25 +7170,28 @@
   {
    "path": "src/lib/studio/engine/diagram/build/decor/rack.ts",
    "status": "added",
-   "bytes": 7445,
+   "bytes": 7414,
    "source_sha256": null,
-   "sha256": "23415229362e0dd766b39ed9ea21d60c990ca2a3c25e9ee9dbeae50fc4d4a012",
+   "sha256": "584b0498d952c6d69cac81835def442ffca3b29793e52b62ce4835844080f7dd",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"23415229362e0dd766b39ed9ea21d60c990ca2a3c25e9ee9dbeae50fc4d4a012","after_sha256":"584b0498d952c6d69cac81835def442ffca3b29793e52b62ce4835844080f7dd"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
    "path": "src/lib/studio/engine/diagram/build/decor/relmatrix.ts",
    "status": "added",
-   "bytes": 10831,
+   "bytes": 12284,
    "source_sha256": null,
-   "sha256": "7d59ccc535d6dd2348b3a9192919ed31ef2998e62cc6fa72b65382a1eb0dffe6",
+   "sha256": "b8a74cb9470b4d424a729500b9b58fc9dc49a247c05835daeb04f4cfb7b91b9c",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"7d59ccc535d6dd2348b3a9192919ed31ef2998e62cc6fa72b65382a1eb0dffe6","after_sha256":"b8a74cb9470b4d424a729500b9b58fc9dc49a247c05835daeb04f4cfb7b91b9c"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
    "path": "src/lib/studio/engine/diagram/build/decor/scaleplan.ts",
    "status": "added",
-   "bytes": 9281,
+   "bytes": 9250,
    "source_sha256": null,
-   "sha256": "bda7e9b1992a6f4f7e7a3915796003e3580684776f48ca38d5c99bd0af1fe167",
+   "sha256": "5265d2df9ef6b968136295de09e3202df2ba1897887392de2baaf38d329d92a7",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"bda7e9b1992a6f4f7e7a3915796003e3580684776f48ca38d5c99bd0af1fe167","after_sha256":"5265d2df9ef6b968136295de09e3202df2ba1897887392de2baaf38d329d92a7"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
@@ -7210,9 +7221,10 @@
   {
    "path": "src/lib/studio/engine/diagram/build/decor/timeline.ts",
    "status": "added",
-   "bytes": 11590,
+   "bytes": 12369,
    "source_sha256": null,
-   "sha256": "eb22d46ee73bbaa460d4581b1d7e4fd9ebc1702aa082fd72221285fdf6f27cb1",
+   "sha256": "c6ee1d50073cfced811027d66cbaa573ac9cc2ef148f6f58efaa392ca2e9f560",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"eb22d46ee73bbaa460d4581b1d7e4fd9ebc1702aa082fd72221285fdf6f27cb1","after_sha256":"c6ee1d50073cfced811027d66cbaa573ac9cc2ef148f6f58efaa392ca2e9f560"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
@@ -7226,25 +7238,28 @@
   {
    "path": "src/lib/studio/engine/diagram/core/spec-rack.ts",
    "status": "added",
-   "bytes": 5924,
+   "bytes": 5910,
    "source_sha256": null,
-   "sha256": "698508ec157831a54e42de59118012dfd251a45106e2d0e7deda9999b804ef47",
+   "sha256": "186e4f8efb42dc0f19e14883a60fc8fd7286752ac6862ee308353d1715d21d94",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"698508ec157831a54e42de59118012dfd251a45106e2d0e7deda9999b804ef47","after_sha256":"186e4f8efb42dc0f19e14883a60fc8fd7286752ac6862ee308353d1715d21d94"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
    "path": "src/lib/studio/engine/diagram/core/spec-relmatrix.ts",
    "status": "added",
-   "bytes": 4558,
+   "bytes": 4526,
    "source_sha256": null,
-   "sha256": "190aeab51601df552b70abcec9bb98b3fcca4426d5fd48b8f0d1e57a3faf1760",
+   "sha256": "b98c21b2d208682955baf73d1970279e42e24f83224ed7c78db42ffed496101a",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"190aeab51601df552b70abcec9bb98b3fcca4426d5fd48b8f0d1e57a3faf1760","after_sha256":"b98c21b2d208682955baf73d1970279e42e24f83224ed7c78db42ffed496101a"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
    "path": "src/lib/studio/engine/diagram/core/spec-scaleplan.ts",
    "status": "added",
-   "bytes": 5193,
+   "bytes": 5162,
    "source_sha256": null,
-   "sha256": "f7db096f59b38b2334ee56998db47406178b8d888a93de4a42abd76a9235dc86",
+   "sha256": "a526792765a7d8138ebf0ea17f8e88e1d2b53bed7aa40b5a90e7adbf2dfda414",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"f7db096f59b38b2334ee56998db47406178b8d888a93de4a42abd76a9235dc86","after_sha256":"a526792765a7d8138ebf0ea17f8e88e1d2b53bed7aa40b5a90e7adbf2dfda414"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
@@ -7266,17 +7281,19 @@
   {
    "path": "src/lib/studio/engine/diagram/layout-c/sld-ranked.ts",
    "status": "added",
-   "bytes": 18822,
+   "bytes": 18808,
    "source_sha256": null,
-   "sha256": "e08fe7c6619aafd9aa522b6ef8bbdf175e6fafeed1c47e988b4da5b458b0efb5",
+   "sha256": "32104b87e1420c2b170ecb4667a019ef4e8073e70188e6df54e0bf3f2e931912",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"e08fe7c6619aafd9aa522b6ef8bbdf175e6fafeed1c47e988b4da5b458b0efb5","after_sha256":"32104b87e1420c2b170ecb4667a019ef4e8073e70188e6df54e0bf3f2e931912"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
    "path": "src/lib/studio/engine/diagram/layout-c/tree-columns.ts",
    "status": "added",
-   "bytes": 2942,
+   "bytes": 2935,
    "source_sha256": null,
-   "sha256": "215a69d3773ae86f096ca14557f66d391982d1d4e8c698defd2581d452363829",
+   "sha256": "11ab92623f58b159bd469d95046fff447c65e70b9de26abdca33149dff4c4d8b",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"215a69d3773ae86f096ca14557f66d391982d1d4e8c698defd2581d452363829","after_sha256":"11ab92623f58b159bd469d95046fff447c65e70b9de26abdca33149dff4c4d8b"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
@@ -7290,25 +7307,28 @@
   {
    "path": "src/lib/studio/engine/diagram/layout-d/relmatrix.ts",
    "status": "added",
-   "bytes": 10074,
+   "bytes": 10022,
    "source_sha256": null,
-   "sha256": "e7f8f4c02b3f412f9d0d311c22038e93aba6c00dfff2f8904766539be174949b",
+   "sha256": "8df8b110ee58106eed163f529472170056a55e4d80387c9bac042024b6bb9ce8",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"e7f8f4c02b3f412f9d0d311c22038e93aba6c00dfff2f8904766539be174949b","after_sha256":"8df8b110ee58106eed163f529472170056a55e4d80387c9bac042024b6bb9ce8"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
    "path": "src/lib/studio/engine/diagram/layout-d/scaleplan.ts",
    "status": "added",
-   "bytes": 17744,
+   "bytes": 17720,
    "source_sha256": null,
-   "sha256": "6a37f990d4cd67105a3702dd6500fda903a8fc2af63a9b5da857a90e87e2ea77",
+   "sha256": "2b9bc424127a4ad8e06df5442108276f78f62e4c1b683cd6f197feb70e1b341d",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"6a37f990d4cd67105a3702dd6500fda903a8fc2af63a9b5da857a90e87e2ea77","after_sha256":"2b9bc424127a4ad8e06df5442108276f78f62e4c1b683cd6f197feb70e1b341d"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
    "path": "src/lib/studio/engine/diagram/layout-d/timeline-axis.ts",
    "status": "added",
-   "bytes": 5842,
+   "bytes": 5828,
    "source_sha256": null,
-   "sha256": "7fb182b5f246d1c9a233b139e82b32afd42acd416381ab132e34b11a10c92785",
+   "sha256": "0f6747e0f487eb8496cbae9015267a521a15eccea2db2a306456eb1efff6182e",
+   "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"7fb182b5f246d1c9a233b139e82b32afd42acd416381ab132e34b11a10c92785","after_sha256":"0f6747e0f487eb8496cbae9015267a521a15eccea2db2a306456eb1efff6182e"},
    "note": "NEW Swarm file (no clone original); registered by 122: Regenerated after the last 1.3.8 vendor edit (row 122)"
   },
   {
@@ -7526,6 +7546,7 @@
   "row123F-5e",
   "row123F-5f",
   "row137G-V5E",
-  "row122"
+  "row122",
+  "row131"
  ]
 }

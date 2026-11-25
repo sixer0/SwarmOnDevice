@@ -27,7 +27,7 @@
  * by `exclusive`, and `SQLITE_BUSY` is `DATA_BUSY` there as in `write`.
  */
 import path from "node:path"
-import { readSmallProjectFile } from "../../data-store/backfill-record.ts"
+import { readSmallProjectFile } from "../../store/project-file-read.ts"
 import type { SqliteDb } from "../../store/driver-types.ts"
 import { isStoreError } from "../../store/errors.ts"
 import { DataToolError, isDataToolError } from "../../data-store/codes.ts"
@@ -82,7 +82,7 @@ export type DataOpenReply = DataOpenOutput & {
 }
 
 // ---- small project files: no link on the way, regular file, bounded ----
-// 1.3.8 row 80 (MIG 5.4): `readSmallProjectFile` lives in data-store/backfill-record.ts now (shared with backfill.json).
+// 1.3.8 row 80 (MIG 5.4): `readSmallProjectFile` lives in store/project-file-read.ts (shared with backfill.json).
 
 /**
  * `carriedFrom` (delta placement P-7): from `docs/00_register/carry.json` when it is a regular file that parses as the

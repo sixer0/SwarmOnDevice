@@ -1,5 +1,5 @@
 /**
- * Swarm 1.3.8 row 71 (F11-B 3.4.2, 3.4.4; register section 3): the `scaleplan` layout, filling row 54a's stub.
+ * Swarm 1.3.8 row 71 (F11-B 3.4.2, 3.4.4; register section 3): the `scaleplan` layout.
  *
  * True-scale geometry: `mmPerM = 1000 / scale_denominator`, design size `Wd x Hd = extent_m x mmPerM`, factor
  * `f = min(1, Wa / Wd, Ha / Hd)`. Never enlarged (Bab 21:509-511, U27/U28 Q1); when shrunk (f < 1) the ratio text is

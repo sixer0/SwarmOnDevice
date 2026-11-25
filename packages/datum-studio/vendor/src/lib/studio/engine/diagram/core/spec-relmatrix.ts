@@ -1,5 +1,5 @@
 /**
- * Swarm 1.3.8 row 54c (F11-B C9) stub, filled by row 69a: the `P1-relmatrix` rules of family `relmatrix` (F11-B section
+ * Swarm 1.3.8 (F11-B C9): the `P1-relmatrix` rules of family `relmatrix` (F11-B section
  * 3.2.3). `validateSpec` (core/spec.ts) calls it only for a `relmatrix` spec and turns each entry into one `P1-relmatrix`
  * FAIL (`detail` = refusal text, `pointer` relative to the spec).
  *

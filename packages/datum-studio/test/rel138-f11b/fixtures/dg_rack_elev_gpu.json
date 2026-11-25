@@ -2,7 +2,7 @@
   "$schema": "studio.diagram/v1",
   "family": "rack",
   "id": "9.1",
-  "title": "Rak AJ05 memuat empat server GPU di bagian bawah dan leaf ganda di atas, dengan beban rencana 21,4 kW dan muatan 360 kg.",
+  "title": "Rak AJ05 memuat empat server GPU di bagian bawah dan leaf ganda di atas, dengan beban rencana 21,4 kW dan muatan tercatat 310 kg.",
   "classification": "BIASA",
   "width_mm": 166,
   "apparatus": "figure",

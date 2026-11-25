@@ -1,5 +1,5 @@
 /**
- * Swarm 1.3.8 row 54a stub, filled by row 69a (F11-B 3.2.2, register section 3): the relationship matrix (`relmatrix`)
+ * Swarm 1.3.8 (F11-B 3.2.2): the relationship matrix (`relmatrix`)
  * layout. Rows and columns in node order (never reordered, Bab 21:296-299); square matrix (DSM) when no node carries
  * `matrix_axis`, rectangular when every node does.
  *

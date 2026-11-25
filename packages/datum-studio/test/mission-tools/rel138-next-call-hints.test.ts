@@ -55,14 +55,18 @@ describe("1.3.8 reason tokens: each has a clause", () => {
       const hint = nextCall(code, tool, { reason })
       wellFormed(hint)
       expect(hint.startsWith(`rincian.reason ${reason}: `)).toBe(true)
-      expect(hint).toContain(nextCall(code, tool).replace(` ${SUFFIX}`, ""))
+      // 130e: the backfill clause is the whole hint (the generic hint would offer the autonomous path it closes).
+      if (reason !== "backfill") expect(hint).toContain(nextCall(code, tool).replace(` ${SUFFIX}`, ""))
     })
   }
 
   test("RC-12: the backfill mission is approved by the person on the card only, never self-approved", () => {
     const hint = nextCall("APPROVAL_NEEDS_USER_DECISION", "studio_mission_approve", { reason: "backfill" })
     expect(hint).toContain("data migration (backfill) mission: only the person approves it, on the mission card")
-    expect(hint).toContain("self-approval is closed for it, also in autonomous mode")
+    expect(hint).toContain("wait for their answer there")
+    // 130e (F1, C43): no autonomous self-approval path, no record call, no approve-with-C<n> in the backfill hint.
+    expect(hint).not.toMatch(/autonomous|studio_mission_record_decision|studio_mission_approve|C<n>/)
+    expect(nextCall("APPROVAL_NEEDS_USER_DECISION", "studio_mission_approve", { reason: "person-asked" })).toContain("autonomous mode setting is on")
   })
 
   test("the handover answer is the person's, on the card, never from chat or by an agent", () => {

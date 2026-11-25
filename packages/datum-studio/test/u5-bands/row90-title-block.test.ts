@@ -241,3 +241,15 @@ describe("row 90: long values and escaping", () => {
     expect(tb.svg).not.toContain("<x>");
   });
 });
+
+// 1.3.8 row 130i (F126-10, GD-06-17 Bab 06 l.390): every title-block text, labels included, prints at or above the
+// sheet text floor (2.5 mm A3, 3.5 mm A1); the sample's 0.8 label share would print 2.0 / 2.8 mm.
+describe("row 130i: title-block labels at the sheet text floor", () => {
+  for (const [size, floor] of [["A3", 2.5], ["A1", 3.5]] as const) {
+    test(`${size}: no title-block text under ${floor} mm`, () => {
+      const t = texts(buildTitleBlock(buildSheetFrame(size), { titleBlock: FULL, meta: META }).svg);
+      expect(t.filter((x) => x.role === "block-label").length).toBe(12);
+      for (const x of t) expect(x.size).toBeGreaterThanOrEqual(floor - 1e-9);
+    });
+  }
+});

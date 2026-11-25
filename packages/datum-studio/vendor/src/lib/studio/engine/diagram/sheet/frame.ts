@@ -246,15 +246,26 @@ export function placedFigureSvg(p: SheetPlacement, fig: SheetFigure, body: strin
  * fit, or grown to the text floor, D1-c) has no true ratio; the build already leaves the in-figure ratio out when `sheet`
  * is present, and this is the sheet's `SCALE_RATIO_DROPPED` notice (the main scale lives in the title block `skala`).
  * Null for any other family or at scale 1.0.
+ * 1.3.8 row 130j (owner U30 "True ratio"): when the caller printed the true ratio of the drawing as placed in the title
+ * block, `ratio` names it (and the author's ratio it replaced, if any) and the message says the printed ratio was corrected.
  */
-export function sheetScaleRatioNotice(family: unknown, p: Pick<SheetPlacement, "scale">): { code: typeof SCALE_RATIO_DROPPED; level: "notice"; pointer: "/sheet"; message: string } | null {
-  if (family !== "scaleplan" || Math.abs(p.scale - 1) <= 1e-9) return null;
-  return {
-    code: SCALE_RATIO_DROPPED,
-    level: "notice",
-    pointer: "/sheet",
-    message: `denah ditempatkan pada lembar dengan skala ${pyFixed(p.scale * 100, 1)} %: skala angka gambar tidak berlaku; batang skala ikut berskala, skala utama di blok judul (skala)`,
-  };
+export function sheetScaleRatioNotice(
+  family: unknown,
+  p: Pick<SheetPlacement, "scale">,
+  ratio?: { printed: string; author?: string },
+): { code: typeof SCALE_RATIO_DROPPED; level: "notice"; pointer: "/sheet"; message: string } | null {
+  const unit = Math.abs(p.scale - 1) <= 1e-9;
+  // At 1.0 a notice only when the title-block ratio was corrected (plan shrunk inside its own build; 130j ruling).
+  if (family !== "scaleplan" || (unit && !ratio)) return null;
+  const head = unit
+    ? `denah diperkecil di dalam gambarnya sendiri: skala angka penulis tidak berlaku; batang skala tetap benar`
+    : `denah ditempatkan pada lembar dengan skala ${pyFixed(p.scale * 100, 1)} %: skala angka gambar tidak berlaku; batang skala ikut berskala`;
+  const tail = !ratio
+    ? `, skala utama di blok judul (skala)`
+    : ratio.author && ratio.author !== ratio.printed
+      ? `; skala di blok judul dikoreksi dari ${ratio.author} ke skala benar ${ratio.printed} (gambar sebagaimana ditempatkan)`
+      : `; skala di blok judul dicetak sebagai skala benar ${ratio.printed} (gambar sebagaimana ditempatkan)`;
+  return { code: SCALE_RATIO_DROPPED, level: "notice", pointer: "/sheet", message: head + tail };
 }
 
 export interface SheetNotice {

@@ -168,3 +168,23 @@ describe("row 70b T-T3: items, interactions, dependencies, status line", () => {
     expect(viaSheet.map((e: J) => e.points)).toEqual(route.timelineRoute(s, placed).map((e: J) => e.points))
   })
 })
+
+// 1.3.8 row 130i (F126-5): the status line breaks at least 0.8 mm clear of every item label box it would cross, and a
+// run stopping at a label ends on a whole dash (3.2 on, 1.6 off), so no dash stub reaches into the label.
+describe("row 130i: status line clear of item labels", () => {
+  for (const w of [128, 166]) {
+    test(`dg_timeline_schedule @${w}`, () => {
+      const s = at(fx("dg_timeline_schedule"), w)
+      const svg = build(s).svg
+      const st = geo(s).status
+      const segs = [...svg.matchAll(/<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)" fill="none" stroke="#B45309" stroke-width="0.35" stroke-dasharray="3.2,1.6"\/>/g)].map((m) => [num(m[2]), num(m[4])])
+      const f = 2.081 // label size (5.9 pt) in mm
+      const labels = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)" font-family="IBM Plex Mono" font-size="2.081" font-weight="400" fill="#101418" text-anchor="start">([^<]+)<\/text>/g)]
+        .map((m) => ({ x0: num(m[1]), x1: num(m[1]) + m[3].length * 0.6 * f, top: num(m[2]) - f, bottom: num(m[2]) + 0.3 * f }))
+        .filter((b) => b.x0 - 0.8 < st.x && st.x < b.x1 + 0.8)
+      expect(labels.length).toBeGreaterThanOrEqual(2) // "Desain final" and "Sipil"
+      for (const b of labels) for (const [y0, y1] of segs) expect(y1 <= b.top - 0.8 + 0.01 || y0 >= b.bottom + 0.8 - 0.01).toBe(true)
+      for (const [y0, y1] of segs.slice(0, -1)) expect(((y1 - y0 + 1.6) / 4.8) % 1).toBeCloseTo(0, 1)
+    })
+  }
+})

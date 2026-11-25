@@ -80,7 +80,8 @@ describe("1.3.7 reason tokens: every register token has a clause", () => {
         const hint = nextCall(code, undefined, { [field]: token })
         wellFormed(hint)
         expect(hint.startsWith(`rincian.${field} ${token}: `)).toBe(true)
-        expect(hint).toContain(nextCall(code).replace(` ${SUFFIX}`, ""))
+        // 130e (F1, C43): the backfill clause is the whole hint; the code's hint would offer the autonomous path it closes.
+        if (token !== "backfill") expect(hint).toContain(nextCall(code).replace(` ${SUFFIX}`, ""))
       })
     }
   }

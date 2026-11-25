@@ -177,3 +177,31 @@ describe("row 69b: what the render draws", () => {
     expect(svg).not.toContain('data-mark="node"')
   })
 })
+
+// 1.3.8 row 130i (F126-4): a value in a half-mark cell sits in the free upper-right corner, its digit box clear of the
+// lower-left triangle (the box's lower-left corner lies above the cell diagonal).
+describe("row 130i: half-mark value clear of the triangle", () => {
+  for (const w of [128, 166]) {
+    test(`dg_relmatrix @${w}`, () => {
+      const s = at(fx("dg_relmatrix"), w) as J
+      const svg = build(s as StudioDiagramV1).svg
+      const lay = layoutRelMatrix(s, new Sheet(w)).matrix
+      const cw = lay.cellMm
+      const halves = lay.cells.filter((c: J) => c.mark === "half" && c.value !== undefined)
+      expect(halves.length).toBeGreaterThan(0)
+      const vals = [...svg.matchAll(/<text data-half-value="(clear|corner)" x="([\d.]+)" y="([\d.]+)" [^>]*font-size="([\d.]+)"[^>]*>([^<]+)<\/text>/g)]
+      expect(vals.length).toBe(halves.length)
+      halves.forEach((c: J, i: number) => {
+        const [, kind, xs, ys, fs, txt] = vals[i]
+        expect(kind).toBe("clear")
+        expect(txt).toBe(String(c.value))
+        const left = Number(xs) - txt.length * 0.6 * Number(fs) - c.x // mono 0.6 em
+        const bottom = Number(ys) - c.y // figures have no descender
+        const top = bottom - 0.698 * Number(fs)
+        expect(bottom).toBeLessThan(left) // above the diagonal of the cell: clear of the triangle
+        expect(top).toBeGreaterThan(0)
+        expect(Number(xs)).toBeLessThan(c.x + cw)
+      })
+    })
+  }
+})

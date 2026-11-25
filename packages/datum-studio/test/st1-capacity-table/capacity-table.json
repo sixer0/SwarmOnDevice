@@ -1818,48 +1818,42 @@
           {
             "width": "text",
             "widthMm": 128,
-            "limit": 0,
-            "renderLimit": 0,
-            "capped": false,
-            "atLimit": null,
-            "aboveSize": 1,
-            "above": {
-              "result": "defect",
+            "limit": 24,
+            "renderLimit": 24,
+            "capped": true,
+            "atLimit": {
+              "result": "pass",
               "widthMm": 128,
               "heightMm": 142.875,
-              "defects": [
-                "DATUM-49"
-              ],
+              "defects": [],
               "notices": [
                 "P1-labels_verified"
-              ],
-              "firstDefect": "DATUM-49: DATUM-49: U1-U41 kosong tanpa simpul Panel penutup"
+              ]
             },
+            "aboveSize": null,
+            "above": null,
             "alsoPass": [],
-            "scannedTo": 4
+            "scannedTo": 24
           },
           {
             "width": "full",
             "widthMm": 166,
-            "limit": 0,
-            "renderLimit": 0,
-            "capped": false,
-            "atLimit": null,
-            "aboveSize": 1,
-            "above": {
-              "result": "defect",
+            "limit": 24,
+            "renderLimit": 24,
+            "capped": true,
+            "atLimit": {
+              "result": "pass",
               "widthMm": 166,
               "heightMm": 142.875,
-              "defects": [
-                "DATUM-49"
-              ],
+              "defects": [],
               "notices": [
                 "P1-labels_verified"
-              ],
-              "firstDefect": "DATUM-49: DATUM-49: U1-U41 kosong tanpa simpul Panel penutup"
+              ]
             },
+            "aboveSize": null,
+            "above": null,
             "alsoPass": [],
-            "scannedTo": 4
+            "scannedTo": 24
           }
         ]
       },
@@ -1874,64 +1868,42 @@
           {
             "width": "text",
             "widthMm": 128,
-            "limit": 8,
-            "renderLimit": 8,
-            "capped": false,
+            "limit": 60,
+            "renderLimit": 60,
+            "capped": true,
             "atLimit": {
               "result": "pass",
               "widthMm": 128,
-              "heightMm": 47.625,
+              "heightMm": 195.262,
               "defects": [],
               "notices": [
                 "P1-labels_verified"
               ]
             },
-            "aboveSize": 9,
-            "above": {
-              "result": "defect",
-              "widthMm": 128,
-              "heightMm": 47.625,
-              "defects": [
-                "DATUM-49"
-              ],
-              "notices": [
-                "P1-labels_verified"
-              ],
-              "firstDefect": "DATUM-49: DATUM-49: U9-U9 kosong tanpa simpul Panel penutup"
-            },
+            "aboveSize": null,
+            "above": null,
             "alsoPass": [],
-            "scannedTo": 12
+            "scannedTo": 60
           },
           {
             "width": "full",
             "widthMm": 166,
-            "limit": 8,
-            "renderLimit": 8,
-            "capped": false,
+            "limit": 60,
+            "renderLimit": 60,
+            "capped": true,
             "atLimit": {
               "result": "pass",
               "widthMm": 166,
-              "heightMm": 47.625,
+              "heightMm": 195.262,
               "defects": [],
               "notices": [
                 "P1-labels_verified"
               ]
             },
-            "aboveSize": 9,
-            "above": {
-              "result": "defect",
-              "widthMm": 166,
-              "heightMm": 47.625,
-              "defects": [
-                "DATUM-49"
-              ],
-              "notices": [
-                "P1-labels_verified"
-              ],
-              "firstDefect": "DATUM-49: DATUM-49: U9-U9 kosong tanpa simpul Panel penutup"
-            },
+            "aboveSize": null,
+            "above": null,
             "alsoPass": [],
-            "scannedTo": 12
+            "scannedTo": 60
           }
         ]
       },

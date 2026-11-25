@@ -9,7 +9,7 @@
  * - the axis on top (spec: labels above the axis line): axis line, tick marks, tick labels above it, the caption
  *   right-aligned under it (time zone, or unit and origin);
  * - the status line: dashed signal 0.35 mm across all lanes at `status_at`, its label "status <value>" at the top;
- *   it pauses behind an item label it would cross;
+ *   it breaks 0.8 mm clear of an item label it would cross, each run ending on a whole dash (F126-5);
  *
  * - interactions (spec 3.3.1: two points at the same time): the vertical line ink700 0.35 from marker to marker (rule
  *   7), its edge label beside the line at the first spot from the middle that touches no item label, lane rule or theme
@@ -69,11 +69,13 @@ function decorOf(s: StudioDiagramV1, place: Placement, t: TimelineGeometry): str
   const taken: Box[] = Object.values(labels).map(labelBox);
   if (t.status) {
     const st = t.status;
-    // the status line pauses behind every item label it would cross (0.3 mm clear), so no dash runs through a glyph
-    const gaps = taken.filter((b) => b[0] - 0.3 < st.x && st.x < b[2] + 0.3).map((b) => [b[1] - 0.3, b[3] + 0.3] as const);
+    // the status line breaks around every item label it would cross (F126-5, row 130i): LINE_CLEAR_MM clear of the
+    // text box, and a run that stops at a label ends on a whole dash, so no dash stub reaches into the label
+    const gaps = taken.filter((b) => b[0] - LINE_CLEAR_MM < st.x && st.x < b[2] + LINE_CLEAR_MM).map((b) => [b[1] - LINE_CLEAR_MM, b[3] + LINE_CLEAR_MM] as const);
     let y = st.top;
     for (const [g0, g1] of [...gaps].sort((a, b) => a[0] - b[0])) {
-      if (g0 > y) out.push(lineSvg(st.x, y, st.x, Math.min(g0, st.bottom), "signal", LINE_MM, DASH_PATTERNS.dashed));
+      const end = wholeDashEnd(y, Math.min(g0, st.bottom));
+      if (end > y) out.push(lineSvg(st.x, y, st.x, end, "signal", LINE_MM, DASH_PATTERNS.dashed));
       y = Math.max(y, g1);
     }
     if (y < st.bottom) out.push(lineSvg(st.x, y, st.x, st.bottom, "signal", LINE_MM, DASH_PATTERNS.dashed));
@@ -90,6 +92,18 @@ function decorOf(s: StudioDiagramV1, place: Placement, t: TimelineGeometry): str
 }
 
 const fontMm = (): number => pt2mm(role(LABEL_ROLE).size);
+
+/**
+ * The end of a dashed run from `y0` toward `y1` cut back to the end of its last whole dash (dash pattern restarts at
+ * `y0`). A run shorter than one dash keeps its length (a short stub is better than no line between two labels).
+ */
+function wholeDashEnd(y0: number, y1: number): number {
+  const [dash, gap] = (DASH_PATTERNS.dashed ?? "").split(",").map(Number);
+  const len = y1 - y0;
+  if (!(dash > 0) || len <= dash) return y1;
+  const n = Math.floor((len + gap) / (dash + gap) + 1e-9);
+  return y0 + n * (dash + gap) - gap;
+}
 
 /** The text box of a label (start x, baseline): ascent 1.0 em above, descent 0.3 em below. */
 function labelBox(l: Label): Box {

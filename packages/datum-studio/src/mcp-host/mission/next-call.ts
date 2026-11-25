@@ -188,7 +188,7 @@ const NEXT_BY_REASON: Record<string, string> = {
   "APPROVAL_NEEDS_USER_DECISION:stale-decision": "the decision is older than the current draft (the mission was reopened or re-planned since): ask the person again",
   // 1.3.8 row 117 (RC-12, row 80b approve-guard.ts): the backfill mission named by a yes in backfill.json.
   "APPROVAL_NEEDS_USER_DECISION:backfill":
-    "this is the data migration (backfill) mission: only the person approves it, on the mission card in Mission Control; self-approval is closed for it, also in autonomous mode",
+    "this is the data migration (backfill) mission: only the person approves it, on the mission card in Mission Control: wait for their answer there",
   // 1.3.8 row 117 (spec MC 2.6, mission-store.ts handover refusal): a handover request is answered on the card only.
   "SESSION_NOT_ATTESTED:mission-handover":
     "a mission handover is answered by the person in Mission Control (the card or the panel), never from chat or by an agent: wait for their answer; the holder may withdraw its own request",
@@ -251,9 +251,13 @@ export function nextCall(code: string, tool?: string, details?: Record<string, u
   const reason = details?.[field]
   const clause = typeof reason === "string" ? NEXT_BY_REASON[`${code}:${reason}`] : undefined
   const withoutDocument = details?.row !== undefined && typeof details.documentId !== "string" ? NEXT_WITHOUT_DOCUMENT[code] : undefined
+  if (clause !== undefined && REASON_ONLY.has(`${code}:${reason}`)) return `rincian.${field} ${reason}: ${clause} (skill: ${MISSION_SKILL})`
   const hint = (tool !== undefined ? NEXT_BY_TOOL[`${tool}:${code}`] : undefined) ?? withoutDocument ?? NEXT[code] ?? FALLBACK
   return `${clause !== undefined ? `rincian.${field} ${reason}: ${clause}; ` : ""}${hint} (skill: ${MISSION_SKILL})`
 }
+
+/** 1.3.8 row 130e (walkthrough F1, C43): reasons whose clause is the whole hint, because the code's hint offers the autonomous path they close. */
+const REASON_ONLY: ReadonlySet<string> = new Set(["APPROVAL_NEEDS_USER_DECISION:backfill"])
 
 /** 1.3.7 row 68: the reason keys that have a clause (for the error-code test). */
 /** @internal test seam */

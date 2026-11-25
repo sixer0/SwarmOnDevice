@@ -1,5 +1,5 @@
 /**
- * Swarm 1.3.8 row 54a stub, filled by row 68 (F11-B 3.1.3 rules 2-7, Corpus Gambar 9.1, M603 DC-01..03): the rack
+ * Swarm 1.3.8 (F11-B 3.1.3 rules 2-7, Corpus Gambar 9.1, M603 DC-01..03): the rack
  * ELEVATION render. Everything is drawn from `layout.rack` (row 67, layout-c/rack.ts) at true scale; a legacy rack (no
  * `units`, no `layout.rack`) gets nothing from this module, so its bytes stay those of b14aa8750a (clean-svg manifest).
  *

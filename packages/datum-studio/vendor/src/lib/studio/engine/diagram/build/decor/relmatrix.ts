@@ -1,5 +1,5 @@
 /**
- * Swarm 1.3.8 row 54a stub, filled by row 69b (F11-B 3.2.2 rules 2 and 4-7, Corpus Gambar 21.7): the `relmatrix`
+ * Swarm 1.3.8 (F11-B 3.2.2 rules 2 and 4-7, Corpus Gambar 21.7): the `relmatrix`
  * render. Everything is drawn from `layout.matrix` (row 69a), never from the snapped node boxes (lattice anchors).
  *
  * - `decorSvg` (under the nodes): zebra rows in the label column, the diagonal (ink100, no value), cell fills by value
@@ -76,6 +76,10 @@ const FILL_TOKEN = ["", "ink200", "ink400", "ink700"] as const;
 const MARK_TOKEN = "ink700";
 /** Baseline below the vertical centre of a text line: (ascent - descent) / 2 of the Plex em box (lint, textfit). */
 const BASELINE_EM = (1.025 - 0.275) / 2;
+/** Digit height of IBM Plex Mono (figures are cap height, 698/1000), for the half-mark value slot (F126-4). */
+const DIGIT_CAP_EM = 0.698;
+/** Clearance of a half-mark value from the cell's top and right edges (F126-4). */
+const HALF_PAD_MM = 0.3;
 
 const n2 = (v: number): string => pyNum(v, 2);
 
@@ -104,6 +108,18 @@ function markSvg(c: Cell, cw: number): string {
     default:
       return "";
   }
+}
+
+/**
+ * Value anchor (text end, baseline) for a cell with a `half` mark (F126-4): the digit box ends `HALF_PAD_MM` from the
+ * cell's right edge and its digit top is `HALF_PAD_MM` under the cell's top edge. The box clears the triangle when its
+ * lower-left corner lies above the diagonal, i.e. `w + cap + 2 x pad <= cw` (true for two digits from 4.2 mm cells;
+ * smaller cells keep the corner placement, the closest the cell allows).
+ */
+function halfValueAt(c: Pick<Cell, "x" | "y">, cw: number, text: string, vMm: number): { x: number; y: number; clear: boolean } {
+  const w = measure(text, VALUE_PT, "data");
+  const cap = DIGIT_CAP_EM * vMm;
+  return { x: c.x + cw - HALF_PAD_MM, y: c.y + HALF_PAD_MM + cap, clear: w + cap + 2 * HALF_PAD_MM <= cw + 1e-9 };
 }
 
 /**
@@ -168,14 +184,16 @@ function decorSvg(m: Matrix): string[] {
   const vMm = pt2mm(VALUE_PT);
   for (const c of m.cells) {
     if (c.value === undefined) continue;
-    out.push(
-      svgText(c.x + cw / 2, c.y + cw / 2 + BASELINE_EM * vMm, String(c.value), {
-        role: "table_numerals",
-        sizePt: VALUE_PT,
-        colourToken: darkUnder(c) ? "paper" : "ink900",
-        anchor: "middle",
-      }),
-    );
+    const text = String(c.value);
+    const opts = { role: "table_numerals", sizePt: VALUE_PT, colourToken: darkUnder(c) ? "paper" : "ink900" } as const;
+    if (c.mark === "half") {
+      // F126-4 (row 130i): the half mark fills the lower-left triangle, so the value sits in the free upper-right
+      // corner, right-aligned and hung from the top (paper colour only over a dark value fill).
+      const at = halfValueAt(c, cw, text, vMm);
+      out.push(svgText(at.x, at.y, text, { ...opts, anchor: "end" }).replace("<text ", `<text data-half-value="${at.clear ? "clear" : "corner"}" `));
+      continue;
+    }
+    out.push(svgText(c.x + cw / 2, c.y + cw / 2 + BASELINE_EM * vMm, text, { ...opts, anchor: "middle" }));
   }
   return out;
 }

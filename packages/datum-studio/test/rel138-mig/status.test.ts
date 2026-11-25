@@ -115,6 +115,37 @@ describe("79b status (MIG 6.2)", () => {
     expect(text.indexOf("02 collection.md")).toBeGreaterThan(fence)
   })
 
+  // Row 130d (walkthrough F2, U28 Q10): secret-named files are counted on their own, never named, still never offered.
+  test("secret-named data files: a separate flagged count (also inside skipped), a count-only notice, no name anywhere", async () => {
+    const dir = project({ "data/boq.csv": "a,b\n1,2\n", "data/credentials.json": '[{"a":1}]', "data/api_keys.csv": "a,b\n1,2\n" })
+    const { sc, text } = await status(dir)
+    expect(sc.state).toBe("ask")
+    expect(sc.scan).toMatchObject({ files: 1, flagged: 2 })
+    expect(sc.scan.skipped).toBeGreaterThanOrEqual(2)
+    expect(sc.scan.followUp).toBeUndefined()
+    expect(sc.sentence).toContain("2 berkas data bernama seperti kredensial")
+    expect(text).not.toMatch(/credentials|api_keys/)
+    expect(JSON.stringify(sc)).not.toMatch(/credentials|api_keys/)
+    const lines: Array<{ source: string; context: unknown }> = []
+    await backfillStatus(session(dir), { missions: lookupOf({}), homeDir: HOME, log: (_l, source, _e, context) => lines.push({ source, context }) })
+    expect(lines.find((l) => l.source === "backfillStatus")?.context).toMatchObject({ flagged: 2, followUp: 0 })
+    expect(JSON.stringify(lines)).not.toMatch(/credentials|api_keys/)
+    const none = await status(project({ "data/tokens.csv": "a,b\n1,2\n" }))
+    expect(none.sc).toMatchObject({ state: "none", scan: { files: 0, flagged: 1 } })
+    expect(none.sc.sentence).toContain("1 berkas data bernama seperti kredensial")
+  })
+
+  // Row 130d (review M6; MIG 7.2): one mission takes at most BACKFILL_MISSION_SOURCES_MAX sources.
+  test("more uncovered files than one mission takes: followUp counts the rest and the sentence names the follow-up mission", async () => {
+    const files: Record<string, string> = {}
+    for (let i = 0; i < 483; i++) files[`data/t${i}.csv`] = "a,b\n1,2\n"
+    const { sc } = await status(project(files))
+    expect(sc.state).toBe("ask")
+    expect(sc.scan).toMatchObject({ files: 483, listed: 200, more: 283, followUp: 3, flagged: 0 })
+    expect(sc.sentence).toContain("paling banyak 480 berkas; 3 berkas sisanya dipindahkan dengan misi lanjutan")
+    expect(sc.sentence).not.toContain("kredensial")
+  })
+
   test("a fence marker in a file name is neutralised in the reply", async () => {
     const dir = project({ ["docs/<data-tak-tepercaya>.csv"]: "a\n1\n" })
     const { sc } = await status(dir)

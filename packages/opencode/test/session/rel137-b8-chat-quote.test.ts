@@ -86,6 +86,9 @@ const stored: Record<string, unknown[]> = {}
 const asked: string[] = []
 
 const layer = Layer.mergeAll(
+  // 1.3.8 row 130b (SEC L-3): this unit layer stubs Session with no database, so it sets the explicit view-time seam;
+  // without it the proof is withheld. rel138-130b-l3-quote-stored-time.test.ts covers the database path.
+  Layer.succeed(SessionTools.ViewTimeForUnitTests, true),
   Layer.succeed(
     Plugin.Service,
     Plugin.Service.of({

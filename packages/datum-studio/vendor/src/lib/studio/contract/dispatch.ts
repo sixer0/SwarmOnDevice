@@ -80,7 +80,6 @@ export const DIAGRAM_LAYOUTS: Readonly<Record<DiagramFamily, LayoutFn>> = lazyMa
   sld: layoutSld,
   rack: layoutRack,
   graph: layoutGraph,
-  // Swarm 1.3.8 row 54a (F11): stubs refusing DIAGRAM_FAMILY_NOT_BUILT until rows 65b, 69-72 land.
   gatetree: layoutGateTree,
   relmatrix: layoutRelMatrix,
   timeline: layoutTimeline,
