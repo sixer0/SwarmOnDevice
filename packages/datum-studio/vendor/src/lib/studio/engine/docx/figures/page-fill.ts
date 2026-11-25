@@ -4,7 +4,7 @@
  * A page that ends early because the next page opens with a tall figure (whose keep chain caption -> picture -> KUNCI
  * -> SUMBER, `keepFigureChain`, cannot split) is reported with the notice `PAGE_NEAR_EMPTY` when its fill is below
  * `PAGE_FILL_MIN` of the text block. The notice names the figure and gives advice; it is a notice, never a refusal,
- * and nothing here moves content: the automatic reflow is deferred to 1.3.8 (U7).
+ * and nothing here moves content: the automatic reflow is 1.3.8 (U7; row 77b, `PAGE_REFLOWED` below).
  *
  * Page geometry is input, not computed here: the DOCX engine has no layout. Row 43b: the pages are measured from the
  * printed PDF and the same job's HTML (services/render/pdf-page-fill.ts `pdfPageFills`); the render path calls
@@ -67,5 +67,50 @@ export function pageNearEmptyNotices(pages: readonly PageFill[], lang: WrapperLa
 export function logPageNearEmpty(ctx: Pick<RenderContext, "log" | "fixedDate">, notices: readonly PageNearEmptyNotice[]): void {
   for (const n of notices) {
     ctx.log({ level: "warn", message: `${FIGURES_MODULE}: ${n.message}`, code: PAGE_NEAR_EMPTY, address: n.address, at: ctx.fixedDate });
+  }
+}
+
+/**
+ * Swarm 1.3.8 row 77b (H138-07, U7 OQ-2; spec DIAG 5.2, register N-41): the notice for a figure the render moved
+ * forward past k body paragraphs to fill a near-empty page (services/render/page-reflow.ts plans the move;
+ * services/render/pure/render.ts reprints and keeps the move only when the new print passes). A notice, never a refusal;
+ * the stored Studio document is unchanged.
+ * @internal test seam
+ */
+export const PAGE_REFLOWED = "PAGE_REFLOWED" as const;
+
+/** One kept move: the page now before the figure, its new fill, the figure and how many paragraphs it moved past. */
+export interface PageReflowedMove {
+  page: number;
+  fill: number;
+  figure: string;
+  address?: string;
+  k: number;
+}
+
+interface PageReflowedNotice extends PageReflowedMove {
+  code: typeof PAGE_REFLOWED;
+  severity: "notice";
+  message: string;
+}
+
+/** `docx`: the render also produced DOCX (re-assembled in the same order; Word may still paginate differently). */
+export function pageReflowedNotices(moves: readonly PageReflowedMove[], lang: WrapperLang = "ID", docx = false): PageReflowedNotice[] {
+  return moves.map((m) => {
+    const pct = Math.round(m.fill * 100);
+    const message =
+      lang === "ID"
+        ? `halaman ${m.page}: ${m.figure} dipindah setelah ${m.k} paragraf agar halaman terisi ${pct}%; urutan di dokumen Studio tidak berubah` +
+          (docx ? "; DOCX memakai urutan yang sama, halaman Word dapat berbeda" : "")
+        : `page ${m.page}: ${m.figure} moved after ${m.k} paragraph(s) so the page is ${pct}% full; the order in the Studio document is unchanged` +
+          (docx ? "; the DOCX uses the same order, Word may paginate differently" : "");
+    return { code: PAGE_REFLOWED, severity: "notice" as const, ...m, message };
+  });
+}
+
+/** Writes the PAGE_REFLOWED notices to the render log at `warn`, as `logPageNearEmpty` does. */
+export function logPageReflowed(ctx: Pick<RenderContext, "log" | "fixedDate">, notices: readonly PageReflowedNotice[]): void {
+  for (const n of notices) {
+    ctx.log({ level: "warn", message: `${FIGURES_MODULE}: ${n.message}`, code: PAGE_REFLOWED, address: n.address, at: ctx.fixedDate });
   }
 }

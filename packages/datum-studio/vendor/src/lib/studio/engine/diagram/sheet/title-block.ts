@@ -30,6 +30,7 @@ import { PARAMS_COLOR_TYPE } from "../../../params/color-type";
 import { PARAMS_FIGURE } from "../../../params/figure";
 import { DiagramDefect } from "../core/defect";
 import { measure } from "../../chart/core/textfit";
+import { datumDate } from "../../docx/package/header-footer";
 import { pyFixed } from "../core/pyfmt";
 import { FACES, INTERIOR } from "../core/tokens";
 import { xmlEscapeText } from "../core/xml";
@@ -41,7 +42,10 @@ export const SHEET_FIELD_MISSING = "SHEET_FIELD_MISSING" as const;
 /** @internal test seam */
 export const TITLE_JUDUL_MAX = 25;
 
-/** The eight title-block fields of the contract (`DiagramFramedSheetTitleBlock`). */
+/**
+ * The title-block fields of the contract (`DiagramFramedSheetTitleBlock`): the eight P10-12 fields, then the three
+ * Tabel 7.3 fields added in 1.3.8 row 107 (H138-15, DIAG 3.3, N-37..N-39), appended so the order of the eight holds.
+ */
 type TitleFieldKey = keyof DiagramFramedSheetTitleBlock;
 /** @internal test seam */
 export const TITLE_FIELD_KEYS: readonly TitleFieldKey[] = Object.freeze([
@@ -53,7 +57,19 @@ export const TITLE_FIELD_KEYS: readonly TitleFieldKey[] = Object.freeze([
   "pembuat",
   "pemeriksa",
   "klasifikasi",
+  "penyetuju",
+  "status",
+  "induk",
 ]);
+
+/**
+ * 1.3.8 row 107 (DIAG 3.3 rules 2-3): the three keys added after the catalogue list. The catalogue default of
+ * `sheet.titleBlock.fields` is not extended (it is folded into every template's paramsSha256), so the block prints
+ * these rows after the listed ones, in this order, always (blank value cell when missing; C23); a template that lists
+ * one prints it in its list position instead. A missing one stays `notice` at every tier (D-4: penyetuju and status
+ * have no document source, so `fail` would block every TERBIT sheet).
+ */
+const TITLE_FIELD_ADDED: readonly TitleFieldKey[] = Object.freeze(["penyetuju", "status", "induk"]);
 
 /**
  * Printed label of each field in the title block (OQ-6: "JUDUL", a noun phrase, not "judul satu kalimat"). The names
@@ -69,6 +85,9 @@ export const TITLE_FIELD_LABEL: Readonly<Record<TitleFieldKey, string>> = Object
   pembuat: "PEMBUAT",
   pemeriksa: "PEMERIKSA",
   klasifikasi: "KLASIFIKASI",
+  penyetuju: "PENYETUJU",
+  status: "STATUS",
+  induk: "DOKUMEN INDUK",
 });
 
 /** Document metadata used when the spec leaves a field out (never a source of invented text). */
@@ -84,6 +103,8 @@ export interface TitleBlockMeta {
   classification?: string;
   /** Sheet of the set, e.g. "1/6". */
   sheet?: string;
+  /** Document number (DocMeta `docNumber`): fallback for `induk` (1.3.8 row 107, N-40). */
+  parentNumber?: string;
 }
 
 const META_FALLBACK: Partial<Record<TitleFieldKey, keyof TitleBlockMeta>> = {
@@ -91,7 +112,23 @@ const META_FALLBACK: Partial<Record<TitleFieldKey, keyof TitleBlockMeta>> = {
   revisi: "revision",
   tanggal: "date",
   klasifikasi: "classification",
+  induk: "parentNumber",
 };
+
+/**
+ * 1.3.8 row 106 (H138-15): `tanggal` prints in the Tabel 7.3 form `DD-<bulan Romawi>-YYYY` (Bab 07 l.109) through
+ * `datumDate`. Only a real calendar date `YYYY-MM-DD` is converted; any other text (an author's "14-XI-2026", or an
+ * impossible "2026-02-30") prints as given, never guessed. Up to 12 characters ("30-VIII-2026"), so the 10-character
+ * cap of Tabel 7.3 is not enforced (spec DIAG 3.1).
+ */
+function sheetDate(v: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return v;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+  return days !== undefined && d >= 1 && d <= days ? datumDate(v) : v;
+}
 
 type StripField = TitleFieldKey | "owner" | "sheet";
 /**
@@ -223,9 +260,10 @@ export function buildTitleBlock(sheet: Pick<SheetFrame, "size" | "frame">, input
   // Resolve every value once: spec, then document metadata, else missing.
   const resolved = new Map<StripField, { value: string; source: TitleBlockCell["source"] }>();
   for (const k of TITLE_FIELD_KEYS) {
-    const specValue = clean(tb[k]);
+    const form = k === "tanggal" ? sheetDate : (v: string) => v;
+    const specValue = form(clean(tb[k]));
     const metaKey = META_FALLBACK[k];
-    const fromMeta = metaKey ? clean(meta[metaKey]) : "";
+    const fromMeta = metaKey ? form(clean(meta[metaKey])) : "";
     resolved.set(
       k,
       specValue
@@ -337,7 +375,8 @@ export function buildTitleBlock(sheet: Pick<SheetFrame, "size" | "frame">, input
   const rows: { field: string; label: string; value: string; source: TitleBlockCell["source"] }[] = [
     { field: "kertas", label: "KERTAS", value: `${size} lanskap`, source: "derived" },
   ];
-  for (const key of keys) {
+  // Row 107 (C23): the listed fields, then every added key the list does not name, blank when missing.
+  for (const key of [...keys, ...TITLE_FIELD_ADDED.filter((key) => !keys.includes(key))]) {
     const r = resolved.get(key)!;
     rows.push({ field: key, label: TITLE_FIELD_LABEL[key], value: r.value, source: r.source });
   }
@@ -388,7 +427,7 @@ export function buildTitleBlock(sheet: Pick<SheetFrame, "size" | "frame">, input
     const contractField = (TITLE_FIELD_KEYS as readonly string[]).includes(c.field);
     notices.push({
       code: SHEET_FIELD_MISSING,
-      level: contractField && strictTier ? "fail" : "notice",
+      level: contractField && strictTier && !TITLE_FIELD_ADDED.includes(c.field as TitleFieldKey) ? "fail" : "notice",
       field: c.field,
       pointer: contractField ? `/sheet/titleBlock/${c.field}` : "/sheet",
       message: contractField

@@ -118,7 +118,7 @@ describe("row 97 DATUM-41 silent cases", () => {
 })
 
 describe("row 97 registry: DATUM-41 is a notice", () => {
-  test("group A, limit 'lapor', blocksIngest false, default enforcement report; DATUM-41 is the last A row", () => {
+  test("group A, limit 'lapor', blocksIngest false, default enforcement report; DATUM-41 is the last 1.3.7 A row", () => {
     const def = getLintDef("DATUM-41")!
     expect(def).toBeDefined()
     expect(def.group).toBe("A")
@@ -127,6 +127,6 @@ describe("row 97 registry: DATUM-41 is a notice", () => {
     expect(def.ruleRef).toBe("GD-02-01")
     expect(defaultEnforcement(def)).toBe("report")
     const a = LINT_REGISTRY.filter((d) => d.group === "A")
-    expect(a[a.length - 1]!.id).toBe("DATUM-41")
+    expect(a[a.length - 1]!.id).toBe("DATUM-49") // 1.3.8 row 54c: + DATUM-42..49 (F11 kind codes), the last A row moves 41 -> 49
   })
 })

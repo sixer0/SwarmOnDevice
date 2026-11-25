@@ -31,8 +31,11 @@
  * the same calls either way, so the guard checks R4, R5 before R3: the refused set is identical, and a controller gets
  * the reason that names the fix (only the person's answer approves).
  */
+import { closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, readSync } from "node:fs"
+import path from "node:path"
 import { StoreError } from "../errors.ts"
-import type { MissionReader } from "./mission-store.ts"
+// nativeProjectDir is a hoisted function of mission-store.ts, called only at approve time, so the import cycle is safe.
+import { nativeProjectDir, type MissionReader } from "./mission-store.ts"
 import { APPROVAL_EXCLUDED_MARKS, APPROVE_OPTION_RE } from "./plan-rules.ts"
 import type { MissionDecision, MissionWriteOptions } from "./types.ts"
 
@@ -47,7 +50,7 @@ export { APPROVAL_EXCLUDED_MARKS, APPROVE_OPTION_RE }
 const CLAIM_REQUEST_RE = /\bD-[0-9]{1,5}\b/
 
 /** RC-1 `reason` values this guard adds to APPROVAL_NEEDS_USER_DECISION. */
-type ApprovalNeedsUserReason = "person-asked" | "unattested" | "extension" | "stale-decision"
+type ApprovalNeedsUserReason = "person-asked" | "unattested" | "extension" | "stale-decision" | "backfill"
 /** RC-1 R2b `reason` on APPROVAL_ANSWER_NOT_APPROVE. */
 const NOT_AN_APPROVAL_REQUEST = "not-an-approval-request"
 
@@ -95,6 +98,71 @@ export function isApprovalRequestContext(context: string | null | undefined): bo
     if (context.startsWith(mark) || context === mark.trimEnd()) return false
   }
   return true
+}
+
+/**
+ * 1.3.8 row 80b (RC-12; MIG 5.2, 12.1): the row 80 record, project-relative, and its byte cap. Copies of
+ * backfill-record.ts BACKFILL_RECORD_REL / BACKFILL_RECORD_MAX_BYTES, pinned equal by test/rel138-mig/approve-guard-backfill:
+ * a static import of backfill-record.ts closes the cycle data-evidence -> data-path -> mission-store -> approve-guard ->
+ * backfill-record -> data-evidence (TDZ on ProjectDataEvidence). @internal test seam
+ */
+export const BACKFILL_GUARD_RECORD_REL = "docs/00_register/backfill.json"
+/** @internal test seam */
+export const BACKFILL_GUARD_RECORD_MAX_BYTES = 1_048_576
+
+/**
+ * The record text when it is a regular file reached without a link at any segment and within the cap; otherwise null.
+ * Read-only, bounded, inode-matched after O_NOFOLLOW (the same stance as row 80's reader).
+ */
+function readBackfillRecordText(projectDir: string): string | null {
+  const parts = BACKFILL_GUARD_RECORD_REL.split("/")
+  let last: ReturnType<typeof lstatSync> | undefined
+  for (let i = 0; i < parts.length; i++) {
+    const st = lstatSync(path.join(projectDir, ...parts.slice(0, i + 1)), { throwIfNoEntry: false })
+    if (!st || st.isSymbolicLink() || (i < parts.length - 1 ? !st.isDirectory() : !st.isFile())) return null
+    last = st
+  }
+  if (!last || last.size > BACKFILL_GUARD_RECORD_MAX_BYTES) return null
+  const fd = openSync(path.join(projectDir, BACKFILL_GUARD_RECORD_REL), fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0))
+  try {
+    const st = fstatSync(fd)
+    if (!st.isFile() || st.ino !== last.ino || st.dev !== last.dev) return null
+    const buf = Buffer.alloc(BACKFILL_GUARD_RECORD_MAX_BYTES + 1)
+    let got = 0
+    for (;;) {
+      const n = readSync(fd, buf, got, buf.length - got, null)
+      if (n <= 0) break
+      got += n
+      if (got > BACKFILL_GUARD_RECORD_MAX_BYTES) return null
+    }
+    return buf.subarray(0, got).toString("utf8")
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/**
+ * 1.3.8 row 80b (RC-12; MIG 5.2, 12.1): true when the backfill record of the mission's own project folder names this
+ * mission in a `yes`, as the current answer or in its history (a later `no` does not lift it). The record is read from
+ * the folder stored on the mission, never from a caller value, so a record of another folder never matches. The check
+ * only refuses more, so it reads just `answer`, `mission` and `history[]` (row 80's full shape check would only make it
+ * refuse less); an absent, unreadable or non-JSON record, or a mission without a folder, names nothing.
+ */
+function isBackfillMission(q: MissionReader, mission: string): boolean {
+  const dir = q.get<{ project_dir: string | null }>("SELECT project_dir FROM mission WHERE id = ?", [mission])?.project_dir
+  if (typeof dir !== "string" || dir === "") return false
+  let raw: unknown
+  try {
+    const text = readBackfillRecordText(nativeProjectDir(dir))
+    if (text === null) return false
+    raw = JSON.parse(text)
+  } catch {
+    return false
+  }
+  const names = (e: unknown): boolean => e !== null && typeof e === "object" && (e as Record<string, unknown>).answer === "yes" && (e as Record<string, unknown>).mission === mission
+  if (names(raw)) return true
+  const history = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>).history : undefined
+  return Array.isArray(history) && history.some(names)
 }
 
 /** RC-1 `E`: seq of the newest `status` event to draft of this mission, or null when it was never reopened. */
@@ -188,6 +256,9 @@ export function approvalRefusal(q: MissionReader, mission: string, decision: str
 
   const approvals = facts.filter((r) => r.approval)
   if (d.by === "controller") {
+    // 1.3.8 row 80b (RC-12, U28 Q4): the backfill mission is approved by the person on the card only, also in
+    // autonomous mode. Checked first so the reason names the cause even after the person was asked.
+    if (isBackfillMission(q, mission)) return needsUser("backfill", "the data migration (backfill) mission is approved only by the person on the mission card")
     // R4: the person was asked in this draft period; self-approval is closed.
     if (approvals.length > 0) return needsUser("person-asked", "the person was already asked; only their answer approves", { requests: approvals.map((r) => r.request) })
     // R5: an extension draft (open mission_extension) needs the person's approval.

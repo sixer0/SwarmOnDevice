@@ -198,3 +198,6 @@ export const BACKFILL_LIST_MAX = 200
  */
 export const BACKFILL_SECRET_NAME_RE =
   /(?:^|[^a-z0-9])(?:passwords?|passwd|pwd|passphrases?|secrets?|credentials?|creds|tokens?|keys?|apikeys?|api[-_ ]keys?|private[-_ ]?keys?|service[-_ ]?accounts?|id_rsa|id_ed25519|keystore|keychain)(?:[^a-z0-9]|$)/
+
+/** The mission id pattern: one definition; mcp-host/mission/schemas.ts re-exports it (pinned equal to tool-table.ts by test N8-348). */
+export const MISSION_ID_PATTERN = "^\\d{4}-\\d{2}-\\d{2}[_-][a-z0-9][a-z0-9_-]{0,80}$"

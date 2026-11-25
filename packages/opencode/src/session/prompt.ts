@@ -1458,7 +1458,7 @@ const layer = Layer.effect(
           // one-line prefix (SD-1) and get no block.
           const newestUser = msgs.findLast((item) => item.info.id === lastUser.id)
           if (newestUser && !OfficeProfile.isOfficeSession(session) && !TurnFacts.has(newestUser)) {
-            const [routing, tools, mcpText, openRequests, revAsk] = yield* Effect.all(
+            const [routing, tools, mcpText, openRequests, revAsk, backfill] = yield* Effect.all(
               [
                 routingNow(agent),
                 sys.installed(),
@@ -1500,6 +1500,19 @@ const layer = Layer.effect(
                           ),
                       })
                     }),
+                // 1.3.8 row 82 (H138-09, U23): the session-start historical-data check, a Volatile key (written once,
+                // again only on change). Root sessions only; one quick status call (BACKFILL_FACT_TIMEOUT_MS).
+                session.parentID
+                  ? Effect.succeed(undefined)
+                  : MissionFacts.backfillFact({
+                      sessionID: session.id,
+                      seen: TurnFacts.seen(msgs).backfill,
+                      call: (name, args, meta, timeoutMs) =>
+                        MissionFacts.studioCall(name, args, meta, timeoutMs).pipe(
+                          Effect.provideService(MCP.Service, mcp),
+                          Effect.provideService(Config.Service, config),
+                        ),
+                    }),
               ],
               { concurrency: "unbounded" },
             )
@@ -1508,7 +1521,7 @@ const layer = Layer.effect(
             const facts = TurnFacts.render({
               seen: TurnFacts.seen(msgs),
               // Row 35 (C1a): the session directory, the same value memory uses below.
-              now: { date: new Date().toDateString(), folder: session.directory, routing, tools, mcp: mcpText },
+              now: { date: new Date().toDateString(), folder: session.directory, routing, tools, mcp: mcpText, backfill },
               line: TurnFacts.contextLine(
                 TurnFacts.context({
                   cfg: yield* config.get(),

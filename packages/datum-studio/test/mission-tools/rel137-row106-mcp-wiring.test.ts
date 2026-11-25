@@ -20,6 +20,7 @@ import { chatQuoteSha256 } from "../../src/store/mission/decision-sync.ts"
 import { missionTools } from "../../src/mcp-host/mission/mission-tools.ts"
 import { MISSION_TOOL_SCHEMAS } from "../../src/mcp-host/mission/schemas.ts"
 import { sessionForCall, USER_QUOTE_META, type HostToolSession } from "../../src/mcp-host/tool-table.ts"
+import { provenSession } from "../_rel138-caller-proof.ts"
 import { seedDocument } from "../mc5-row-close-gate/_seed.ts"
 
 const RUN = mkdtempSync(path.join(realpathSync(tmpdir()), "rel137-row106-"))
@@ -44,7 +45,8 @@ const tx = <T>(fn: (t: StoreTx) => T): Promise<T> => store.transaction(async (t)
 const ROOT_REF = "ses_0123456789abRow106Root0001"
 /** The Swarm root that ran the mission (linked through `sessions` at create); its file root holds the project. */
 const BASE: HostToolSession = { sessionId: "mcp-106-root", agentId: "swarm", fileRoot: PROJECT, callerSession: ROOT_REF }
-const swarm = (meta: S = {}, base: HostToolSession = BASE) => sessionForCall(base, { "studio/autonomous": true, ...meta })
+// 1.3.8 row 90 (R-16): userQuote and the autonomous mark are read only on a proven call; Swarm's calls are signed here.
+const swarm = (meta: S = {}, base: HostToolSession = BASE) => provenSession(base, { "studio/autonomous": true, ...meta })
 /** Mission Control in the Swarm app (attested). */
 const MC: HostToolSession = { sessionId: "mcp-106-mc", agentId: "mission-control", fileRoot: PROJECT, attested: true }
 const quoteMeta = (messageID: string, time: number, quote: string) => ({ [USER_QUOTE_META]: { messageID, time, sha256: chatQuoteSha256(quote) } })

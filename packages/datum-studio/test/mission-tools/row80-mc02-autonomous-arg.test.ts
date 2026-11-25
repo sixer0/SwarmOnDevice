@@ -26,7 +26,8 @@ const M = store.missions
 
 type S = Record<string, any>
 const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
-const AUTO_SESSION = { sessionId: "mcp-80", agentId: "swarm", fileRoot: "/private/tmp/claude-501/row80", autonomousMode: true }
+// 1.3.8 row 90 (R-16): the autonomous mark is honoured only on a call proven with the caller key (callerProven).
+const AUTO_SESSION = { sessionId: "mcp-80", agentId: "swarm", fileRoot: "/private/tmp/claude-501/row80", autonomousMode: true, callerProven: true }
 const OFF_SESSION = { sessionId: "mcp-80-off", agentId: "swarm", fileRoot: "/private/tmp/claude-501/row80" }
 const decision = (id: string) => ({ id, by: "controller", date: "2026-11-12", text: "blueprint self-approved" })
 

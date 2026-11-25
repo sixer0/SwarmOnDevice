@@ -194,15 +194,8 @@ export interface DiagramFramedSheetTitleBlock {
   pembuat?: string;
   pemeriksa?: string;
   klasifikasi?: string;
-}
-
-/**
- * Swarm 1.3.8 row 54b (DIAG 3.3 rule 1, N-37..N-39, K-31): the three title-block keys added in 1.3.8, schema-appended
- * at the end of `titleBlock.properties`. Kept beside DiagramFramedSheetTitleBlock until row 107 adds their labels:
- * title-block.ts types TITLE_FIELD_LABEL as `Record<keyof DiagramFramedSheetTitleBlock, string>`, so adding them to
- * that interface before the labels exist breaks the build. Row 107 folds them in (file_requests.md).
- */
-interface DiagramFramedSheetTitleBlockAdded {
+  // Swarm 1.3.8 rows 54b and 107 (DIAG 3.3 rule 1, N-37..N-39, K-31): the three Tabel 7.3 keys added in 1.3.8,
+  // schema-appended at the end of `titleBlock.properties`; always printed, blank when missing (title-block.ts TITLE_FIELD_ADDED, C23).
   /** Approver (PENYETUJU). */
   penyetuju?: string;
   /** Document status, e.g. "IFC · A1" (STATUS). */
@@ -223,7 +216,7 @@ export interface DiagramFramedSheetRegister {
 /** Swarm 1.3.7 row 31 (SF 11, F9): framed A3/A1 sheet, standalone export only (ignored in a document render). */
 export interface DiagramFramedSheet {
   size: "A3" | "A1";
-  titleBlock?: DiagramFramedSheetTitleBlock & DiagramFramedSheetTitleBlockAdded;
+  titleBlock?: DiagramFramedSheetTitleBlock;
   register?: DiagramFramedSheetRegister;
 }
 

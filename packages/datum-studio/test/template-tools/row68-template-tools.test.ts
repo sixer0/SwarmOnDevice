@@ -176,7 +176,8 @@ describe("row 68: tool list (row 63 as amended by row 79)", () => {
     // 1.3.5 CS-7c: studio_text_check (documents toolset) is a host tool beside them.
     const HOST_1_3_5 = ["studio_text_check"]
     // 1.3.7 group G (G-9a, U12): project database host tools
-    const HOST_1_3_7_DATA = ["studio_data_open", "studio_data_import", "studio_data_concept", "studio_data_migrate", "studio_data_upsert", "studio_data_query", "studio_data_check"]
+    // 1.3.8 F5 (C37): studio_data_backfill (row 79b) joins the project database host tools.
+    const HOST_1_3_7_DATA = ["studio_data_open", "studio_data_import", "studio_data_concept", "studio_data_migrate", "studio_data_upsert", "studio_data_query", "studio_data_check", "studio_data_backfill"]
     expect(extra.filter((n) => !n.startsWith("studio_mission_") && n !== "studio_asset_put" && !HOST_1_3_3.includes(n) && !HOST_1_3_5.includes(n) && !HOST_1_3_7_DATA.includes(n))).toEqual(TEMPLATE_TOOLS)
     expect(extra.slice(0, 5)).toEqual(TEMPLATE_TOOLS)
     expect(ext.TEMPLATE_TOOL_NAMES).toEqual(TEMPLATE_TOOLS as never)

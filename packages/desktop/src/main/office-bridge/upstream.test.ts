@@ -260,7 +260,10 @@ describe("U-BR-09: upstream request build (allow-listed headers, query, body)", 
       { ...base, route: "P6", sessionID: SID, parts: [{ type: "text", text: "ctx" }, { type: "text", text: "ask" }] },
       config,
     )
-    expect(new TextDecoder().decode(p6?.init.body)).toBe('{"parts":[{"type":"text","text":"ctx"},{"type":"text","text":"ask"}]}')
+    // 1.3.8 R-08: part 0 of a two-part body carries the office-context app origin (SEC 5.1).
+    expect(new TextDecoder().decode(p6?.init.body)).toBe(
+      '{"parts":[{"type":"text","text":"ctx","metadata":{"swarmAppOrigin":"office-context"}},{"type":"text","text":"ask"}]}',
+    )
     for (const route of ["P1", "P3", "P4", "P5", "P7", "P8"]) {
       const admission = ADMISSIONS.find((item) => item.route === route)
       if (!admission) throw new Error(route)
@@ -734,5 +737,83 @@ describe("BK-B2 CS-2: desktop nonce on P9 only", () => {
     expect(buildUpstreamRequest(p9, config)!.init.headers["x-swarm-desktop-nonce"]).toBe(NONCE)
     for (const admission of ADMISSIONS)
       expect(buildUpstreamRequest(admission, config)!.init.headers).not.toHaveProperty("x-swarm-desktop-nonce")
+  })
+})
+
+describe("1.3.8 R-08/R-16: Office turns carry office-context on part one, never the typed mark", () => {
+  const NONCE = "N".repeat(21) + "_-" + "n".repeat(20)
+  const config = { serverUrl: SERVER, username: "opencode", password: PASSWORD, workspace: WORKSPACE, desktopNonce: NONCE }
+  const target = `/swarm/session/${SID}/prompt_async`
+  const bodyOf = (admission: ProxyAdmission) =>
+    JSON.parse(new TextDecoder().decode(buildUpstreamRequest(admission, config)!.init.body)) as {
+      parts: { type: string; text: string; metadata?: Record<string, unknown> }[]
+    }
+
+  test("rel138_r08_office_context_on_part_one_only", async () => {
+    const admission = await admitted(target, "POST", {}, {
+      parts: [
+        { type: "text", text: "<document>outline</document>" },
+        { type: "text", text: "summarise it" },
+      ],
+    })
+    const { parts } = bodyOf(admission)
+    expect(parts).toEqual([
+      { type: "text", text: "<document>outline</document>", metadata: { swarmAppOrigin: "office-context" } },
+      { type: "text", text: "summarise it" },
+    ])
+  })
+
+  test("a one-part Office turn gets no origin mark (spec: part 0 of a two-part body only)", async () => {
+    const admission = await admitted(target, "POST", {}, { parts: [{ type: "text", text: "hello" }] })
+    expect(bodyOf(admission).parts).toEqual([{ type: "text", text: "hello" }])
+  })
+
+  test("rel138_r16_office_p6_never_typed: no nonce on P6, no swarmPersonTyped on any part", async () => {
+    for (const parts of [
+      [{ type: "text", text: "only" }],
+      [
+        { type: "text", text: "ctx" },
+        { type: "text", text: "ask" },
+      ],
+    ]) {
+      const admission = await admitted(target, "POST", {}, { parts })
+      const request = buildUpstreamRequest(admission, config)!
+      expect(request.init.headers).not.toHaveProperty("x-swarm-desktop-nonce")
+      const raw = new TextDecoder().decode(request.init.body)
+      expect(raw).not.toContain("swarmPersonTyped")
+      expect(raw).not.toContain(NONCE)
+    }
+  })
+
+  test("a pane cannot send its own marks: parts with metadata are refused at admit", async () => {
+    for (const metadata of [{ swarmPersonTyped: true }, { swarmAppOrigin: "mc-answer" }, { swarmReplayOf: "msg_x" }]) {
+      const raw = new TextEncoder().encode(
+        JSON.stringify({ parts: [{ type: "text", text: "ctx", metadata }, { type: "text", text: "ask" }] }),
+      )
+      const admission = await admit(
+        {
+          method: "POST",
+          target,
+          headers: Object.entries({
+            host: `localhost:${PORT}`,
+            origin: `https://localhost:${PORT}`,
+            "x-swarm-office": "1",
+            "x-swarm-office-token": TOKEN,
+            "content-type": "application/json",
+            "content-length": String(raw.length),
+          }),
+          body: raw,
+        },
+        { port: PORT, verifyToken: (token) => (token === TOKEN ? "Word" : undefined) },
+      )
+      expect(admission.kind).not.toBe("proxy")
+    }
+  })
+
+  test("origin key and value equal the OC catalog constants (APP_ORIGIN_META, APP_ORIGINS)", async () => {
+    const catalog = await Bun.file(new URL("../../../../opencode/src/mcp/catalog.ts", import.meta.url)).text()
+    expect(catalog).toContain('export const APP_ORIGIN_META = "swarmAppOrigin"')
+    const origins = catalog.match(/export const APP_ORIGINS[^=]*=\s*\[([^\]]*)\]/)?.[1] ?? ""
+    expect(origins).toContain('"office-context"')
   })
 })

@@ -101,7 +101,8 @@ describe("IN-3: /init template", () => {
       // IN-5 (U21, C71): cap raised from 6144 to 6656 B for step 10 (the init-check subagent) and the Changed / Not done
       // reply form. The check's rules live in the agent prompt and in command/init-check.ts, not in the template.
       // 1.3.6 row 40b (U8, C24): the cap stays 6656 B; the 1.3.6 workflow text was paid for by compressing wording.
-      expect(Buffer.byteLength(TEMPLATE)).toBeLessThanOrEqual(6656)
+      // 6656 -> 7278 B: 1.3.8 row 57 (H138-01); 6656 + 366 measured + 256 = 7278. Measured 7013 B (base 6647).
+      expect(Buffer.byteLength(TEMPLATE)).toBeLessThanOrEqual(7278)
       expect(TEMPLATE.split("$ARGUMENTS").length).toBe(2)
       // The getter replaces the first ${path} only (command/index.ts), so the template holds exactly one.
       expect(TEMPLATE.split("${path}").length).toBe(2)

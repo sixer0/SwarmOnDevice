@@ -13,13 +13,22 @@
  * injected `parentOf` resolver, bounded by LEASE_PARENT_WALK_MAX and cycle-safe. `ParentMemo` is a bounded in-memory
  * resolver the host can feed from the `_meta` of each call it sees (row 100 / 135 decide whether to use it).
  *
- * Security (SEC 3.5, F-0): `callerParent` is an honest-client signal. A forged value can at most make `create` a
- * no-op reply, which is why a reuse result is plain data and nothing in this module writes. Stale (6 h, OQ-13) is
- * display only; other root sessions are not refused writes (OQ-14, a 1.3.8 candidate).
+ * Security (SEC 3.5, F-0): on `create`, `callerParent` is an honest-client signal. A forged value can at most make
+ * `create` a no-op reply, which is why a reuse result is plain data and nothing in this module writes; create never
+ * takes a mission over.
+ *
+ * 1.3.8 (OQ-14 closed, spec MC 2): a mission held by a Swarm root session refuses writes from any other root session
+ * and its subagents (`leaseOnWrite`, MISSION_HELD). Ownership on a write rests on the R-16 caller proof
+ * (`callerProven === true`): an unproven call, and every claude call, is refused `caller-unproven` on a Swarm-held
+ * mission. The holder hands over in two ways only: after MISSION_LEASE_STALE_MS (6 h) without activity the next proven
+ * root session that writes takes it, or the person answers `handover-accept` on the card (attested Mission Control).
+ * mission-store.ts (row 92b) runs the decision before every write and applies the link rule, the holder refresh and
+ * the handover events; this module still writes nothing.
  */
 import type { MissionReader } from "./mission-store.ts"
 import { MISSION_LEASE_STALE_MS } from "./plan-rules.ts"
-import type { MissionStatus, SessionClient, SessionLink, SessionRole } from "./types.ts"
+import { MISSION_HELD_REASONS } from "../errors.ts"
+import type { MissionStatus, MissionWriteOptions, SessionClient, SessionLink, SessionRole } from "./types.ts"
 
 export { MISSION_LEASE_STALE_MS }
 
@@ -80,7 +89,7 @@ export function readMissionHolder(r: MissionReader, mission: string): MissionHol
   return { client: d.client, session: d.ref, ...(link?.role ? { role: link.role } : {}), seenAt: link?.tl ?? ev.t, source: "creator" }
 }
 
-/** OQ-13: stale when not seen for more than MISSION_LEASE_STALE_MS. Display only. */
+/** OQ-13: stale when not seen for more than MISSION_LEASE_STALE_MS (1.3.8: a stale holder hands over to the next proven root writer). */
 /** @internal test seam */
 export function holderStale(holder: Pick<MissionHolder, "seenAt">, now: number, staleMs: number = MISSION_LEASE_STALE_MS): boolean {
   return now - holder.seenAt > staleMs
@@ -191,4 +200,121 @@ export class ParentMemo {
   get size(): number {
     return this.map.size
   }
+}
+
+/**
+ * 1.3.8 row 92a (spec MC 2.3; RC-9): feed the memo only from a proven call (`callerProven === true`). The memo keeps
+ * the first observation of a session, so an unproven (forgeable) parent must never be memoised: it could plant a wrong
+ * parent for a real session id and lock that session's descendants out. Trusted code (`undefined`) is not observed.
+ */
+/** @internal test seam */
+export function observeProvenCaller(memo: ParentMemo, opts: Pick<MissionWriteOptions, "session" | "callerParent" | "callerProven"> | undefined): void {
+  if (opts?.callerProven !== true || opts.session?.client !== "swarm") return
+  memo.observe(opts.session.ref, opts.callerParent)
+}
+
+type MissionHeldReason = (typeof MISSION_HELD_REASONS)[number]
+
+/** Spec MC 2.8: `details` of a MISSION_HELD refusal. */
+interface MissionHeldDetails {
+  mission: string
+  holder: LeaseHolderDetails
+  reason: MissionHeldReason
+  /** "card" for other-root-session (the person may hand it over), null for caller-unproven (the card cannot help). */
+  handover: "card" | null
+  /** ISO time from which the stale handover is possible (seenAt + MISSION_LEASE_STALE_MS). */
+  staleAt: string
+  /** The open handover request id, when one exists. */
+  request?: string
+}
+
+/**
+ * How the accepted write may link the caller's session (92b applies it):
+ * - `as-sent`: 1.3.7 linking rules (not held, or trusted code);
+ * - `holder-keeps`: the holder's own link never lowers its role (a role other than controller is ignored);
+ * - `no-controller`: the link never carries role controller (replaced by `driver`): a descendant, or the attested person;
+ * - `force-controller`: the stale handover links the caller as controller, so it becomes the holder;
+ * - `unlinked`: the handover request does not link the caller.
+ */
+type LeaseLinkRule = "as-sent" | "holder-keeps" | "no-controller" | "force-controller" | "unlinked"
+
+type LeaseWriteResult =
+  | {
+      kind: "accept"
+      effect: "trusted" | "attested" | "unheld" | "holder" | "descendant" | "stale-handover" | "handover-request"
+      link: LeaseLinkRule
+      holder: MissionHolder | null
+      /** true for a descendant's write: the holder's time_linked is refreshed so a root working through subagents stays active. */
+      refreshHolder: boolean
+      /** stale-handover only: how long the old holder had been idle. */
+      idleMs?: number
+    }
+  | { kind: "refuse"; code: "MISSION_HELD"; details: MissionHeldDetails }
+
+interface LeaseWriteInput {
+  mission: string
+  now: number
+  opts: MissionWriteOptions | undefined
+  /** Resolver for ancestors above the direct parent (the proven-only ParentMemo). */
+  parentOf?: ParentOf
+  /** Set when this write is a handover request (spec MC 2.7): the session named in its `mission_handover session=` context. */
+  handoverRequestFor?: string
+  /** The open handover request of this mission, if any (92b reads it); a second request is refused with its id. */
+  openRequest?: string
+  staleMs?: number
+}
+
+/**
+ * 1.3.8 row 92a (H138-12, spec MC 2.3): the nine-rule lease decision for a write to an existing mission. Pure and
+ * read-only: nothing here writes; 92b calls it before the first mutation of every write and applies `link`,
+ * `refreshHolder` and the stale-handover event. Rules, in order:
+ * 1 trusted code (`opts` or `opts.callerProven` undefined) -> accept; 2 attested Mission Control -> accept, never holder;
+ * 3 not held (no holder, holder not swarm, mission missing or done/cancelled) -> accept; 4 unproven caller or no
+ * caller session -> MISSION_HELD caller-unproven; 5 the holder -> accept; 6 a proven descendant -> accept, refresh
+ * the holder; 7 holder stale and the caller a root -> stale handover; 8 the caller's own handover request (proven root,
+ * none open) -> accept unlinked; 9 otherwise -> MISSION_HELD other-root-session.
+ */
+export function leaseOnWrite(r: MissionReader, input: LeaseWriteInput): LeaseWriteResult {
+  const opts = input.opts
+  const accept = (effect: Extract<LeaseWriteResult, { kind: "accept" }>["effect"], link: LeaseLinkRule, holder: MissionHolder | null, extra: { refreshHolder?: boolean; idleMs?: number } = {}): LeaseWriteResult => ({
+    kind: "accept",
+    effect,
+    link,
+    holder,
+    refreshHolder: extra.refreshHolder ?? false,
+    ...(extra.idleMs !== undefined ? { idleMs: extra.idleMs } : {}),
+  })
+  if (!opts || opts.callerProven === undefined) return accept("trusted", "as-sent", null)
+  if (opts.attested === true) return accept("attested", "no-controller", null)
+
+  const holder = readMissionHolder(r, input.mission)
+  const st = r.get<{ status: MissionStatus }>("SELECT status FROM mission WHERE id = ?", [input.mission])
+  if (!holder || holder.client !== "swarm" || !st || st.status === "done" || st.status === "cancelled") return accept("unheld", "as-sent", holder)
+
+  const staleMs = input.staleMs ?? MISSION_LEASE_STALE_MS
+  const refuse = (reason: MissionHeldReason): LeaseWriteResult => ({
+    kind: "refuse",
+    code: "MISSION_HELD",
+    details: {
+      mission: input.mission,
+      holder: { session: holder.session, lastSeen: new Date(holder.seenAt).toISOString(), stale: holderStale(holder, input.now, staleMs) },
+      reason,
+      handover: reason === "other-root-session" ? "card" : null,
+      staleAt: new Date(holder.seenAt + staleMs).toISOString(),
+      ...(input.openRequest ? { request: input.openRequest } : {}),
+    },
+  })
+
+  const caller = opts.session
+  // C-4: a claude session is never proven, whatever the flag says.
+  if (opts.callerProven !== true || !caller || caller.client !== "swarm" || !caller.ref) return refuse("caller-unproven")
+
+  const m = matchHolder(holder, { callerSession: caller, callerParent: opts.callerParent, parentOf: input.parentOf })
+  if (m.own && m.via === "session") return accept("holder", "holder-keeps", holder)
+  if (m.own) return accept("descendant", "no-controller", holder, { refreshHolder: true })
+
+  const root = typeof opts.callerParent !== "string" || opts.callerParent.length === 0
+  if (root && holderStale(holder, input.now, staleMs)) return accept("stale-handover", "force-controller", holder, { idleMs: input.now - holder.seenAt })
+  if (root && input.handoverRequestFor === caller.ref && !input.openRequest) return accept("handover-request", "unlinked", holder)
+  return refuse("other-root-session")
 }

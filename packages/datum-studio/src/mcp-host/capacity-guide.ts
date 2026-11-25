@@ -39,6 +39,18 @@ export const CAPACITY_WORDING: Record<string, [grows: string, fixed: string]> = 
   "graph.cols": ["columns", "1 row"],
   "graph.rows": ["rows", "2 columns"],
   "graph.zones": ["containers side by side", "1 column, 2 rows each"],
+  // Swarm 1.3.8 row 54d (F11-A 3.5/4.5/5.5, F11-B 5): the seven F11 kinds; capacity-guide.text.ts is regenerated in row 123 (P-3).
+  "sld.rankedBranches": ["branches under a rail fed from one source above it", "1 source, 1 rail"],
+  "sequence.fragments": ["fragments, each around one message", "3 lifelines, 6 messages"],
+  "gatetree.gates": ["AND gates under one OR root, 2 leaves each", "1 OR root"],
+  "gatetree.leaves": ["leaves directly under one OR root (comb)", "1 OR root"],
+  "rack.elevation1U": ["devices of 1U with leader labels", "42U rack, elevation, no connector"],
+  "rack.elevationUnits": ["rack units (elevation)", "4 devices of 2U"],
+  "relmatrix.square": ["rows = columns (DSM)", "one cell per row above the diagonal"],
+  "relmatrix.cols": ["columns (rectangular matrix)", "12 rows"],
+  "timeline.lanes": ["theme lines", "1 event per line"],
+  "timeline.perLane": ["events on one line", "1 theme line"],
+  "scaleplan.footprints": ["footprints side by side", "plan 1:100, footprint 0.6 x 1.2 m"],
 }
 
 type Above = { result: string; code?: string; checkId?: string; split?: boolean; defects?: string[] }

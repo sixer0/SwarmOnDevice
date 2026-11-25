@@ -18,11 +18,12 @@
  *   does not use is printed text-only with `used: false`; an object with an unknown symbol is printed with sample
  *   `none`; then unmatched legacy strings, in the author's order. Nothing is dropped; identical repeats collapse.
  */
-import type { DiagramEdgeKind, StudioDiagramV1 } from "../../../contract";
+import type { DiagramEdgeKind, DiagramSheet, StudioDiagramV1 } from "../../../contract";
 import { isPrintedMark } from "../../../contract/enums";
 import { symbolLegendName } from "../../symbols/sheet-fit";
+import { scalePlanGeometry } from "../layout-d/scaleplan"; // F11-I (row 72): the scaleplan key rows are the layout's
 import { type BandRefusalDetails, BAND_OVERFLOW_CHECK, KEY_GROUP_MAX } from "./bands";
-import { MARKS } from "./tokens";
+import { LATTICE_X, LATTICE_Y, MARKS } from "./tokens";
 
 /** Key groups (GD-02-12: at most `KEY_GROUP_MAX` distinct symbols per group). */
 type KeyGroup = "lines" | "boxes" | "symbols" | "marks";
@@ -44,7 +45,8 @@ export interface KeyEntry {
   group: KeyGroup;
   sample: KeySample;
   label: string;
-  labelSource: "author" | "default";
+  /** F11-I: `standard` = a fixed notation row of the family (gate, matrix, timeline), not a meaning to label (DATUM-40 skips it). */
+  labelSource: "author" | "default" | "standard";
   used: boolean;
 }
 
@@ -123,6 +125,7 @@ export function isKnownKeySymbol(symbol: string): boolean {
   if (EDGE_KIND_SET.has(s.toLowerCase())) return true;
   if ((KEY_BOX_ORDER as readonly string[]).includes(s.toLowerCase())) return true;
   if (isPrintedMark(s.toUpperCase())) return true;
+  if (gateMeaning(s.toLowerCase(), "ID")) return true; // F11-I
   return symbolLegendName(s.toLowerCase()) !== null;
 }
 
@@ -172,10 +175,157 @@ interface Meaning {
   defaultLabel: string;
   /** Extra text that also names this meaning in a legacy row (the printed mark glyph, as DATUM-34 accepts). */
   alias?: string;
+  /** F11-I: `author` = the default label is the author's own text (notes line, zone or node label); `standard` = fixed notation row. */
+  source?: "author" | "standard";
+}
+
+/**
+ * Swarm 1.3.8 F11-I (row 66a request, F11-A 5.2 rule 4, M603 Fig 22.1 notation text): the automatic gate key rows of a
+ * gatetree, text-only (the glyph sits on the drawing). Ids carry a `gate-` prefix so a legacy row with the word "and"
+ * or "or" never names them (`namesMeaning` treats `-` as part of a word).
+ */
+const GATE_KEY: Readonly<Record<"gate-and" | "gate-or", Readonly<Record<"ID" | "EN", string>>>> = Object.freeze({
+  "gate-and": Object.freeze({ ID: "AND (p = hasil kali)", EN: "AND (p = product)" }),
+  "gate-or": Object.freeze({ ID: "OR (p = 1 - hasil kali (1 - p))", EN: "OR (p = 1 - product (1 - p))" }),
+});
+
+/**
+ * Swarm 1.3.8 F11-I (row 69b request, F11-B 3.2.2-6/8): relmatrix key rows, text-only (a box sample in the ink200 /
+ * ink400 / ink700 fill needs a new `KeySample` style in core/key-sample.ts, not built): the integer value classes in
+ * use, then each mark in use. "sel kosong" is printed only from the author's own `notes` line (no meaning invented).
+ */
+const MATRIX_KEY: Readonly<Record<string, Readonly<Record<"ID" | "EN", string>>>> = Object.freeze({
+  "matrix-1-3": Object.freeze({ ID: "nilai 1-3 (isian terang)", EN: "value 1-3 (light fill)" }),
+  "matrix-4-9": Object.freeze({ ID: "nilai 4-9 (isian sedang)", EN: "value 4-9 (medium fill)" }),
+  "matrix-10": Object.freeze({ ID: "nilai 10 ke atas (isian gelap)", EN: "value 10 and above (dark fill)" }),
+  "matrix-full": Object.freeze({ ID: "kotak penuh", EN: "full square" }),
+  "matrix-half": Object.freeze({ ID: "setengah (segitiga)", EN: "half (triangle)" }),
+  "matrix-dot": Object.freeze({ ID: "titik", EN: "dot" }),
+  "matrix-forbidden": Object.freeze({ ID: "arsir = terlarang", EN: "hatched = forbidden" }),
+});
+
+function gateMeaning(symbol: string, lang: "ID" | "EN"): Meaning | undefined {
+  const g = GATE_KEY[symbol as keyof typeof GATE_KEY] ?? MATRIX_KEY[symbol];
+  return g ? { symbol, group: "symbols", sample: { kind: "none" }, defaultLabel: g[lang], source: "standard" } : undefined;
+}
+
+/** F11-I: relmatrix meanings in use (value classes, then marks), plus the author's "sel kosong" note when present. */
+function matrixMeanings(spec: KeySpec, lang: "ID" | "EN"): Meaning[] {
+  const sp = spec as { family?: unknown; cells?: unknown; notes?: unknown };
+  if (sp.family !== "relmatrix" || !Array.isArray(sp.cells)) return [];
+  const used = new Set<string>();
+  for (const c of sp.cells) {
+    if (c === null || typeof c !== "object") continue;
+    const { value, mark } = c as { value?: unknown; mark?: unknown };
+    if (typeof value === "number" && Number.isInteger(value) && value >= 1) used.add(value <= 3 ? "matrix-1-3" : value <= 9 ? "matrix-4-9" : "matrix-10");
+    if (mark === "full" || mark === "half" || mark === "dot" || mark === "forbidden") used.add(`matrix-${mark}`);
+  }
+  const out = Object.keys(MATRIX_KEY).filter((k) => used.has(k)).map((k) => gateMeaning(k, lang)!);
+  const empty = Array.isArray(sp.notes) ? sp.notes.find((n): n is string => typeof n === "string" && /sel kosong|empty cell/i.test(n)) : undefined;
+  if (empty) out.push({ symbol: "matrix-empty", group: "symbols", sample: { kind: "none" }, defaultLabel: empty, source: "author" });
+  return out;
+}
+
+/** F11-I (row 70b request, F11-B 3.3.2 rule 8, GD-15-13): timeline key rows in printed order. */
+const TIMELINE_KEY: Readonly<Record<string, Readonly<Record<"ID" | "EN", string>>>> = Object.freeze({
+  "timeline-point": Object.freeze({ ID: "titik = peristiwa pada satu waktu", EN: "dot = event at one time" }),
+  "timeline-bar": Object.freeze({ ID: "batang = rentang waktu", EN: "bar = time span" }),
+  "timeline-range": Object.freeze({ ID: "batang berarsir = rentang waktu yang mungkin (tidak pasti)", EN: "hatched bar = possible time range (uncertain)" }),
+  "timeline-milestone": Object.freeze({ ID: "belah ketupat = tonggak", EN: "diamond = milestone" }),
+  "timeline-critical": Object.freeze({ ID: "warna aksen = jalur kritis", EN: "accent colour = critical path" }),
+  "timeline-status": Object.freeze({ ID: "garis putus berwarna = garis status", EN: "coloured dashed line = status line" }),
+  "timeline-interaction": Object.freeze({ ID: "garis tegak = interaksi pada waktu yang sama", EN: "vertical line = interaction at the same time" }),
+  "timeline-dependency": Object.freeze({ ID: "panah siku = ketergantungan selesai-mulai", EN: "elbow arrow = finish-to-start dependency" }),
+});
+
+/** F11-I: the rule 8 meanings a timeline draws (layout-d/timeline.ts item kinds; interaction = both ends share `at`). */
+function timelineMeanings(spec: KeySpec, nodes: readonly object[], edges: readonly object[], lang: "ID" | "EN"): Meaning[] {
+  if ((spec as { family?: unknown }).family !== "timeline") return [];
+  const used = new Set<string>();
+  const atOf = new Map<unknown, unknown>();
+  for (const n of nodes) {
+    const nd = n as { id?: unknown; at?: unknown; start?: unknown; end?: unknown; uncertain?: unknown; shape?: unknown; class?: unknown };
+    atOf.set(nd.id, nd.at);
+    if (nd.start !== undefined && nd.end !== undefined) used.add(nd.uncertain === true ? "timeline-range" : "timeline-bar");
+    else if (nd.at !== undefined) used.add(nd.shape === "diamond" ? "timeline-milestone" : "timeline-point");
+    if (nd.class !== null && typeof nd.class === "object" && (nd.class as { accent?: unknown }).accent === true) used.add("timeline-critical");
+  }
+  if ((spec as { status_at?: unknown }).status_at !== undefined) used.add("timeline-status");
+  for (const e of edges) {
+    const { from, to } = e as { from?: unknown; to?: unknown };
+    const a = atOf.get(from);
+    used.add(a !== undefined && a === atOf.get(to) ? "timeline-interaction" : "timeline-dependency");
+  }
+  return Object.keys(TIMELINE_KEY).filter((k) => used.has(k)).map((k) => ({ symbol: k, group: "symbols" as const, sample: { kind: "none" as const }, defaultLabel: TIMELINE_KEY[k][lang], source: "standard" as const }));
+}
+
+/**
+ * W2-I (row 62 request, F11-A 3.2 rule 11): one automatic "interlok" row when an sld spec has `interlocks` (any
+ * `interlocks` makes the sld ranked, layout-c/sld-ranked.ts `sldRanked`; decor/sld.ts draws each as a dashed hairline).
+ * Text-only like the other notation rows (no hairline sample style in core/key-sample.ts yet); `standard`, so DATUM-40
+ * skips it. Power solid and control dashed stay the edge-kind rows. The bare word (rule 11 wording) keeps the key
+ * band short: "garis putus tipis = interlok" put the row 61b POS @166 stress build 0.65 mm over the 247 mm cap.
+ */
+const INTERLOCK_KEY: Readonly<Record<"ID" | "EN", string>> = Object.freeze({ ID: "interlok", EN: "interlock" });
+
+function interlockMeanings(spec: KeySpec, lang: "ID" | "EN"): Meaning[] {
+  const sp = spec as { family?: unknown; interlocks?: unknown };
+  if (sp.family !== "sld" || !Array.isArray(sp.interlocks) || sp.interlocks.length === 0) return [];
+  return [{ symbol: "sld-interlock", group: "symbols", sample: { kind: "none" }, defaultLabel: INTERLOCK_KEY[lang], source: "standard" }];
+}
+
+/** F11-I (row 72 request, F11-B 3.4.2 rules 3-4): the word for each area pattern in a text-only key row. */
+const SCALEPLAN_PATTERN_TEXT: Readonly<Record<string, Readonly<Record<"ID" | "EN", string>>>> = Object.freeze({
+  hatch45: Object.freeze({ ID: "arsir 45°", EN: "45° hatch" }),
+  hatch135: Object.freeze({ ID: "arsir 135°", EN: "135° hatch" }),
+  dots: Object.freeze({ ID: "titik-titik", EN: "dots" }),
+  open: Object.freeze({ ID: "garis putus tanpa isian", EN: "dashed outline, no fill" }),
+});
+
+/**
+ * F11-I (row 72 request): scaleplan key rows = the layout's own key (`scalePlanGeometry(...).key`: each area pattern
+ * with its zone label, then each callout "1 = label"), text-only (a pattern box sample needs core/key-sample.ts, not
+ * built). The geometry is computed from the spec and its width with the build's defaults, so the reserved key and the
+ * drawn callouts agree. A spec the layout refuses gives no rows (the build refuses it with the layout's own code).
+ */
+function scaleplanMeanings(spec: KeySpec, lang: "ID" | "EN"): Meaning[] {
+  const sp = spec as StudioDiagramV1;
+  if (sp.family !== "scaleplan") return [];
+  let key: ReadonlyArray<{ mark: string; text: string }>;
+  try {
+    key = scalePlanGeometry(sp, { widthMm: Number(sp.width_mm), colMm: LATTICE_X, rowMm: LATTICE_Y } as DiagramSheet).key;
+  } catch {
+    return [];
+  }
+  return key.map((k, i) => {
+    const pattern = SCALEPLAN_PATTERN_TEXT[k.mark];
+    const label = pattern ? `${pattern[lang]} = ${k.text}` : k.text;
+    return { symbol: `scaleplan-${pattern ? "area" : "callout"}-${i + 1}`, group: "symbols" as const, sample: { kind: "none" as const }, defaultLabel: label, source: "author" as const };
+  });
+}
+
+/**
+ * F11-I: gate meanings the drawing uses, AND before OR. A gate is drawn for a node with `gate_type` and two or more
+ * children (layout-c/gatetree.ts, same rule); `gate_type` off gatetree is refused (P1-gatetree), so no family read.
+ */
+function gateMeanings(nodes: readonly object[], edges: readonly object[], lang: "ID" | "EN"): Meaning[] {
+  const kids = new Map<unknown, number>();
+  for (const e of edges) {
+    const from = (e as { from?: unknown }).from;
+    kids.set(from, (kids.get(from) ?? 0) + 1);
+  }
+  const used = new Set<string>();
+  for (const n of nodes) {
+    const { id, gate_type } = n as { id?: unknown; gate_type?: unknown };
+    if ((gate_type === "and" || gate_type === "or") && (kids.get(id) ?? 0) >= 2) used.add(`gate-${gate_type}`);
+  }
+  return (["gate-and", "gate-or"] as const).filter((g) => used.has(g)).map((g) => gateMeaning(g, lang)!);
 }
 
 function knownMeaning(symbol: string, lang: "ID" | "EN"): Meaning | undefined {
   const lc = symbol.toLowerCase();
+  const gate = gateMeaning(lc, lang);
+  if (gate) return gate;
   if (EDGE_KIND_SET.has(lc)) {
     return { symbol: lc, group: "lines", sample: { kind: "line", edgeKind: lc as DiagramEdgeKind }, defaultLabel: DEFAULT_KEY_LABEL[lang][lc] };
   }
@@ -216,11 +366,22 @@ function detectMeanings(spec: KeySpec, lang: "ID" | "EN"): { meanings: Meaning[]
     if (isPrintedMark(nd.mark) && !marks.includes(nd.mark)) marks.push(nd.mark);
   }
   const meanings: Meaning[] = [];
+  // F11-I (row 70b request): a timeline draws its items, interactions and dependencies itself (rule 7: the edge kind's
+  // dash and the accent box are not what it draws), so its line and box meanings are the rule 8 rows below.
+  if ((spec as { family?: unknown }).family === "timeline") {
+    kinds.clear();
+    boxes.delete("accent-box");
+  }
   for (const k of KEY_LINE_ORDER) if (kinds.has(k)) meanings.push(knownMeaning(k, lang)!);
   for (const b of KEY_BOX_ORDER) if (boxes.has(b)) meanings.push(knownMeaning(b, lang)!);
   for (const s of symbols) meanings.push(knownMeaning(s, lang)!);
   for (const m of marks) meanings.push(knownMeaning(m, lang)!);
-  return { meanings, needsKey: meanings.length >= 2 || symbols.length > 0 || marks.length > 0 };
+  const needsKey = meanings.length >= 2 || symbols.length > 0 || marks.length > 0;
+  // F11-I: a used gate always prints its row; the other meanings keep their own rule (a lone line kind of a tree
+  // still reads by direct label, so it is printed only when it would be printed without the gates).
+  const gates = [...gateMeanings(nodes, edges, lang), ...matrixMeanings(spec, lang), ...scaleplanMeanings(spec, lang), ...timelineMeanings(spec, nodes, edges, lang), ...interlockMeanings(spec, lang)];
+  if (gates.length === 0) return { meanings, needsKey };
+  return { meanings: needsKey || (Array.isArray(spec.legend) && spec.legend.length > 0) ? [...meanings, ...gates] : gates, needsKey: true };
 }
 
 /**
@@ -289,7 +450,7 @@ export function autoKeyEntries(spec: KeySpec, opts: AutoKeyOptions = {}): KeyEnt
       group: m.group,
       sample: m.sample,
       label: author ?? m.defaultLabel,
-      labelSource: author !== undefined ? "author" : "default",
+      labelSource: author !== undefined ? "author" : (m.source ?? "default"), // F11-I: notes line, zone or node label; notation rows
       used: true,
     };
   });

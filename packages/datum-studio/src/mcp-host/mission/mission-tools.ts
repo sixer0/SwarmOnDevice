@@ -10,6 +10,7 @@
  */
 import Ajv, { type ErrorObject, type ValidateFunction } from "ajv"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
+import { AsyncLocalStorage } from "node:async_hooks"
 import { createHash } from "node:crypto"
 import path from "node:path"
 import { BACKUP_DIR_NAME, prepareDownloadDir, REAL_NODE_FS, McpToolError, writeFileGuarded, type NodeFs } from "../../../vendor/scripts/studio/mcp/safety"
@@ -26,7 +27,7 @@ import { docRevAuthority, resolveMissionDocKey } from "../../store/mission/doc-a
 import { chapterIncompleteError, mergeCheck, mergeCheckTrigger } from "../verify/merge-check.ts"
 import { callerParentOption, type HostToolExtension, type HostToolSession } from "../tool-table.ts"
 import { ACTOR_PATTERN, EXPORT_FILES, MISSION_TOOL_NAMES, MISSION_TOOL_SCHEMAS, type ExportFile, type GetInclude } from "./schemas.ts"
-import { errorResult, MissionToolError, okResult, type MissionLog } from "./tool-result.ts"
+import { errorResult, logRefusal, MissionToolError, okResult, type MissionLog } from "./tool-result.ts"
 import { decisionTools } from "./decision-tools.ts"
 import { checkMissionSchema, describeAjvError, groupNameOk } from "../../store/mission/validate.ts"
 import { MISSION_GUIDE_URI } from "./mission-guide.ts"
@@ -397,9 +398,10 @@ export function normalizeDocSessions(args: Record<string, unknown>, s: HostToolS
  * Row 197 (S194-01): a self-approval (`autonomous: true`) is allowed only when Swarm itself says its autonomous mode
  * setting is on for the calling session (`_meta["studio/autonomous"]`, see sessionForCall). Never for another client:
  * the mode is Swarm's. Text the model read (a repo file, a page, a prompt) cannot turn it on.
+ * 1.3.8 row 90 (R-16, D-SEC-5): and only on a call proven with the caller key (`callerProven`, sessionForCall).
  */
 export function autonomousModeOf(s: HostToolSession): boolean {
-  return s.agentId === "swarm" && s.autonomousMode === true
+  return s.agentId === "swarm" && s.autonomousMode === true && s.callerProven === true
 }
 
 export function writeOptions(args: Record<string, unknown>, s: HostToolSession): MissionWriteOptions {
@@ -408,7 +410,24 @@ export function writeOptions(args: Record<string, unknown>, s: HostToolSession):
   // 1.2.9 row 50 (S9-06): the request's attestation (per request, S9-01) goes to the store's decision sink.
   // 1.3.7 row 146 (row 135 request, spec B1 3.1 "Write options"): the direct parent session of a Swarm subagent, from this
   // call's `_meta["studio/callerParent"]` only (sessionForCall); absent for a root session and for every other client.
-  return { ...(actor ? { actor } : {}), ...(session ? { session } : {}), autonomousMode: autonomousModeOf(s), ...(s.memoryIndex ? { memoryIndex: s.memoryIndex } : {}), attested: s.attested === true, ...callerParentOption(s) }
+  // 1.3.8 row 93 (RC-2, spec MC C-1): callerProven is an explicit boolean on every MCP call, true only for exactly `true`,
+  // so an MCP call never reaches the store's "trusted code" lease rule (callerProven undefined). The store trusts
+  // callerParent only on a proven call (lease rule 4 before the parent walk, RC-9), so it is passed as before (K-18).
+  return { ...(actor ? { actor } : {}), ...(session ? { session } : {}), autonomousMode: autonomousModeOf(s), ...(s.memoryIndex ? { memoryIndex: s.memoryIndex } : {}), attested: s.attested === true, callerProven: s.callerProven === true, ...callerParentOption(s) }
+}
+
+/**
+ * 1.3.8 row 93 (spec MC 2.3 rule 6, 2.6 (c), 2.7): what the lease did in the write jobs of the current tool call
+ * (store `leaseNoticesOf`), collected by `write` and turned into reply lines by the `tool()` wrapper.
+ */
+const leaseScope = new AsyncLocalStorage<Array<Record<string, unknown>>>()
+
+/** Row 93: a handover is a reply line; a replaced link role is a session note (plain prose, no session secret). */
+function leaseNoticeLine(n: Record<string, unknown>): { line?: string; note?: string } {
+  if (n.action === "role-replaced") return { note: `mission.sessions: session ${n.session} is linked as ${n.to}, not ${n.from}; the mission is held by the session that started it, and only that session is its controller` }
+  if (n.action !== "handover") return {}
+  if (n.via === "stale") return { line: `mission ${n.mission} was idle for more than 6 hours and is now held by this session` }
+  return { line: `mission ${n.mission} was handed over on the card (request ${n.request}) and is now held by session ${n.to}` }
 }
 
 /**
@@ -504,11 +523,14 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
 
   async function write<T>(dry: boolean, fn: (tx: StoreTx) => T): Promise<T> {
     try {
-      return await store.transaction(async (tx) => {
+      // Row 93: the lease notices of a committed job go to this call's reply (a dry run hands nothing over).
+      const done = await store.transaction(async (tx) => {
         const r = fn(tx)
         if (dry) throw new DryRunRollback(r)
-        return r
+        return { r, notices: M.leaseNoticesOf(tx) }
       })
+      leaseScope.getStore()?.push(...done.notices)
+      return done.r
     } catch (e) {
       if (e instanceof DryRunRollback) return e.result as T
       throw e
@@ -623,14 +645,22 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
         // 1.3.5 row 19 (T-02): judged on the filled args, before run; shown only when the create succeeds (dryRun too).
         const collapsed = name === "studio_mission_create" ? phaseCollapse(a, defaulted, types) : undefined
         validateArgs(name, a)
-        const out = withPhaseCollapseNamed(withDefaultsNamed(await run(a, session), defaulted), collapsed, a)
+        const notices: Array<Record<string, unknown>> = []
+        const ran = withPhaseCollapseNamed(withDefaultsNamed(await leaseScope.run(notices, () => run(a, session)), defaulted), collapsed, a)
+        // Row 93 (spec MC 2.6 (c), rule 6): a handover adds a reply line, a replaced link role a session note.
+        const leaseLines = notices.map(leaseNoticeLine)
+        for (const l of leaseLines) if (l.note) note(a, l.note)
+        const handovers = leaseLines.flatMap((l) => (l.line ? [l.line] : []))
+        const out = notices.length > 0 ? { text: [ran.text, ...handovers].join("\n"), data: { ...ran.data, lease: notices } } : ran
         if (!readOnly) opts.log("info", `datum-studio-host.mission.${name}`, "mission write", { mission: typeof a.mission === "string" ? a.mission : (a.mission as { id?: unknown } | undefined)?.id, agent: session.agentId, dryRun: a.dryRun === true })
         const notes = sessionNotesOf(a)
         return notes.length > 0 ? okResult(name, `${out.text}\n${notes.join("\n")}`, { ...out.data, sessionNotes: notes }) : okResult(name, out.text, out.data)
       } catch (e) {
         // 1.3.3 row 17 (MC-4): the arguments as sent go to the refusal shaping (error.corrected / error.fields); never logged.
-        if (e instanceof McpToolError) return errorResult(name, new MissionToolError(e.code, e.message, (e as { details?: Record<string, unknown> }).details ?? {}), opts.log, {}, args ?? {})
-        return errorResult(name, e, opts.log, { mission: typeof a.mission === "string" ? a.mission : undefined, agent: session.agentId }, args ?? {})
+        // 1.3.8 row 60 (N-12): both paths pass the same {mission, agent} context; errorResult logs the refusal code only.
+        const ctx = { mission: typeof a.mission === "string" ? a.mission : undefined, agent: session.agentId }
+        if (e instanceof McpToolError) return errorResult(name, new MissionToolError(e.code, e.message, (e as { details?: Record<string, unknown> }).details ?? {}), opts.log, ctx, args ?? {})
+        return errorResult(name, e, opts.log, ctx, args ?? {})
       }
     },
   })
@@ -1029,6 +1059,8 @@ export function missionTools(store: MissionHostStore, opts: MissionToolOptions):
           return { ...out, checkpoints, messages: posted, started, children }
         })
         const refused = r.results.filter((x) => !x.ok).map((x) => `${x.id} ${x.code}${x.noteSaved ? " (note saved)" : ""}`)
+        // 1.3.8 row 60 (B7, N-12): one refusal line per refused patch of an accepted call (dry runs too), code only.
+        for (const x of r.results) if (!x.ok) logRefusal(opts.log, "studio_mission_update_row", x.code ?? "?", { mission, row: x.id, agent: s.agentId })
         // 1.3.3 row 17 (MC-4, ruling 3): a patch refused inside an accepted call gets the same `corrected` or `fields`
         // as a refused call, for a call that holds that patch alone (the applied patches are not sent again).
         // 1.3.7 row 104: `children` is not a row-patch field either (a children-only patch has no result).

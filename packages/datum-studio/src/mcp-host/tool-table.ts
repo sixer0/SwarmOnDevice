@@ -12,6 +12,7 @@
  * - `missions` toolset: the 9 `studio_mission_*` tools of mission contract §8.3 -> rows 119-121.
  * With both, the list is 23 + 5 + 9 = 37 (mission contract §8.1 "The total is 37 tools").
  */
+import { createHmac, timingSafeEqual } from "node:crypto"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { TOOLSETS, type Toolset } from "../../vendor/scripts/studio/mcp/config"
 
@@ -107,7 +108,23 @@ export interface HostToolSession {
    * strip of a keyless replay. For log lines only (`sessionLogRef`), never for access.
    */
   openedAttested?: true
+  /**
+   * 1.3.8 row 90 (R-16, SEC 5.5, N-23; RC-2, contract C-1): `true` only when this call carried a valid
+   * `studio/callerProof` made with the per-launch caller key, from agent `swarm`; `false` on every other MCP call (another
+   * agent, a host without a key, a missing, malformed, stale or wrong proof). Set per call by `sessionForCall`, never
+   * from initialize and never carried to the next call. Gates `userQuote` and `autonomousMode` (and the lease, row 92).
+   */
+  callerProven?: boolean
+  /**
+   * 1.3.8 row 80 (K-41, MIG 6.2): this call's `params._meta["studio/backfillQuick"] === true`; MIG 6.2 quick scan
+   * budget only; the model controls arguments, never `_meta`. Per call, never carried over; no caller proof needed
+   * (it only shortens a read-only scan).
+   */
+  backfillQuick?: true
 }
+
+/** 1.3.8 row 80 (K-41): `_meta` key OC's `studioCall` sets on the session-start `studio_data_backfill` status call. @internal test seam */
+export const BACKFILL_QUICK_META = "studio/backfillQuick"
 
 /**
  * 1.2.9 row 68b (S9-01): the one way a host log line names its session. A session opened attested is `attested: true`
@@ -175,25 +192,114 @@ function userQuoteOf(agentId: string, raw: unknown): HostToolSession["userQuote"
 }
 
 /**
+ * 1.3.8 row 90 (R-16, N-21): `_meta` key of the caller proof `{v, iat, mac}`. Pinned equal to OC
+ * `src/server/caller-key.ts` CALLER_PROOF_META (test rel138-r16-caller-proof).
+ */
+export const CALLER_PROOF_META = "studio/callerProof"
+/** Row 90 (N-22): the proof format version. */
+const CALLER_PROOF_VERSION = 1
+/**
+ * Row 90 (SEC 5.5 step 4): a proof whose `iat` is further than this from the host clock is stale.
+ * @internal test seam
+ */
+export const CALLER_PROOF_MAX_SKEW_MS = 120_000
+/**
+ * Row 90 (N-14 as amended by SEC): why a `swarm` call is unproven (log token only).
+ * @internal test seam
+ */
+export const CALLER_PROOF_REASONS = ["missing", "malformed", "stale", "mismatch"] as const
+export type CallerProofReason = (typeof CALLER_PROOF_REASONS)[number]
+const MAC_HEX_RE = /^[0-9a-f]{64}$/
+
+/** Row 90: what the host needs to check one call's proof. No key = every call unproven (NF-4). */
+interface CallerProofCheck {
+  /** The MCP tool name as received (`req.params.name`, K-14); the proof binds it. */
+  toolName: string
+  /** The per-launch caller key bytes (start.ts); absent = no proof can be valid. Never logged. */
+  callerKey?: Buffer
+  now?: number
+  /** Called with the reason of an unproven `swarm` call (never with a value from `_meta`). */
+  onInvalid?: (reason: CallerProofReason) => void
+}
+
+const recordOf = (v: unknown): Record<string, unknown> | undefined => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined)
+
+/**
+ * Row 90 (SEC 5.5): the canonical string the MAC covers, built exactly as OC caller-key.ts `canonical` (UTF-8 of
+ * `JSON.stringify` of a fixed-order list; objects as arrays). Other `_meta` keys are not covered.
+ * @internal test seam
+ */
+export function callerProofCanonical(iat: number, toolName: string, m: Record<string, unknown>): string {
+  const memoryIndex = recordOf(m[MEMORY_INDEX_META])
+  const userQuote = recordOf(m[USER_QUOTE_META])
+  return JSON.stringify([
+    "swarm-caller-proof",
+    CALLER_PROOF_VERSION,
+    iat,
+    toolName,
+    m[CALLER_SESSION_META] ?? null,
+    m[CALLER_PARENT_META] ?? null,
+    m[AUTONOMOUS_META] === true,
+    memoryIndex ? [memoryIndex.missionId, memoryIndex.present] : null,
+    userQuote ? [userQuote.messageID, userQuote.time, userQuote.sha256] : null,
+  ])
+}
+
+/** Row 90: a covered `_meta` value of the wrong type makes the proof malformed (SEC 5.5 step 3). */
+function coveredMetaWellTyped(m: Record<string, unknown>): boolean {
+  const str = (v: unknown) => v === undefined || v === null || typeof v === "string"
+  const obj = (v: unknown) => v === undefined || v === null || recordOf(v) !== undefined
+  const auto = m[AUTONOMOUS_META]
+  return str(m[CALLER_SESSION_META]) && str(m[CALLER_PARENT_META]) && (auto === undefined || typeof auto === "boolean") && obj(m[MEMORY_INDEX_META]) && obj(m[USER_QUOTE_META])
+}
+
+/**
+ * Row 90 (SEC 5.5 steps 1-6): whether this call's proof is valid. `reason` is undefined when the proof is not looked at
+ * (agent not `swarm`, or no key: step 1, no log). Never throws.
+ */
+function callerProofOf(agentId: string, m: Record<string, unknown>, check: CallerProofCheck | undefined): { proven: boolean; reason?: CallerProofReason } {
+  if (agentId !== "swarm" || !check?.callerKey || check.callerKey.length === 0) return { proven: false }
+  const p = m[CALLER_PROOF_META]
+  if (p === undefined) return { proven: false, reason: "missing" }
+  const proof = recordOf(p)
+  if (!proof || proof.v !== CALLER_PROOF_VERSION || typeof proof.iat !== "number" || !Number.isSafeInteger(proof.iat) || typeof proof.mac !== "string" || !MAC_HEX_RE.test(proof.mac) || !coveredMetaWellTyped(m)) {
+    return { proven: false, reason: "malformed" }
+  }
+  if (Math.abs((check.now ?? Date.now()) - proof.iat) > CALLER_PROOF_MAX_SKEW_MS) return { proven: false, reason: "stale" }
+  const want = createHmac("sha256", check.callerKey).update(callerProofCanonical(proof.iat, check.toolName, m), "utf8").digest()
+  const got = Buffer.from(proof.mac, "hex")
+  return got.length === want.length && timingSafeEqual(got, want) ? { proven: true } : { proven: false, reason: "mismatch" }
+}
+
+/**
  * The session of one call: a well-formed `_meta` caller session wins over the one given at initialize. The autonomous
  * mark comes from this call's `_meta` only (exactly `true`); a base session never carries it into another call. The
  * memory index lookup (row 39) is per call too.
+ *
+ * 1.3.8 row 90 (R-16): `callerProven` is set to an explicit boolean on every call (RC-2). `userQuote` and the autonomous
+ * mark are read only on a proven call; unproven, they are dropped (the answer goes to the card). Without `check` (or
+ * without a key in it) no call is proven.
  */
-export function sessionForCall(base: HostToolSession, meta: unknown): HostToolSession {
+export function sessionForCall(base: HostToolSession, meta: unknown, check?: CallerProofCheck): HostToolSession {
   const m = meta !== null && typeof meta === "object" ? (meta as Record<string, unknown>) : {}
   // Row 107: a userQuote is per call like the others; one on the base (initialize, or an earlier call) never carries over.
-  const { autonomousMode: _drop, memoryIndex: _dropIndex, callerParent: _dropParent, userQuote: _dropQuote, ...rest } = base
+  // Row 90: so is callerProven (dropped here, recomputed below).
+  const { autonomousMode: _drop, memoryIndex: _dropIndex, callerParent: _dropParent, userQuote: _dropQuote, callerProven: _dropProven, backfillQuick: _dropQuick, ...rest } = base
   const raw = m[CALLER_SESSION_META]
   const memoryIndex = memoryIndexOf(base.agentId, m[MEMORY_INDEX_META])
   const callerParent = callerParentOf(base.agentId, m[CALLER_PARENT_META])
-  const userQuote = userQuoteOf(base.agentId, m[USER_QUOTE_META])
+  const proof = callerProofOf(base.agentId, m, check)
+  if (!proof.proven && proof.reason) check?.onInvalid?.(proof.reason)
+  const userQuote = proof.proven ? userQuoteOf(base.agentId, m[USER_QUOTE_META]) : undefined
   return {
     ...rest,
     ...(typeof raw === "string" && CALLER_SESSION_RE.test(raw) ? { callerSession: raw } : {}),
-    ...(m[AUTONOMOUS_META] === true ? { autonomousMode: true as const } : {}),
+    ...(proof.proven && m[AUTONOMOUS_META] === true ? { autonomousMode: true as const } : {}),
     ...(memoryIndex ? { memoryIndex } : {}),
     ...(callerParent ? { callerParent } : {}),
     ...(userQuote ? { userQuote } : {}),
+    ...(m[BACKFILL_QUICK_META] === true ? { backfillQuick: true as const } : {}),
+    callerProven: proof.proven,
   }
 }
 

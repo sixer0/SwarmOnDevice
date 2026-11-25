@@ -170,7 +170,7 @@ describe("row 67: sample and registry facts", () => {
       expect(c.S4).toBe(16);
       expect(c.S2).toBe(5); // DATUM-36, C-INFO-OPENER and D09 (1.3.3 row 60, C16: D09 is report-only); 1.3.7 rows 89/97 + IP-3b: + DATUM-40, DATUM-41 report-only notices 3 -> 5
     }
-    expect(count).toBe(112); // 103 before 1.2.5 (C-27 removed) -> 102; 1.2.6 row 72 adds D22 (T-18 figure quota) -> 103; 1.3.3: C-35..C-37 (row 27), PLACEHOLDER_UNFILLED (52), D23 (86), OFFPAGE_UNPAIRED (137) -> 109; 1.3.5 CS-7a: C-38 -> 110; 1.3.7 rows 89 and 97: DATUM-40, DATUM-41 -> 112
+    expect(count).toBe(120); // 1.3.8 row 54c: + DATUM-42..49 (F11 kind codes) 112 -> 120; 103 before 1.2.5 (C-27 removed) -> 102; 1.2.6 row 72 adds D22 (T-18 figure quota) -> 103; 1.3.3: C-35..C-37 (row 27), PLACEHOLDER_UNFILLED (52), D23 (86), OFFPAGE_UNPAIRED (137) -> 109; 1.3.5 CS-7a: C-38 -> 110; 1.3.7 rows 89 and 97: DATUM-40, DATUM-41 -> 112
     expect(registry.LINT_GROUP_COUNTS.C).toBe(22); // 19 before 1.2.5; 18 after; + C-35..C-37 (1.3.3 row 27); + C-38 (1.3.5 CS-7a)
   });
 

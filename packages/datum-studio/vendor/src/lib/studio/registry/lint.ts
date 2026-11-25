@@ -9,6 +9,7 @@
  * Swarm 1.3.5 CS-7a: C-38 panjang kalimat (GROUP_C_135) -> 110, C 22; C-30 dan C-33 berpemindai ("lapor").
  * Swarm 1.3.5 CS-7b: C-A4 dan C-16.6 berpemindai ("lapor"); butir bahasa NOT_RUN 8 -> 6.
  * Swarm 1.3.7 row 89: DATUM-40 label kunci ("lapor") -> 111, A 40; row 97 menambah DATUM-41 -> 112, A 41.
+ * Swarm 1.3.8 row 54c (F11, K-07): DATUM-42..48 (penolakan jenis gambar F11-A) dan DATUM-49 ("lapor", F11-B) -> 120, A 49.
  * pemeriksaan manusia (H01-H16).
  * Sumber isi: research/01_manual_parameter_catalog.md §5 (tier), §6.1-§6.3
  * (butir, batas, tahap, mode HQ). Acuan perilaku (read-only): datum_lint.py
@@ -135,6 +136,16 @@ const ROWS_A: readonly RowA[] = [
   // Swarm 1.3.7 row 97 (spec F 6.3, OQ-5): the figure title is not a conclusion or only repeats the caption, a notice.
   // blocksIngest false for the same reason as DATUM-40 (spec row said true; OQ-5 = notice, never "block").
   [41, "Judul gambar bukan simpulan atau mengulang caption", "lapor", "build", ["S"], "GD-02-01", "structure", false],
+  // Swarm 1.3.8 row 54c (F11-A 3.3, 4.3, 5.3; F11-B 4; reconciliation K-07): the F11 kind codes. 42-48 are spec-check
+  // refusals of the build (S, blocksIngest true like DATUM-24/26/34/35); 49 is a notice ("lapor", false like DATUM-40).
+  [42, "Interlok SLD bukan antara dua perangkat hubung bersebelahan", "0", "build", ["S"], "GD-10-04", "structure", true],
+  [43, "SLD tidak tersusun atas ke bawah (sumber di atas, beban di bawah)", "0", "build", ["S"], "GD-10-07", "structure", true],
+  [44, "Fragmen sequence di luar nomor pesan", "0", "build", ["S"], "Bab 13 §13.4.5", "structure", true],
+  [45, "Fragmen sequence bertumpuk sebagian atau bersarang lebih dari 3", "0", "build", ["S"], "Bab 13 §13.4.5", "structure", true],
+  [46, "Fragmen sequence tanpa guard", "0", "build", ["S"], "Bab 13 §13.4.5", "structure", true],
+  [47, "Pohon AND/OR bukan pohon berakar tunggal atau konektornya berlabel", "0", "build", ["S"], "CYB-03", "structure", true],
+  [48, "Gerbang AND/OR atau prob pohon tidak lengkap", "0", "build", ["S"], "CYB-03", "structure", true],
+  [49, "U rak kosong tanpa simpul Panel penutup", "lapor", "build", ["S"], "GD-09-09", "structure", false],
 ];
 
 function defA(row: RowA): LintDef {

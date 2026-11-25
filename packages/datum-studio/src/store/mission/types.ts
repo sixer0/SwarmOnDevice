@@ -610,6 +610,12 @@ export interface MissionWriteOptions {
    */
   callerParent?: string
   /**
+   * 1.3.8 row 92a (spec MC 2.4 C-1, register N-23): whether the call carried a valid R-16 caller proof (the host sets it
+   * on every MCP call, `true` or `false`, never from tool arguments). Only `true` makes `session` and `callerParent`
+   * count for the H138-12 lease (`leaseOnWrite`) and the parent memo. `undefined` = trusted code (store tests, migrations).
+   */
+  callerProven?: boolean
+  /**
    * 1.3.7 row 145 (spec B1 2.1 rule 6): the rows whose `output` the MCP layer filled with OUTPUT_DEFAULT (`fillRow`), so
    * the plan rules and the B2 done gate know the output was not sent. `undefined` = every row's output counts as sent.
    */

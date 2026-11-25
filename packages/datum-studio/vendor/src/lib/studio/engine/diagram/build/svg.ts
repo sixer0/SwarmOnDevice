@@ -672,6 +672,19 @@ function wrapHeader(text: string, width: number): string[] {
   return lines.length ? lines : [""];
 }
 
+/** 1.3.8 row 66a (F11-A 5.2, DATUM-47): a gatetree edge label is "" by rule; no empty knockout band is drawn for it. */
+const noEmptyLabel = (s: StudioDiagramV1, label: unknown): boolean => s.family === "gatetree" && String(label ?? "") === "";
+
+/**
+ * 1.3.8 F11-I (row 71 request, F11-B 3.4 rule 4): a scaleplan zone with `area_m` is a patterned area the family decor
+ * draws from `layout.scaleplan.areas` (its box is `layout.zones[id]`); `members: []` is allowed, so it is neither a
+ * trust-zone frame nor a P5-zone defect.
+ */
+const isAreaZone = (s: StudioDiagramV1, z: object): boolean => s.family === "scaleplan" && Array.isArray((z as { area_m?: unknown }).area_m);
+
+/** 1.3.8 F11-I (row 69b request, F11-B 3.2.2-7): relmatrix clusters are drawn by its decor (outline on the diagonal). */
+const decorDrawsZones = (s: StudioDiagramV1): boolean => s.family === "relmatrix";
+
 // ------------------------------------------------------------------ rute
 /** Rute keluarga: sequence = baris waktu (layout-b `routeSequenceMessages`), lainnya = `route_edges`. */
 export function routeFor(s: StudioDiagramV1, p: Placement): { paths: RoutedEdge[]; msgEnd?: number } {
@@ -954,6 +967,7 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
   // Swarm 1.3.3 row 40 (ST-3.1): the foot rows start below every drawn element, not only below the lowest node.
   // `zoneGeoms` is measured once here (it can add a ZONE_LABEL_CLAMP note) and drawn from below.
   const zoneGeoms = (s.zones ?? []).map((z) => {
+    if (isAreaZone(s, z) || decorDrawsZones(s)) return undefined; // F11-I: an area, not a frame (bottom counted from the layout below)
     const members = (z.members ?? []).map((m) => sheet.nodes.get(m)).filter((m): m is SheetNode => m !== undefined);
     return members.length ? zoneGeom(z, members, sheet, fitOn, zoneClearOn(s)) : undefined;
   });
@@ -961,8 +975,10 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
   // A lifeline ends one lattice row below the content, where it ended on a sheet without foot rows.
   const lifelineEnd = contentBottom + LATTICE_Y;
   // Row 69: the same lower edges feed the U5 overlap guard (`assertBandsClear`) below.
+  const areaBoxes = (place.layout as { zones?: Record<string, { y: number; h: number }> }).zones ?? {}; // F11-I
   const drawnBottoms = [
     ...zoneGeoms.flatMap((g) => (g ? [g.y + g.h] : [])),
+    ...(s.zones ?? []).flatMap((z) => (isAreaZone(s, z) && areaBoxes[String(z.id)] ? [areaBoxes[String(z.id)].y + areaBoxes[String(z.id)].h] : [])),
     ...(sheet.lifelines.length ? [lifelineEnd] : []),
     ...sheet.lanes.map((lane) => lane.y + lane.h),
     ...frameBottoms(s, place),
@@ -1019,6 +1035,7 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
   const zoneLabels: string[] = [];
   for (const [zi, z] of (s.zones ?? []).entries()) {
     const geom = zoneGeoms[zi];
+    if (isAreaZone(s, z) || decorDrawsZones(s)) continue; // F11-I: drawn by the scaleplan decor
     if (!geom) throw new DiagramDefect(`zona '${String(z.id)}' tanpa anggota dikenal (P5 trust zone)`, { checkId: "P5-zone" });
     // P2-16: label dijepit saat fit. 1.2.9 row 29 (AC-A06): pads keep ZONE_CLEAR_MM off non-members (not legacy flows).
     const { x: zx, y: zy, w: zw, h: zh, lx, ly } = geom; // row 40: measured once above (`zoneGeoms`)
@@ -1064,7 +1081,7 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
     hopped.forEach((p, i) => {
       const pl = placed[i];
       if (pl.leader) sheet.add(lineSvg(pl.leader[0], pl.leader[1], pl.leader[2], pl.leader[3], EDGE_KINDS[p.kind].colour, STROKE_HAIR));
-      sheet.addAll(edgeLabelSvg(pl.x, pl.y, pl.text, p.kind, W, pl.kw));
+      if (!noEmptyLabel(s, p.label)) sheet.addAll(edgeLabelSvg(pl.x, pl.y, pl.text, p.kind, W, pl.kw));
     });
   } else {
     const heads = labelHeadsOf(s, hopped); // row 57c
@@ -1083,7 +1100,7 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
       labels.push([mx, my - pt2mm(1.2), p.label, p.kind]);
     });
     hopped.forEach((p, i) => p.hops.forEach(([hx, hy]) => sheet.add(hopSvg(hx, hy, p.kind, arrows[i])))); // row 57b: hop stroke = weight
-    for (const [mx, my, lab, kind] of labels) sheet.addAll(edgeLabelSvg(mx, my, lab, kind, W));
+    for (const [mx, my, lab, kind] of labels) if (!noEmptyLabel(s, lab)) sheet.addAll(edgeLabelSvg(mx, my, lab, kind, W));
   }
 
   // simpul + label + glif asal + tag
@@ -1327,7 +1344,10 @@ function furnitureBands(b: FigureBands): NonNullable<NonNullable<DiagramBuildRep
 
 /** Row 69: REPORT notices of one render: KEY_LAYOUT (key on more than one line) and row 98b's TIER_NUMBER_DROPPED. */
 function buildNotices(b: FigureBands, place: Placement, vIssues: readonly LintIssue[] = [], captionWrap?: DiagramGeometryIssue): DiagramGeometryIssue[] {
-  return [captionWrap, keyLayoutNote(b.key), tierNumberingNote((place.layout as TierLabelLayoutExtras).tierBand)]
+  // 1.3.8 F11-I (row 72 request, F11-B 3.4.4): a shrunk scaleplan's SCALE_RATIO_DROPPED (built by layout-d/scaleplan.ts).
+  const sp = (place.layout as { scaleplan?: { notice?: { checkId: string; detail: string; suggest: string } } }).scaleplan?.notice;
+  const scaleNote = sp ? ({ checkId: sp.checkId, status: "REPORT", detail: sp.detail, suggest: sp.suggest } as DiagramGeometryIssue) : undefined;
+  return [captionWrap, keyLayoutNote(b.key), tierNumberingNote((place.layout as TierLabelLayoutExtras).tierBand), scaleNote]
     .flatMap((n): DiagramGeometryIssue[] => (n ? [n] : []))
     .concat(specNotices(vIssues));
 }
@@ -1340,6 +1360,16 @@ function buildNotices(b: FigureBands, place: Placement, vIssues: readonly LintIs
 const SPEC_NOTICE_SUGGEST: Readonly<Record<string, string>> = Object.freeze({
   "DATUM-40": "isi legend[] dengan {symbol, label} untuk setiap makna yang dipakai gambar (GD-06-22)",
   "DATUM-41": "tulis judul sebagai satu kalimat simpulan yang dibaca pembaca dari gambar (GD-02-01)",
+  // Swarm 1.3.8 row 54c (F11-A C-17): one hint per F11 code. 42-48 are refusals (their FAIL text carries the same hint;
+  // listed so every DATUM code has its text here); 49 is a REPORT and travels as a notice like 40 and 41.
+  "DATUM-42": "beri interlok hanya antara dua perangkat hubung bersebelahan pada satu tingkat (GD-10-04)",
+  "DATUM-43": "susun SLD dari atas ke bawah: sumber di atas, rel sendirian pada tingkatnya, beban di bawah (GD-10-07)",
+  "DATUM-44": "tulis first, last dan splits[].at sebagai nomor pesan 1..n; splits hanya untuk alt dan par",
+  "DATUM-45": "buat fragmen bersarang atau terpisah, paling dalam 3 tingkat",
+  "DATUM-46": "beri guard pada setiap operan alt, pada opt dan pada loop",
+  "DATUM-47": "buat satu akar, tiap simpul lain tepat satu induk, konektor induk -> anak dengan label kosong",
+  "DATUM-48": "beri gate_type pada setiap simpul dengan 2 anak atau lebih; prob pada semua daun atau tidak satu pun",
+  "DATUM-49": "isi setiap U kosong dengan simpul Panel penutup (GD-09-09)",
 });
 function specNotices(vIssues: readonly LintIssue[]): DiagramGeometryIssue[] {
   return vIssues

@@ -93,3 +93,30 @@ export function parityRenders(): ParityRender[] {
   }
   return out;
 }
+
+/**
+ * Swarm 1.3.8 row 123a (P-9): the F11 kind fixtures (rows 62, 64, 65b, 68, 69b, 70b, 72; `dg_*.json` in their own test
+ * folders). They stay out of the parity folder, which is the legacy corpus (f11a legacy invariant, a02 and row153 count
+ * 118 renders), and are locked in the manifest under the id `diagram/f11/<folder>/<file>@rel|draft`.
+ */
+const F11_FIXTURE_DIRS = ['f11-sld', 'f11-sequence', 'f11-gatetree', 'rel138-f11b'];
+export function f11FixtureRenders(): ParityRender[] {
+  return F11_FIXTURE_DIRS.flatMap((d) => {
+    const dir = path.join(__dirname, '..', '..', d, 'fixtures');
+    return jsonFiles(dir)
+      .filter((f) => f.startsWith('dg_'))
+      .flatMap((f) =>
+        [true, false].flatMap((release) => {
+          try {
+            const r = buildDiagramSvg(clone(readJson<StudioDiagramV1>(path.join(dir, f))), { release });
+            return [{ id: `diagram/f11/${d}/${f}@${release ? 'rel' : 'draft'}`, svg: r.svg, clean: isCleanDiagramGeometry(r.report.geometry) }];
+          } catch {
+            return [];
+          }
+        }),
+      );
+  });
+}
+
+/** What the clean-svg manifest locks: the parity renders plus the F11 kind fixtures (row 123a). */
+export const manifestRenders = (): ParityRender[] => [...parityRenders(), ...f11FixtureRenders()];

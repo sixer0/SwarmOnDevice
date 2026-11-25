@@ -91,6 +91,8 @@ function installBridge() {
 }
 
 // ── host ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// 1.3.8 row 90 (R-16): the host gets a caller key and Swarm's calls are signed (userQuote/autonomous need a proof).
+let proof: typeof import("../_rel138-caller-proof.ts")
 let mod: S
 let store: S
 let host: S
@@ -123,7 +125,8 @@ beforeAll(async () => {
   store = await mod.openHostStore(STORE, { release: "1.3.7", logFile: path.join(WORK, "logs", "store.jsonl"), missionGuard: true })
   mod.configureTemplateSource({ templatesDir: TEMPLATES, assetRepoRoot: VENDOR, release: "1.3.7" })
   const log = () => undefined
-  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: PERSON_KEY, hostname: "127.0.0.1", port: 0, log, facts: FACTS, extensions: mod.missionHostExtension(store, { log, exporter: null }) })
+  proof = await import("../_rel138-caller-proof.ts")
+  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: PERSON_KEY, callerKey: proof.TEST_CALLER_KEY.toString("hex"), hostname: "127.0.0.1", port: 0, log, facts: FACTS, extensions: mod.missionHostExtension(store, { log, exporter: null }) })
   agent = new Client({ name: "row114-agent", version: "0" })
   await agent.connect(new StreamableHTTPClientTransport(new URL(host.url), { fetch: realFetch as never, requestInit: { headers: { authorization: `Bearer ${TOKEN}`, "x-studio-agent": "swarm", "x-studio-caller-cwd": encodeURIComponent(PROJECT) } } }))
   person = personCaller({ url: host.url, token: TOKEN, cwd: PROJECT, agent: "mission-control", fetchImpl: realFetch })
@@ -147,7 +150,7 @@ afterAll(async () => {
 // ── calls ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** One agent tools/call with this call's `_meta`; the reply is structuredContent plus `_isError` and `_text`. */
 async function call(name: string, args: S, meta: S = rootMeta()): Promise<S> {
-  const r = await agent.callTool({ name, arguments: args, _meta: meta })
+  const r = await agent.callTool({ name, arguments: args, _meta: proof.signCallerMeta(meta, name) })
   return { ...((r.structuredContent ?? {}) as S), _isError: r.isError === true, _text: ((r.content ?? []) as S[]).map((x) => x.text ?? "").join("\n") }
 }
 const sub = (name: string, args: S) => call(name, args, subMeta)

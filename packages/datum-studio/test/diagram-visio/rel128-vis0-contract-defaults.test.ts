@@ -281,14 +281,14 @@ describe("guide", () => {
     expect(H.DIAGRAM_VISIO_FIELDS).toEqual(NEW_FIELDS)
     const spec = (commonV2Schema as J).$defs.DiagramSpecV2
     const objs: Record<string, J> = { spec, node: spec.properties.nodes.items, class: spec.properties.nodes.items.properties.class, edge: spec.properties.edges.items, zone: spec.properties.zones.items }
-    const both = `${G.diagramGuideText()}\n${G.diagramVisioGuideText()}`
+    const both = `${G.diagramGuideText()}\n${G.diagramVisioGuideText()}\n${G.diagramKindsGuideText()}` // 1.3.8 row 75a: the 24 kind fields are listed in studio://skema/diagram-kinds
     for (const [k, o] of Object.entries(objs)) {
       for (const f of (NEW_FIELDS as J)[k]) expect(Object.keys(o.properties), `${k}.${f}`).toContain(f)
       for (const f of Object.keys(o.properties)) if (!(o.properties[f]?.not && Object.keys(o.properties[f].not).length === 0)) expect(both, `${k}.${f}`).toContain(f)
     }
   })
 
-  test("host: both resources listed and readable; tools/list measured (vendor default < 30 000 B, host < 93 000 B, vendor descriptions <= 450)", async () => {
+  test("host: both resources listed and readable; tools/list measured (vendor default < 30 000 B, host < 94 790 B, vendor descriptions <= 450)", async () => {
     const list = (await client.listResources()).resources
     const uris = list.map((r) => r.uri)
     expect(uris).toContain("studio://skema/diagram")
@@ -307,7 +307,8 @@ describe("guide", () => {
     // fences flexible when explained. Cap 75 000 -> 80 000.
     // 1.3.7 row G-PIN (C120, U14, G-9b line): +7 studio_data_* tools, 87 433 B measured; cap 80 000 -> 90 000.
     // 1.3.7 U18: cap measured on the packaged app's guarded setup (91 985 B; see rel137-g-pin2).
-    expect(hostBytes).toBeLessThan(93_000)
+    // 1.3.8 row 79b (row 123b): host tools/list guarded 91 985 -> 93 519 B (+ studio_data_backfill, 1 534 B with the comma); cap 93 000 -> 94 790 = 93 000 + 1 534 + 256 (masterplan/03_size_budget.md).
+    expect(hostBytes).toBeLessThan(94_790)
     expect(vendorBytes).toBeLessThan(30_000)
     // Row 52 changes no tool description; the <= 450 rule is the vendor TOOLS rule of row99-g06 (host wrappers are longer).
     const { TOOLS } = await import("../../vendor/scripts/studio/mcp/tools")
@@ -804,7 +805,12 @@ const CHAR_137_INTENT: Record<string, [string, string]> = {
   // exactly as R137_KEY (key/band bytes + KEY_LAYOUT). Row 42d (C45) adds, on the sync path only: one crossing fewer
   // (2 -> 1, same 166 x 190.5 mm; the GEOM_EDGE_CROSS verdict stays) and an EDGE_LANES note for the lanes drawn. The
   // auto path keeps ELK (R3/R4), so its bytes move by the key rows only.
-  "engine-rev-a/svg/fixtures/row162_large_layered.json#": [`${R137_KEY}; row 42d facing sides (1 crossing fewer, sync); ${R137_FX}; FX-4 GEOM_EDGE_SHARED report`, "6a2b7c79cad23cf9 ea8f7d397f16783f 7dc54925350e9efe ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,GEOM_EDGE_COLLINEAR:REPORT,GEOM_EDGE_CROSS:REPORT,GEOM_EDGE_SHARED:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT,NODE_ORDER:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,ELK_LAYOUT:REPORT,GEOM_EDGE_SHARED:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT] E[R3/R4]"],
+  // 1.3.8 H138-05 lane nudge (row 74, pinned in row 123a under DIAG 8.1; P-D1). R1: the 1.3.7 verdict below had
+  // GEOM_EDGE_SHARED on both paths. R2 (element diff against b14aa8750a, sync and auto): the two shared link pieces move
+  // 1.2 mm apart (y 38.1 -> 39.3 and 36.9) and their two edge labels (ground rect + text, same text) ride with them by the
+  // same 1.2 mm; nothing else changes. R3: both verdicts only lose GEOM_EDGE_SHARED. 1.3.7 line was
+  // "6a2b7c79cad23cf9 ea8f7d397f16783f 7dc54925350e9efe ea8f7d397f16783f" with GEOM_EDGE_SHARED:REPORT in both verdicts.
+  "engine-rev-a/svg/fixtures/row162_large_layered.json#": [`${R137_KEY}; row 42d facing sides (1 crossing fewer, sync); ${R137_FX}; FX-4 GEOM_EDGE_SHARED report; 1.3.8 H138-05 lane nudge`, "84227d0eec621371 ea8f7d397f16783f fb7acb6347e7f47f ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,GEOM_EDGE_COLLINEAR:REPORT,GEOM_EDGE_CROSS:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT,NODE_ORDER:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,ELK_LAYOUT:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT] E[R3/R4]"],
   // 1.3.7 FX-3 (C63, value measured in FX-2): row 42d draws row162_elk_not_better with no crossing or collinear run
   // (an improvement; R4 -> R2); the key rows move the bytes as R137_KEY. FX-3 runs the discarded first routing and the
   // 42d trials quiet, so only the routes drawn leave an EDGE_LANES note (one, not four).

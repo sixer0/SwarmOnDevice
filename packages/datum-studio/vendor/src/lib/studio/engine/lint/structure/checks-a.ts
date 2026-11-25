@@ -8,6 +8,7 @@
  */
 import type {
   Cell,
+  LintIssue,
   ColumnSpec,
   Inline,
   ParamValue,
@@ -20,7 +21,7 @@ import { isPrintedMark, PROVENANCE_MARKS } from "../../../contract/enums";
 import { diagramLegendTexts } from "../../../contract/types/diagram";
 import { fmtFixed, numberConvention, numberPatternSources } from "../../bind/format";
 import { autoKeyEntries } from "../../diagram/core/key";
-import { keyLabelReports, titleCaptionReports } from "../../diagram/core/spec";
+import { keyLabelReports, titleCaptionReports, validateSpec } from "../../diagram/core/spec";
 import { derivedColorTokens, tintHex } from "../../tokens";
 import { findings, notRun, pBool, pRaw, type CheckOutcome, type Finding, type StructCtx } from "./context";
 import { hexesIn, scanProps, type PropScan } from "./props";
@@ -561,6 +562,8 @@ function a24(ctx: StructCtx): CheckOutcome {
   const f: Finding[] = [];
   let n = 0;
   for (const { it, d } of diagrams(ctx)) {
+    // Swarm 1.3.8 row 54c: a gatetree connector carries label "" by rule (DATUM-47), so it is not "without a label".
+    if ((d as { family?: unknown }).family === "gatetree") continue;
     (d.edges ?? []).forEach((e, ei) => {
       n++;
       if (!e.label || e.label.trim() === "") f.push({ pointer: `${it.pointer}/spec/edges/${ei}`, detail: `${label(it)}: penghubung ${e.from} -> ${e.to} tanpa label (DT-37)` });
@@ -698,6 +701,30 @@ function a41(ctx: StructCtx): CheckOutcome {
   return findings(f, "judul gambar penulis berupa simpulan dan tidak mengulang caption");
 }
 
+/**
+ * DATUM-42..49 (Swarm 1.3.8 row 54c, reconciliation K-07): the document form of the F11 kind spec checks in
+ * engine/diagram/core/spec.ts, one registry entry each. The spec checks run once per diagram (cached) and each code
+ * keeps its own entries: FAIL for 42-48, REPORT for 49 (registry blocksIngest false, never FAIL).
+ */
+const f11SpecIssues = new WeakMap<object, LintIssue[]>();
+function f11Check(id: string, passText: string): (ctx: StructCtx) => CheckOutcome {
+  return (ctx) => {
+    const f: Finding[] = [];
+    for (const { it, d } of diagrams(ctx)) {
+      let issues = f11SpecIssues.get(d);
+      if (!issues) {
+        issues = validateSpec(d);
+        f11SpecIssues.set(d, issues);
+      }
+      for (const i of issues) {
+        if (i.checkId !== id || (i.status !== "FAIL" && i.status !== "REPORT")) continue;
+        f.push({ pointer: `${it.pointer}/spec${i.pointer ?? ""}`, ...(i.status === "REPORT" ? { status: "REPORT" as const } : {}), detail: `${label(it)}: ${i.detail ?? id}` });
+      }
+    }
+    return findings(f, passText);
+  };
+}
+
 /** DATUM-35 Lebih dari satu dialek per gambar. */
 function a35(ctx: StructCtx): CheckOutcome {
   const f: Finding[] = [];
@@ -749,5 +776,14 @@ export const STRUCTURE_A_CHECKS: Readonly<Record<string, (ctx: StructCtx) => Che
   "DATUM-36": a36,
   "DATUM-40": a40,
   "DATUM-41": a41,
+  // Swarm 1.3.8 row 54c: the F11 kind codes (structureCoverageGaps stays empty).
+  "DATUM-42": f11Check("DATUM-42", "interlok sld antara perangkat hubung bersebelahan"),
+  "DATUM-43": f11Check("DATUM-43", "sld tersusun atas ke bawah"),
+  "DATUM-44": f11Check("DATUM-44", "fragmen sequence dalam nomor pesan"),
+  "DATUM-45": f11Check("DATUM-45", "fragmen sequence bersarang atau terpisah"),
+  "DATUM-46": f11Check("DATUM-46", "fragmen sequence ber-guard"),
+  "DATUM-47": f11Check("DATUM-47", "pohon AND/OR berakar tunggal"),
+  "DATUM-48": f11Check("DATUM-48", "gerbang AND/OR dan prob lengkap"),
+  "DATUM-49": f11Check("DATUM-49", "tidak ada U rak kosong tanpa panel"),
 };
 

@@ -1,0 +1,243 @@
+{
+ "family": "sld",
+ "id": "10.2",
+ "title": "Ruang data kecil memakai dua jalur UPS terpisah sampai PDU A dan PDU B, sehingga satu UPS bisa dipelihara tanpa mematikan rak.",
+ "classification": "BIASA",
+ "labels_verified": true,
+ "sources": [
+  "Contoh ilustrasi GSP, data rekaan untuk pengajaran. Simbol IEC 60617:2026 DB, kelas UPS IEC 62040-3:2021, penandaan IEC 81346-1:2022."
+ ],
+ "width_mm": 166,
+ "nodes": [
+  {
+   "id": "pln",
+   "label": "Sambungan PLN",
+   "class": {
+    "row": 0
+   },
+   "sub": "3 fasa · 66 kVA",
+   "tag": "=PWR+RD1-WA1"
+  },
+  {
+   "id": "gen",
+   "label": "Genset",
+   "class": {
+    "row": 0
+   },
+   "sub": "100 kVA · start ATS",
+   "symbol": "iec:generator",
+   "tag": "=PWR+RD1-GA1"
+  },
+  {
+   "id": "ats",
+   "label": "Kontak pindah ATS",
+   "class": {
+    "row": 1
+   },
+   "sub": "4P · 160 A",
+   "symbol": "iec:changeover",
+   "tag": "=PWR+RD1-QA1"
+  },
+  {
+   "id": "mdb",
+   "label": "Rel MDB",
+   "class": {
+    "row": 2
+   },
+   "sub": "250 A · TN-S",
+   "symbol": "iec:busbar",
+   "tag": "=PWR+RD1-WD1"
+  },
+  {
+   "id": "qa",
+   "label": "Pemutus UPS A",
+   "class": {
+    "row": 3
+   },
+   "sub": "4P · 63 A",
+   "symbol": "iec:breaker",
+   "tag": "=PWR+RD1-QA2"
+  },
+  {
+   "id": "qb",
+   "label": "Pemutus UPS B",
+   "class": {
+    "row": 3
+   },
+   "sub": "4P · 63 A",
+   "symbol": "iec:breaker",
+   "tag": "=PWR+RD1-QA3"
+  },
+  {
+   "id": "qc",
+   "label": "Pemutus pendingin",
+   "class": {
+    "row": 3
+   },
+   "sub": "4P · 40 A",
+   "symbol": "iec:breaker",
+   "tag": "=PWR+RD1-QA4"
+  },
+  {
+   "id": "upsa",
+   "label": "UPS A VFI",
+   "class": {
+    "row": 4
+   },
+   "sub": "30 kVA · bypass",
+   "symbol": "iec:enclosure",
+   "tag": "=PWR+RD1-TB1"
+  },
+  {
+   "id": "upsb",
+   "label": "UPS B VFI",
+   "class": {
+    "row": 4
+   },
+   "sub": "30 kVA · bypass",
+   "symbol": "iec:enclosure",
+   "tag": "=PWR+RD1-TB2"
+  },
+  {
+   "id": "crac",
+   "label": "Unit pendingin",
+   "class": {
+    "row": 4
+   },
+   "sub": "2 × 12 kW termal"
+  },
+  {
+   "id": "pdua",
+   "label": "PDU A",
+   "class": {
+    "row": 5
+   },
+   "sub": "rak R01–R04",
+   "tag": "=PWR+RD1-XD1"
+  },
+  {
+   "id": "pdub",
+   "label": "PDU B",
+   "class": {
+    "row": 5
+   },
+   "sub": "rak R01–R04",
+   "tag": "=PWR+RD1-XD2"
+  },
+  {
+   "id": "rak",
+   "label": "Rak R01–R04",
+   "class": {
+    "row": 6
+   },
+   "sub": "catu ganda · 18 kW total",
+   "accent": true
+  }
+ ],
+ "edges": [
+  {
+   "from": "pln",
+   "to": "ats",
+   "label": "utama",
+   "kind": "data"
+  },
+  {
+   "from": "gen",
+   "to": "ats",
+   "label": "cadangan",
+   "kind": "data"
+  },
+  {
+   "from": "ats",
+   "to": "mdb",
+   "label": "160 A",
+   "kind": "data"
+  },
+  {
+   "from": "mdb",
+   "to": "qa",
+   "label": "jalur A",
+   "kind": "data"
+  },
+  {
+   "from": "mdb",
+   "to": "qb",
+   "label": "jalur B",
+   "kind": "data"
+  },
+  {
+   "from": "mdb",
+   "to": "qc",
+   "label": "mekanikal",
+   "kind": "data"
+  },
+  {
+   "from": "qa",
+   "to": "upsa",
+   "label": "NYY 4×16 mm²",
+   "kind": "data"
+  },
+  {
+   "from": "qb",
+   "to": "upsb",
+   "label": "NYY 4×16 mm²",
+   "kind": "data"
+  },
+  {
+   "from": "qc",
+   "to": "crac",
+   "label": "NYY 4×10 mm²",
+   "kind": "data"
+  },
+  {
+   "from": "upsa",
+   "to": "pdua",
+   "label": "keluaran A",
+   "kind": "data"
+  },
+  {
+   "from": "upsb",
+   "to": "pdub",
+   "label": "keluaran B",
+   "kind": "data"
+  },
+  {
+   "from": "pdua",
+   "to": "rak",
+   "label": "PSU 1",
+   "kind": "data"
+  },
+  {
+   "from": "pdub",
+   "to": "rak",
+   "label": "PSU 2",
+   "kind": "data"
+  }
+ ],
+ "legend": [
+  {
+   "symbol": "data",
+   "label": "konduktor daya"
+  },
+  {
+   "symbol": "iec:generator",
+   "label": "genset"
+  },
+  {
+   "symbol": "iec:breaker",
+   "label": "pemutus daya"
+  },
+  {
+   "symbol": "iec:changeover",
+   "label": "kontak pindah (ATS)"
+  },
+  {
+   "symbol": "iec:busbar",
+   "label": "rel daya"
+  },
+  {
+   "symbol": "iec:enclosure",
+   "label": "blok fungsi (UPS)"
+  }
+ ]
+}

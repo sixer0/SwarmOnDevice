@@ -421,6 +421,18 @@ describe("row 80b: done notice with the map closed names the absolute final-file
     expect(h.sent[0]!.description).not.toContain(OLDER_PDF)
   })
 
+  test("a get without finalFiles skips a `changed` copy (4.1.7): the changed PDF is never named, the intact DOCX is", async () => {
+    const get = fixture79(DIR79)
+    const doc = get.deliverables!.find((d) => d.documentId === "doc-final")!
+    for (const f of doc.projectFiles ?? []) if (f.format === "PDF" && f.latest) f.changed = true
+    const h = fetching(async () => ({ ok: true, data: get }))
+    h.alerter.update([opt(M79, "running", [], "Row 79")])
+    h.alerter.update([opt(M79, "done", [], "Row 79")])
+    await tick()
+    expect(h.sent[0]!.description).toBe(`notification.mission.done.description title=Row 79 count=1\n${ABS_DOCX}`)
+    expect(h.sent[0]!.description).not.toContain(FINAL_PDF)
+  })
+
   test("get failure: the notice is sent without a path, and no retry", async () => {
     const h = fetching(async () => ({ ok: false, code: "HOST_UNAVAILABLE", message: "down" }))
     h.alerter.update([opt(M79, "running", [], "Row 79")])

@@ -35,9 +35,10 @@ const MISSION_CONTROL_KEY = "a1".repeat(32) // 64 hex, distinct from the token
 const FACTS = { home: HOME, resourcesPath: RES, execPath: path.join(WORK, "Swarm.app", "Contents", "MacOS", "Swarm") }
 
 // measured through the real host with the options above (G-PIN controller follow-up, re-measured by G-PIN2)
-const GUARDED_BASE_BYTES = 91_985
-const GUARDED_TOOL_COUNT = 51
-const CAP_BYTES = 93_000
+// 1.3.8 row 79b (row 123b): + studio_data_backfill, 91 985 -> 93 519 B; cap 93 000 -> 94 790 = 93 000 + 1 534 + 256 (masterplan/03_size_budget.md)
+const GUARDED_BASE_BYTES = 93_519
+const GUARDED_TOOL_COUNT = 52
+const CAP_BYTES = 94_790
 
 type Mod = typeof import("../../src/mcp-host/index.ts")
 let mod: Mod
@@ -76,7 +77,7 @@ afterAll(async () => {
 })
 
 describe("G-PIN2 guarded host tools/list (the packaged app's setup)", () => {
-  test("51 tools; the serialised list is pinned at the measured base and within the 93 000 B cap (U18)", async () => {
+  test("52 tools; the serialised list is pinned at the measured base and within the 94 790 B cap (U18)", async () => {
     const tools = (await c.listTools()).tools
     const bytes = Buffer.byteLength(JSON.stringify({ tools }))
     console.log(`G-PIN2 guarded host tools/list: ${tools.length} tools, ${bytes} B`)

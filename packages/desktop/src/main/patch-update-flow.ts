@@ -185,6 +185,7 @@ export type PatchUpdateKey =
   | "desktop.patch.picker.title"
   | "desktop.patch.picker.filter"
   | "desktop.patch.cancel"
+  | "desktop.patch.ok"
   | "desktop.patch.invalid.message"
   | "desktop.patch.invalid.detail"
   | "desktop.patch.newKey.message"
@@ -251,7 +252,7 @@ export function createPatchUpdateFlow(deps: PatchUpdateFlowDeps) {
       title: title(),
       message: deps.t("desktop.patch.invalid.message"),
       detail: deps.t("desktop.patch.invalid.detail", { error }),
-      buttons: [deps.t("desktop.patch.cancel")],
+      buttons: [deps.t("desktop.patch.ok")],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
@@ -263,7 +264,7 @@ export function createPatchUpdateFlow(deps: PatchUpdateFlowDeps) {
       title: title(),
       message: deps.t("desktop.patch.result.failed.message"),
       detail: deps.t("desktop.patch.result.failed.detail", { error }),
-      buttons: [deps.t("desktop.patch.cancel")],
+      buttons: [deps.t("desktop.patch.ok")],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
@@ -330,7 +331,7 @@ export function createPatchUpdateFlow(deps: PatchUpdateFlowDeps) {
         title: title(),
         message: deps.t("desktop.patch.newKey.message"),
         detail: deps.t("desktop.patch.newKey.detail"),
-        buttons: [deps.t("desktop.patch.cancel")],
+        buttons: [deps.t("desktop.patch.ok")],
         defaultId: 0,
         cancelId: 0,
         noLink: true,

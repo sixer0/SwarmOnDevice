@@ -55,6 +55,7 @@
  * 1.3.7 row 43b (C36, OQ-2 / U7): when the render has a PDF and its same-job HTML, `pageFillLines` measures the printed
  * pages (V/services/render/pdf-page-fill.ts) and, only when a page before a figure page is under half full, adds one
  * `page fill:` block of PAGE_NEAR_EMPTY notices. A report, never a refusal: state, records and isError are unchanged.
+ * 1.3.8 row 77c: the same block gains one PAGE_REFLOWED line per figure the render moved (from render_job.engine.log).
  *
  * The fault seam of §9 exists only through `renderVerifyWrapper(store, { seam })` in tests; the production list
  * (`missionHostExtension`) never passes it, and the returned extension says so in `faultSeam`.
@@ -434,7 +435,8 @@ export function renderVerifyWrapper(store: RenderVerifyStore, opts: RenderVerify
       // 1.3.3 row 114 (ST-8): only when the request asked for figure files; otherwise the reply is as before.
       const figures = (strList(args?.figures) ?? []).length > 0 ? figureFiles(files.length > 0 ? files : listedFiles(listed), snapshot) : null
       // 1.3.7 row 43b (C36, OQ-2/U7): PAGE_NEAR_EMPTY of the printed PDF, one REPORT block only when a notice exists.
-      const pageFill = pageFillLines(files, snapshot, log, documentId)
+      // 1.3.8 row 77c (H138-07): the PAGE_REFLOWED notices the render logged (render_job.engine) join the same block.
+      const pageFill = pageFillLines(files, snapshot, log, documentId, await reflowedOf(store, base.renderJobId, log, documentId))
       const untrusted = Array.isArray(sc.untrustedFields) ? [...(sc.untrustedFields as string[])] : []
       untrusted.push("verification.outputs[].checks[].findings")
       if (figures) untrusted.push("figures[].label")
@@ -665,7 +667,44 @@ const PAGE_FILL_LABEL = /^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,79}$/
  * when the check fails (logged at error with the stack). Labels and addresses print only as safe tokens.
  */
 /** @internal test seam */
-export function pageFillLines(files: ReadonlyArray<VerifyOutputFile>, snapshot: unknown, log: MissionLog, documentId: string): string[] | null {
+export function pageFillLines(files: ReadonlyArray<VerifyOutputFile>, snapshot: unknown, log: MissionLog, documentId: string, reflowed: ReadonlyArray<ReflowedNote> = []): string[] | null {
+  const near = nearEmptyLines(files, snapshot, log, documentId, reflowed.length > 0)
+  // 1.3.8 row 77c: one line per figure the render moved (kept reflow); none when nothing moved, so the block is as before.
+  const moved = reflowed.length === 0 ? [] : [
+    `page fill: ${reflowed.length} figure(s) moved forward to fill a nearly empty page (PAGE_REFLOWED notice; only the rendered files changed, the Studio document did not)`,
+    ...reflowed.map((n) => `  PAGE_REFLOWED${n.address && SAFE.test(n.address) ? ` address=${n.address}` : ""}: ${REFLOWED_TEXT.test(n.message) ? n.message : "figure moved (text withheld: not a safe token; see the render log)"}`),
+  ]
+  const lines = [...(near ?? []), ...moved]
+  return lines.length > 0 ? lines : null
+}
+
+/** One PAGE_REFLOWED entry of the render log: its prose (already in the document language) and the figure address. */
+type ReflowedNote = { message: string; address?: string }
+
+/** Reflow prose prints only in this character set (figure labels are document text, MCP-D4); anything else is withheld. */
+const REFLOWED_TEXT = /^[\p{L}\p{N} .,:;%()/-]{1,400}$/u
+
+/**
+ * 1.3.8 row 77c (H138-07): the PAGE_REFLOWED entries render.ts wrote to the job log (row 77b `logPageReflowed`), read
+ * from `render_job.engine.log` of this render. Empty when the job is unknown, nothing moved or the read fails (logged).
+ */
+async function reflowedOf(store: RenderVerifyStore, renderJobId: string | null, log: MissionLog, documentId: string): Promise<ReflowedNote[]> {
+  if (!renderJobId) return []
+  try {
+    const row = await store.transaction(async (tx) => tx.get<{ engine: string | null }>("SELECT engine FROM render_job WHERE id = ?", [renderJobId]))
+    const engine: unknown = row?.engine ? JSON.parse(row.engine) : null
+    const entries = isRec(engine) && Array.isArray(engine.log) ? engine.log.filter(isRec) : []
+    return entries
+      .filter((e) => e.code === "PAGE_REFLOWED" && typeof e.message === "string")
+      .map((e) => ({ message: (e.message as string).replace(/^engine\/docx\/figures: /, ""), ...(typeof e.address === "string" ? { address: e.address } : {}) }))
+  } catch (e) {
+    const err = e instanceof Error ? e : new Error(String(e))
+    log("error", "studio_render.page_fill", "PAGE_REFLOWED notices could not be read; none reported", { documentId, renderJobId, message: err.message, stack_trace: err.stack })
+    return []
+  }
+}
+
+function nearEmptyLines(files: ReadonlyArray<VerifyOutputFile>, snapshot: unknown, log: MissionLog, documentId: string, moved: boolean): string[] | null {
   const pdf = files.find((f) => f.role === "PRIMARY" && f.format === "PDF" && f.bytes && f.bytes.byteLength > 0)
   const html = files.find((f) => f.role === "PRIMARY" && f.format === "HTML" && f.bytes && f.bytes.byteLength > 0)
   if (!pdf?.bytes || !html?.bytes) return null
@@ -681,7 +720,7 @@ export function pageFillLines(files: ReadonlyArray<VerifyOutputFile>, snapshot: 
     if (notices.length === 0) return null
     log("warn", "studio_render.page_fill", `PAGE_NEAR_EMPTY on ${notices.length} page(s)`, { documentId, outputId: pdf.id, pages: notices.map((n) => n.page) })
     return [
-      `page fill: ${notices.length} page(s) nearly empty before a figure (PAGE_NEAR_EMPTY notice; nothing refused, nothing moved)`,
+      `page fill: ${notices.length} page(s) nearly empty before a figure (PAGE_NEAR_EMPTY notice; nothing refused, ${moved ? "these pages not moved" : "nothing moved"})`,
       ...notices.map((n) => `  PAGE_NEAR_EMPTY page ${n.page}${n.address && SAFE.test(n.address) ? ` address=${n.address}` : ""}: ${n.message}`),
     ]
   } catch (e) {

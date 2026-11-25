@@ -1,11 +1,12 @@
-# Changelog Swarm 1.1.0 sampai 1.3.7
+# Changelog Swarm 1.1.0 sampai 1.3.8
 
-Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3, 1.3.4 dan 1.3.5 2026-11-18, bagian 1.3.5 dilengkapi 2026-11-19, bagian 1.3.6 2026-11-20, bagian 1.3.7 2026-11-23) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
+Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3, 1.3.4 dan 1.3.5 2026-11-18, bagian 1.3.5 dilengkapi 2026-11-19, bagian 1.3.6 2026-11-20, bagian 1.3.7 2026-11-23, bagian 1.3.8 2026-11-25) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
 
 Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); nomor rilis Swarm dibaca dari `SwarmRelease`. Mulai 1.2.0 versi app ikut nomor rilis Swarm.
 
 | Versi | Tanggal | Cara rilis | Fokus |
 |---|---|---|---|
+| 1.3.8 | 2026-11-25 | Patch menu dari 1.2.0 (satu berkas, `migration=forward`; belum dibangun) | Seluruh backlog 1.3.7: pertanyaan data lama ke basis data proyek, /init, pegangan misi, B7, jenis diagram baru, perapian halaman, penanda pesan orang dan kunci pemanggil, tanpa permintaan Keychain saat start di macOS, OK di pemberitahuan patch |
 | 1.3.7 | 2026-11-23 | Patch menu dari 1.2.0 (satu berkas, `migration=forward`: Undo di menu ditolak sesudah dipasang; belum dibangun) | Alur misi enterprise, keutuhan Mission Control, keputusan tersinkron dengan chat, folder 11_deliverables, huruf revisi, hasil researcher tersimpan, judul, kunci dan catatan diagram di pita yang dicadangkan, basis data proyek untuk data pengumpulan dan riset |
 | 1.3.6 | 2026-11-20 | Patch menu dari 1.2.0 (satu berkas; belum dibangun) | Tingkat permintaan G0-G3, agen analyst dan architect, enam skill bawaan, protokol tim, tipe misi design |
 | 1.3.5 | 2026-11-18 | Patch menu dari 1.2.0 (satu berkas; belum dibangun) | Add-in Office membaca seluruh dokumen dan mengubahnya di tempat (Word tracked changes, Excel langsung dengan Undo dan Revert), backlog T-02 sampai T-16, skill komunikasi dan lint bahasa Studio |
@@ -29,6 +30,65 @@ Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); 
 | 1.1.2 | 2026-11-05 | Patch menu (pertama) | Menu "Update from File…" |
 | 1.1.1 | 2026-11-04 | Installer | Mode otonom dengan persetujuan |
 | 1.1.0 | 2026-11-03 | Installer | Knowledge Library, pemasang tools, CLI `swarm` |
+
+---
+
+## 1.3.8 (2026-11-25)
+
+Rilis perbaikan, dibangun di branch `release/1.3.8` dari `b14aa8750a` (kepala `release/1.3.7`). Pemilik memutuskan 1.3.8 mengambil seluruh backlog H138-01 sampai H138-17 tanpa dipecah menjadi perbaikan cepat dan rilis berikutnya (U25), ditambah dua hal yang muncul saat memasang 1.3.7: pemberitahuan patch yang menampilkan "Cancel" dan permintaan password login Mac saat start pertama sesudah pembaruan (U26). Rencana revisi 2 disetujui pemilik bersama jawaban sepuluh pertanyaannya (U28), dan untuk permintaan password dipilih jalan B1 dengan saran B0 (U29). Patch dipasang dari 1.2.0 sebagai `migration=forward`, sama seperti 1.3.7. 1.3.8 tidak dikirim sebelum uji langsung 1.3.7 selesai dan dinilai.
+
+**Data lama dan basis data proyek**
+1. Saat sesi dimulai, Swarm memeriksa cepat apakah proyek masih menyimpan data mentah hanya di tabel Markdown, CSV, XLSX, atau JSON yang belum masuk ke basis data proyek (H138-09). Bila ada, agen membaca statusnya lewat alat data baru `studio_data_backfill` lalu bertanya sekali kepada orang, dengan kata-kata biasa, apakah semua data itu dipindah ke basis data. Agen tidak pernah memutuskan sendiri, dan di mode otonom pertanyaan itu menunggu orang.
+2. Jawaban itu disimpan di `docs/00_register/backfill.json` (U28), sehingga proyek yang sama tidak ditanya lagi. Bila orang menjawab tidak, jawaban dicatat dan tidak ada yang dibuat. Bila ya, agen menyusun satu misi riset dengan satu baris per sumber; misi itu hanya disetujui lewat jawaban orang di kartu (`APPROVAL_NEEDS_USER_DECISION`). Setiap sumber yang dipindah dicatat: apa, berapa banyak, dan dari berkas mana. Berkas yang namanya tampak seperti kunci atau rahasia, dan folder di luar proyek, tidak ditawarkan.
+3. Angka di dokumen yang sudah selesai tidak diubah. Angka itu dikutip ulang dari kueri saat dokumen direvisi berikutnya.
+4. Saat misi dipindah ke folder grup, path di dalam register yang menunjuk ke dalam grup kini ditulis ulang ke tempat barunya (H138-08). Path yang hanya ada di folder asal dibiarkan, dicatat di `carry.json` sebagai `originOnly`, dan balasan register menyebutnya `inOrigin`, bukan hilang, supaya agen tidak mengumpulkannya ulang.
+5. Pembaca basis data di balik pemeriksaan baris dirapikan menjadi satu jalur bersama (H138-06). Jawabannya tetap sama persis; ini perapian kode tanpa perubahan perilaku.
+
+**Mission Control**
+6. Baris yang masih pending tetap tidak bisa langsung ditutup done dalam satu panggilan (B7, H138-02). Penolakan `STATUS_TRANSITION` kini menyebut langkah yang kurang dan membawa patch untuk menjalankan baris, sehingga agen mengirimnya lalu menutup baris di panggilan berikutnya. Setiap penulisan misi yang ditolak dicatat di log dengan kodenya.
+7. Satu misi hanya bisa ditulis oleh sesi akar yang memegangnya (H138-12). Sesi akar lain, atau panggilan tanpa bukti pemanggil yang sah, ditolak dengan `MISSION_HELD`. Pengambilalihan diminta lewat permintaan keputusan dan hanya dijawab orang di Mission Control, tidak pernah dari chat. Pegangan yang menganggur lebih dari 6 jam boleh diambil oleh penulis berikutnya.
+8. Peringatan baris publikasi (PV-04, H138-16) kini dihitung dari ketergantungan build baris publikasi itu sendiri, lalu ketergantungan kontrak di belakangnya. Rencana yang benar tidak lagi mendapat peringatan palsu.
+9. Daftar deliverable menunjukkan keadaan tiap salinan pada baris yang sudah ada: "Berubah sesudah disalin" atau "Belum diperiksa" (H138-14). Tidak ada panel baru.
+
+**Agen dan /init**
+10. `/init` kini mengenal 1.3.7 (H138-01): langkah 4 menyebut skill `enterprise-mission`, `database-standard`, dan `project-glossary`, dan langkah 5 mencari alat data di daftar alat tanpa memanggilnya serta menyebut basis data proyek pilihan, kecuali untuk misi enterprise G3 yang mewajibkannya. Batas ukuran templatnya naik dari 6.656 ke 7.278 byte, dengan alasan tertulis.
+11. Penyelidikan cache prompt (C5, H138-03) selesai. Prompt sistem Swarm terbukti sama byte demi byte dari giliran ke giliran, dan sebuah tes kini menjaganya. Apakah GSP-AI membaca cache bergantung pada servernya; Swarm tidak mengirim pengaturan cache ke sana.
+
+**Diagram dan lembar gambar**
+12. Empat jenis diagram baru (F11, H138-04): `gatetree` (pohon AND/OR), `relmatrix` (relasi padat), `timeline` (sumbu waktu), dan `scaleplan` (denah atau peta berskala sebenarnya). Tiga jenis lama ditingkatkan: `sld` (rel, cabang, interlock), `sequence` (fragmen dan penomoran pesan), dan `rack` (posisi U). Bidang tiap jenis bisa dibaca di `studio://skema/diagram-kinds`, dengan pemeriksaan baru DATUM-42 sampai DATUM-55.
+13. Router kini menggeser satu dari dua garis yang berbagi lajur ke lajurnya sendiri, 1,2 mm lalu 2,4 mm bila perlu (H138-05). Gambar tanpa garis berbagi lajur tidak berubah sama sekali.
+14. Halaman yang hampir kosong karena gambar kini dirapikan otomatis, tidak hanya dilaporkan (H138-07, U7). Balasan render menyebut `PAGE_REFLOWED` hanya bila halaman memang dirapikan.
+15. Lembar A3 dan A1 berbingkai (H138-15): tanggal ditulis dalam bentuk Tabel 7.3, misalnya 24-XI-2026; blok judul mendapat isian penyetuju, status, dan dokumen induk; teks blok judul diukur dengan pengukur huruf yang terkalibrasi sehingga tidak meluber. Gambar di lembar diperbesar hanya sejauh yang dibutuhkan agar teks terkecil tetap terbaca (2,5 mm di A3, 3,5 mm di A1), sesuai pilihan pemilik D1-c (U28). Denah berskala yang dicetak pada skala selain 1 mendapat pemberitahuan `SCALE_RATIO_DROPPED`, karena rasio skalanya tidak lagi benar. Keterangan lajur di indeks skill standar diagram dibetulkan.
+
+**Aplikasi desktop**
+16. Pemberitahuan patch yang hanya punya satu tombol kini menampilkan "OK", bukan "Cancel" (H138-18). Pertanyaan dengan dua tombol tetap punya "Cancel".
+17. Di macOS enkripsi cookie dimatikan, sehingga Swarm tidak lagi membaca Keychain saat start (H138-19, B1). Itulah sumber tiga permintaan password login sesudah memasang 1.3.7. Swarm tidak menyimpan cookie yang berisi data rahasia; satu-satunya cookie adalah kode bahasa tampilan. Windows dan Linux tidak berubah.
+18. Bila dialog "Swarm Safe Storage" masih muncul saat start pertama 1.3.8, pilih **Always Allow** sekali (B0). Sesudah itu dialog tidak muncul lagi untuk versi ini.
+19. Batas ukuran aplikasi SZ-5 ditinjau sebelum kode ditambahkan (H138-10) dan naik dari 760.000 ke 770.000 KB, dengan alasan tertulis.
+
+**Keamanan (H138-11)**
+20. Pesan yang diketik orang di jendela Swarm kini diberi penanda oleh server (R-08). Hanya teks yang diketik di jendela Swarm yang dihitung sebagai kata-kata orang; giliran add-in Office, CLI, pesan yang dikirim lewat rute server, dan teks sisipan tidak pernah dihitung. Penanda itu dibuang dari setiap kiriman lain, termasuk pengubahan bagian pesan. Teks yang dibuat aplikasi (jawaban dan instruksi dari Mission Control) membawa tanda asalnya sendiri, menggantikan daftar awalan yang dulu dipakai.
+21. Pesan atau bagian pesan dengan id yang sudah ada kini ditolak sebelum apa pun disimpan (RC-1). Sebelumnya pesan lama bisa dikirim ulang dengan id yang sama sehingga waktunya bergeser, dan jawaban lama tampak seperti jawaban baru.
+22. Rute `sync/replay` tidak lagi bisa dipakai untuk menulis pesan orang palsu atau mengubah waktu pesan lama. Rute itu ditolak bila fitur workspaces mati; bila hidup, sesi yang tidak cocok dan id yang dipakai ulang ditolak dan penanda kepercayaan dibuang. Agen yang memanggilnya lewat shell perlu persetujuan orang.
+23. Setiap peluncuran aplikasi kini membuat satu kunci pemanggil yang diserahkan ke server dan ke host Studio lewat pesan start, tidak pernah lewat variabel lingkungan, berkas, log, atau Keychain. Setiap panggilan ke alat Studio membawa bukti yang dibuat dengan kunci itu.
+24. Menjalankan peluncur Studio dari shell agen ditolak. Penjaga ini lapis kedua, bukan pengaman utamanya, karena hanya membaca teks perintah.
+
+**Versi**
+25. Versi rilis naik ke 1.3.8 di aplikasi desktop, Studio, dan lockfile, dan versi manifest add-in Office naik ke 1.0.0.7.
+26. Perapian kecil dari tinjauan 1.3.7 (H138-13: SR-7, SR-8, SR-14 sampai SR-18) tanpa perubahan perilaku: pemeriksaan path deliverable memakai satu pembantu bersama, satu definisi karakter path aman, daftar kode pemberitahuan yang dianggap bersih, perbandingan baris kunci yang dihilangkan menurut identitasnya, dan pengendali misi bersama dibuat sekali di aplikasi.
+
+**Batasan yang diketahui**
+- Jawaban dari chat masih belum terbukti berasal dari orang, seperti di 1.3.7 (sisa R-16). Pemeriksaan bukti pemanggil di jembatan Studio belum selesai di build ini, sehingga agen yang punya akses shell, atau program lain milik pengguna yang sama di Mac ini, masih bisa memalsukan jawaban yang tercatat dari chat dengan batas yang sama seperti di 1.3.7: jawaban itu bisa memilih opsi pada permintaan keputusan, tetapi tidak pernah bisa menyetujui misi, membuka gerbang, menutup hal milik pemilik, atau mengesahkan huruf revisi.
+- Bila perlindungan itu sudah lengkap, perlindungan itu hanya berlaku untuk aplikasi macOS yang sudah dipaket. Di Windows dan Linux program milik pengguna yang sama masih bisa membaca memori Swarm, dan build pengembangan tidak termasuk. Penjaga peluncur adalah lapis kedua, bukan pengaman utamanya. Jawaban chat tetap dicatat "User (chat, unattested)" dengan batas 1.3.7.
+- Pesan yang diketik sebelum 1.3.8 tidak membawa penanda, sehingga tidak bisa lagi dikutip sebagai jawaban (`quote-not-verified`). Jawab di kartu, atau ketik ulang jawabannya.
+- Sebuah sesi yang punya password server masih bisa menyuruh sesi lain bertindak dengan bukti yang sah. Pegangan misi menghentikan penulisan silang oleh sesi yang jujur, tetapi tidak menghentikan satu sesi menyuruh sesi lain; tidak ada catatan chat yang mendapat wewenang dari situ.
+- Sesudah B1 hilang pula permintaan Keychain yang dulu muncul bila berkas aplikasi diubah lalu ditandatangani ulang. Berkas aplikasi di `/Applications/Swarm.app` bisa ditulis oleh pengguna sendiri, sehingga perubahan seperti itu kini tidak memicu dialog apa pun.
+- Bahwa B1 benar-benar menghilangkan semua pembacaan Keychain saat start, dan bahwa sertifikat add-in Office tetap terbaca, baru dibuktikan pada build 1.3.8 dengan pemilik hadir.
+- Penghapusan otomatis revisi Studio lama belum berubah (H138-17): 1.3.8 tetap hanya menandai. Peninjauannya menunggu uji langsung 1.3.7 dan keputusan pemilik.
+- Undo di menu ditolak sesudah patch dipasang, karena patch memakai `migration=forward` seperti 1.3.7.
+- Teks panduan tidak membuktikan perilaku. Pertanyaan data lama, pegangan misi, dan jenis diagram baru masih harus diuji langsung sesudah aplikasi dipasang.
+
+Sumber: `docs/2026-11-25_swarm_1_3_8_hotfix/` (identification/02_structured.md revisi 2, masterplan/01_specs_reconciliation.md, masterplan/00_names_register.md, masterplan/03_size_budget.md, research/04_security_impact.md, research/04b_s1_sync_replay.md, research/03_keychain_options.md, research/03_c5_prompt_cache.md, decisions/decisions.md termasuk U25 sampai U29 dan C1 sampai C19, delegation_progress/rows/).
 
 ---
 

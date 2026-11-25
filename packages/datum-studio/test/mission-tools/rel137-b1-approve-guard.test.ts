@@ -129,7 +129,7 @@ describe("row 54 constants (imported from plan-rules.ts, not redefined)", () => 
   test("APPROVAL_EXCLUDED_MARKS and APPROVE_OPTION_RE are the plan-rules objects and match the carrier marks", () => {
     expect(APPROVAL_EXCLUDED_MARKS).toBe(planRules.APPROVAL_EXCLUDED_MARKS)
     expect(APPROVE_OPTION_RE).toBe(planRules.APPROVE_OPTION_RE)
-    expect([...APPROVAL_EXCLUDED_MARKS]).toEqual([`${DOC_REV_ISSUE_MARK} `, `${LABELS_CHECK_MARK} `])
+    expect([...APPROVAL_EXCLUDED_MARKS]).toEqual([`${DOC_REV_ISSUE_MARK} `, `${LABELS_CHECK_MARK} `, planRules.MISSION_HANDOVER_MARK]) // 1.3.8 MC 2.7: third mark
     for (const o of ["approve", "approve-b", "approve-full", "approve-defaults"]) expect(APPROVE_OPTION_RE.test(o)).toBe(true)
     for (const o of ["scope-accept", "scope-revise", "revise", "decline", "Approve"]) expect(APPROVE_OPTION_RE.test(o)).toBe(false)
   })

@@ -25,8 +25,9 @@ for (const size of ["A3", "A1"] as SheetSize[]) {
     const tb = buildTitleBlock(buildSheetFrame(size), { titleBlock: TB, meta: input.meta, tier: input.tier })
     const runs = strip(tb.svg)
 
-    test("reads GSP · A-119 | REV A · 2026-11-24 | LEMBAR 1 DARI 1 | INTERNAL, in that order", () => {
-      expect(runs.map((r) => r.text)).toEqual(["GSP", "·", "A-119", "REV", "A", "·", "2026-11-24", "LEMBAR", "1 DARI 1", "INTERNAL"])
+    // 1.3.8 row 106 (H138-15, Bab 07 l.109): the ISO issue date prints in the Tabel 7.3 form 24-XI-2026.
+    test("reads GSP · A-119 | REV A · 24-XI-2026 | LEMBAR 1 DARI 1 | INTERNAL, in that order", () => {
+      expect(runs.map((r) => r.text)).toEqual(["GSP", "·", "A-119", "REV", "A", "·", "24-XI-2026", "LEMBAR", "1 DARI 1", "INTERNAL"])
     })
 
     test("no English strip label is printed anywhere on the sheet chrome", () => {

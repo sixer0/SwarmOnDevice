@@ -9,7 +9,7 @@
  * (`edgeConflicts`: persilangan + berimpit). Pergeseran yang membuat konektor menembus simpul atau
  * membalik segmen ujung ditolak; kelompok itu dibiarkan.
  */
-import { edgeConflicts } from "../fit/lint";
+import { edgeConflicts, SHARED_RUN_AXIS_MM, SHARED_RUN_GAP_MM, SHARED_RUN_OVERLAP_MM, SHARED_RUN_PIECE_MM, sharedRuns } from "../fit/lint";
 import { laneOrder, lanePositions, type LaneEdge } from "../fit/lanes";
 
 export type Pt = readonly [number, number];
@@ -382,4 +382,142 @@ export function offRules(
     }
   }
   return paths;
+}
+
+// ------------------------------------------------------------------ Swarm 1.3.8 row 74 (H138-05): shared runs
+/** Swarm 1.3.8 row 74 (H138-05, register N-42): a piece of a shared-run pair moves this far (then twice this) off the line. */
+const SHARED_RUN_NUDGE_MM = 1.2;
+/** Same meeting-point test as the lint and `tierFacingSides`: inside a node box grown 1.2 mm. */
+const SHARED_RUN_NODE_MM = 1.2;
+
+/**
+ * Touching pieces of a `sharedRuns` pair (a, b): per edge, the lowest segment index k whose axis-parallel piece meets a
+ * piece of the other edge by the lint's test (axis within 0.15 mm, gap at most 0.6 mm or overlap at most 1.0 mm, both
+ * pieces at least 1 mm, meeting point not on a node). An interior piece is preferred over an end segment (12.3 as row
+ * 119 drew it: edge 1's interior vertical, not its first run, which also meets edge 0's last run). Segment indexes refer
+ * to the given (simplified) paths.
+ */
+function touchingPieces(P: readonly Pt[], Q: readonly Pt[], onNode: (p: Pt) => boolean): [Seg, Seg] | null {
+  const pieces = (R: readonly Pt[], e: number): Seg[] => {
+    const out: Seg[] = [];
+    for (let k = 0; k + 1 < R.length; k++) {
+      const dx = Math.abs(R[k + 1][0] - R[k][0]);
+      const dy = Math.abs(R[k + 1][1] - R[k][1]);
+      const vertical = dx <= SHARED_RUN_AXIS_MM && dy >= SHARED_RUN_PIECE_MM;
+      if (!vertical && !(dy <= SHARED_RUN_AXIS_MM && dx >= SHARED_RUN_PIECE_MM)) continue;
+      const ax = vertical ? 1 : 0;
+      out.push({ e, k, hor: !vertical, c: (R[k][1 - ax] + R[k + 1][1 - ax]) / 2, lo: Math.min(R[k][ax], R[k + 1][ax]), hi: Math.max(R[k][ax], R[k + 1][ax]) });
+    }
+    return out;
+  };
+  const inner = (k: number, n: number) => k >= 1 && k + 2 < n;
+  const better = (x: Seg, y: Seg, n: number) => (inner(x.k, n) !== inner(y.k, n) ? inner(x.k, n) : x.k < y.k);
+  let sa: Seg | null = null;
+  let sb: Seg | null = null;
+  for (const p of pieces(P, 0)) {
+    for (const q of pieces(Q, 1)) {
+      if (p.hor !== q.hor || Math.abs(p.c - q.c) > SHARED_RUN_AXIS_MM) continue;
+      const gap = Math.max(p.lo, q.lo) - Math.min(p.hi, q.hi);
+      if (gap > SHARED_RUN_GAP_MM || -gap > SHARED_RUN_OVERLAP_MM) continue;
+      const m = (Math.max(p.lo, q.lo) + Math.min(p.hi, q.hi)) / 2;
+      if (onNode(p.hor ? [m, p.c] : [p.c, m])) continue;
+      if (!sa || better(p, sa, P.length)) sa = p;
+      if (!sb || better(q, sb, Q.length)) sb = q;
+    }
+  }
+  return sa && sb ? [sa, sb] : null;
+}
+
+/**
+ * Swarm 1.3.8 row 74 (H138-05, spec DIAG 2.2): two different connectors that the lint reads as one line (`sharedRuns`,
+ * GEOM_EDGE_SHARED) are given separate lanes. `nudgeRoutes` clusters only overlaps above 1 mm, so such a pair (end to end
+ * or overlapping at most 1 mm) was never moved. For each pair, in `sharedRuns` order, one interior touching piece (not
+ * the first or last segment, which leave and enter the nodes) moves by `SHARED_RUN_NUDGE_MM`, then by twice that, in the
+ * fixed order: piece of edge b +d, -d, piece of edge a +d, -d (d = 1.2, then 2.4). A move is kept when `pathOk` holds,
+ * the crossings and collinear runs (`edgeConflicts`, all paths) do not rise and the shared-run count strictly drops; the
+ * first such move is taken. When no such move exists and a touching piece is an end segment (it leaves or enters a
+ * node, 08.1 and 17.1 at 166 mm), its node end stays and its interior neighbour (the perpendicular segment) moves along
+ * the shared axis by the same steps, so the end segment shortens or lengthens and a gap opens; the end segment keeps
+ * 2 mm at the source and `RULE_HEAD_RUN_MM` into the arrowhead (or its own length if shorter). At most two rounds. A
+ * pair without a movable piece (straight end-to-end connectors) stays and the lint reports it. `skip[i]` = keep path i (styled, glued, via); `curved[i]` = path i is curved and is
+ * not a line (passed to `sharedRuns` as empty, as `tierFacingSides` does). No pair: the input is returned as it is
+ * (byte-identical for every figure without GEOM_EDGE_SHARED).
+ */
+export function separateSharedRuns(
+  input: readonly Pt[][],
+  ends: ReadonlyArray<readonly [string, string]>,
+  boxes: readonly Box[],
+  W: number,
+  skip: readonly boolean[],
+  curved: readonly boolean[] = [],
+): { paths: Pt[][]; moved: number } {
+  const g = SHARED_RUN_NODE_MM;
+  const onNode = (p: Pt) => boxes.some((n) => p[0] >= n.x - g && p[0] <= n.x + n.w + g && p[1] >= n.y - g && p[1] <= n.y + n.h + g);
+  const pairsOf = (ps: readonly (readonly Pt[])[]) => sharedRuns(ps.map((p, i) => (curved[i] ? [] : p)), ends, onNode);
+  if (!pairsOf(input).length) return { paths: input as Pt[][], moved: 0 };
+  let paths: Pt[][] = input.map((p) => [...p]);
+  const orig = input.map((p) => simplifyRoute(p));
+  let moved = 0;
+  for (let round = 0; round < 2; round++) {
+    const list = pairsOf(paths);
+    if (!list.length) break;
+    for (const { a, b } of list) {
+      const cur = pairsOf(paths);
+      if (!cur.some((r) => r.a === a && r.b === b)) continue; // removed by an earlier move
+      const S = [simplifyRoute(paths[a]), simplifyRoute(paths[b])];
+      const t = touchingPieces(S[0], S[1], onNode);
+      if (!t) continue;
+      const base = edgeConflicts(paths);
+      const inner = (P: readonly Pt[], k: number) => k >= 1 && k + 2 < P.length;
+      // Stage 1 (spec DIAG 2.2): the touching piece itself, if interior. Stage 2 (row 74): a touching piece that is an
+      // end segment keeps its node end; its interior neighbour (a perpendicular segment) moves along the shared axis,
+      // so the end segment shortens or lengthens and a gap opens between the two pieces.
+      const stage1: Array<[number, Pt[], Seg, number]> = [];
+      const stage2: Array<[number, Pt[], Seg, number]> = [];
+      for (const [e, P, sg] of [
+        [b, S[1], t[1]],
+        [a, S[0], t[0]],
+      ] as const) {
+        if (skip[e] || curved[e]) continue;
+        if (inner(P, sg.k)) stage1.push([e, P, sg, -1]);
+        else {
+          const j = sg.k === 0 ? 1 : sg.k - 1;
+          if (!inner(P, j)) continue;
+          const hor = Math.abs(P[j][1] - P[j + 1][1]) < EPS;
+          if (hor === sg.hor || (!hor && Math.abs(P[j][0] - P[j + 1][0]) >= EPS)) continue; // not a perpendicular piece
+          stage2.push([e, P, { e, k: j, hor, c: hor ? P[j][1] : P[j][0], lo: 0, hi: 0 }, sg.k]);
+        }
+      }
+      let done = false;
+      for (const cands of [stage1, stage2]) {
+        for (const d of [SHARED_RUN_NUDGE_MM, 2 * SHARED_RUN_NUDGE_MM]) {
+          for (const [e, P, sg, endK] of cands) {
+            const at = P[sg.k][sg.hor ? 1 : 0];
+            for (const sign of [1, -1]) {
+              if (done) break;
+              const Q = shifted(P, sg, Number((at + sign * d).toFixed(3)));
+              if (!pathOk(Q, orig[e], ends[e], boxes, W)) continue;
+              // stage 2: the end segment keeps a visible run (2 mm at the source, the head run into the arrowhead), as offRules
+              if (endK >= 0) {
+                const len = (R: readonly Pt[]) => Math.hypot(R[endK + 1][0] - R[endK][0], R[endK + 1][1] - R[endK][1]);
+                const min = endK === 0 ? 2.0 : RULE_HEAD_RUN_MM;
+                if (len(Q) < Math.min(len(P), min) - 1e-9) continue;
+              }
+              const trial = paths.map((p, i) => (i === e ? Q : p));
+              const c = edgeConflicts(trial);
+              if (c.cross > base.cross || c.collinear > base.collinear) continue;
+              if (pairsOf(trial).length >= cur.length) continue;
+              paths = trial;
+              moved++;
+              done = true;
+            }
+            if (done) break;
+          }
+          if (done) break;
+        }
+        if (done) break;
+      }
+    }
+  }
+  return { paths: moved ? paths : (input as Pt[][]), moved };
 }

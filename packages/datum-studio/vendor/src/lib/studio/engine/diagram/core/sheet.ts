@@ -76,6 +76,15 @@ export class Sheet implements DiagramSheet {
   msgY?: number;
   msgStep?: number;
   msgEnd?: number | null;
+  /** Swarm 1.3.8 row 63: sequence fragment rows of the layout (absent = uniform `msgY + i * msgStep`). */
+  messageYs?: number[];
+  /**
+   * Swarm 1.3.8 F11-I (row 71 request): boxes drawn to scale (scaleplan metres, rack U); `snapToLattice` keeps them as
+   * placed. `contentBottom` = lowest drawn element below the boxes (scale bar, scale text, rack totals), counted by
+   * `height()`, so the estimate (applyLayout) measures what the build (place.ts) measures.
+   */
+  trueScale?: boolean;
+  contentBottom?: number;
   gutterW?: number;
   rackX?: number;
   rowpack?: { baseline_hits: number; rounds: number; strategy: string; pitch_mm: number };
@@ -115,7 +124,8 @@ export class Sheet implements DiagramSheet {
 
   /** Tinggi lembar (Python `Sheet.height`): kunci kisi + 2 kisi + cadangan kaki. */
   height(): number {
-    const h = sheetHeight({ y: LATTICE_Y, top: this.top }, this.nodes.values(), this.lanes, this.msgEnd, this.foot);
+    const nodes = this.contentBottom === undefined ? this.nodes.values() : [...this.nodes.values(), { y: this.contentBottom, h: 0 }]; // F11-I
+    const h = sheetHeight({ y: LATTICE_Y, top: this.top }, nodes, this.lanes, this.msgEnd, this.foot);
     if (this.routeBottom === undefined) return h;
     // FIG-02b2: rute di bawah simpul terbawah -> kaki turun agar baris kaki tidak ditembus rute.
     const floor = snapCeil(this.routeBottom, LATTICE_Y) + LATTICE_Y;
@@ -170,11 +180,13 @@ export class Sheet implements DiagramSheet {
       this.insetDx = 0;
     }
     for (const nd of this.nodes.values()) {
-      nd.x = snap(nd.x, lx);
-      nd.y = snap(nd.y, LATTICE_Y);
-      nd.w = snap(nd.w, lx);
-      nd.h = snap(nd.h, LATTICE_Y);
-      if (nd.spec.shape !== "bus") {
+      if (!this.trueScale) {
+        nd.x = snap(nd.x, lx);
+        nd.y = snap(nd.y, LATTICE_Y);
+        nd.w = snap(nd.w, lx);
+        nd.h = snap(nd.h, LATTICE_Y);
+      }
+      if (nd.spec.shape !== "bus" && !this.trueScale) {
         const avail = snapFloor(this.widthMm - nd.x, lx);
         if (nd.w > avail) nd.w = avail;
       }
@@ -272,6 +284,7 @@ export class Sheet implements DiagramSheet {
       gutterMm?: number;
       msgY?: number;
       msgStep?: number;
+      messageYs?: number[];
     };
     if (this.nodes.size === 0) {
       const byId = new Map<string, DiagramNode>();
@@ -295,6 +308,10 @@ export class Sheet implements DiagramSheet {
     if (this.gutterW === undefined && typeof r.gutterMm === "number") this.gutterW = r.gutterMm;
     if (this.msgY === undefined && typeof r.msgY === "number") this.msgY = r.msgY;
     if (this.msgStep === undefined && typeof r.msgStep === "number") this.msgStep = r.msgStep;
+    if (this.messageYs === undefined && Array.isArray(r.messageYs)) this.messageYs = [...r.messageYs]; // row 63
+    const ts = r as { trueScale?: unknown; contentBottomMm?: unknown }; // F11-I (row 71): scaleplan, rack elevation
+    if (ts.trueScale === true) this.trueScale = true;
+    if (this.contentBottom === undefined && typeof ts.contentBottomMm === "number") this.contentBottom = ts.contentBottomMm;
   }
 }
 

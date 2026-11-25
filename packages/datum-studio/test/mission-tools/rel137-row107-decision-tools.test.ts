@@ -18,6 +18,7 @@ import { chatQuoteSha256 } from "../../src/store/mission/decision-sync.ts"
 import { missionTools } from "../../src/mcp-host/mission/mission-tools.ts"
 import { MISSION_TOOL_NAMES } from "../../src/mcp-host/mission/schemas.ts"
 import { sessionForCall, USER_QUOTE_META, type HostToolSession } from "../../src/mcp-host/tool-table.ts"
+import { provenSession } from "../_rel138-caller-proof.ts"
 import { closeStores, openStore, PASS, row as seedRow, seedDocument, seedOutput, seedRecord, U1, type Tx } from "../mc5-row-close-gate/_seed.ts"
 import { newId } from "../../src/store/index.ts"
 
@@ -50,7 +51,8 @@ const tx = <T>(fn: (t: StoreTx) => T): Promise<T> => store.transaction(async (t)
 /** The MCP session of the Swarm root as initialize opened it (not attested: no Mission Control key). */
 const BASE: HostToolSession = { sessionId: "mcp-107-root", agentId: "swarm", fileRoot: PROJECT, callerSession: "ses_0123456789abROOT0107aaaaaa" }
 /** A Swarm root call: the session of one tools/call, from its `_meta` (sessionForCall, as mcp-server.ts does). */
-const swarm = (meta: S = {}) => sessionForCall(BASE, { "studio/autonomous": true, ...meta })
+// 1.3.8 row 90 (R-16): userQuote and the autonomous mark are read only on a proven call; Swarm's calls are signed here.
+const swarm = (meta: S = {}) => provenSession(BASE, { "studio/autonomous": true, ...meta })
 /** The Mission Control panel in the Swarm app (initialize carried the per-launch key). */
 const MC: HostToolSession = { sessionId: "mcp-107-mc", agentId: "mission-control", fileRoot: PROJECT, attested: true }
 /** The `_meta` Swarm's OC side attaches when the quote is found in the person's message (row 109b, chatQuoteMeta). */
@@ -127,14 +129,14 @@ describe("row 107 negatives: host meta, schema, chat authority", () => {
 
   test("b8_userQuote_not_carried_from_initialize: a userQuote on the initialize session is dropped from every call", async () => {
     const withQuote = { ...BASE, userQuote: { messageID: "msg_init01", time: tick + 1, sha256: chatQuoteSha256(Q1) } } as HostToolSession
-    const s = sessionForCall(withQuote, { "studio/autonomous": true })
+    const s = provenSession(withQuote, { "studio/autonomous": true })
     expect(s.userQuote).toBeUndefined()
     const before = fingerprint(NEG)
     const r = await answer(NEG, { request: "D-1", option: "revise", by: "user", via: "chat", quote: Q1 }, s)
     expect(refusal(r)).toEqual({ code: "CHAT_ANSWER_REFUSED", reason: "quote-not-verified" })
     expect(fingerprint(NEG)).toBe(before)
     // per call: the next call's own meta is read, the previous call's is not kept
-    const first = sessionForCall(BASE, quoteMeta("msg_call01", tick + 1, Q1))
+    const first = provenSession(BASE, quoteMeta("msg_call01", tick + 1, Q1))
     expect(first.userQuote?.messageID).toBe("msg_call01")
     expect(sessionForCall(first, {}).userQuote).toBeUndefined()
   })

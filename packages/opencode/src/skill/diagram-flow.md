@@ -8,11 +8,12 @@ spec and use their names exactly.
 - studio://skema/diagram: the block, families, every shape token, node and edge basics, the working norms.
 - studio://skema/diagram-visio: the three shape sets, the container fields and the connector fields with their
   values and defaults. An absent field draws exactly as before; an explicit default draws the same as absent.
+- studio://skema/diagram-kinds: the fields of the seven kinds added in 1.3.8 (section 1), on their own guide page.
 
 The diagram engine is part of DATUM Studio: it runs inside the Studio host, so the host must be running and
 connected. There is no separate diagram engine, app or canvas to start. Two tools work on a figure:
 studio_figure_preview checks it and studio_figure_revise changes part of it; the document tools of section 6 save
-it. The two resources above are listed only while studio_figure_preview is in your session. Swarm lists every
+it. The resources above are listed only while studio_figure_preview is in your session. Swarm lists every
 Studio tool with the datum-studio prefix. If neither figure tool is in your session, Studio is not available to
 you: tell the person; do not start Studio or reach it another way.
 
@@ -31,6 +32,13 @@ does not hold.
 - Cross-functional (cross-functional): family swimlane. Each node's class.lane names its lane; lanes appear in
   the order the nodes first use them, so moving a lane = reordering nodes. Phases and lane_orientation: section 2.
 - BPMN basic (bpmn-basic): family flow or swimlane; pools for participants (section 2).
+- Not a flow: seven kinds have their fields in studio://skema/diagram-kinds, and the drawing standard named above
+  chooses among them. sld: single-line diagram (rails, parallel branches, interlocks). sequence: messages between
+  lifelines, with fragments. gatetree: AND/OR attack or fault tree, root on top. rack: rack elevation with units.
+  relmatrix: dense relations (more than 2 edges per node). timeline: events or a schedule on a time axis (a plain
+  data Gantt is the chart W-07). scaleplan: a true-scale plan or simple map (no curves, no underlay).
+- Sequence message numbers (01, 02 ...) are off by default: set number_messages true only when the person asks
+  for them or the source numbers its messages.
 - One notation per figure (DATUM-35): flowchart (ISO 5807) shapes or BPMN shapes, never both. box, circle,
   cylinder and annotation work in either; diamond is a decision in both.
 - predefined is the flowchart "Subprocess" (side bars); subprocess is the BPMN collapsed sub-process with [+].

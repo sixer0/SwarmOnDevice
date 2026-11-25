@@ -399,4 +399,150 @@ export function revAskFact(input: {
   })
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// 1.3.8 row 82 (H138-09, U23; spec MIG section 10): the session-start historical-data check.
+//
+// A root session asks DS `studio_data_backfill {action: "status"}` (quick scan budget through `_meta`, which the model
+// never controls) and states the answer as the turn-facts `Volatile` key `backfill`: written on the first turn and
+// again only when it changes, so "asked once" holds and the prompt.ts `extra` source pins stay as they were. The line
+// carries counts, a mission id and a status only, never a path or text written by a person or an agent.
+
+/** MIG 10.4: longer than STUDIO_FACTS_TIMEOUT_MS because the status call walks the disk. */
+/** @internal test seam */
+export const BACKFILL_FACT_TIMEOUT_MS = 2_500
+/** `_meta` key that selects the DS quick scan budget (BACKFILL_QUICK_SCAN_MS); only this host call sets it. */
+/** @internal test seam */
+export const BACKFILL_QUICK_META = "studio/backfillQuick"
+/** Root sessions remembered by the producer (MIG 10.3); the oldest is dropped past this. */
+const BACKFILL_SESSIONS_MAX = 500
+/** Failures in a row after which the producer stops calling for the session (MIG 10.3). */
+/** @internal test seam */
+export const BACKFILL_FAILURES_MAX = 3
+/** The largest count written; 7 digits keep the ask line at most 380 B (MIG 10.2). */
+const BACKFILL_COUNT_MAX = 9_999_999
+/** The six mission statuses (MIG 10.2: `<status>` is written only when it is one of them). */
+const MISSION_STATUSES: readonly string[] = ["draft", "approved", "running", "paused", "done", "cancelled"]
+
+/** The `state` values of `studio_data_backfill` status (MIG 6.2). */
+type BackfillState = "ask" | "pending" | "answered" | "none" | "unknown" | "blocked"
+const BACKFILL_STATES: readonly string[] = ["ask", "pending", "answered", "none", "unknown", "blocked"]
+/** States after which the session needs no further call. */
+const BACKFILL_SETTLED: readonly string[] = ["answered", "none", "blocked"]
+
+const ASK_HEAD = "Historical data: "
+const ASK_BODY = " files in this project hold raw data ("
+
+/** @internal test seam */
+export const BACKFILL_UNKNOWN_LINE = `Historical data: the check did not finish; call studio_data_backfill {action: "status"} before any mission work.`
+
+const countOf = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? Math.min(value, BACKFILL_COUNT_MAX) : undefined
+
+/** The turn-facts line of one status reply (MIG 10.2), or undefined when the state writes none or a field is off-shape. */
+/** @internal test seam */
+export function backfillLine(data: Record<string, unknown>): string | undefined {
+  if (data.state === "unknown") return BACKFILL_UNKNOWN_LINE
+  if (data.state === "ask") {
+    const scan = isRecord(data.scan) ? data.scan : {}
+    const files = countOf(scan.files)
+    const tables = countOf(scan.tables)
+    const rows = countOf(scan.rows)
+    if (files === undefined || tables === undefined || rows === undefined || files < 1) return undefined
+    return (
+      `${ASK_HEAD}${files}${ASK_BODY}${tables} tables, about ${rows} rows) that is not in the project database. ` +
+      `Before any mission work, ask the person once, in plain words, whether to move all of it into the database, ` +
+      `then record the answer with studio_data_backfill {action: "answer"}. A yes only drafts the mission; the person approves it on the card.`
+    )
+  }
+  if (data.state === "pending") {
+    const mission = isRecord(data.mission) ? data.mission : {}
+    if (typeof mission.id !== "string" || !MISSION_ID_RE.test(mission.id)) return undefined
+    if (typeof mission.status !== "string" || !MISSION_STATUSES.includes(mission.status)) return undefined
+    return (
+      `Historical data: migration mission ${mission.id} is ${mission.status}. ` +
+      `Before other mission work, continue it, or tell the person it waits for approval on the card.`
+    )
+  }
+  return undefined
+}
+
+interface BackfillMemory {
+  state?: BackfillState
+  line?: string
+  failures: number
+  /** settled: no further call, nothing to state; failed: no further call, keep what was stated */
+  stopped?: "settled" | "failed"
+}
+const backfillMemory = new Map<string, BackfillMemory>()
+
+/** @internal test seam */
+export function backfillReset() {
+  backfillMemory.clear()
+}
+
+const remember = (sessionID: string, entry: BackfillMemory) => {
+  backfillMemory.delete(sessionID)
+  backfillMemory.set(sessionID, entry)
+  while (backfillMemory.size > BACKFILL_SESSIONS_MAX) {
+    const oldest = backfillMemory.keys().next().value
+    if (oldest === undefined) break
+    backfillMemory.delete(oldest)
+  }
+}
+
+/**
+ * The `backfill` value of a root session's turn facts (MIG 10.3). `seen` is the value stated in view
+ * (`TurnFacts.seen(msgs).backfill`); `call` is studioCall with its services provided (a stub in tests).
+ * - Calls status every person message while the state is ask, pending or unknown; stops after answered, none or
+ *   blocked (value undefined, so a stated line turns into the gone text once).
+ * - A failure, timeout or unchecked Studio keeps the stated value, so a hiccup never prints the gone text; after
+ *   BACKFILL_FAILURES_MAX in a row it stops calling for the session.
+ * - An ask result reuses the first ask line of the session (or the one in view), so a count that drifts does not
+ *   rewrite the block every turn. A pending line is rebuilt, because its mission status is news (draft -> running).
+ */
+export function backfillFact(input: {
+  sessionID: string
+  seen: string | null | undefined
+  call: RevAskCall
+}): Effect.Effect<string | undefined> {
+  return Effect.gen(function* () {
+    const stated = typeof input.seen === "string" ? input.seen : undefined
+    const memory = backfillMemory.get(input.sessionID) ?? { failures: 0 }
+    if (memory.stopped === "settled") return undefined
+    if (memory.stopped === "failed") return stated
+    const result = yield* input.call(
+      "studio_data_backfill",
+      { action: "status" },
+      { [BACKFILL_QUICK_META]: true },
+      BACKFILL_FACT_TIMEOUT_MS,
+    )
+    const state = result.ok && BACKFILL_STATES.includes(result.data.state as string) ? (result.data.state as BackfillState) : undefined
+    if (!result.ok || !state) {
+      const failures = memory.failures + 1
+      yield* Effect.logDebug("historical data check not read", {
+        reason: result.ok ? "malformed" : result.reason,
+        code: result.ok ? undefined : result.code,
+        failures,
+      })
+      remember(input.sessionID, { ...memory, failures, stopped: failures >= BACKFILL_FAILURES_MAX ? "failed" : undefined })
+      return stated
+    }
+    if (BACKFILL_SETTLED.includes(state)) {
+      remember(input.sessionID, { state, failures: 0, stopped: "settled" })
+      return undefined
+    }
+    const reused =
+      state === "ask"
+        ? memory.state === "ask" && memory.line
+          ? memory.line
+          : stated?.startsWith(ASK_HEAD) && stated.includes(ASK_BODY)
+            ? stated
+            : undefined
+        : undefined
+    const line = reused ?? backfillLine(result.data)
+    remember(input.sessionID, { state, line, failures: 0 })
+    return line
+  })
+}
+
 export * as MissionFacts from "./mission-facts"

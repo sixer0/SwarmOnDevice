@@ -1,0 +1,125 @@
+{
+  "family": "sequence",
+  "id": "18.7",
+  "title": "Laporan disusun per halaman dan sesi disimpan bila diminta.",
+  "classification": "BIASA",
+  "width_mm": 166,
+  "labels_verified": true,
+  "sources": [
+    "Fiktif; struktur mengikuti pola fragmen bersarang UML 2.5.1"
+  ],
+  "nodes": [
+    {
+      "id": "a0",
+      "label": "Pengguna",
+      "shape": "box",
+      "class": {}
+    },
+    {
+      "id": "a1",
+      "label": "Gerbang",
+      "shape": "box",
+      "class": {}
+    },
+    {
+      "id": "a2",
+      "label": "Layanan",
+      "shape": "box",
+      "class": {}
+    },
+    {
+      "id": "a3",
+      "label": "Basis data",
+      "shape": "box",
+      "class": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "a0",
+      "to": "a1",
+      "kind": "data",
+      "label": "minta laporan(periode)"
+    },
+    {
+      "from": "a1",
+      "to": "a2",
+      "kind": "data",
+      "label": "ambil halaman(n)"
+    },
+    {
+      "from": "a2",
+      "to": "a3",
+      "kind": "data",
+      "label": "baca(n)"
+    },
+    {
+      "from": "a3",
+      "to": "a2",
+      "kind": "data",
+      "label": "baris",
+      "dash": "dashed",
+      "arrow_end": "open"
+    },
+    {
+      "from": "a2",
+      "to": "a3",
+      "kind": "data",
+      "label": "catat celah(n)"
+    },
+    {
+      "from": "a2",
+      "to": "a1",
+      "kind": "data",
+      "label": "halaman(n)",
+      "dash": "dashed",
+      "arrow_end": "open"
+    },
+    {
+      "from": "a1",
+      "to": "a0",
+      "kind": "data",
+      "label": "laporan",
+      "dash": "dashed",
+      "arrow_end": "open"
+    },
+    {
+      "from": "a0",
+      "to": "a1",
+      "kind": "data",
+      "label": "simpan(laporan)"
+    },
+    {
+      "from": "a1",
+      "to": "a3",
+      "kind": "data",
+      "label": "tulis sesi(id)"
+    }
+  ],
+  "fragments": [
+    {
+      "op": "loop",
+      "first": 2,
+      "last": 6,
+      "guard": "untuk tiap halaman"
+    },
+    {
+      "op": "alt",
+      "first": 3,
+      "last": 5,
+      "guard": "data ada",
+      "splits": [
+        {
+          "at": 5,
+          "guard": "else"
+        }
+      ]
+    },
+    {
+      "op": "opt",
+      "first": 8,
+      "last": 9,
+      "guard": "simpan sesi"
+    }
+  ]
+}

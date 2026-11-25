@@ -198,8 +198,16 @@ describe("AC-PUS-3: DATUM-22, D20, C-31 and the stored corpus", () => {
         NOTA: ["DATUM-40:NOT_RUN", "DATUM-41:NOT_RUN"],
         TERBIT: ["DATUM-40:PASS", "DATUM-41:PASS"],
       })
-      const no137 = (all: Record<string, string[]>) => Object.fromEntries(Object.entries(all).map(([t, xs]) => [t, xs.filter((x) => !NEW_137.test(x))]))
-      expect(Object.values(b.all).flat().filter((x) => NEW_137.test(x))).toEqual([])
+      // 1.3.8 row 123b: DATUM-42..49 (row 54c, F11 kind codes) are new checks the base cannot hold either; measured per tier
+      // on every corpus entry (NOTA: NOT_RUN, TERBIT: PASS, as DATUM-40/41), removed before the base comparison.
+      const NEW_138 = /^DATUM-4[2-9]:/
+      const D138 = ["42", "43", "44", "45", "46", "47", "48", "49"]
+      expect(Object.fromEntries(Object.entries(v.all).map(([t, xs]) => [t, xs.filter((x) => NEW_138.test(x))]))).toEqual({
+        NOTA: D138.map((n) => `DATUM-${n}:NOT_RUN`),
+        TERBIT: D138.map((n) => `DATUM-${n}:PASS`),
+      })
+      const no137 = (all: Record<string, string[]>) => Object.fromEntries(Object.entries(all).map(([t, xs]) => [t, xs.filter((x) => !NEW_137.test(x) && !NEW_138.test(x))]))
+      expect(Object.values(b.all).flat().filter((x) => NEW_137.test(x) || NEW_138.test(x))).toEqual([])
       expect({ name: v.name, release: v.release, all: noC30(no137(v.all)) }).toEqual({ name: b.name, release: b.release, all: noC30(b.all) })
       for (const [t, xs] of Object.entries(v.all)) {
         const c30 = (ys: string[]) => ys.filter((x) => x.startsWith("C-30:"))

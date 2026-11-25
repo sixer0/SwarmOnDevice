@@ -355,6 +355,13 @@ function isUnnumberedFigure(spec: unknown): boolean {
   return typeof spec === "object" && spec !== null && (spec as DiagramComposeSignals).unnumbered === true;
 }
 
+/** Swarm 1.3.8 row 54b2: the F11 spec-level fields of the v2 schema (common.schema.ts), typed as in v1. */
+type DiagramSpecV2F11 = Pick<
+  StudioDiagramV1,
+  | "interlocks" | "number_messages" | "fragments" | "units" | "rack_face" | "cells" | "time_axis" | "status_at"
+  | "scale_denominator" | "extent_m" | "view" | "north_deg" | "north_ref" | "crs" | "grid_m"
+>;
+
 /** Spec diagram v2 -> `studio.diagram/v1` (ukuran, judul, sumber dari dokumen/templat). */
 export function diagramSpec(spec: DiagramSpecV2, title: string, sourceText: string, widthMm: number, ctx: BlockCtx): StudioDiagramV1 {
   // SF 8 (row 88) + C23 (row 72b): no "Gambar 0.0" fallback. Unnumbered -> the P1-valid internal placeholder plus the
@@ -393,6 +400,25 @@ export function diagramSpec(spec: DiagramSpecV2, title: string, sourceText: stri
   // Swarm 1.3.7 FX-1 (C61 item 5; SF 11, F9): the framed A3/A1 `sheet` (size, title block, register) is carried
   // unchanged, as adapt-v1 does (row 31b), so the framed sheet builders (rows 73/90/99) receive it. Absent stays absent.
   if (spec.sheet !== undefined) out.sheet = spec.sheet;
+  // Swarm 1.3.8 row 54b2 (C19; contract row 54b, F11): the 15 F11 spec-level fields of the v2 schema, carried unchanged
+  // in schema order; absent stays absent, so older blocks build byte-identical. Not u_height_mm/rack_width_mm (v1 only).
+  // DiagramSpecV2 (types/v2/doc.ts) does not list them yet, so they are read through the v1 field types.
+  const f11 = spec as DiagramSpecV2 & DiagramSpecV2F11;
+  if (f11.interlocks !== undefined) out.interlocks = f11.interlocks;
+  if (f11.number_messages !== undefined) out.number_messages = f11.number_messages;
+  if (f11.fragments !== undefined) out.fragments = f11.fragments;
+  if (f11.units !== undefined) out.units = f11.units;
+  if (f11.rack_face !== undefined) out.rack_face = f11.rack_face;
+  if (f11.cells !== undefined) out.cells = f11.cells;
+  if (f11.time_axis !== undefined) out.time_axis = f11.time_axis;
+  if (f11.status_at !== undefined) out.status_at = f11.status_at;
+  if (f11.scale_denominator !== undefined) out.scale_denominator = f11.scale_denominator;
+  if (f11.extent_m !== undefined) out.extent_m = f11.extent_m;
+  if (f11.view !== undefined) out.view = f11.view;
+  if (f11.north_deg !== undefined) out.north_deg = f11.north_deg;
+  if (f11.north_ref !== undefined) out.north_ref = f11.north_ref;
+  if (f11.crs !== undefined) out.crs = f11.crs;
+  if (f11.grid_m !== undefined) out.grid_m = f11.grid_m;
   // Swarm 1.3.7 row 72 (SF 6.2): the v1 title came from the caption -> internal mark, DATUM-41 skips it.
   if (authoredTitle === undefined) (out as DiagramComposeSignals).titleSource = "caption";
   if (ctx.artifactLabel === undefined) (out as DiagramComposeSignals).unnumbered = true;

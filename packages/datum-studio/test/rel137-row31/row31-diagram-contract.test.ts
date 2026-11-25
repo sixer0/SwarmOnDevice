@@ -125,9 +125,13 @@ describe("row 31 (b) title", () => {
     delete s.title
     expect(v1Issues(s).some((i) => i.keyword === "required")).toBe(true)
   })
-  test("title and sheet come last in DiagramSpecV2 (earlier names keep their order; tiers stays before them)", () => {
+  test("tiers, title, sheet keep their order; the 1.3.8 F11 fields follow sheet", () => {
     const keys = Object.keys((common.commonV2Schema as Rec).$defs.DiagramSpecV2.properties)
-    expect(keys.slice(-3)).toEqual(["tiers", "title", "sheet"])
+    // 1.3.8 row 54b (F11-A N-F4, F11-B C6): the F11 fields come after `sheet`
+    const i = keys.indexOf("sheet")
+    expect(keys.indexOf("title")).toBe(i - 1)
+    expect(keys.indexOf("tiers")).toBe(i - 2)
+    expect(keys.slice(i + 1)).toEqual(["interlocks", "number_messages", "fragments", "units", "rack_face", "cells", "time_axis", "status_at", "scale_denominator", "extent_m", "view", "north_deg", "north_ref", "crs", "grid_m"])
   })
 })
 

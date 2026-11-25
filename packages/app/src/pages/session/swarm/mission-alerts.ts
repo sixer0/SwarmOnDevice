@@ -112,8 +112,13 @@ type MissionFinalFileWire = { documentId: string; format: "PDF" | "DOCX" | "HTML
 /** A get answer; `finalFiles` is row 66's key (absent while the desktop client picks only the 1.3.6 keys). */
 type MissionGetWithFinalFiles = MissionGetWire & { finalFiles?: unknown }
 
-/** Row 66 FINAL_FILE_SAFE_PATH: one plain line, no markup or control characters; plus absolute (POSIX or drive). */
-const FINAL_PATH_SAFE = /^[A-Za-z0-9 _.,()@:/\\-]{1,512}$/
+/**
+ * Row 66 safe path: one plain line, no markup or control characters; plus absolute (POSIX or drive).
+ * 1.3.8 row 96 (SR-8): held equal to DS `SAFE_REL_PATH` (datum-studio/src/mcp-host/safe-path.ts) by
+ * rel138-sr8-safe-path.test.ts; the app never imports datum-studio at run time, so this stays a literal.
+ * @internal test seam
+ */
+export const FINAL_PATH_SAFE = /^[A-Za-z0-9 _.,()@:/\\-]{1,512}$/
 const FINAL_PATH_ABSOLUTE = /^(\/|[A-Za-z]:[\\/])/
 const FINAL_FORMATS = ["PDF", "DOCX", "HTML"] as const
 const MISSION_ALERT_GET_TIMEOUT_MS = 20_000
@@ -126,13 +131,13 @@ const isFinalFile = (v: unknown): v is MissionFinalFileWire => {
 
 /**
  * The get's final files: the host's `finalFiles` when it is a list, else the same rule as the host's `finalFilesOf`
- * over `deliverables[].projectFiles` (latest, present, with an absolute path; one per format; PDF, DOCX, HTML).
+ * over `deliverables[].projectFiles` (latest, present, not `changed` (4.1.7, as the host and `missionFinalFile`), with an absolute path; one per format; PDF, DOCX, HTML).
  */
 function missionFinalFilesOf(get: MissionGetWithFinalFiles): MissionFinalFileWire[] {
   if (Array.isArray(get.finalFiles)) return get.finalFiles.filter(isFinalFile)
   return (get.deliverables ?? []).flatMap((d) =>
     FINAL_FORMATS.flatMap((format): MissionFinalFileWire[] => {
-      const f = (d.projectFiles ?? []).find((p) => p.format === format && p.latest && p.present && typeof p.absolutePath === "string")
+      const f = (d.projectFiles ?? []).find((p) => p.format === format && p.latest && p.present && p.changed !== true && typeof p.absolutePath === "string")
       return f?.absolutePath ? [{ documentId: d.documentId, format, absolutePath: f.absolutePath }] : []
     }),
   )

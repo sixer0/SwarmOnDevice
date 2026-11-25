@@ -30,6 +30,10 @@ import { DiagramDefect } from "./defect";
 import { type DiagramGrid, resolveDiagramGrid, widthLabel } from "./grid";
 import { autoKeyEntries, isKnownKeySymbol, type KeyEntry } from "./key";
 import { pyRepr, pyReprFloat, pyStr } from "./pyfmt";
+import { rackEmptyUnitReports, rackSpecIssues } from "./spec-rack";
+import { relmatrixSpecIssues } from "./spec-relmatrix";
+import { scaleplanSpecIssues } from "./spec-scaleplan";
+import { timelineSpecIssues } from "./spec-timeline";
 import {
   EDGE_KINDS,
   EDGE_KIND_NAMES_SORTED,
@@ -106,6 +110,24 @@ export const SPEC_CHECK_IDS = [
   // Swarm 1.2.8 row 52c (01f §1.5, §2.2, §3.3, §3.6; N8-267..N8-271): run only when the spec carries the field.
   "P1-event_type",
   "P1-containers",
+  // Swarm 1.3.8 row 54c (F11-A 3.3, 4.3, 5.3; F11-B 4; inserted after P1-containers, F11-B F7): the seven kinds'
+  // checks. Each runs (and enters `ran`) only for its family or when the spec carries one of its fields (C-16), so a
+  // spec without the 1.3.8 fields keeps its `ran` list. DATUM-49 is REPORT only (never in `ran`).
+  "P1-sld",
+  "DATUM-42",
+  "DATUM-43",
+  "P1-fragments",
+  "DATUM-44",
+  "DATUM-45",
+  "DATUM-46",
+  "P1-gatetree",
+  "DATUM-47",
+  "DATUM-48",
+  "P1-rack",
+  "DATUM-49",
+  "P1-relmatrix",
+  "P1-timeline",
+  "P1-scaleplan",
   "DATUM-35",
   "DATUM-24",
   "DATUM-26",
@@ -437,6 +459,345 @@ function shown(v: unknown): string {
   return typeof v === "string" ? JSON.stringify(v.slice(0, 32)) : pyStr(v).slice(0, 32);
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Swarm 1.3.8 row 54c (F11-A 3.3, 4.3, 5.3; F11-B 3.x.3, 4, C9): spec checks of the seven F11 kinds. Field checks
+// (P1-sld, P1-fragments, P1-gatetree, P1-rack, P1-relmatrix, P1-timeline, P1-scaleplan) run when the spec carries a
+// field of the kind, and refuse it on another family; the kind rules run only on their family. Nothing here runs for
+// a spec without the 1.3.8 fields, except DATUM-47/48 and the three new families, which had no spec before. The
+// layout-dependent parts (derived-level cycle of a ranked sld, capacity) stay with the layout rows.
+// ---------------------------------------------------------------------------------------------------------------
+
+type FailFn = (checkId: string, detail: string, pointer?: string) => void;
+type PassFn = (checkId: string, before: number) => void;
+
+/** F11-A 3.2 rule 9 (C-6): the switching symbols an interlock may join. */
+const SLD_SWITCHING: ReadonlySet<unknown> = new Set(["iec:breaker", "iec:changeover", "iec:contactor", "iec:disconnector", "iec:switch"]);
+const DATUM_42_HINT = "interlok hanya antara dua perangkat hubung bersebelahan pada satu tingkat (GD-10-04)";
+const DATUM_43_HINT = "SLD dari atas ke bawah: sumber di atas, beban di bawah (GD-10-07)";
+/** F11-A 4.2 rule 6: fragment nesting levels allowed (outermost = 1). */
+const FRAGMENT_DEPTH_MAX = 3;
+
+/** F11-B kinds: spec, node and zone fields each P1-<kind> check owns (names as the schema, row 54b). */
+const F11B_KIND_FIELDS: ReadonlyArray<{
+  family: string;
+  checkId: string;
+  spec: readonly string[];
+  node: readonly string[];
+  zone: readonly string[];
+  run: (spec: Readonly<Record<string, unknown>>) => Array<{ detail: string; pointer?: string }>;
+}> = [
+  { family: "rack", checkId: "P1-rack", spec: ["units", "rack_face", "u_height_mm", "rack_width_mm"], node: ["size", "half_depth", "kw", "kg"], zone: [], run: rackSpecIssues },
+  { family: "relmatrix", checkId: "P1-relmatrix", spec: ["cells"], node: ["matrix_axis"], zone: [], run: relmatrixSpecIssues },
+  { family: "timeline", checkId: "P1-timeline", spec: ["time_axis", "status_at"], node: ["at", "start", "end", "uncertain"], zone: [], run: timelineSpecIssues },
+  {
+    family: "scaleplan",
+    checkId: "P1-scaleplan",
+    spec: ["scale_denominator", "extent_m", "view", "north_deg", "north_ref", "crs", "grid_m"],
+    node: ["at_m", "size_m"],
+    zone: ["area_m"],
+    run: scaleplanSpecIssues,
+  },
+];
+
+function isPowerEdge(e: Json): boolean {
+  return e.kind !== "control";
+}
+
+function isRailNode(n: Json): boolean {
+  return n.shape === "bus" || n.symbol === "iec:busbar";
+}
+
+/**
+ * F11-A 3.2 mode selection: ranked sld when the spec has `interlocks`, a node draws `iec:busbar` without `shape: "bus"`,
+ * or an edge enters the first rail (node order) from a non-rail node. Same triggers as the layout's `sldRanked` (row 61a).
+ */
+function sldRankedMode(spec: Json, nodes: readonly Json[], edges: readonly Json[]): boolean {
+  if (given(spec, "interlocks")) return true;
+  if (nodes.some((n) => n.symbol === "iec:busbar" && n.shape !== "bus")) return true;
+  const first = nodes.find(isRailNode);
+  if (!first) return false;
+  const rail = new Set(nodes.filter(isRailNode).map((n) => n.id));
+  return edges.some((e) => e.to === first.id && !rail.has(e.from));
+}
+
+/**
+ * F11-A 3.2 rule 1: sld levels. `class.row` on every node -> those; on none -> longest power-edge depth from the nodes
+ * without an incoming power edge; on some -> "partial". A power cycle in the derived case -> null (the layout refuses it).
+ */
+function sldLevels(nodes: readonly Json[], edges: readonly Json[]): Map<unknown, number> | "partial" | null {
+  const rowOf = (n: Json): unknown => (isObj(n.class) ? n.class.row : undefined);
+  const withRow = nodes.filter((n) => rowOf(n) !== undefined && rowOf(n) !== null).length;
+  if (withRow === nodes.length) return new Map(nodes.map((n) => [n.id, pyFloat(rowOf(n))]));
+  if (withRow > 0) return "partial";
+  const ids = new Set(nodes.map((n) => n.id));
+  const power = edges.filter((e) => isPowerEdge(e) && ids.has(e.from) && ids.has(e.to));
+  const level = new Map<unknown, number>();
+  const visiting = new Set<unknown>();
+  let cyclic = false;
+  const depth = (id: unknown): number => {
+    const known = level.get(id);
+    if (known !== undefined) return known;
+    if (visiting.has(id)) {
+      cyclic = true;
+      return 0;
+    }
+    visiting.add(id);
+    const parents = power.filter((e) => e.to === id);
+    const d = parents.length === 0 ? 0 : Math.max(...parents.map((e) => depth(e.from) + 1));
+    visiting.delete(id);
+    level.set(id, d);
+    return d;
+  };
+  for (const n of nodes) depth(n.id);
+  return cyclic ? null : level;
+}
+
+function sldChecks(spec: Json, fam: unknown, nodes: readonly Json[], edges: readonly Json[], out: LintIssue[], fail: FailFn, pass: PassFn): void {
+  let mark = out.length;
+  // P1-sld: `interlocks` only on family sld.
+  if (given(spec, "interlocks")) {
+    if (fam !== "sld") fail("P1-sld", `interlocks hanya untuk family sld (family '${pyStr(fam).slice(0, 32)}')`, "/interlocks");
+    else if (!Array.isArray(spec.interlocks)) fail("P1-sld", "interlocks harus larik [{between: [id, id], label}]", "/interlocks");
+    pass("P1-sld", mark);
+  }
+  if (fam !== "sld") return;
+  const ranked = sldRankedMode(spec, nodes, edges);
+  const levels = sldLevels(nodes, edges);
+  // DATUM-42: interlocks between two adjacent switching devices on one level.
+  if (Array.isArray(spec.interlocks)) {
+    mark = out.length;
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const pairs = new Set<string>();
+    spec.interlocks.forEach((raw, i) => {
+      const ptr = `/interlocks/${i}`;
+      const bad = (why: string): void => fail("DATUM-42", `DATUM-42: interlok ${i + 1}: ${why}; ${DATUM_42_HINT}`, ptr);
+      const between = isObj(raw) && Array.isArray(raw.between) ? raw.between : [];
+      if (between.length !== 2) return bad("between harus tepat dua id simpul");
+      const [a, b] = between;
+      const unknown = between.filter((id) => !byId.has(id));
+      if (unknown.length > 0) return bad(`id ${unknown.map(shown).join(", ")} bukan simpul`);
+      if (a === b) return bad(`between menyebut ${shown(a)} dua kali`);
+      const key = [pyStr(a), pyStr(b)].sort().join("\u0000");
+      if (pairs.has(key)) return bad(`pasangan ${shown(a)}-${shown(b)} sudah diberi interlok`);
+      pairs.add(key);
+      const notSwitching = between.filter((id) => !SLD_SWITCHING.has(byId.get(id)?.symbol));
+      if (notSwitching.length > 0) return bad(`${notSwitching.map(shown).join(", ")} bukan perangkat hubung (${[...SLD_SWITCHING].join("/")})`);
+      if (!(levels instanceof Map)) return; // partial class.row: DATUM-43; derived cycle: the layout
+      if (levels.get(a) !== levels.get(b)) return bad(`${shown(a)} dan ${shown(b)} pada tingkat berbeda`);
+      const row = nodes.filter((n) => levels.get(n.id) === levels.get(a)).map((n) => n.id);
+      if (Math.abs(row.indexOf(a) - row.indexOf(b)) !== 1) return bad(`ada simpul di antara ${shown(a)} dan ${shown(b)}`);
+    });
+    pass("DATUM-42", mark);
+  }
+  // DATUM-43 (ranked mode only, so a legacy sld keeps its `ran`): row and power-edge rules.
+  if (ranked) {
+    mark = out.length;
+    if (levels === "partial") {
+      fail("DATUM-43", `DATUM-43: class.row ada pada sebagian simpul saja (semua atau tidak satu pun); ${DATUM_43_HINT}`, "/nodes");
+    } else if (levels instanceof Map) {
+      edges.forEach((e, i) => {
+        if (!isPowerEdge(e) || !levels.has(e.from) || !levels.has(e.to)) return;
+        if ((levels.get(e.from) as number) >= (levels.get(e.to) as number)) {
+          fail("DATUM-43", `DATUM-43: konektor daya ${pyStr(e.from).slice(0, 64)}->${pyStr(e.to).slice(0, 64)} naik atau mendatar; ${DATUM_43_HINT}`, `/edges/${i}`);
+        }
+      });
+      nodes.forEach((n, i) => {
+        if (!isRailNode(n)) return;
+        const others = nodes.filter((m) => m !== n && levels.get(m.id) === levels.get(n.id));
+        if (others.length > 0) {
+          fail("DATUM-43", `DATUM-43: rel ${pyStr(n.id).slice(0, 64)} berbagi tingkat dengan ${others.map((m) => pyStr(m.id).slice(0, 64)).join(", ")}; rel sendirian pada tingkatnya; ${DATUM_43_HINT}`, `/nodes/${i}`);
+        }
+      });
+    }
+    pass("DATUM-43", mark);
+  }
+}
+
+/** Integer message number in 1..n, else null. */
+function messageNo(v: unknown, n: number): number | null {
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= n ? v : null;
+}
+
+function guardMissing(v: unknown): boolean {
+  return typeof v !== "string" || v.trim() === "";
+}
+
+function sequenceChecks(spec: Json, fam: unknown, edges: readonly Json[], out: LintIssue[], fail: FailFn, pass: PassFn): void {
+  let mark = out.length;
+  // P1-fragments: `fragments` / `number_messages` only on family sequence.
+  if (given(spec, "fragments") || given(spec, "number_messages")) {
+    for (const k of ["fragments", "number_messages"]) {
+      if (given(spec, k) && fam !== "sequence") fail("P1-fragments", `${k} hanya untuk family sequence (family '${pyStr(fam).slice(0, 32)}')`, `/${k}`);
+    }
+    if (given(spec, "number_messages") && typeof spec.number_messages !== "boolean") fail("P1-fragments", "number_messages harus true atau false", "/number_messages");
+    if (given(spec, "fragments") && !Array.isArray(spec.fragments)) fail("P1-fragments", "fragments harus larik [{op, first, last, guard, splits}]", "/fragments");
+    pass("P1-fragments", mark);
+  }
+  if (fam !== "sequence" || !Array.isArray(spec.fragments)) return;
+  const n = edges.length;
+  const frags = spec.fragments.map((f) => (isObj(f) ? f : {}));
+  // DATUM-44: message numbers inside 1..n, last >= first, splits only on alt/par and inside (first, last].
+  mark = out.length;
+  const ranges: Array<{ j: number; first: number; last: number } | null> = frags.map((f, j) => {
+    const ptr = `/fragments/${j}`;
+    const first = messageNo(f.first, n);
+    const last = messageNo(f.last, n);
+    let ok = true;
+    if (first === null || last === null) {
+      fail("DATUM-44", `DATUM-44: fragmen ${j + 1}: first ${shown(f.first)} dan last ${shown(f.last)} harus nomor pesan 1..${n}`, ptr);
+      ok = false;
+    } else if (last < first) {
+      fail("DATUM-44", `DATUM-44: fragmen ${j + 1}: last ${last} sebelum first ${first}`, ptr);
+      ok = false;
+    }
+    if (given(f, "splits")) {
+      if (f.op === "opt" || f.op === "loop") {
+        fail("DATUM-44", `DATUM-44: fragmen ${j + 1}: splits hanya untuk alt dan par (op ${shown(f.op)})`, `${ptr}/splits`);
+      } else if (ok && first !== null && last !== null) {
+        listOf(f.splits).forEach((sp, k) => {
+          const at = isObj(sp) ? sp.at : undefined;
+          if (typeof at !== "number" || !Number.isInteger(at) || at <= first || at > last) {
+            fail("DATUM-44", `DATUM-44: fragmen ${j + 1} split ${k + 1}: at ${shown(at)} harus di antara ${first} (tidak termasuk) dan ${last}`, `${ptr}/splits/${k}/at`);
+          }
+        });
+      }
+    }
+    return ok && first !== null && last !== null ? { j, first, last } : null;
+  });
+  pass("DATUM-44", mark);
+  // DATUM-45: fragments nest or stay apart; at most FRAGMENT_DEPTH_MAX levels. Equal ranges nest in list order.
+  mark = out.length;
+  const valid = ranges.filter((r): r is { j: number; first: number; last: number } => r !== null);
+  const contains = (a: (typeof valid)[number], b: (typeof valid)[number]): boolean =>
+    a.first <= b.first && b.last <= a.last && (a.first !== b.first || a.last !== b.last || a.j < b.j);
+  valid.forEach((a, x) => {
+    valid.slice(x + 1).forEach((b) => {
+      const meet = a.first <= b.last && b.first <= a.last;
+      if (meet && !contains(a, b) && !contains(b, a)) {
+        fail("DATUM-45", `DATUM-45: fragmen ${a.j + 1} (${a.first}-${a.last}) dan ${b.j + 1} (${b.first}-${b.last}) bertumpuk sebagian; fragmen bersarang atau terpisah`, `/fragments/${b.j}`);
+      }
+    });
+    const levels = 1 + valid.filter((o) => o !== a && contains(o, a)).length;
+    if (levels > FRAGMENT_DEPTH_MAX) {
+      fail("DATUM-45", `DATUM-45: fragmen ${a.j + 1} bersarang ${levels} tingkat, maksimum ${FRAGMENT_DEPTH_MAX}`, `/fragments/${a.j}`);
+    }
+  });
+  pass("DATUM-45", mark);
+  // DATUM-46: a guard on every alt operand (first operand and each split), on opt and on loop; par needs none.
+  mark = out.length;
+  frags.forEach((f, j) => {
+    const ptr = `/fragments/${j}`;
+    if ((f.op === "alt" || f.op === "opt" || f.op === "loop") && guardMissing(f.guard)) {
+      fail("DATUM-46", `DATUM-46: fragmen ${j + 1} (${pyStr(f.op)}) tanpa guard; tulis kondisinya, dicetak [guard]`, `${ptr}/guard`);
+    }
+    if (f.op === "alt") {
+      listOf(f.splits).forEach((sp, k) => {
+        if (guardMissing(isObj(sp) ? sp.guard : undefined)) {
+          fail("DATUM-46", `DATUM-46: fragmen ${j + 1} split ${k + 1} (operan alt) tanpa guard; tulis kondisinya atau "else"`, `${ptr}/splits/${k}/guard`);
+        }
+      });
+    }
+  });
+  pass("DATUM-46", mark);
+}
+
+function gatetreeChecks(fam: unknown, nodes: readonly Json[], edges: readonly Json[], out: LintIssue[], fail: FailFn, pass: PassFn): void {
+  let mark = out.length;
+  // P1-gatetree: `gate_type` / `prob` only on family gatetree, values and/or and 0..1.
+  if (nodes.some((n) => given(n, "gate_type") || given(n, "prob"))) {
+    nodes.forEach((n, i) => {
+      for (const k of ["gate_type", "prob"]) {
+        if (!given(n, k)) continue;
+        const ptr = `/nodes/${i}/${k}`;
+        if (fam !== "gatetree") fail("P1-gatetree", `${k} hanya untuk family gatetree (simpul '${pyStr(n.id).slice(0, 64)}', family '${pyStr(fam).slice(0, 32)}')`, ptr);
+        else if (k === "gate_type" && n.gate_type !== "and" && n.gate_type !== "or") fail("P1-gatetree", `gate_type ${shown(n.gate_type)} harus and atau or`, ptr);
+        else if (k === "prob" && (typeof n.prob !== "number" || !(n.prob >= 0 && n.prob <= 1))) fail("P1-gatetree", `prob ${shown(n.prob)} harus angka 0..1`, ptr);
+      }
+    });
+    pass("P1-gatetree", mark);
+  }
+  if (fam !== "gatetree") return;
+  const ids = new Set(nodes.map((n) => n.id));
+  const tree = edges.filter((e) => ids.has(e.from) && ids.has(e.to));
+  // DATUM-47: one root, one parent per other node, no cycle, edges between known nodes, edge labels empty.
+  mark = out.length;
+  edges.forEach((e, i) => {
+    if (!ids.has(e.from) || !ids.has(e.to)) fail("DATUM-47", `DATUM-47: konektor ${pyStr(e.from).slice(0, 64)}->${pyStr(e.to).slice(0, 64)} merujuk simpul tak dikenal`, `/edges/${i}`);
+    if (has(e, "label") && e.label !== "") fail("DATUM-47", `DATUM-47: konektor ${pyStr(e.from).slice(0, 64)}->${pyStr(e.to).slice(0, 64)} berlabel; label "" (nilai p ditulis pada simpul)`, `/edges/${i}/label`);
+  });
+  const parents = new Map<unknown, number>(nodes.map((n) => [n.id, 0]));
+  for (const e of tree) parents.set(e.to, (parents.get(e.to) ?? 0) + 1);
+  nodes.forEach((n, i) => {
+    if ((parents.get(n.id) ?? 0) > 1) fail("DATUM-47", `DATUM-47: simpul '${pyStr(n.id).slice(0, 64)}' punya ${parents.get(n.id)} induk; tiap simpul tepat satu induk`, `/nodes/${i}`);
+  });
+  const roots = nodes.filter((n) => parents.get(n.id) === 0);
+  if (roots.length !== 1) {
+    fail("DATUM-47", `DATUM-47: ${roots.length} akar (${roots.map((n) => pyStr(n.id).slice(0, 64)).join(", ") || "-"}); pohon tepat satu akar di atas`, "/nodes");
+  } else {
+    const seen = new Set<unknown>([roots[0].id]);
+    const queue: unknown[] = [roots[0].id];
+    while (queue.length > 0) {
+      const id = queue.shift();
+      for (const e of tree) if (e.from === id && !seen.has(e.to)) (seen.add(e.to), queue.push(e.to));
+    }
+    const lost = nodes.filter((n) => !seen.has(n.id));
+    if (lost.length > 0) fail("DATUM-47", `DATUM-47: siklus: ${lost.map((n) => pyStr(n.id).slice(0, 64)).join(", ")} tidak tercapai dari akar`, "/edges");
+  }
+  pass("DATUM-47", mark);
+  // DATUM-48: gate_type exactly on nodes with 2+ children; prob on all leaves or none, never on a gate node.
+  mark = out.length;
+  const children = new Map<unknown, number>(nodes.map((n) => [n.id, 0]));
+  for (const e of tree) children.set(e.from, (children.get(e.from) ?? 0) + 1);
+  nodes.forEach((n, i) => {
+    const c = children.get(n.id) ?? 0;
+    const id = pyStr(n.id).slice(0, 64);
+    if (c >= 2 && !given(n, "gate_type")) fail("DATUM-48", `DATUM-48: simpul '${id}' punya ${c} anak tanpa gate_type (and/or)`, `/nodes/${i}`);
+    if (c < 2 && given(n, "gate_type")) fail("DATUM-48", `DATUM-48: gate_type pada simpul '${id}' dengan ${c} anak; gerbang butuh 2 anak atau lebih`, `/nodes/${i}/gate_type`);
+    if (c > 0 && given(n, "prob")) fail("DATUM-48", `DATUM-48: prob pada simpul gerbang '${id}'; nilai gerbang dihitung dari daun`, `/nodes/${i}/prob`);
+  });
+  const leaves = nodes.filter((n) => (children.get(n.id) ?? 0) === 0);
+  const withProb = leaves.filter((n) => given(n, "prob")).length;
+  if (withProb > 0 && withProb < leaves.length) {
+    fail("DATUM-48", `DATUM-48: prob pada ${withProb} dari ${leaves.length} daun; isi semua daun atau tidak satu pun`, "/nodes");
+  }
+  pass("DATUM-48", mark);
+}
+
+function f11bChecks(spec: Json, fam: unknown, nodes: readonly Json[], out: LintIssue[], fail: FailFn, pass: PassFn): void {
+  const zones = listOf(spec.zones).map((z) => (isObj(z) ? z : {}));
+  for (const kind of F11B_KIND_FIELDS) {
+    const carried =
+      kind.spec.some((k) => given(spec, k)) || nodes.some((n) => kind.node.some((k) => given(n, k))) || zones.some((z) => kind.zone.some((k) => given(z, k)));
+    // rack existed before 1.3.8: its check runs only with an F11 rack field, so a legacy rack keeps its `ran`.
+    const runs = kind.family === "rack" ? carried : fam === kind.family || carried;
+    if (runs) {
+      const mark = out.length;
+      if (fam !== kind.family) {
+        const owner = `hanya untuk family ${kind.family} (family '${pyStr(fam).slice(0, 32)}')`;
+        for (const k of kind.spec) if (given(spec, k)) fail(kind.checkId, `${k} ${owner}`, `/${k}`);
+        nodes.forEach((n, i) => kind.node.forEach((k) => given(n, k) && fail(kind.checkId, `${k} pada simpul '${pyStr(n.id).slice(0, 64)}' ${owner}`, `/nodes/${i}/${k}`)));
+        zones.forEach((z, i) => kind.zone.forEach((k) => given(z, k) && fail(kind.checkId, `${k} pada zona ${i + 1} ${owner}`, `/zones/${i}/${k}`)));
+      } else {
+        for (const r of kind.run(spec)) fail(kind.checkId, r.detail, r.pointer);
+      }
+      pass(kind.checkId, mark);
+    }
+    // DATUM-49 (REPORT only, F11-B 4): empty U runs of an elevation rack, right after the rack check.
+    if (kind.family === "rack" && fam === "rack" && given(spec, "units")) {
+      for (const r of rackEmptyUnitReports(spec)) out.push({ checkId: "DATUM-49", status: "REPORT", detail: r.detail, ...(r.pointer !== undefined ? { pointer: r.pointer } : {}) });
+    }
+  }
+}
+
+/** Row 54c: the F11 kind checks in SPEC_CHECK_IDS order (sld, sequence, gatetree, then the F11-B kinds). */
+function f11KindChecks(spec: Json, fam: unknown, nodes: readonly Json[], out: LintIssue[], fail: FailFn, pass: PassFn): void {
+  const edges = listOf(spec.edges).map((e) => (isObj(e) ? e : {}));
+  sldChecks(spec, fam, nodes, edges, out, fail, pass);
+  sequenceChecks(spec, fam, edges, out, fail, pass);
+  gatetreeChecks(fam, nodes, edges, out, fail, pass);
+  f11bChecks(spec, fam, nodes, out, fail, pass);
+}
+
 /**
  * Validasi penuh spek. Mengembalikan entri per cek (PASS) atau per pelanggaran
  * (FAIL, `detail` = pesan Python, `pointer` = JSON pointer medan).
@@ -656,6 +1017,9 @@ export function validateSpec(s: StudioDiagramV1, opts: ValidateSpecOptions = {})
     pass("P1-containers", mark);
   }
 
+  // Swarm 1.3.8 row 54c: P1-sld .. P1-scaleplan, DATUM-42..49 (the F11 kinds), in SPEC_CHECK_IDS order.
+  f11KindChecks(spec, fam, nodeObjs, out, fail, pass);
+
   // DATUM-35: satu dialek simbol per gambar (universal boleh berdampingan). Swarm 1.2.8 row 53a (H-D35, D-V1, 01f §1.4):
   // sah bila irisan notation_set semua simpul non-universal tidak kosong (diamond = {ISO 5807, BPMN} cocok dengan
   // keduanya). Pesan: setiap dialek sekali dengan satu simpul contoh, pemisah "; " (dulu join koma atas string berkoma).
@@ -674,6 +1038,9 @@ export function validateSpec(s: StudioDiagramV1, opts: ValidateSpecOptions = {})
     const ptr = `/edges/${i}`;
     const e = isObj(raw) ? raw : {};
     for (const key of ["from", "to", "kind", "label"]) {
+      // Swarm 1.3.8 row 54c (F11-A 5.1): a gatetree edge carries `label: ""` (the key is required, the text must be
+      // empty, DATUM-47), so only there an empty label is not a missing field. Every other family is unchanged.
+      if (key === "label" && fam === "gatetree" && e.label === "") continue;
       if (!has(e, key) || e[key] === null || e[key] === "") {
         fail("DATUM-24", `DATUM-24: konektor wajib keempat bidang from/to/kind/label (P1/P8): ${reprish(raw)}`, `${ptr}/${key}`);
         return;
@@ -839,7 +1206,8 @@ export function validateSpec(s: StudioDiagramV1, opts: ValidateSpecOptions = {})
   mark = out.length;
   nodes.forEach((raw, i) => {
     const n = isObj(raw) ? raw : {};
-    if (typeof n.shape === "string" && DECISION_SHAPES.has(n.shape)) {
+    // Swarm 1.3.8 row 70a (F11-B 3.3.1): on a timeline `shape: "diamond"` is a milestone, not a decision.
+    if (typeof n.shape === "string" && DECISION_SHAPES.has(n.shape) && !(fam === "timeline" && n.shape === "diamond")) {
       const outs = edges.filter((e) => isObj(e) && e.from === n.id);
       if (outs.length === 0) {
         const what = n.shape === "diamond" ? "keputusan" : `keputusan ${n.shape}`;

@@ -345,7 +345,8 @@ export async function buildFigures(i: {
       if (solo.sheet !== undefined) {
         // Row 123-D (SR-10): the title-block fallbacks come from the one shared helper the preview also uses.
         // Row FX-9 (FX-6 request): the template's org.shortName is the legal owner on the title block and strip.
-        const framed = framedSheetSvg(solo.sheet, r, sheetTitleInput(solo.id, i.snapshot.doc.meta, i.tier, templateOrgShortName(i.tpl)));
+        // 1.3.8 F11-I (K-44): the family travels so a scaleplan placed at a scale other than 1.0 reports SCALE_RATIO_DROPPED.
+        const framed = framedSheetSvg(solo.sheet, r, { ...sheetTitleInput(solo.id, i.snapshot.doc.meta, i.tier, templateOrgShortName(i.tpl)), family: String(solo.family) });
         for (const n of framed.notices) {
           extra.push({ checkId: n.code, status: n.level === "fail" ? "FAIL" : "REPORT", detail: `diagram ${current}: ${n.message}`, address: block.address ?? undefined });
         }

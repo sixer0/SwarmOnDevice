@@ -36,6 +36,9 @@ const REASONS: [code: string, field: "reason" | "cause", tokens: readonly string
   ["DATA_COLLECTION_NOT_STORED", "cause", ["data-unavailable"]],
   ["ANALYSIS_WITHOUT_QUERY", "cause", ["data-unavailable"]],
   ["DATA_CHECK_NOT_CLEAN", "cause", ["data-unavailable"]],
+  // 1.3.8 row 117 (RC-12, spec MC 2.6): clauses added beside the 1.3.7 ones; their own test is rel138-next-call-hints.test.ts.
+  ["APPROVAL_NEEDS_USER_DECISION", "reason", ["backfill"]],
+  ["SESSION_NOT_ATTESTED", "reason", ["mission-handover"]],
 ]
 
 const wellFormed = (hint: string) => {

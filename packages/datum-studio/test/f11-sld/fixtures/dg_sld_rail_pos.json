@@ -1,0 +1,281 @@
+{
+ "family": "sld",
+ "id": "10.1",
+ "title": "Pos perimeter memakai PLN sebagai sumber utama, genset sebagai cadangan lewat kontak pindah, dan UPS menahan beban keamanan selama transfer.",
+ "classification": "BIASA",
+ "labels_verified": true,
+ "sources": [
+  "Contoh ilustrasi GSP, data rekaan untuk pengajaran. Simbol IEC 60617:2026 DB, penandaan IEC 81346-1:2022."
+ ],
+ "width_mm": 166,
+ "nodes": [
+  {
+   "id": "pln",
+   "label": "Sambungan PLN",
+   "class": {
+    "row": 0
+   },
+   "sub": "1 fasa · 5,5 kVA",
+   "tag": "=PWR+POS1-WA1"
+  },
+  {
+   "id": "gen",
+   "label": "Genset",
+   "class": {
+    "row": 0
+   },
+   "sub": "10 kVA · start dari ATS",
+   "symbol": "iec:generator",
+   "tag": "=PWR+POS1-GA1"
+  },
+  {
+   "id": "qa1",
+   "label": "Pemutus PLN",
+   "class": {
+    "row": 1
+   },
+   "sub": "2P · 32 A · 6 kA",
+   "symbol": "iec:breaker",
+   "tag": "=PWR+POS1-QA1"
+  },
+  {
+   "id": "qa2",
+   "label": "Pemutus genset",
+   "class": {
+    "row": 1
+   },
+   "sub": "2P · 40 A · 6 kA",
+   "symbol": "iec:breaker",
+   "tag": "=PWR+POS1-QA2"
+  },
+  {
+   "id": "ats",
+   "label": "Kontak pindah ATS",
+   "class": {
+    "row": 2
+   },
+   "sub": "2P · 40 A · interlok",
+   "symbol": "iec:changeover",
+   "tag": "=PWR+POS1-QA3"
+  },
+  {
+   "id": "kf1",
+   "label": "Kendali ATS",
+   "sub": "start genset · transfer",
+   "class": {
+    "row": 2
+   },
+   "tag": "=PWR+POS1-KF1"
+  },
+  {
+   "id": "bus",
+   "label": "Rel PDB pos",
+   "class": {
+    "row": 3
+   },
+   "sub": "63 A · TN-S",
+   "symbol": "iec:busbar",
+   "tag": "=PWR+POS1-WD1"
+  },
+  {
+   "id": "spd",
+   "label": "SPD Tipe 2",
+   "class": {
+    "row": 4
+   },
+   "sub": "Uc 275 V",
+   "symbol": "iec:arrester",
+   "tag": "=PWR+POS1-FC1"
+  },
+  {
+   "id": "qa4",
+   "label": "Pemutus UPS",
+   "class": {
+    "row": 4
+   },
+   "sub": "2P · 20 A · C",
+   "symbol": "iec:breaker",
+   "tag": "=PWR+POS1-QA4"
+  },
+  {
+   "id": "qa5",
+   "label": "Pemutus AC dan lampu",
+   "class": {
+    "row": 4
+   },
+   "sub": "2P · 16 A · C",
+   "symbol": "iec:breaker",
+   "tag": "=PWR+POS1-QA5"
+  },
+  {
+   "id": "ups",
+   "label": "UPS VFI",
+   "class": {
+    "row": 5
+   },
+   "sub": "3 kVA · bypass statis · baterai 30 mnt",
+   "symbol": "iec:enclosure",
+   "accent": true,
+   "tag": "=PWR+POS1-TB1"
+  },
+  {
+   "id": "qa6",
+   "label": "Bypass pemeliharaan",
+   "class": {
+    "row": 5
+   },
+   "sub": "2P · 20 A · interlok",
+   "symbol": "iec:breaker",
+   "tag": "=PWR+POS1-QA6"
+  },
+  {
+   "id": "ac",
+   "label": "AC dan lampu sorot",
+   "class": {
+    "row": 5
+   },
+   "sub": "2,4 kW · non-prioritas"
+  },
+  {
+   "id": "pdu",
+   "label": "PDU rak keamanan",
+   "class": {
+    "row": 6
+   },
+   "sub": "NVR · switch PoE · radio",
+   "tag": "=PWR+POS1-XD1"
+  }
+ ],
+ "edges": [
+  {
+   "from": "pln",
+   "to": "qa1",
+   "label": "NYY 3×6 mm²",
+   "kind": "data"
+  },
+  {
+   "from": "gen",
+   "to": "qa2",
+   "label": "NYY 3×10 mm²",
+   "kind": "data"
+  },
+  {
+   "from": "qa1",
+   "to": "ats",
+   "label": "utama",
+   "kind": "data"
+  },
+  {
+   "from": "qa2",
+   "to": "ats",
+   "label": "cadangan",
+   "kind": "data"
+  },
+  {
+   "from": "ats",
+   "to": "bus",
+   "label": "40 A",
+   "kind": "data"
+  },
+  {
+   "from": "bus",
+   "to": "spd",
+   "label": "proteksi surja",
+   "kind": "data"
+  },
+  {
+   "from": "bus",
+   "to": "qa4",
+   "label": "prioritas",
+   "kind": "data"
+  },
+  {
+   "from": "bus",
+   "to": "qa5",
+   "label": "non-prioritas",
+   "kind": "data"
+  },
+  {
+   "from": "qa4",
+   "to": "ups",
+   "label": "NYM 3×4 mm²",
+   "kind": "data"
+  },
+  {
+   "from": "qa4",
+   "to": "qa6",
+   "label": "bypass",
+   "kind": "data"
+  },
+  {
+   "from": "qa5",
+   "to": "ac",
+   "label": "NYM 3×2,5 mm²",
+   "kind": "data"
+  },
+  {
+   "from": "ups",
+   "to": "pdu",
+   "label": "230 V terjamin",
+   "kind": "accent"
+  },
+  {
+   "from": "qa6",
+   "to": "pdu",
+   "label": "pintas UPS",
+   "kind": "data"
+  },
+  {
+   "from": "kf1",
+   "to": "ats",
+   "label": "perintah",
+   "kind": "control"
+  }
+ ],
+ "legend": [
+  {
+   "symbol": "data",
+   "label": "konduktor daya (L, N, PE)"
+  },
+  {
+   "symbol": "accent",
+   "label": "jalur beban keamanan terjamin"
+  },
+  {
+   "symbol": "control",
+   "label": "kendali"
+  },
+  {
+   "symbol": "iec:generator",
+   "label": "genset"
+  },
+  {
+   "symbol": "iec:breaker",
+   "label": "pemutus daya"
+  },
+  {
+   "symbol": "iec:changeover",
+   "label": "kontak pindah (ATS)"
+  },
+  {
+   "symbol": "iec:busbar",
+   "label": "rel daya"
+  },
+  {
+   "symbol": "iec:enclosure",
+   "label": "blok fungsi (UPS)"
+  },
+  {
+   "symbol": "iec:arrester",
+   "label": "penangkap surja"
+  }
+ ],
+ "interlocks": [
+  {
+   "between": [
+    "qa1",
+    "qa2"
+   ]
+  }
+ ]
+}

@@ -205,7 +205,7 @@ describe("B6 leaseOnCreate", () => {
     const r = await store.transaction(async (t) => leaseOnCreate(t, { mission: M_CTRL, callerSession: swarm(OTHER), now: h.seenAt + MISSION_LEASE_STALE_MS + 1 }))
     expect(r.kind === "taken" && r.details.holder?.stale).toBe(true)
   })
-  test("stale is display only: a stale holder still reuses its own mission", async () => {
+  test("create never takes over: a stale holder still reuses its own mission", async () => {
     const h = (await store.transaction(async (t) => readMissionHolder(t, M_CTRL)))!
     const r = await store.transaction(async (t) => leaseOnCreate(t, { mission: M_CTRL, callerSession: swarm(CTRL), now: h.seenAt + 10 * MISSION_LEASE_STALE_MS }))
     expect(r.kind).toBe("reuse")

@@ -138,6 +138,10 @@ export type ProjectFileWire = {
   latest: boolean
   /** the file exists in the project folder now */
   present: boolean
+  /** present, re-hashed on this read, bytes differ from Studio's copy (host row 123-D) */
+  changed?: true
+  /** present but not re-hashed (too large or unreadable): not proven intact (host row 123-D) */
+  unchecked?: true
 }
 
 export type MissionDerivedWire = {

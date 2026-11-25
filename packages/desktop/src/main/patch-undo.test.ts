@@ -119,7 +119,7 @@ describe("UM-17 eligibility table", () => {
         type: "error",
         message: "desktop.patch.undo.blocked.message",
         detail: h.t("desktop.patch.result.failed.detail" as never, { error: line }),
-        buttons: ["desktop.patch.cancel"],
+        buttons: ["desktop.patch.ok"],
       },
     ])
     expect(h.handoffs).toHaveLength(0)
@@ -167,7 +167,7 @@ describe("UM-17 eligibility table", () => {
       type: "info",
       message: "desktop.patch.undo.blocked.message",
       detail: h.t("desktop.patch.undo.blocked.detail" as never, { release: "1.1.2" }),
-      buttons: ["desktop.patch.cancel"],
+      buttons: ["desktop.patch.ok"],
     })
     expect(h.handoffs).toHaveLength(0)
   })
@@ -175,7 +175,7 @@ describe("UM-17 eligibility table", () => {
   test("D4 previous_release empty: BN-46, 0 handoff", async () => {
     const h = harness({ status: ok(STATUS.replace("previous_release=1.1.2", "previous_release=")) })
     expect(await h.undo()).toBe("none")
-    expect(h.dialogs[0]).toMatchObject({ type: "info", message: "desktop.patch.undo.none.message", buttons: ["desktop.patch.cancel"] })
+    expect(h.dialogs[0]).toMatchObject({ type: "info", message: "desktop.patch.undo.none.message", buttons: ["desktop.patch.ok"] })
     expect(h.handoffs).toHaveLength(0)
   })
 

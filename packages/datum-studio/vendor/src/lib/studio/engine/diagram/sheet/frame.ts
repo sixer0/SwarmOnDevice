@@ -11,8 +11,10 @@
  *   frame, prior art) so nothing of the grid enters the drawing area;
  * - the drawing area is the frame inset by PAD 2 mm, minus an optional bottom reserve (the title block, row 90);
  * - the standalone figure (with its U5 bands) is placed in the drawing area unchanged, centred, scaled by
- *   s = min(fit, 1.414 on A3, 2.0 on A1); when its smallest text after scaling is under 2.5 mm (A3) or 3.5 mm (A1)
- *   (GD-06-16/17) the sheet is refused: `FIGURE_OVER_CAPACITY`, checkId `DATUM-37-lembar`.
+ *   s = min(fit, max(1.0, floor / smallest text)): never enlarged to fill the sheet, enlarged only as far as the
+ *   sheet text floor needs (1.3.8 row 109, owner U28 Q1 = D1-c; Bab 21:509-511 shrink-only, sheets excepted for
+ *   GD-06-17). When its smallest text after scaling is still under 2.5 mm (A3) or 3.5 mm (A1) (GD-06-16/17) the
+ *   sheet is refused: `FIGURE_OVER_CAPACITY`, checkId `DATUM-37-lembar`.
  *
  * Visual conventions follow the owner's sample Gambar 21.5 (frame stroke 0.5 ink700, zone labels 6 pt Plex Sans
  * Condensed ink400, ticks 0.25). Pure and deterministic: string in, string out; not wired into the build yet.
@@ -21,6 +23,7 @@ import type { DiagramFramedSheet } from "../../../contract";
 import { DiagramDefect } from "../core/defect";
 import { pyFixed } from "../core/pyfmt";
 import { FACES, INTERIOR } from "../core/tokens";
+import { SCALE_RATIO_DROPPED } from "../layout-d/scaleplan"; // F11-I (K-44)
 
 export type SheetSize = DiagramFramedSheet["size"];
 
@@ -37,9 +40,15 @@ const SHEET_ZONES: Readonly<Record<SheetSize, { readonly cols: number; readonly 
   A1: Object.freeze({ cols: 16, rows: 12 }),
 });
 
-/** Upper bound of the figure scale on the sheet (spec F 11, F9a). */
+/**
+ * Upper bound of growth "to fill" the sheet: 1.0, no enlargement (1.3.8 row 109, owner U27/U28 Q1, register N-35;
+ * was 1.414 A3 / 2.0 A1 in 1.3.7). The only growth left is the text-floor factor in `placeFigureOnSheet` (D1-c).
+ */
 /** @internal test seam */
-export const SHEET_SCALE_MAX: Readonly<Record<SheetSize, number>> = Object.freeze({ A3: 1.414, A1: 2.0 });
+export const SHEET_SCALE_MAX: Readonly<Record<SheetSize, number>> = Object.freeze({ A3: 1.0, A1: 1.0 });
+
+/** Rounding slack of the text-floor check, mm, so a figure enlarged exactly to the floor is not refused. */
+const SHEET_FLOOR_EPS_MM = 1e-9;
 
 /** Smallest text height allowed after scaling, mm (GD-06-16/17). */
 export const SHEET_TEXT_MIN_MM: Readonly<Record<SheetSize, number>> = Object.freeze({ A3: 2.5, A1: 3.5 });
@@ -191,8 +200,9 @@ export interface SheetPlacement extends SheetRect {
 }
 
 /**
- * Place the figure centred in the drawing area at s = min(fit, SHEET_SCALE_MAX). Refuses with
- * `FIGURE_OVER_CAPACITY` / `DATUM-37-lembar` when the scaled text is under SHEET_TEXT_MIN_MM.
+ * Place the figure centred in the drawing area at s = min(fit, max(SHEET_SCALE_MAX, floor / minTextMm)) (D1-c):
+ * shrink to fit, enlarge only up to the factor that lifts the smallest text to SHEET_TEXT_MIN_MM, never to fill.
+ * Refuses with `FIGURE_OVER_CAPACITY` / `DATUM-37-lembar` when the scaled text is still under SHEET_TEXT_MIN_MM.
  */
 export function placeFigureOnSheet(sheet: SheetFrame, fig: SheetFigure): SheetPlacement {
   const a = sheet.drawingArea;
@@ -204,10 +214,11 @@ export function placeFigureOnSheet(sheet: SheetFrame, fig: SheetFigure): SheetPl
     });
   }
   const fit = Math.min(a.width / fig.widthMm, a.height / fig.heightMm);
-  const scale = Math.min(fit, SHEET_SCALE_MAX[sheet.size]);
-  const scaledText = fig.minTextMm * scale;
   const floor = SHEET_TEXT_MIN_MM[sheet.size];
-  if (scaledText < floor) {
+  // A figure without text (minTextMm = Infinity) needs no growth: floor / Infinity = 0.
+  const scale = Math.min(fit, Math.max(SHEET_SCALE_MAX[sheet.size], floor / fig.minTextMm));
+  const scaledText = fig.minTextMm * scale;
+  if (scaledText < floor - SHEET_FLOOR_EPS_MM) {
     throw new DiagramDefect(
       `teks terkecil gambar ${f2(scaledText)} mm di lembar ${sheet.size} (skala ${pyFixed(scale, 3)}) di bawah ` +
         `${f2(floor)} mm; pecah gambar atau pakai lembar lebih besar`,
@@ -228,6 +239,22 @@ export function placedFigureSvg(p: SheetPlacement, fig: SheetFigure, body: strin
     `<svg data-sheet="drawing" x="${f2(p.x)}" y="${f2(p.y)}" width="${f2(p.width)}" height="${f2(p.height)}" ` +
     `viewBox="${f2(fig.minX ?? 0)} ${f2(fig.minY ?? 0)} ${f2(fig.widthMm)} ${f2(fig.heightMm)}">${body}</svg>`
   );
+}
+
+/**
+ * 1.3.8 F11-I (K-44, F11-B 3.4.6, O-F11B-4): a scaleplan placed on a framed sheet at a scale other than 1.0 (shrunk to
+ * fit, or grown to the text floor, D1-c) has no true ratio; the build already leaves the in-figure ratio out when `sheet`
+ * is present, and this is the sheet's `SCALE_RATIO_DROPPED` notice (the main scale lives in the title block `skala`).
+ * Null for any other family or at scale 1.0.
+ */
+export function sheetScaleRatioNotice(family: unknown, p: Pick<SheetPlacement, "scale">): { code: typeof SCALE_RATIO_DROPPED; level: "notice"; pointer: "/sheet"; message: string } | null {
+  if (family !== "scaleplan" || Math.abs(p.scale - 1) <= 1e-9) return null;
+  return {
+    code: SCALE_RATIO_DROPPED,
+    level: "notice",
+    pointer: "/sheet",
+    message: `denah ditempatkan pada lembar dengan skala ${pyFixed(p.scale * 100, 1)} %: skala angka gambar tidak berlaku; batang skala ikut berskala, skala utama di blok judul (skala)`,
+  };
 }
 
 export interface SheetNotice {

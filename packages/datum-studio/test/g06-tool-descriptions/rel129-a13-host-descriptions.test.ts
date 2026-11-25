@@ -21,7 +21,8 @@ const HOST_DESCRIPTION_MAX = 450
 // 1.3.7 row 123-G (C71): +36 B, set_status description restores "never refused for a missing export" and
 // MEMORY_INDEX_UNCHECKED (row 106 had dropped both while the behaviour stayed).
 // 1.3.7 row G-PIN (C120, U14, decision G-9a): +7 studio_data_* tools (8 796 B together, register 7 cap 9 000), 78 630 -> 87 433 B measured through the real host (test/rel137-g-9a/host-list.test.ts).
-const HOST_TOOLS_LIST_BASE_BYTES = 87_433
+// 1.3.8 row 79b (row 123b): + studio_data_backfill (1 534 B in the list), 87 433 -> 88 967 B measured in-process; cap = 87 433 + 1 534 + 256 = 89 223 (masterplan/03_size_budget.md).
+const HOST_TOOLS_LIST_BASE_BYTES = 89_223
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -84,8 +85,8 @@ afterAll(async () => {
 const desc = (name: string): string => String(tools.find((t) => t.name === name)?.description ?? "")
 
 describe("1.2.9 AC-A13: host tool descriptions", () => {
-  test(`51 tools, every description <= ${HOST_DESCRIPTION_MAX} characters (N9-052)`, () => {
-    expect(tools.length).toBe(51) // 1.3.7 G-PIN (C120): +7 studio_data_* (G-9a); 41 + studio_witness_list (1.3.3 row 59) + studio_library_read (row 100) + studio_text_check (1.3.5 CS-7c)
+  test(`52 tools, every description <= ${HOST_DESCRIPTION_MAX} characters (N9-052)`, () => {
+    expect(tools.length).toBe(52) // 1.3.8 row 79b (row 123b): + studio_data_backfill; 1.3.7 G-PIN (C120): +7 studio_data_* (G-9a); 41 + studio_witness_list (1.3.3 row 59) + studio_library_read (row 100) + studio_text_check (1.3.5 CS-7c)
     const lengths = tools.map((t) => [t.name, String(t.description ?? "").length] as const).sort((a, b) => b[1] - a[1])
     console.log(`rel129 A13 longest descriptions: ${lengths.slice(0, 10).map(([n, l]) => `${n} ${l}`).join(", ")}`)
     expect(lengths.filter(([, l]) => l > HOST_DESCRIPTION_MAX)).toEqual([])

@@ -28,6 +28,7 @@ import {
   placeFigureOnSheet,
   SHEET_OVERFLOW_CHECK,
   sheetModeNotice,
+  sheetScaleRatioNotice,
   type SheetFigure,
   type SheetFrame,
   type SheetNotice,
@@ -124,6 +125,8 @@ interface StandaloneFigureSvg {
 interface FramedSheetInput {
   meta?: TitleBlockMeta;
   tier?: StudioTier;
+  /** 1.3.8 F11-I (K-44): the figure's family, for the scaleplan SCALE_RATIO_DROPPED notice. */
+  family?: string;
 }
 
 interface FramedSheetResult {
@@ -135,7 +138,7 @@ interface FramedSheetResult {
   register?: SheetRegisterPanel;
   placement: SheetPlacement;
   /** SHEET_FIELD_MISSING per missing title-block field (level notice, or fail at TERBIT/SERAH for the P10-12 fields). */
-  notices: SheetFieldNotice[];
+  notices: Array<SheetFieldNotice | NonNullable<ReturnType<typeof sheetScaleRatioNotice>>>;
 }
 
 const fmm = (x: number): string => pyFixed(x, 2);
@@ -166,7 +169,8 @@ export function sheetFigureOf(fig: StandaloneFigureSvg): SheetFigure & { body: s
 
 /**
  * Compose the framed A3/A1 sheet of a stand-alone figure: frame + zone grid, title strip and block, optional register
- * panel, and the figure placed in the remaining drawing area at s = min(fit, 1.414 A3 / 2.0 A1). Refusals come from the
+ * panel, and the figure placed in the remaining drawing area at s = min(fit, max(1.0, floor / smallest text)) (1.3.8 D1-c:
+ * enlarged only to the text floor, never to fill). Refusals come from the
  * builders (FIGURE_OVER_CAPACITY / SCHEMA_INVALID, checkId DATUM-37-lembar): judul over 25 characters, text under the
  * sheet floor after scaling, a register that does not fit. Pure and deterministic.
  */
@@ -180,6 +184,7 @@ export function framedSheetSvg(sheet: DiagramFramedSheet, fig: StandaloneFigureS
   const area: SheetFrame = register ? { ...frame, drawingArea: register.drawingArea } : frame;
   const { body, ...figure } = sheetFigureOf(fig);
   const placement = placeFigureOnSheet(area, figure);
+  const scaleNotice = sheetScaleRatioNotice(input.family, placement); // F11-I (K-44)
   const W = frame.width;
   const H = frame.height;
   const svg = [
@@ -191,7 +196,7 @@ export function framedSheetSvg(sheet: DiagramFramedSheet, fig: StandaloneFigureS
     titleBlock.svg,
     `</svg>`,
   ].join("\n");
-  return { svg, widthMm: W, heightMm: H, frame: area, titleBlock, ...(register ? { register } : {}), placement, notices: titleBlock.notices };
+  return { svg, widthMm: W, heightMm: H, frame: area, titleBlock, ...(register ? { register } : {}), placement, notices: [...titleBlock.notices, ...(scaleNotice ? [scaleNotice] : [])] };
 }
 
 /** The SHEET_IN_DOCUMENT notice of a page (document) figure whose spec carries `sheet`; null when it carries none. */

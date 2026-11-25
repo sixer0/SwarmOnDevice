@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { diagramGuideText } from "../../src/mcp-host/diagram-guide.ts"
+import { diagramGuideText, diagramKindsGuideText } from "../../src/mcp-host/diagram-guide.ts"
 // Namespace imports: at 1.2.5 some constants do not exist yet, so the red run fails on assertions, not on a link error.
 import * as sheet from "../../vendor/src/lib/studio/engine/diagram/core/sheet.ts"
 import * as tokens from "../../vendor/src/lib/studio/engine/diagram/core/tokens.ts"
@@ -63,9 +63,11 @@ describe("row 97: diagram resource norms (G-01)", () => {
 
   test("T-11 guide line: direction, capacities from the flow constants, legacy flow and FLOW_SERIALISED", () => {
     const { tb128, tb166, lr128, lr166, lrPar } = K
-    expect(count('- direction (flow only): "TB" or "LR"; ranks by edges, parallel branches side by side')).toBe(1)
-    expect(t).toContain(`Rank max: TB ${tb128} @128 mm, ${tb166} @166 mm; LR ${lrPar}. LR max ${lr128} ranks @128 mm, ${lr166} @166 mm.`)
-    expect(t).toContain("Without it: list order (per_row), FLOW_SERIALISED if branches serialise.")
+    // 1.3.8 row 75a: the flow direction line moved verbatim to studio://skema/diagram-kinds to hold the 3000 B pin
+    const kt = diagramKindsGuideText()
+    expect(kt.split('- direction (flow only): "TB" or "LR"; ranks by edges, parallel branches side by side').length - 1).toBe(1)
+    expect(kt).toContain(`Rank max: TB ${tb128} @128 mm, ${tb166} @166 mm; LR ${lrPar}. LR max ${lr128} ranks @128 mm, ${lr166} @166 mm.`)
+    expect(kt).toContain("Without it: list order (per_row), FLOW_SERIALISED if branches serialise.")
   })
 
   test("the pinned numbers are the engine constants (the guide generates them, never types them)", () => {

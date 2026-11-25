@@ -26,6 +26,13 @@ describe("SR-10: one sheet title-block input", () => {
     expect(sheetTitleInput("4", undefined).tier).toBe("NOTA")
   })
 
+  // 1.3.8 row 107 (DIAG 3.3, N-40; P-D13 adds a case): the document docNumber becomes parentNumber (DOKUMEN INDUK)
+  test("sr10_doc_number_is_the_parent_number", () => {
+    expect(sheetTitleInput("2.1", { docNumber: "ARSIP-001" }).meta.parentNumber).toBe("ARSIP-001")
+    expect(sheetTitleInput("2.1", {}).meta.parentNumber).toBeUndefined()
+    expect(sheetTitleInput("2.1", { docNumber: "  " }).meta.parentNumber).toBeUndefined()
+  })
+
   test("sr10_tier_rule_is_the_render_rule", () => {
     // explicit (render job) tier wins over the document tier
     expect(sheetTitleInput("1", { tier: "NOTA" }, "SERAH").tier).toBe("SERAH")

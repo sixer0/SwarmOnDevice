@@ -36,7 +36,8 @@ type S = Record<string, any> // eslint-disable-line @typescript-eslint/no-explic
 const REF_ROOT = "ses_0123456789abROOTabcdefghij"
 const REF_OTHER = "ses_0123456789abOTHRabcdefghij"
 const REF_CHILD = "ses_0123456789abCHLDabcdefghij"
-const ROOT: HostToolSession = { sessionId: "mcp-104-root", agentId: "swarm", fileRoot: PROJECT, autonomousMode: true, callerSession: REF_ROOT }
+// 1.3.8 row 90 (R-16): the autonomous mark is honoured only on a call proven with the caller key (callerProven).
+const ROOT: HostToolSession = { sessionId: "mcp-104-root", agentId: "swarm", fileRoot: PROJECT, autonomousMode: true, callerProven: true, callerSession: REF_ROOT }
 const OTHER: HostToolSession = { ...ROOT, sessionId: "mcp-104-other", callerSession: REF_OTHER }
 const CHILD: HostToolSession = { ...ROOT, sessionId: "mcp-104-child", callerSession: REF_CHILD, callerParent: REF_ROOT }
 

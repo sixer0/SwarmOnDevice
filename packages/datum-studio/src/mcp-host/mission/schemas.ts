@@ -10,7 +10,10 @@
 import { CHILD_ID_RE, MISSION_ROW_CHILDREN_MAX } from "../../store/mission/plan-rules.ts"
 import { CHILD_STATUSES } from "../../store/mission/row-children.ts"
 
-export const MISSION_ID_PATTERN = "^\\d{4}-\\d{2}-\\d{2}[_-][a-z0-9][a-z0-9_-]{0,80}$"
+import { MISSION_ID_PATTERN } from "../../data-store/constants.ts"
+
+// The single definition lives in data-store/constants.ts (the store layer must not import mcp-host); re-exported here.
+export { MISSION_ID_PATTERN }
 export const ROW_ID_PATTERN = "^[1-9][0-9]{0,3}[a-z]?$"
 export const ACTOR_PATTERN = "^[a-z0-9][a-z0-9._-]{0,63}$"
 const DECISION_ID_PATTERN = "^[UC][1-9][0-9]{0,3}$"

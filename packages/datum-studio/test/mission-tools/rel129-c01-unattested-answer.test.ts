@@ -44,6 +44,8 @@ const HEADER = "x-swarm-mission-control-key"
 const MISSION = "2026-11-14_syn129-c01-replay"
 const SESSION_EVENTS = new Set(["session_open", "session_closed", "tool_call"])
 
+// 1.3.8 row 90 (R-16): the host gets a caller key and Swarm's calls are signed (userQuote/autonomous need a proof).
+let proof: typeof import("../_rel138-caller-proof.ts")
 let mod: S
 let store: S
 let host: S
@@ -109,7 +111,8 @@ beforeAll(async () => {
   mod = await import("../../src/mcp-host/index.ts")
   store = await mod.openHostStore(STORE, { release: "1.2.9", logFile: LOG })
   mod.configureTemplateSource({ templatesDir: TEMPLATES, assetRepoRoot: VENDOR, release: "1.2.9" })
-  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: KEY, hostname: "127.0.0.1", port: 0, log, facts: FACTS } as never)
+  proof = await import("../_rel138-caller-proof.ts")
+  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: KEY, callerKey: proof.TEST_CALLER_KEY.toString("hex"), hostname: "127.0.0.1", port: 0, log, facts: FACTS } as never)
 })
 
 afterAll(async () => {
@@ -434,7 +437,7 @@ describe("N9-128 AC-C01 row 50: unattested by: user answers, decisions, create d
 
     // Autonomous C-decision: swarm session (unattested) with Swarm's autonomous-mode _meta.
     const { c: auto } = await client("swarm")
-    const ad = await auto.callTool({ name: "studio_mission_record_decision", arguments: { mission: cid, decision: { id: "C2", by: "controller", date: "2026-11-14", text: "self-approve" }, autonomous: true }, _meta: { "studio/autonomous": true } })
+    const ad = await auto.callTool({ name: "studio_mission_record_decision", arguments: { mission: cid, decision: { id: "C2", by: "controller", date: "2026-11-14", text: "self-approve" }, autonomous: true }, _meta: proof.signCallerMeta({ "studio/autonomous": true }, "studio_mission_record_decision") })
     expect((ad.structuredContent as S).ok, JSON.stringify((ad.structuredContent as S).error)).toBe(true)
 
     // Attested session (key on every request): by: user answer and record pass; approve with that U decision.

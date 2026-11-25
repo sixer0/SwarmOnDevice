@@ -80,7 +80,9 @@ export const APPROVE_OPTION_RE = /^approve/
  */
 export const SCOPE_ACCEPT_OPTION = "scope-accept"
 /** B1: a topic-NULL request whose context starts with one of these is not an approval request (carrier requests). */
-export const APPROVAL_EXCLUDED_MARKS = ["doc_rev_issue ", "labels_verified "] as const
+/** 1.3.8 row 92b (spec MC 2.7, K-17): context prefix of a mission handover request (`mission_handover session=<id>`). */
+export const MISSION_HANDOVER_MARK = "mission_handover "
+export const APPROVAL_EXCLUDED_MARKS = ["doc_rev_issue ", "labels_verified ", MISSION_HANDOVER_MARK] as const
 
 /** B5: after approval a row set holding one of these fields is refused (`ROW_REWRITE_REFUSED`); `retire-add.ts` imports it. */
 export const REWRITE_LOCKED_FIELDS = ["agent", "title", "output", "phase", "kind"] as const
@@ -95,7 +97,7 @@ export const MISSION_ROW_CHILDREN_MAX = 40
 export const FAST_CLOSE_MS = 10_000
 /** D2 flag `stuckRunning`: a running row with no activity for longer than this (30 min). */
 export const STUCK_RUNNING_MS = 1_800_000
-/** B6: a mission holder whose `lastSeen` is older than this is reported `stale` (6 h, a design value). */
+/** B6: a mission holder whose `lastSeen` is older than this is reported `stale` (6 h, a design value); 1.3.8 row 92b: then the next root session that writes takes the mission over. */
 export const MISSION_LEASE_STALE_MS = 21_600_000
 
 /** A5 rule kinds. Edit kinds write files or documents; close kinds check or merge work. */

@@ -17,6 +17,8 @@ import {
 } from "@/lib/studio/engine/diagram/sheet/frame";
 import { DiagramDefect } from "@/lib/studio/engine/diagram/core/defect";
 
+// 1.3.8 row 109 (row 123b): minimum scaled text height of a sheet size (DATUM-37-lembar)
+const SHEET_FLOOR_MM = { A3: 2.5, A1: 3.5 } as const;
 const num = (s: string, attr: string): number => Number(new RegExp(`${attr}="([-\\d.]+)"`).exec(s)![1]);
 const labels = (svg: string) =>
   [...svg.matchAll(/<text [^>]*data-zone="([^"]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => ({
@@ -97,7 +99,8 @@ for (const c of CASES) {
     test("figure placed inside the drawing area, centred, scale capped", () => {
       const fig = { widthMm: 166, heightMm: 120, minTextMm: 2.08 };
       const pl = placeFigureOnSheet(s, fig);
-      expect(pl.scale).toBe(SHEET_SCALE_MAX[c.size]);
+      // 1.3.8 row 109 (D1-c, row 123b): the cap is a floor now, SHEET_SCALE_MAX 1.0; text is lifted to the DATUM-37-lembar floor (A3 2.5 mm, A1 3.5 mm)
+      expect(pl.scale).toBeCloseTo(SHEET_FLOOR_MM[c.size] / 2.08, 9);
       const a = s.drawingArea;
       expect(pl.x).toBeGreaterThanOrEqual(a.x);
       expect(pl.y).toBeGreaterThanOrEqual(a.y);
@@ -113,12 +116,13 @@ for (const c of CASES) {
 }
 
 describe("row 73: fit below the cap and the DATUM-37-lembar refusal", () => {
-  test("a tall figure scales by fit, not by the cap", () => {
+  // 1.3.8 row 109 (D1-c, row 123b): the scale grows to the floor factor 2.5 / 2.4, not to fit
+  test("a tall figure grows to the floor factor, not to fit", () => {
     const s = buildSheetFrame("A3");
     const pl = placeFigureOnSheet(s, { widthMm: 166, heightMm: 250, minTextMm: 2.4 });
-    expect(pl.scale).toBeCloseTo(s.drawingArea.height / 250, 9);
-    expect(pl.scale).toBeLessThan(SHEET_SCALE_MAX.A3);
-    expect(pl.height).toBeCloseTo(s.drawingArea.height, 9);
+    expect(pl.scale).toBeCloseTo(2.5 / 2.4, 9);
+    expect(pl.scale).toBeGreaterThan(SHEET_SCALE_MAX.A3);
+    expect(pl.height).toBeLessThan(s.drawingArea.height);
   });
 
   test("scaled text under 2.5 mm on A3 is refused FIGURE_OVER_CAPACITY / DATUM-37-lembar", () => {
@@ -135,10 +139,11 @@ describe("row 73: fit below the cap and the DATUM-37-lembar refusal", () => {
     expect(SHEET_OVERFLOW_CHECK).toBe("DATUM-37-lembar");
   });
 
-  test("A1 needs 3.5 mm: 2.08 mm text at the 2.0 cap passes, 1.7 mm is refused", () => {
+  // 1.3.8 row 109 (D1-c, P-D8, row 123b): 2.08 mm text is lifted to 3.5 mm (x1.6827); 1.7 mm no longer refused, lifted x2.0588
+  test("A1 needs 3.5 mm: 2.08 mm text is lifted by 3.5 / 2.08, 1.7 mm by 3.5 / 1.7", () => {
     const s = buildSheetFrame("A1");
-    expect(placeFigureOnSheet(s, { widthMm: 166, heightMm: 120, minTextMm: 2.08 }).scale).toBe(2.0);
-    expect(() => placeFigureOnSheet(s, { widthMm: 166, heightMm: 120, minTextMm: 1.7 })).toThrow(DiagramDefect);
+    expect(placeFigureOnSheet(s, { widthMm: 166, heightMm: 120, minTextMm: 2.08 }).scale).toBeCloseTo(3.5 / 2.08, 9);
+    expect(placeFigureOnSheet(s, { widthMm: 166, heightMm: 120, minTextMm: 1.7 }).scale).toBeCloseTo(3.5 / 1.7, 9);
   });
 
   test("unknown size and impossible reserve are refused", () => {

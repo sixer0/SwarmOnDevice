@@ -24,8 +24,14 @@ const FULL: Required<DiagramFramedSheetTitleBlock> = {
   pembuat: "Tim Desain",
   pemeriksa: "Penelaah Teknik",
   klasifikasi: "BIASA",
+  // 1.3.8 row 107 (H138-15, DIAG 3.3; P-D11): the three Tabel 7.3 keys; given here, so the block has 12 rows.
+  penyetuju: "Manajer Proyek",
+  status: "IFC · A1",
+  induk: "GSP-UJI-VSS-100",
 };
 const META = { owner: "PT GSP", sheet: "1/6" };
+// 1.3.8 row 106 (H138-15, Bab 07 l.109): the sheet prints `tanggal` in the Tabel 7.3 form, so "2026-11-17" -> "17-XI-2026".
+const PRINTED: Required<DiagramFramedSheetTitleBlock> = { ...FULL, tanggal: "17-XI-2026" };
 
 const texts = (svg: string) =>
   [...svg.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)"[^>]*font-size="([\d.]+)"[^>]*data-tb="([^"]+)" data-field="([^"]+)">([^<]*)<\/text>/g)].map(
@@ -40,8 +46,9 @@ describe("row 90: fields come from P10-12 sheet.titleBlock.fields", () => {
   test("the catalogue list maps to the eight contract fields in order", () => {
     const p = PARAMS_FIGURE.find((d) => d.key === "sheet.titleBlock.fields")!;
     expect(Array.isArray(p.default)).toBe(true);
-    expect(titleBlockFieldKeys()).toEqual([...TITLE_FIELD_KEYS]);
-    expect(titleBlockFieldKeys(p.default as string[])).toEqual([...TITLE_FIELD_KEYS]);
+    // 1.3.8 row 107: the catalogue list is unchanged (template hashes); the three added keys follow it in TITLE_FIELD_KEYS
+    expect(titleBlockFieldKeys()).toEqual(TITLE_FIELD_KEYS.slice(0, 8));
+    expect(titleBlockFieldKeys(p.default as string[])).toEqual(TITLE_FIELD_KEYS.slice(0, 8));
   });
   test("an entry naming no contract field is refused", () => {
     expect(() => titleBlockFieldKeys(["judul", "warna kertas"])).toThrow(DiagramDefect);
@@ -49,7 +56,8 @@ describe("row 90: fields come from P10-12 sheet.titleBlock.fields", () => {
   test("a shorter list draws only those fields in the block, in the list order", () => {
     const sh = buildSheetFrame("A3");
     const tb = buildTitleBlock(sh, { titleBlock: FULL, meta: META, fields: ["skala atau tanpa skala", "judul satu kalimat"] });
-    expect(tb.blockCells.map((c) => c.field)).toEqual(["kertas", "skala", "judul"]);
+    // 1.3.8 row 107 (DIAG 3.3 rule 2): the added keys a list does not name follow it when they have a value
+    expect(tb.blockCells.map((c) => c.field)).toEqual(["kertas", "skala", "judul", "penyetuju", "status", "induk"]);
   });
 });
 
@@ -62,7 +70,7 @@ for (const size of ["A3", "A1"] as SheetSize[]) {
     test("every field is drawn with its label and its value", () => {
       for (const k of TITLE_FIELD_KEYS) {
         expect(t.some((x) => x.role === "block-label" && x.field === k && x.text === TITLE_FIELD_LABEL[k])).toBe(true);
-        expect(t.some((x) => x.role === "block-value" && x.field === k && x.text === FULL[k])).toBe(true);
+        expect(t.some((x) => x.role === "block-value" && x.field === k && x.text === PRINTED[k])).toBe(true);
       }
       expect(t.some((x) => x.role === "block-label" && x.text === "KERTAS")).toBe(true);
       expect(t.some((x) => x.role === "block-value" && x.text === `${size} lanskap`)).toBe(true);
@@ -76,7 +84,7 @@ for (const size of ["A3", "A1"] as SheetSize[]) {
         ["owner", "PT GSP"],
         ["nomor", FULL.nomor],
         ["revisi", FULL.revisi],
-        ["tanggal", FULL.tanggal],
+        ["tanggal", PRINTED.tanggal],
         ["sheet", "1 DARI 6"],
         ["klasifikasi", FULL.klasifikasi],
       ]) {
@@ -152,7 +160,9 @@ describe("row 90: missing fields are blank, never invented", () => {
     for (const tier of ["TERBIT", "SERAH"] as const) {
       const tb = buildTitleBlock(sheet, { titleBlock: { judul: "Denah" }, tier });
       const byField = Object.fromEntries(tb.notices.map((n) => [n.field, n.level]));
-      for (const k of TITLE_FIELD_KEYS.filter((k) => k !== "judul")) expect(byField[k]).toBe("fail");
+      for (const k of TITLE_FIELD_KEYS.slice(1, 8)) expect(byField[k]).toBe("fail");
+      // 1.3.8 row 107 (D-4): penyetuju, status, induk stay notices at every tier
+      for (const k of TITLE_FIELD_KEYS.slice(8)) expect(byField[k]).toBe("notice");
       expect(byField.owner).toBe("notice");
       expect(byField.sheet).toBe("notice");
       expect(byField.judul).toBeUndefined();
@@ -173,7 +183,7 @@ describe("row 90: missing fields are blank, never invented", () => {
     const block = Object.fromEntries(tb.blockCells.map((c) => [c.field, [c.value, c.source]]));
     expect(block.nomor).toEqual(["DOC-7", "document"]);
     expect(block.revisi).toEqual(["C", "spec"]);
-    expect(block.tanggal).toEqual(["2026-11-23", "document"]);
+    expect(block.tanggal).toEqual(["23-XI-2026", "document"]); // row 106: Tabel 7.3 form from the document date too
     expect(block.klasifikasi).toEqual(["TERBATAS", "document"]);
     // metadata never fills the fields it has no source for
     expect(block.pembuat).toEqual(["", "missing"]);

@@ -1,0 +1,29 @@
+{
+  "family": "topology", "id": "18.1", "lang": "id", "width_mm": 166, "apparatus": "figure",
+  "title": "Lalu lintas dari zona pengguna ke zona server selalu melewati firewall, dan setiap subnet tercatat dengan prefiks dan gateway.",
+  "source": "Contoh ilustrasi GSP, data rekaan untuk pengajaran (IP plan rekaan Rev A)",
+  "provenance": "prefiks dan gateway [DITURUNKAN dari IP plan] · perangkat [ASUMSI]",
+  "tiers": [
+    {"id": "u", "label": "ZONA PENGGUNA"},
+    {"id": "s", "label": "ZONA PENEGAKAN"},
+    {"id": "d", "label": "ZONA SERVER"}],
+  "nodes": [
+    {"id": "op", "label": "VLAN 110 Operator", "sub": "10.10.110.0/24 gw .1", "tier": "u"},
+    {"id": "cam", "label": "VLAN 120 Kamera", "sub": "10.10.120.0/23 gw .1", "tier": "u"},
+    {"id": "mgmt", "label": "VLAN 900 Manajemen", "sub": "10.10.90.0/24 gw .1", "tier": "u"},
+    {"id": "csw", "label": "JKT01-MDA-CSW01", "sub": "L3 switch · VRF OPS", "tier": "s"},
+    {"id": "fw", "label": "JKT01-MDA-FW01", "sub": "firewall HA · OSPF area 0", "tier": "s", "accent": true},
+    {"id": "app", "label": "VLAN 210 Aplikasi", "sub": "10.20.210.0/24 gw .1", "tier": "d"},
+    {"id": "sto", "label": "VLAN 220 Penyimpanan", "sub": "10.20.220.0/24 gw .1", "tier": "d"}],
+  "edges": [
+    {"from": "op", "to": "csw", "label": "SVI .1", "kind": "data"},
+    {"from": "cam", "to": "csw", "label": "SVI .1", "kind": "data"},
+    {"from": "mgmt", "to": "fw", "label": "out-of-band", "kind": "control"},
+    {"from": "csw", "to": "fw", "label": "OSPF /30", "kind": "data"},
+    {"from": "fw", "to": "app", "label": "aturan F-01..F-14", "kind": "accent"},
+    {"from": "fw", "to": "sto", "label": "aturan F-20..F-24", "kind": "data"}],
+  "legend": [
+    {"symbol": "data", "label": "jalur terutekan"},
+    {"symbol": "control", "label": "manajemen OOB"},
+    {"symbol": "accent", "label": "jalur yang ditinjau"}]
+}

@@ -250,9 +250,11 @@ it.instance("the key is the one the datum-studio host reads, and the host turns 
     )
     expect(table.AUTONOMOUS_META).toBe(McpCatalog.AUTONOMOUS_META)
     const base = { sessionId: "t", agentId: "swarm", fileRoot: "/abs/project" }
-    expect(mission.autonomousModeOf(table.sessionForCall(base, { [McpCatalog.AUTONOMOUS_META]: true }))).toBe(true)
-    expect(mission.autonomousModeOf(table.sessionForCall(base, {}))).toBe(false)
-    expect(mission.autonomousModeOf(table.sessionForCall({ ...base, agentId: "claude" }, { [McpCatalog.AUTONOMOUS_META]: true }))).toBe(false)
+    // 1.3.8 row 90 (R-16): the mark is read only on a call proven with the caller key; Swarm's calls are signed here.
+    const proof: Record<string, any> = yield* Effect.promise(() => import(path.join(import.meta.dir, "../../../datum-studio/test/_rel138-caller-proof.ts")))
+    expect(mission.autonomousModeOf(proof.provenSession(base, { [McpCatalog.AUTONOMOUS_META]: true }))).toBe(true)
+    expect(mission.autonomousModeOf(proof.provenSession(base, {}))).toBe(false)
+    expect(mission.autonomousModeOf(proof.provenSession({ ...base, agentId: "claude" }, { [McpCatalog.AUTONOMOUS_META]: true }))).toBe(false)
     // a base session never carries the mark into another call
     expect(table.sessionForCall({ ...base, autonomousMode: true }, {}).autonomousMode).toBeUndefined()
   }),

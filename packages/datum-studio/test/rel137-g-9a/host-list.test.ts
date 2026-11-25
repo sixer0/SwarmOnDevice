@@ -11,7 +11,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
-import { DATA_TOOL_NAMES } from "../../src/data-store/constants.ts"
+import { LISTED_DATA_TOOLS } from "../../src/mcp-host/data/tool-schemas.ts"
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -61,20 +61,22 @@ afterAll(async () => {
 })
 
 describe("G-9a host tools/list", () => {
-  test("51 tools, the seven data tools in order and <= 9 000 B together, the list < 93 000 B (U14, U18)",async () => {
+  test("52 tools, the eight data tools in order and <= 10 789 B together, the list < 94 790 B (U14, U18)",async () => {
     const tools = (await c.listTools()).tools
     const bytes = Buffer.byteLength(JSON.stringify({ tools }))
-    const dataTools = tools.filter((t) => (DATA_TOOL_NAMES as readonly string[]).includes(t.name))
+    const dataTools = tools.filter((t) => (LISTED_DATA_TOOLS as readonly string[]).includes(t.name))
     const dataBytes = dataTools.reduce((n, t) => n + Buffer.byteLength(JSON.stringify(t)), 0)
     console.log(`G-9a host tools/list: ${tools.length} tools, ${bytes} B; data tools ${dataTools.length}, ${dataBytes} B`)
-    expect(tools.length).toBe(51)
+    expect(tools.length).toBe(52)
     // after the mission extensions, in register order (studio_asset_put is listed after every extension by mcp-server)
-    const first = tools.findIndex((t) => t.name === DATA_TOOL_NAMES[0])
-    expect(tools.slice(first, first + 7).map((t) => t.name)).toEqual([...DATA_TOOL_NAMES])
-    expect(dataBytes).toBeLessThanOrEqual(9_000)
+    const first = tools.findIndex((t) => t.name === LISTED_DATA_TOOLS[0])
+    expect(tools.slice(first, first + 8).map((t) => t.name)).toEqual([...LISTED_DATA_TOOLS])
+    // 1.3.8 row 79b (row 123b): data tools 8 796 -> 10 329 B (+ studio_data_backfill, 1 533 B); cap 9 000 -> 10 789 = 9 000 + 1 533 + 256 (masterplan/03_size_budget.md)
+    expect(dataBytes).toBeLessThanOrEqual(10_789)
     // 1.3.7 U18: cap measured on the packaged app's guarded setup (91 985 B; see rel137-g-pin2).
-    expect(bytes).toBeLessThan(93_000)
-    expect(lines.find((l) => l.message === "Studio MCP server listening")?.context?.extensions).toEqual(expect.arrayContaining([...DATA_TOOL_NAMES]))
+    // 1.3.8 row 79b (row 123b): guarded list 91 985 -> 93 519 B (+ studio_data_backfill); cap 93 000 -> 94 790 = 93 000 + 1 534 + 256 (masterplan/03_size_budget.md)
+    expect(bytes).toBeLessThan(94_790)
+    expect(lines.find((l) => l.message === "Studio MCP server listening")?.context?.extensions).toEqual(expect.arrayContaining([...LISTED_DATA_TOOLS]))
   })
 
   test("a data call through MCP reaches the bound handler: an unknown mission is refused MISSION_NOT_FOUND by the preamble", async () => {

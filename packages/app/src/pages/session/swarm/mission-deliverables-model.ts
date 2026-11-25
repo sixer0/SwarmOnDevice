@@ -118,6 +118,8 @@ export type DeliverableLink = {
   openAbsPath: string | null
   /** session-relative path for the existing file tab (PDF and HTML only); null = no Preview */
   previewPath: string | null
+  /** host copy check: "changed" = edited after Studio copied it, "unchecked" = not checked; absent = intact or not present */
+  copyState?: "changed" | "unchecked"
 }
 
 type DeliverableLinkAction = "open" | "preview"
@@ -235,6 +237,12 @@ export function deliverableLinks(
         present: file.present === true,
         openAbsPath: openable ? file.absolutePath! : null,
         previewPath: previewable ? file.path : null,
+        // 1.3.8 row 105 (H138-14): spread only when set, so whole-link toEqual pins stay equal; changed wins
+        ...(file.present === true && file.changed === true
+          ? { copyState: "changed" as const }
+          : file.present === true && file.unchecked === true
+            ? { copyState: "unchecked" as const }
+            : {}),
       },
     ]
   })
@@ -320,6 +328,8 @@ export function missionFinalFile(
     .flatMap((d) =>
       latestLinks(deliverableLinks(d.projectFiles, directory, sessionDirectory))
         .filter((link) => link.present)
+        // 1.3.8 row 105: as the host's finalFilesOf, never a copy edited after Studio copied it (unchecked stays)
+        .filter((link) => link.copyState !== "changed")
         .map((link) => ({ documentId: d.documentId, format: link.format, docRev: d.docRev, link })),
     )
   const picked = newestFinalFile(candidates)

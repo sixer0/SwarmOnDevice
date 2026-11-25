@@ -43,8 +43,9 @@ export interface DiagramEstimate {
   notices?: Array<{ checkId: string; status: "REPORT"; detail: string; suggest: string }>;
 }
 
-/** Ordinat pesan sequence (penjumlahan berulang seperti Python). */
+/** Ordinat pesan sequence (penjumlahan berulang seperti Python). Row 63 (F11-A 4.2 rule 3): the layout's fragment rows when present. */
 export function sequenceMessageYs(sheet: Sheet, nEdges: number): number[] {
+  if (sheet.messageYs) return sheet.messageYs.slice(0, nEdges);
   const ys: number[] = [];
   let y = sheet.msgY ?? sheet.top;
   // D-242: tiga baseline, sama dengan layout sequence.
@@ -125,6 +126,8 @@ function estimateWith(
   if (s.family === "sequence") {
     const ys = sequenceMessageYs(sheet, nEdges);
     sheet.msgEnd = ys.length > 0 ? Math.max(...ys) : (sheet.msgY ?? sheet.top);
+    // Row 63: with fragment rows msgEnd includes the last bottom margin, as the layout and the build (routeFor).
+    if (sheet.messageYs && typeof res?.msgEnd === "number") sheet.msgEnd = Math.max(sheet.msgEnd, res.msgEnd);
     ran.push("P2-sequence-time-vertical");
   }
   ran.push(...tokenFloorChecks());
@@ -234,7 +237,14 @@ function footDropMm(contentBottom: number, bottoms: readonly number[]): number {
  */
 function footBottoms(s: StudioDiagramV1, sheet: Sheet, res: unknown): number[] {
   const contentBottom = sheet.height() - LATTICE_Y * 2 - sheet.foot;
+  const areaBoxes = res && typeof res === "object" ? ((res as { zones?: Record<string, { y: number; h: number }> }).zones ?? {}) : {};
   const zones = (s.zones ?? []).flatMap((z) => {
+    if (s.family === "relmatrix") return []; // 1.3.8 F11-I: clusters are decor, as build/svg.ts `decorDrawsZones`
+    // 1.3.8 F11-I: a scaleplan `area_m` zone is an area (layout box), as build/svg.ts `isAreaZone` counts it.
+    if (s.family === "scaleplan" && Array.isArray((z as { area_m?: unknown }).area_m)) {
+      const b = areaBoxes[String(z.id)];
+      return b ? [b.y + b.h] : [];
+    }
     const members = (z.members ?? []).map((m) => sheet.nodes.get(m)).filter((m) => m !== undefined);
     return members.length ? [Math.max(...members.map((m) => m.y + m.h)) + LATTICE_Y * 2] : [];
   });

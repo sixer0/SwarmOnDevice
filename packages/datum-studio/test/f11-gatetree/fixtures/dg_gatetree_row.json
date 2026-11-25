@@ -1,0 +1,89 @@
+{
+  "family": "gatetree",
+  "id": "22.5",
+  "title": "Pintu terbuka paksa lewat kunci yang dibobol atau kartu curian.",
+  "classification": "BIASA",
+  "width_mm": 166,
+  "labels_verified": true,
+  "sources": [
+    "Fiktif; struktur mengikuti pola pohon serangan AND/OR"
+  ],
+  "nodes": [
+    {
+      "id": "R",
+      "label": "Pintu terbuka paksa",
+      "gate_type": "or",
+      "class": {}
+    },
+    {
+      "id": "A",
+      "label": "Kunci dibobol",
+      "gate_type": "and",
+      "class": {}
+    },
+    {
+      "id": "a1",
+      "label": "Alarm mati",
+      "class": {}
+    },
+    {
+      "id": "S",
+      "label": "Kunci dirusak",
+      "gate_type": "or",
+      "class": {}
+    },
+    {
+      "id": "s1",
+      "label": "Gembok dipotong",
+      "class": {}
+    },
+    {
+      "id": "s2",
+      "label": "Engsel dilepas",
+      "class": {}
+    },
+    {
+      "id": "k",
+      "label": "Kartu akses dicuri",
+      "class": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "R",
+      "to": "A",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "R",
+      "to": "k",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A",
+      "to": "a1",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A",
+      "to": "S",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "S",
+      "to": "s1",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "S",
+      "to": "s2",
+      "kind": "data",
+      "label": ""
+    }
+  ]
+}

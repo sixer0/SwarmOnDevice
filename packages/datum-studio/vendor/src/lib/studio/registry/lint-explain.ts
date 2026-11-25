@@ -81,6 +81,23 @@ const INSPECTS: Readonly<Record<string, string>> = {
   "DATUM-33": "compares the printed height of every figure and image with the text block height of the sheet (247 mm by default).",
   "DATUM-37":
     "measures the rendered HTML at the sheet size: on paged documents any element past the right edge or below the page register of its sheet fails; on flow documents any element past the right edge of the layout width fails. When a flow document was laid out narrower than the sheet (for example a scrollbar took width), right-edge overflows within the missing width cannot be judged and the check is NOT_RUN (FLOW_LAYOUT_UNMEASURABLE), never PASS. Fix: the named element (label, address) is wider than the sheet; reduce its width (table columns, figure size, long unbroken text).",
+  // Swarm 1.3.8 row 54c (reconciliation K-07): the F11 kind codes, read from the spec checks in engine/diagram/core/spec.ts.
+  "DATUM-42":
+    "reads interlocks[] of an sld diagram: each entry names two known nodes (not the same one, not a pair already listed), both with a switching symbol (iec:breaker, changeover, contactor, disconnector, switch), on the same level with no node between them in node order. Fix: move the interlock to two neighbouring switching devices of one level.",
+  "DATUM-43":
+    "runs on a ranked sld (interlocks, an iec:busbar symbol without shape bus, or a node feeding the first rail): class.row on every node or on none; every power connector (kind other than control) goes down one or more levels; a rail is alone on its level. Fix: sources above, rail on its own row, loads below; give every node class.row or none.",
+  "DATUM-44":
+    "reads fragments[] of a sequence diagram: first and last are message numbers 1..n (n = connectors in order), last not before first, splits only on alt and par with each at after first and at most last. Fix: count the messages from 1 and use those numbers.",
+  "DATUM-45":
+    "compares every pair of sequence fragments: two fragments either nest (one covers the other's messages) or share no message, and no fragment sits inside more than 2 others (3 levels). Fix: split or widen the fragments so they nest.",
+  "DATUM-46":
+    "looks for a guard text on every alt operand (the fragment and each split), on opt and on loop; par needs none. Fix: write the condition printed as [guard] (else is allowed on the last alt operand).",
+  "DATUM-47":
+    "reads a gatetree diagram as a tree: exactly one node without a parent, every other node exactly one parent, every node reachable from the root (no cycle), connectors between known nodes, every connector label empty. Fix: one goal at the root, parent -> child connectors with label \"\".",
+  "DATUM-48":
+    "reads the gates of a gatetree: every node with 2 or more children has gate_type and/or, no node with fewer has one; prob only on leaves, on all of them or none. Fix: add the missing gate_type or prob, or remove it from the node named.",
+  "DATUM-49":
+    "notice on an elevation rack (units given): every run of U that no node covers is named, because the manual wants a blanking panel node in every empty U. It never refuses the figure. Fix: add a node \"Panel penutup\" for the run, or leave it if the gap is intended.",
 };
 
 /** Plain explanation of a lint rule (registry entry + what the check inspects); null for an id the registry does not know. */

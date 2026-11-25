@@ -193,7 +193,8 @@ describe("PU-2 stored-document fidelity (AC-PUS-6)", () => {
   test("release verdicts and DATUM-11/22/C-31 statuses equal the PU-1 base", async () => {
     // C-30 is left out of `all`: row BK-G2 changes what it reports (spec 04 §2.4, report-only, no verdict can move).
     // 1.3.7 rows 89/97: DATUM-40 and DATUM-41 are new registry rows (report-only notices, no verdict can move); left out of `all` like C-30.
-    const shape = (v: any) => ({ name: v.name, tier: v.tier, release: v.release, all: Object.fromEntries(Object.entries(v.all).map(([t, xs]) => [t, (xs as string[]).filter((x) => !x.startsWith("C-30:") && !x.startsWith("DATUM-40:") && !x.startsWith("DATUM-41:"))])), checks: Object.fromEntries(Object.entries(v.checks).map(([k, xs]) => [k, (xs as string[]).map((x) => x.split(" ")[0])])) })
+    // 1.3.8 F5 (C37): DATUM-42..49 (row 54c) are new report-only checks the PU-1 base cannot hold; left out of `all` like DATUM-40/41.
+    const shape = (v: any) => ({ name: v.name, tier: v.tier, release: v.release, all: Object.fromEntries(Object.entries(v.all).map(([t, xs]) => [t, (xs as string[]).filter((x) => !x.startsWith("C-30:") && !x.startsWith("DATUM-40:") && !x.startsWith("DATUM-41:") && !/^DATUM-4[2-9]:/.test(x))])), checks: Object.fromEntries(Object.entries(v.checks).map(([k, xs]) => [k, (xs as string[]).map((x) => x.split(" ")[0])])) })
     const now = await lintCorpus()
     expect(now.map(shape)).toEqual(BASE_LINT.map(shape))
     for (const v of now) console.log(`[AC-PUS-6] ${v.name}: NOTA ${v.release.NOTA}, TERBIT ${v.release.TERBIT}`)

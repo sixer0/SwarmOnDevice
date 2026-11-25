@@ -34,6 +34,9 @@ const V1_ONLY: Record<string, string> = {
   apparatus: "caption/source furniture mode, owned by the template",
   source: "SUMBER line text from the block source",
   sld: "single-line-diagram sheet data, v1 only (T2-27)",
+  // 1.3.8 row 54b (F11-B F8): rack elevation display sizes
+  u_height_mm: "rack elevation display size, v1 only (F11-B F8)",
+  rack_width_mm: "rack elevation display size, v1 only (F11-B F8)",
   keyRowOnPage: "INTERNAL compose signal (schema: `not: {}`), never agent input",
 }
 

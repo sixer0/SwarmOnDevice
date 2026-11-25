@@ -11,6 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { PERSON_KEY } from "./_attested-person.ts"
 import { writeRowOutput } from "./_row-output.ts"
+import { signCallerMeta, TEST_CALLER_KEY } from "../_rel138-caller-proof.ts"
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -95,6 +96,7 @@ const EXPECTED_TOOLS = [
   "studio_data_upsert",
   "studio_data_query",
   "studio_data_check",
+  "studio_data_backfill", // 1.3.8 row 79b: + studio_data_backfill (LISTED_DATA_TOOLS, after the seven)
   // Row 50c (1.2.6, W-13): host built-in, last
   "studio_asset_put",
 ]
@@ -139,8 +141,12 @@ type S = Record<string, any>
 // 1.2.8 row 31 (INTENT, C10 OP13-2): a call that passes an explicit session ref also names the caller session in
 // _meta, the way Swarm does; an explicit ref with no caller session known is SESSION_UNKNOWN (H-N12).
 const CALLER = { "studio/callerSession": SES }
+// 1.3.8 row 93b (RC-2, row 93): a Swarm-held mission refuses an unproven Swarm call or one with no caller session
+// (MISSION_HELD caller-unproven). Swarm's OC side names its session and signs every call, so the `swarm` client's
+// calls carry the caller session and a valid `studio/callerProof` (test signer, host started with the test key).
 async function call(c: Client, name: string, args: Record<string, unknown>, meta?: Record<string, unknown>): Promise<S> {
-  const r = await c.callTool({ name, arguments: args, ...(meta ? { _meta: meta } : {}) })
+  const m = c === swarm ? signCallerMeta({ ...CALLER, ...meta }, name) : meta
+  const r = await c.callTool({ name, arguments: args, ...(m ? { _meta: m } : {}) })
   return { ...((r.structuredContent ?? {}) as S), _isError: r.isError === true, _text: (r.content as Array<{ text?: string }>).map((x) => x.text ?? "").join("\n") }
 }
 const code = (r: S) => (r.ok === false ? r.code : "OK")
@@ -206,7 +212,8 @@ beforeAll(async () => {
   // I-2: start.ts registers the mission tools by default (with row 120's renderer). A caller's own mission instance
   // replaces the default group: this host passes `exporter: null` (row 120 claim) so the "no renderer" case stays
   // provable; the second host passes the fake renderer.
-  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: KEY, hostname: "127.0.0.1", port: 0, log, facts: FACTS, extensions: mod.missionHostExtension(store, { log, exporter: null }) })
+  // 1.3.8 row 93b: the host gets the test caller key so the signed Swarm calls are proven (R-16).
+  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: KEY, callerKey: TEST_CALLER_KEY.toString("hex"), hostname: "127.0.0.1", port: 0, log, facts: FACTS, extensions: mod.missionHostExtension(store, { log, exporter: null }) })
   // A second host with a fake /docs renderer (row 120 seam) to prove the export write rules.
   const exporter = async ({ mission, files }: { mission: string; files: readonly string[] }) => files.map((f) => ({ path: f === "blueprint" ? "identification/02_structured_rows.md" : `${f}.md`, markdown: `# ${f} of ${mission}\n` }))
   hostExp = await mod.startStudioHostServer({ store, token: TOKEN, hostname: "127.0.0.1", port: 0, log, facts: FACTS, extensions: mod.missionHostExtension(store, { log, exporter }) })
@@ -228,12 +235,12 @@ afterAll(async () => {
 })
 
 describe("row 119b: tool list and the wrapper seam", () => {
-  test("tools/list = the exact 51 names in order (23 kept + 5 template + 19 mission + studio_asset_put); wrappers keep their slot", async () => {
+  test("tools/list = the exact 52 names in order (23 kept + 5 template + 19 mission + studio_asset_put); wrappers keep their slot", async () => {
     const tools = (await swarm.listTools()).tools
     const names = tools.map((t) => t.name)
     quote("tool count", names.length)
     expect(names).toEqual(EXPECTED_TOOLS)
-    expect(names.length).toBe(51) // 1.3.7 row G-PIN (C120): 44 -> 51, +7 studio_data_* (G-9a); before: W-13 / row 50c: +studio_asset_put; 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list (row 59), studio_library_read (row 100); 1.3.5 CS-7c: + studio_text_check
+    expect(names.length).toBe(52) // 1.3.8 row 79b (row 123b): + studio_data_backfill; 1.3.7 row G-PIN (C120): 44 -> 51, +7 studio_data_* (G-9a); before: W-13 / row 50c: +studio_asset_put; 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list (row 59), studio_library_read (row 100); 1.3.5 CS-7c: + studio_text_check
     const props = (n: string) => Object.keys((tools.find((t) => t.name === n)!.inputSchema as S).properties ?? {})
     expect(props("studio_report_template")).toContain("row")
     expect(props("studio_report_check")).toContain("row")

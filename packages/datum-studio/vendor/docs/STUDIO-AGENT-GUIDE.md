@@ -617,6 +617,12 @@ Nama lain (`rankdir`, `rankDir`, `dir`, `orientation`, `arah`) ditolak skema den
 `direction`; `RL` dan `BT` tidak didukung. Di `graph`, `class.col: 0` sah; Studio menjaga jarak 2 mm
 dari tepi lembar.
 
+**Medan per jenis gambar.** Medan khusus tujuh jenis `sld`, `sequence`, `gatetree`, `rack`, `relmatrix`,
+`timeline` dan `scaleplan` (mis. `interlocks`, `fragments`, `gate_type`, `units`, `cells`, `time_axis`,
+`scale_denominator`) tidak dicantumkan di `studio://skema/diagram`; katalognya, beserta batas `direction` flow
+dan `tiers`, ada di resource MCP `studio://skema/diagram-kinds`. Baca resource itu sebelum spec pertama jenis
+tersebut. Medan yang tidak dikirim menggambar seperti sebelumnya.
+
 **Caption.** Studio mencetak label `GAMBAR n.m` sendiri. Caption tidak pernah diawali token label
 (`Gambar 3.1`, `Figure 2`, `Fig. 1`, `Grafik 4`, `Bagan 2`, `Diagram 1`): kiriman bab dan
 `studio_figure_revise` menolaknya 400 `SCHEMA_INVALID` (`checkId` `CAPTION_TOKEN_DUPLICATE`), 0 tulis;

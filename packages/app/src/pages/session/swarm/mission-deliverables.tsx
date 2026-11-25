@@ -55,6 +55,8 @@ export type MissionDeliverablesKey =
   | "session.mission.deliverable.openSystem"
   | "session.mission.deliverable.preview"
   | "session.mission.deliverable.latest"
+  | "session.mission.deliverable.changed"
+  | "session.mission.deliverable.notChecked"
   | "session.mission.deliverable.olderRevisions"
   | "session.mission.deliverable.revealOnly"
   | "session.header.reveal.finder"
@@ -95,6 +97,12 @@ type MissionDeliverableLinksProps = DeliverableLinkActions & {
   latestOnly?: boolean
 }
 
+/** 1.3.8 row 105 (H138-14): the per-copy badge word for the host's copy check */
+const COPY_STATE_KEY = {
+  changed: "session.mission.deliverable.changed",
+  unchecked: "session.mission.deliverable.notChecked",
+} as const satisfies Record<NonNullable<DeliverableLink["copyState"]>, MissionDeliverablesKey>
+
 const LINK_ACTION =
   "rounded-sm px-1 text-11-regular text-v2-text-text-base underline decoration-v2-border-border-base underline-offset-2 hover:bg-v2-overlay-simple-overlay-hover"
 
@@ -109,7 +117,9 @@ export function MissionDeliverableLinks(props: MissionDeliverableLinksProps) {
   const older = createMemo(() => (props.latestOnly ? [] : groups().filter((group) => !group.latest)))
   const actions = (): DeliverableLinkActions => ({ openSystem: props.openSystem, previewFile: props.previewFile })
   const name = (key: MissionDeliverablesKey, link: DeliverableLink) =>
-    [props.t(key), link.format, link.revision].filter(Boolean).join(" ")
+    [props.t(key), link.format, link.revision, link.copyState ? props.t(COPY_STATE_KEY[link.copyState]) : ""]
+      .filter(Boolean)
+      .join(" ")
   const group = (item: ReturnType<typeof linkGroups>[number]) => {
     const here = () => item.links.filter((link) => link.present)
     const absent = () => item.links.filter((link) => !link.present)
@@ -131,6 +141,16 @@ export function MissionDeliverableLinks(props: MissionDeliverableLinksProps) {
           {(link) => (
             <span data-deliverable-link={link.path} data-format={link.format} class="flex items-center gap-0.5">
               <span class="font-mono text-v2-text-text-muted">{link.format}</span>
+              <Show when={link.copyState}>
+                {(state) => (
+                  <span
+                    data-deliverable-copy-state={state()}
+                    class={state() === "changed" ? "text-v2-state-fg-warning" : "text-v2-text-text-muted"}
+                  >
+                    {props.t(COPY_STATE_KEY[state()])}
+                  </span>
+                )}
+              </Show>
               <Show when={linkActions(link, actions()).includes("open")}>
                 <button
                   type="button"

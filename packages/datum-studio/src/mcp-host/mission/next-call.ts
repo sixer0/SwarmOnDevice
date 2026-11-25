@@ -42,12 +42,15 @@ const NEXT: Record<string, string> = {
   // 1.3.7 row 68 (SB1 11, B6): the holder of the id is named in rincian.holder.
   MISSION_ID_TAKEN:
     "the id is held by session rincian.holder.session (last seen rincian.holder.lastSeen): pick a new id (YYYY-MM-DD_slug); if the holder is gone (stale: true), ask the person before you continue that mission (studio_mission_get reads it)",
+  // 1.3.8 row 117 (spec MC 2.8, register N-01/N-02): one hint for both reasons, distinct from every other hint.
+  MISSION_HELD:
+    'do not write to this mission. reason other-root-session: ask the person to hand it over with studio_mission_request_decision {context: "mission_handover session=<your session>", options handover-accept and decline}, then wait for the answer; or continue after rincian.staleAt. reason caller-unproven: this session cannot prove itself to Studio; continue in the Swarm session that holds the mission, or ask the person to work in Mission Control',
   MISSION_PAUSED: "resume first: studio_mission_set_status {to: running}",
   // 1.3.7 row 68 (SB2 5, B3): a done mission is reopened by the person's request, not replaced.
   MISSION_CLOSED:
     "the mission is done or cancelled: to revise or extend a done mission ask the person and reopen it with studio_mission_set_status {to: draft, extend, quote}; otherwise create a new mission (parent: <id> for a follow-up)",
   MISSION_ROWS_OPEN: `finish or drop the open rows with studio_mission_update_row (done or dropped with note; check ${ROW_PATCH_RESULT_SHAPE}: a patch can be refused while the call succeeds), then studio_mission_set_status {to: done}`,
-  STATUS_TRANSITION: `read the allowed targets in rincian.allowed (rows: ${ROW_RUNNING_DONE_RULE}; a mission set to the status it already has returns unchanged: true, not this error); the lifecycle is create -> approve -> set_status running -> update_row per step -> gate -> set_status done`,
+  STATUS_TRANSITION: `read the allowed targets in rincian.allowed (rows: ${ROW_RUNNING_DONE_RULE}; a mission set to the status it already has returns unchanged: true, not this error; 1.3.8 B7: when rincian.via is set, move the row to rincian.via first and to the target in a later call); the lifecycle is create -> approve -> set_status running -> update_row per step -> gate -> set_status done`,
   KIND_NOT_ALLOWED: "the row's kind is not a kind of its phase for this mission type: use one of the kinds in rincian.allowed, or read the phase-kind matrix in the guide resource studio://skema/mission (section Mission types) and fix the row's phase or kind",
   PHASE_UNKNOWN: "the row's phase is not a phase of this mission type: read the phase-kind matrix in the guide resource studio://skema/mission (section Mission types), use a phase of the mission's type (rincian.allowed when present) and a kind that phase allows",
   ROW_UNKNOWN: "read the row ids with studio_mission_get {include: [rows]}",
@@ -183,11 +186,18 @@ const NEXT_BY_REASON: Record<string, string> = {
   "APPROVAL_NEEDS_USER_DECISION:unattested": "the decision was not recorded by the person in Mission Control: only an answer they give on the card approves",
   "APPROVAL_NEEDS_USER_DECISION:extension": "the mission is an extension draft (a reopen asked by the person): only the person's answer approves it",
   "APPROVAL_NEEDS_USER_DECISION:stale-decision": "the decision is older than the current draft (the mission was reopened or re-planned since): ask the person again",
+  // 1.3.8 row 117 (RC-12, row 80b approve-guard.ts): the backfill mission named by a yes in backfill.json.
+  "APPROVAL_NEEDS_USER_DECISION:backfill":
+    "this is the data migration (backfill) mission: only the person approves it, on the mission card in Mission Control; self-approval is closed for it, also in autonomous mode",
+  // 1.3.8 row 117 (spec MC 2.6, mission-store.ts handover refusal): a handover request is answered on the card only.
+  "SESSION_NOT_ATTESTED:mission-handover":
+    "a mission handover is answered by the person in Mission Control (the card or the panel), never from chat or by an agent: wait for their answer; the holder may withdraw its own request",
   // RC-1 R2b (row 54 request): the decision answers a carrier, topic or running-mission request, never an approval.
   "APPROVAL_ANSWER_NOT_APPROVE:not-an-approval-request":
     "the decision answers a request that is not an approval request (an issue letter, a label check, a topic or a running-mission question): ask the approval question itself with studio_mission_request_decision and approve with the decision the person's answer records",
   "CHAT_ANSWER_REFUSED:subagent": "a subagent never answers for the person: report back to the controller (your final message)",
-  "CHAT_ANSWER_REFUSED:quote-not-verified": "Swarm has no person message to check the quote against: answer from the root session in the turn of the person's message, or let the person answer on the card",
+  // 1.3.8 row 117 (SEC 7, K-35: row 90's sentence lives here): the caller proof (R-16) may be missing too.
+  "CHAT_ANSWER_REFUSED:quote-not-verified":"Swarm has no person message to check the quote against: answer from the root session in the turn of the person's message. Swarm could not prove this call came from its own session. Let the person answer on the card",
   "CHAT_ANSWER_REFUSED:quote-mismatch": "quote is not the person's exact words: copy them from their message, no paraphrase",
   "CHAT_ANSWER_REFUSED:quote-before-request": "the message is older than the request: only words the person wrote after the request opened answer it",
   "CHAT_ANSWER_REFUSED:person-only-request": "this request (a topic, an issue letter or a label check) is answered by the person on the card in Mission Control: wait for that answer",
@@ -646,6 +656,12 @@ function fixRows(code: string, message: string, details: Rec, b: Build): void {
       rows.splice(i, 1, { id: p.id, status: "running" }, rest)
       b.cause = true
       b.changed.push(`row ${String(p.id)} starts now; close it with done in a later call, after its output exists (DONE_WITHOUT_START)`)
+    } else if (p && via.length === 1 && via[0] === "running" && to === "done" && from === "pending") {
+      // 1.3.8 row 117 (spec MC 1.4, P-25): pending -> done without a note becomes the start alone (a start is gated
+      // again on resend); the note is needed only at the later done.
+      rows.splice(i, 1, { id: p.id, status: "running" })
+      b.cause = true
+      b.changed.push(`row ${String(p.id)} starts now; when its output exists, close it in a later call with done and a note (the check you ran and its result)`)
     } else if (p && via.length === 1 && via[0] === "running" && (noted || !["done", "blocked", "dropped"].includes(to))) {
       rows.splice(i, 0, { id: p.id, status: "running" })
       b.cause = true

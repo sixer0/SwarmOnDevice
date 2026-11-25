@@ -28,13 +28,16 @@ import { DATA_APPLICATION_ID } from "./constants.ts"
 import type { DataLogger } from "./data-host.ts"
 import { DATA_DIR_SEGMENTS, DATA_FILE_NAME } from "./data-path.ts"
 
-export interface ProjectDataEvidenceOptions {
+interface ProjectDataEvidenceOptions {
   log?: DataLogger
   /** Test seam: how the file is opened (default: the store driver, read-only). */
   openDb?: (file: string) => SqliteDb
 }
 
-/** `<projectDir>/docs/00_register/data/project.sqlite` when it exists as a regular file reached through real folders. */
+/**
+ * `<projectDir>/docs/00_register/data/project.sqlite` when it exists as a regular file reached through real folders.
+ * @internal test seam
+ */
 export function projectDataFile(projectDir: string): string | null {
   if (typeof projectDir !== "string" || !isAbsolute(projectDir)) return null
   let cur = projectDir

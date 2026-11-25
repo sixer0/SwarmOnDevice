@@ -150,7 +150,8 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   // outside the permission system.
   /(?:^|\/)session\/[^/]+\/(?:revert|unrevert)(?:\/|$)/,
   /(?:^|\/)experimental\/workspace\/warp(?:\/|$)/,
-  /(?:^|\/)sync\/steal(?:\/|$)/,
+  // 1.3.8 row 86c (S-1 Fix-2, C18): `sync/replay` writes messages and parts straight into the store; person only too.
+  /(?:^|\/)sync\/(?:steal|replay)(?:\/|$)/,
   /(?:^|\/)mcp\/[^/]+\/connect(?:\/|$)/,
   // 1.2.8 row 28 (P-3, AC-PROJi, R20-C13): moving the project's folder (`POST /project/rehome`, N8-130) is the person's
   // click only, whatever the method; the route also needs the desktop nonce.

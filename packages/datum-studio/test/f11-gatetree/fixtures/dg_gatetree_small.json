@@ -1,0 +1,112 @@
+{
+  "family": "gatetree",
+  "id": "22.4",
+  "title": "Sistem kendali lumpuh bila catu daya atau jaringan gagal.",
+  "classification": "BIASA",
+  "width_mm": 166,
+  "labels_verified": true,
+  "sources": [
+    "Fiktif; struktur mengikuti pola pohon serangan AND/OR"
+  ],
+  "nodes": [
+    {
+      "id": "R",
+      "label": "Sistem kendali lumpuh",
+      "gate_type": "or",
+      "class": {}
+    },
+    {
+      "id": "A",
+      "label": "Catu daya hilang",
+      "gate_type": "and",
+      "class": {}
+    },
+    {
+      "id": "B",
+      "label": "Jaringan putus",
+      "gate_type": "and",
+      "class": {}
+    },
+    {
+      "id": "a1",
+      "label": "PLN padam",
+      "class": {}
+    },
+    {
+      "id": "a2",
+      "label": "Genset gagal",
+      "class": {}
+    },
+    {
+      "id": "b1",
+      "label": "Switch inti rusak",
+      "class": {}
+    },
+    {
+      "id": "S",
+      "label": "Jalur cadangan gagal",
+      "gate_type": "or",
+      "class": {}
+    },
+    {
+      "id": "s1",
+      "label": "Kabel serat putus",
+      "class": {}
+    },
+    {
+      "id": "s2",
+      "label": "Radio terganggu",
+      "class": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "R",
+      "to": "A",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "R",
+      "to": "B",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A",
+      "to": "a1",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A",
+      "to": "a2",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "B",
+      "to": "b1",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "B",
+      "to": "S",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "S",
+      "to": "s1",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "S",
+      "to": "s2",
+      "kind": "data",
+      "label": ""
+    }
+  ]
+}

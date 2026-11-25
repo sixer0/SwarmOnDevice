@@ -96,11 +96,12 @@ const MISSION_TOOLS = [
   "studio_data_upsert",
   "studio_data_query",
   "studio_data_check",
+  "studio_data_backfill", // 1.3.8 row 79b: + studio_data_backfill
 ]
 // Row 50c (1.2.6, W-13 N-106, INTENT 39 -> 40): mcp-server.ts adds the host built-in studio_asset_put after the extensions.
 const ASSET_TOOLS = ["studio_asset_put"]
 // 1.3.7 row G-PIN (C120): the seven data tools registered by the host data extension (G-9a), after studio_mission_get when the caller replaces the mission group.
-const DATA_TOOLS = ["studio_data_open", "studio_data_import", "studio_data_concept", "studio_data_migrate", "studio_data_upsert", "studio_data_query", "studio_data_check"]
+const DATA_TOOLS = ["studio_data_open", "studio_data_import", "studio_data_concept", "studio_data_migrate", "studio_data_upsert", "studio_data_query", "studio_data_check", "studio_data_backfill"]
 const HOST_TOOLS = [...EXPECTED_TOOLS, ...TEMPLATE_TOOLS, ...MISSION_TOOLS, ...ASSET_TOOLS]
 
 let mod: StudioHostModule & typeof import("../../src/mcp-host/index.ts")
@@ -275,12 +276,12 @@ describe("row 31: per-session file root (spec §9.4)", () => {
 })
 
 describe("row 31: tool list = studio spec §5 as amended by U19", () => {
-  test("exactly the 51 names (23 kept + 5 template + 22 mission-side + studio_asset_put), in order; studio_draft_check absent and not callable", async () => {
+  test("exactly the 52 names (23 kept + 5 template + 22 mission-side + studio_asset_put), in order; studio_draft_check absent and not callable", async () => {
     const c = await client(PROJECT)
     try {
       const names = (await c.listTools()).tools.map((t) => t.name)
       expect(names).toEqual(HOST_TOOLS)
-      expect(names.length).toBe(51) // 1.3.7 row G-PIN (C120): 44 -> 51, +7 studio_data_* (G-9a); before: 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list, studio_library_read; 1.3.5 CS-7c: + studio_text_check
+      expect(names.length).toBe(52) // 1.3.8 row 79b (row 123b): + studio_data_backfill; 1.3.7 row G-PIN (C120): 44 -> 51, +7 studio_data_* (G-9a); before: 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list, studio_library_read; 1.3.5 CS-7c: + studio_text_check
       expect([...mod.HOST_KEPT_TOOLS] as string[]).toEqual(EXPECTED_TOOLS)
       expect(names).not.toContain("studio_draft_check")
       await expect(c.callTool({ name: "studio_draft_check", arguments: { markdown: "x" } })).rejects.toThrow()

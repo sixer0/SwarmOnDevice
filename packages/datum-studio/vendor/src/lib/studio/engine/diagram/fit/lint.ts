@@ -4,7 +4,8 @@
  * Port tanpa browser dari metrik harness FIG-01 (`measure.mjs`) untuk SVG diagram Garis A.
  * Kotak teks ditaksir dengan `textfit` (tabel glif IBM Plex terkalibrasi Chromium, mono 0,6 em),
  * tinggi = em box Plex (ascent 1,025 / descent 0,275) disusutkan 12 % tinggi kotak di atas/bawah,
- * seperti `getBBox` + susut harness. Teks diagram tidak pernah diputar, jadi kotaknya sejajar sumbu.
+ * seperti `getBBox` + susut harness. Teks diagram sejajar sumbu; satu-satunya teks berputar (kepala kolom relmatrix,
+ * `rotate(-90 cx cy)`, 1.3.8 F11-I) diputar seperempat putaran, jadi kotaknya tetap sejajar sumbu (`rotatedTextBox`).
  *
  * Sembilan jenis cacat (nama = harness):
  * - `textOverlap`: irisan dua kotak teks > 0,2 mm² dan > 8 % kotak terkecil (per pasangan elemen);
@@ -276,6 +277,22 @@ export function textBlockBox(
 }
 
 /**
+ * Swarm 1.3.8 F11-I (row 69b request): the box of a text drawn with `transform="rotate(a cx cy)"`, a = -90 or 90 (the
+ * relmatrix column heads, `data-rotate="-90"`): the axis-aligned box turned a quarter about (cx, cy), so it stays axis
+ * aligned. Any other transform (or none) returns the box unchanged, as before.
+ */
+/** @internal test seam */
+export function rotatedTextBox(b: Box, tr: string | undefined): Box {
+  const m = tr && /^\s*rotate\(\s*(-?90)\s*[\s,]\s*([-+]?[\d.]+)\s*[\s,]\s*([-+]?[\d.]+)\s*\)\s*$/.exec(tr);
+  if (!m) return b;
+  const [cx, cy] = [Number(m[2]), Number(m[3])];
+  const [x0, y0, x1, y1] = b;
+  return m[1] === "-90"
+    ? [cx + (y0 - cy), cy - (x1 - cx), cx + (y1 - cy), cy - (x0 - cx)]
+    : [cx - (y1 - cy), cy + (x0 - cx), cx - (y0 - cy), cy + (x1 - cx)];
+}
+
+/**
  * Row 150c: offset of a transform that is only `translate(x[, y])` (absent = no offset); null for any
  * other transform (scale, matrix, rotate, a chain), whose coordinates the lint does not map.
  */
@@ -408,8 +425,9 @@ function scan(svg: string): Scan {
           lines.push({ x: sa.x !== undefined ? Number(sa.x) + ox : x0, y: sa.y !== undefined ? Number(sa.y) + oy : cy, s: unesc(sp[2]) });
         }
       } else lines.push({ x: x0, y: y0, s: unesc(body.replace(/<[^>]+>/g, "")) });
-      const box = textBlockBox(lines, sizeMm, anchor, face, bold, track);
-      if (!box) continue;
+      const flat = textBlockBox(lines, sizeMm, anchor, face, bold, track);
+      if (!flat) continue;
+      const box = rotatedTextBox(flat, a.transform); // 1.3.8 F11-I: relmatrix column heads, rotate(-90 cx cy)
       // Row 53 (H-TAG): the tag (role table_header: weight 600, tracked) is the only bold tracked text a node draws.
       const tagLike = bold && track > 0 && (anchor === "start" || anchor === "middle") && lines.length === 1;
       texts.push({

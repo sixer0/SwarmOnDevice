@@ -65,7 +65,7 @@ import { ROW_DELIVERABLE_KEY, evidenceTargetOf, rowCloseGate, rowDataAnalysis, r
 import { approvalPreRefusal, approvalRefusal, assertNoPersonClaim } from "./approve-guard.ts"
 import { assertNoRewrite, replacesDetail, replacesRefusal } from "./retire-add.ts"
 import { deriveHeartbeat, listItemWaiting, type HeartbeatRow } from "./heartbeat.ts"
-import { parseRowOutput } from "./output-target.ts"
+import { parseRowOutput, type DataEvidenceRef } from "./output-target.ts"
 import { isMissionDeliverablePath } from "./deliverable-path.ts"
 import { deliverableRefusal, deliverablesNotInProject, missionDeliverables, namedDocuments, requestDocumentIds, rowDocuments, type GateDocument } from "./deliverable-gate.ts"
 import { assertActor, assertCheckpoint, assertMessage, assertMissionSchema, groupNameOk } from "./validate.ts"
@@ -77,7 +77,9 @@ import { answerFromChat, answerRequest, gateUndecided, openRequest, withdrawRequ
 import { PLAN_RULES_VERSION, type PlanIssue } from "./plan-rules.ts"
 import { planInvalidDetails, planIssues, planRefusals, planWarnings, type PlanCallMode, type PlanRow } from "./plan-validate.ts"
 import { applyChildren as applyRowChildren, checkChildrenClosed, childrenCounts, listChildren, type ChildChange, type ChildEvidenceInput } from "./row-children.ts"
-import { buildReuseReply, leaseOnCreate, ParentMemo } from "./lease.ts"
+import { buildReuseReply, leaseOnCreate, leaseOnWrite, observeProvenCaller, ParentMemo, readMissionHolder } from "./lease.ts"
+// 1.3.8 row 92b (H138-12, spec MC 2.3-2.8): the write lease (MISSION_HELD), its link rules and the two handovers.
+import { MISSION_HANDOVER_MARK } from "./plan-rules.ts"
 // 1.3.7 row 103 (store wiring 4 of 4): B3 reopen / close / abandon (row 56), B4 open items (row 57), the B10 close guard
 // (row 83), driftOf max(seq) and the MissionDoc host fields parent / targetRev / extensions / openItems.
 import { abandon, carriedOf, closeExtension, extensionsOf, reopen, type CarriedFinding, type ExtendArgs, type ExtendKernel, type ReopenContext, type ReopenResult } from "./mission-extend.ts"
@@ -285,6 +287,58 @@ function err(code: ConstructorParameters<typeof StoreError>[0], message: string,
   return new StoreError(code, message, details)
 }
 
+// ── 1.3.8 row 92b: write lease helpers (spec MC 2.3-2.8) ─────────────────────────────────────────────────────────
+
+type LeaseOutcome = ReturnType<typeof leaseOnWrite>
+type LeaseAccept = Extract<LeaseOutcome, { kind: "accept" }>
+type LeaseRefusal = Extract<LeaseOutcome, { kind: "refuse" }>
+
+/** N-09: the option of a handover request that hands the mission over (never an approve option, RC-8). */
+const HANDOVER_ACCEPT_OPTION = "handover-accept"
+const HANDOVER_DECLINE_OPTION = "decline"
+const HANDOVER_CONTEXT_RE = /^mission_handover session=([A-Za-z0-9_]{1,128})$/
+
+/** A handover request (spec MC 2.7): null when `context` is not one; `session` undefined when the line is malformed. */
+function handoverOf(context: string | null | undefined): { session?: string } | null {
+  if (typeof context !== "string" || !context.startsWith(MISSION_HANDOVER_MARK)) return null
+  const m = HANDOVER_CONTEXT_RE.exec(context)
+  return m ? { session: m[1] } : {}
+}
+
+/** Spec MC 2.8: the plain store message of a MISSION_HELD refusal. */
+function missionHeld(r: LeaseRefusal): StoreError {
+  const d = r.details
+  const message =
+    d.reason === "other-root-session"
+      ? `mission ${d.mission} is held by another session (${d.holder.session}, last active ${d.holder.lastSeen}); this session may not write to it. Ask the person to hand it over on the card, or wait: after 6 hours without activity (from ${d.staleAt}) the next session that writes takes it over`
+      : `mission ${d.mission} is held by a Swarm session and this call carries no valid caller proof, so Studio cannot tell it comes from that session; the write is refused`
+  return err("MISSION_HELD", message, d as unknown as Record<string, unknown>)
+}
+
+/** Spec MC 2.7: a handover is answered only by the person in Mission Control (E-L9 precedent). */
+function handoverNotAttested(mission: string, request: string): StoreError {
+  return err("SESSION_NOT_ATTESTED", "a mission handover is answered only in Mission Control (the card or the panel), not from chat words", { mission, request, reason: "mission-handover" })
+}
+
+/**
+ * Spec MC 2.3 link rules: the session link an accepted write may store. A link naming the holder never lowers its role
+ * (holder-keeps / no-controller); a descendant's or the person's link never carries role controller (`driver`); the
+ * stale handover links as controller; the handover request links nothing.
+ */
+function leaseLink(lease: LeaseAccept, s: SessionLink): { link: SessionLink | null; replaced?: "controller" } {
+  if (lease.link === "unlinked") return { link: null }
+  if (lease.link === "force-controller") return { link: { ...s, role: "controller" } }
+  if (lease.link === "as-sent") return { link: s }
+  const h = lease.holder
+  if (h && s.client === h.client && s.ref === h.session) {
+    if (s.role === undefined || s.role === "controller") return { link: s }
+    const { role: _ignored, ...kept } = s
+    return { link: kept }
+  }
+  if (lease.link === "no-controller" && s.role === "controller") return { link: { ...s, role: "driver" }, replaced: "controller" }
+  return { link: s }
+}
+
 /** Row 85 (1.2.6, MC-07, register N-061): one entry per row patch of a studio_mission_update_row job. */
 export interface RowPatchResult {
   id: string
@@ -323,6 +377,47 @@ interface RowClose {
   unproven?: true
   /** 1.3.7 row 92 (B2/D2): reply lines (fastClose, OUTPUT_UNRESOLVED) for `RowPatchResult.message`. */
   lines?: string[]
+}
+
+/**
+ * 1.3.8 H138-06 (N-47, data spec S-1): the row context of one `closeChecks`, built once by `doneContext` and handed to
+ * the output, collection and analysis checks (they rebuilt it each until 1.3.8). `data` is the per-done memo view.
+ */
+interface RowDoneContext {
+  row: RowDbRow
+  startAt: number
+  targets: EvidenceTarget[]
+  mission: Parameters<typeof rowOutputEvidence>[1]
+  data: DataEvidenceReader | null | undefined
+}
+
+/**
+ * 1.3.8 H138-06 (data spec S-4): a per-done memo over the host's data reader, so each distinct question opens the
+ * project database at most once per `closeChecks`. null / undefined pass through. The optional members exist on the
+ * view only when the inner reader has them (every `typeof data.x !== "function"` switch answers as before). Answers
+ * are cached by their arguments (a data token by kind, id / query / view AND hash); a throw is not cached;
+ * `rawTableRows` is passed through (a bounded file read per path). Never kept beyond one done: the file changes.
+ */
+function doneDataView(inner: DataEvidenceReader | null | undefined): DataEvidenceReader | null | undefined {
+  if (!inner) return inner
+  const memo = new Map<string, unknown>()
+  const once = <T>(key: unknown[], ask: () => T): T => {
+    const k = JSON.stringify(key)
+    if (memo.has(k)) return memo.get(k) as T
+    const v = ask()
+    memo.set(k, v)
+    return v
+  }
+  const refKey = (r: DataEvidenceRef) => (r.kind === "query" ? [r.kind, r.queryId, r.hash] : r.kind === "view" ? [r.kind, r.view, r.hash] : [r.kind, r.id])
+  const view: DataEvidenceReader = {
+    facts: (p, ref, mission, row) => once(["facts", p, ...refKey(ref), mission, row], () => inner.facts(p, ref, mission, row)),
+    hasDatabase: (p) => once(["hasDatabase", p], () => inner.hasDatabase(p)),
+  }
+  const { rowInputs, rawTableRows, rowCheckRuns } = inner
+  if (typeof rowInputs === "function") view.rowInputs = (p, mission, row, since) => once(["rowInputs", p, mission, row, String(since)], () => rowInputs.call(inner, p, mission, row, since))
+  if (typeof rawTableRows === "function") view.rawTableRows = (p, rel) => rawTableRows.call(inner, p, rel)
+  if (typeof rowCheckRuns === "function") view.rowCheckRuns = (p, mission, row) => once(["rowCheckRuns", p, mission, row], () => rowCheckRuns.call(inner, p, mission, row))
+  return view
 }
 
 /** What updateRows returns: applied rows, the per-patch results, and the derived waves / ready rows after the job. */
@@ -457,6 +552,11 @@ export class MissionStore {
    * first observation of a session wins (lease.ts ParentMemo). Without an observation a grandchild gets MISSION_ID_TAKEN.
    */
   private readonly parentMemo = new ParentMemo()
+  /**
+   * 1.3.8 row 92b (spec MC 2.3): the lease decision of the current job, once per mission and caller (memoised like
+   * `startedInJob`), plus what the job did (handovers, replaced link roles) for the reply (row 93, `leaseNoticesOf`).
+   */
+  private leaseInJob: { txId: string; byKey: Map<string, LeaseAccept>; notices: Array<Record<string, unknown>> } = { txId: "", byKey: new Map(), notices: [] }
   /** No parameter property: the host runs this file under Node type stripping (erasable syntax only). */
   constructor(host: MissionStoreHost) {
     this.host = host
@@ -566,20 +666,91 @@ export class MissionStore {
     return a
   }
 
-  /** Every write: declared actor, optional session link (§2.4), mission time_updated. */
+  /**
+   * Every write: declared actor, optional session link (§2.4), mission time_updated. 1.3.8 row 92b: the lease runs again
+   * here as a safety net (a memo hit when the write was guarded at its start; a miss still refuses before commit) and
+   * the caller's link follows the lease link rule.
+   */
   private afterWrite(tx: StoreTx, mission: string, opts: MissionWriteOptions | undefined): void {
-    this.observeCaller(opts)
-    if (opts?.session) this.upsertSession(tx, mission, opts.session, this.actorOf(opts))
+    this.linkCaller(tx, mission, opts, this.leaseGuard(tx, mission, opts))
     this.touch(tx, mission)
+  }
+
+  /** 1.3.8 row 92b: link the calling session under the lease link rule (spec MC 2.3); setStatus links here too. */
+  private linkCaller(tx: StoreTx, mission: string, opts: MissionWriteOptions | undefined, lease: LeaseAccept): void {
+    if (!opts?.session) return
+    const l = leaseLink(lease, opts.session)
+    if (l.replaced) this.leaseNotice(tx, { mission, action: "role-replaced", session: opts.session.ref, from: "controller", to: "driver" })
+    if (l.link) this.upsertSession(tx, mission, l.link, this.actorOf(opts))
+  }
+
+  /**
+   * 1.3.8 row 92b (H138-12, spec MC 2.3, 2.5, 2.6): the write lease, called before the first mutation of every write to
+   * an existing mission and again in `afterWrite`. Refuses MISSION_HELD; on a stale holder hands the mission to the
+   * proven root caller; on a descendant's write refreshes the holder's time_linked. `handoverFor` is the session a
+   * handover request names when it equals the caller (rule 8).
+   */
+  private leaseGuard(tx: StoreTx, mission: string, opts: MissionWriteOptions | undefined, handoverFor?: string): LeaseAccept {
+    if (this.leaseInJob.txId !== tx.id) this.leaseInJob = { txId: tx.id, byKey: new Map(), notices: [] }
+    const key = [mission, opts?.session?.client, opts?.session?.ref, opts?.callerParent, opts?.callerProven, opts?.attested].join("\u0000")
+    const hit = this.leaseInJob.byKey.get(key)
+    if (hit) return hit
+    this.observeCaller(opts)
+    const lease = leaseOnWrite(tx, { mission, now: tx.now, opts, parentOf: this.parentMemo.parentOf, handoverRequestFor: handoverFor, openRequest: this.openHandoverRequest(tx, mission) })
+    if (lease.kind === "refuse") throw missionHeld(lease)
+    this.leaseInJob.byKey.set(key, lease)
+    const h = lease.holder
+    if (lease.refreshHolder && h) tx.run("UPDATE mission_session SET time_linked = ? WHERE mission_id = ? AND client = ? AND session_ref = ?", [tx.now, mission, h.client, h.session])
+    if (lease.effect === "stale-handover" && opts?.session) this.handOver(tx, mission, h?.session ?? null, opts.session.ref, this.actorOf(opts), { via: "stale", idleMs: lease.idleMs })
+    return lease
+  }
+
+  /**
+   * Spec MC 2.6 / 2.7 effect: `to` becomes the controller (the latest controller link is the holder, E-L1); earlier
+   * controller links step down to driver so a same-millisecond link cannot keep the old holder; one `session` event
+   * `{action: "handover", via, from, to, ...}`. Trusted internal path: no lease check.
+   */
+  private handOver(tx: StoreTx, mission: string, from: string | null, to: string, actor: string, detail: { via: "stale" | "card"; idleMs?: number; request?: string }): void {
+    tx.run("UPDATE mission_session SET role = 'driver' WHERE mission_id = ? AND role = 'controller' AND NOT (client = 'swarm' AND session_ref = ?)", [mission, to])
+    tx.run(
+      "INSERT INTO mission_session (mission_id, client, session_ref, role, time_linked) VALUES (?, 'swarm', ?, 'controller', ?) ON CONFLICT (mission_id, client, session_ref) DO UPDATE SET role = 'controller', time_linked = excluded.time_linked",
+      [mission, to, tx.now],
+    )
+    const event = { action: "handover", via: detail.via, from, to, ...(detail.idleMs !== undefined ? { idleMs: detail.idleMs } : {}), ...(detail.request ? { request: detail.request } : {}) }
+    this.event(tx, { mission, verb: "session", actor, detail: event })
+    this.leaseNotice(tx, { mission, ...event })
+  }
+
+  /** The open handover request of `mission` (spec MC 2.7: at most one), or undefined. */
+  private openHandoverRequest(q: MissionReader, mission: string): string | undefined {
+    return q.get<{ id: string }>("SELECT request_id AS id FROM mission_decision_request WHERE mission_id = ? AND status = 'open' AND substr(context, 1, ?) = ? ORDER BY time_created, request_id LIMIT 1", [
+      mission,
+      MISSION_HANDOVER_MARK.length,
+      MISSION_HANDOVER_MARK,
+    ])?.id
+  }
+
+  private leaseNotice(tx: StoreTx, n: Record<string, unknown>): void {
+    if (this.leaseInJob.txId !== tx.id) this.leaseInJob = { txId: tx.id, byKey: new Map(), notices: [] }
+    this.leaseInJob.notices.push(n)
+  }
+
+  /**
+   * 1.3.8 row 92b, for the reply of row 93: what the lease did in job `tx` — `{action: "handover", via, from, to,
+   * idleMs?, request?}` (spec MC 2.6 (c) reply line) and `{action: "role-replaced", session, from, to}` (rule 6 session
+   * note). Empty for another job.
+   */
+  leaseNoticesOf(tx: StoreTx): Array<Record<string, unknown>> {
+    return this.leaseInJob.txId === tx.id ? [...this.leaseInJob.notices] : []
   }
 
   /**
    * 1.3.7 row 100 (B6, file_requests l.29): feed the ParentMemo from a write's `_meta` callerParent. Only a Swarm session
    * carries one (tool-table callerParentOption); memory only, never stored, so a rolled-back job (dryRun) leaves no row.
+   * 1.3.8 row 92b (RC-9): only from a proven call (lease.ts observeProvenCaller).
    */
   private observeCaller(opts: MissionWriteOptions | undefined): void {
-    const s = opts?.session
-    if (s?.client === "swarm" && typeof s.ref === "string" && typeof opts?.callerParent === "string") this.parentMemo.observe(s.ref, opts.callerParent)
+    observeProvenCaller(this.parentMemo, opts)
   }
 
   // ── create ────────────────────────────────────────────────────────────────
@@ -801,6 +972,7 @@ export class MissionStore {
   /** studio_mission_approve (§2.2, §2.3): draft -> approved with a user decision; writes a snapshot. */
   approve(tx: StoreTx, mission: string, decision: string | undefined, opts?: MissionWriteOptions): { id: string; status: "approved"; approvedAt: string; snapshotId: string } {
     const actor = this.actorOf(opts)
+    this.leaseGuard(tx, mission, opts)
     const m = this.openMission(tx, mission)
     if (m.status !== "draft") throw err("STATUS_TRANSITION", `mission is ${m.status}`, { from: m.status, to: "approved", allowed: MISSION_TRANSITIONS[m.status] })
     // 1.3.7 row 92 (B1, RC-1): R0 APPROVE_BY_SUBAGENT and R1 APPROVAL_REQUEST_OPEN, before the decision is looked up.
@@ -849,6 +1021,7 @@ export class MissionStore {
   ): MissionStatusResult {
     const actor = this.actorOf(opts)
     if (args.extend !== undefined && to !== "draft") throw err("SCHEMA_INVALID", "extend is given only with to: draft (reopen a done mission)", { mission, pointer: "/extend" })
+    const lease = this.leaseGuard(tx, mission, opts)
     if (to === "draft" && args.extend !== undefined) {
       this.observeCaller(opts)
       return reopen(this.extendKernel(), tx, mission, args.extend, { ...host, quote: args.quote }, opts)
@@ -895,7 +1068,7 @@ export class MissionStore {
     this.event(tx, { mission, verb: "status", actor, from, to, decision, detail: args.note || args.supersededBy || extension !== null ? { note: args.note, supersededBy: args.supersededBy, ...(extension !== null ? { extend: extension, outcome: "closed" } : {}) } : undefined })
     if (closing) this.closeLeftovers(tx, mission, actor)
     const snapshotId = this.writeSnapshot(tx, mission, "status")
-    if (opts?.session) this.upsertSession(tx, mission, opts.session, actor)
+    this.linkCaller(tx, mission, opts, lease)
     const openItems = to === "done" ? listOpenItems(tx, mission, { status: "open" }) : []
     return { id: mission, from, to, snapshotId, ...(extension !== null ? { extension, outcome: "closed" as const } : {}), ...(openItems.length > 0 ? { openItems } : {}) }
   }
@@ -921,6 +1094,7 @@ export class MissionStore {
   /** Open an item on an open mission (spec B1 5.1); row 106 exposes it as `studio_mission_record_finding {item}`. */
   addOpenItem(tx: StoreTx, mission: string, input: NewOpenItem, opts?: MissionWriteOptions): MissionOpenItem {
     const actor = this.actorOf(opts)
+    this.leaseGuard(tx, mission, opts)
     const item = addOpenItem(tx, mission, input, { actor })
     this.afterWrite(tx, mission, opts)
     return item
@@ -932,6 +1106,7 @@ export class MissionStore {
    */
   closeOpenItem(tx: StoreTx, mission: string, id: string, input: OpenItemClose, opts?: MissionWriteOptions): MissionOpenItem {
     const actor = this.actorOf(opts)
+    this.leaseGuard(tx, mission, opts)
     const item = closeOpenItem(tx, mission, id, input, { actor, attested: opts?.attested === true })
     this.afterWrite(tx, mission, opts)
     return item
@@ -976,6 +1151,7 @@ export class MissionStore {
   updateRows(tx: StoreTx, mission: string, patches: readonly RowPatch[], args: { decision?: string } = {}, opts?: MissionWriteOptions): RowPatchJobResult {
     const actor = this.actorOf(opts)
     if (!Array.isArray(patches) || patches.length < 1 || patches.length > MISSION_PATCH_MAX) throw err("SCHEMA_INVALID", `1-${MISSION_PATCH_MAX} row patches`, { count: Array.isArray(patches) ? patches.length : null })
+    this.leaseGuard(tx, mission, opts)
     const m = this.openMission(tx, mission)
     const type = this.getType(m.type_id, m.type_version, tx)!
     const changed: string[] = []
@@ -1284,13 +1460,15 @@ export class MissionStore {
     if (this.host.outputGate?.() === true) this.checkOutputsVerified(tx, m, rowId, close)
     // Row 70 after row 66: OUTPUT_UNVERIFIED wins when both apply (a copy is made only by a verified render).
     this.checkDeliverablesInProject(tx, m, rowId, "done")
+    // 1.3.8 H138-06 (data spec S-3): the row context of the next three checks, built once, after the refusals above.
+    const ctx = this.doneContext(tx, m, rowId)
     // 1.3.7 row 92 (B2, spec B1 4.3): the declared output exists and changed since the row's latest move to running,
     // whether or not the output gate is on. SEAM (row 100): checkChildrenClosed goes right after this call.
-    this.checkOutputFresh(tx, m, rowId, close)
+    this.checkOutputFresh(tx, ctx, close)
     // 1.3.7 G-14c (U16): a marked collection row stored its data; Markdown tables without a database input are flagged.
-    this.checkDataCollection(tx, m, rowId, close)
+    this.checkDataCollection(tx, ctx, close)
     // 1.3.7 G-14d (U17, CD-7): a marked analysis row ran a query; a marked S9 check row's numbers are clean.
-    this.checkDataAnalysis(tx, m, rowId)
+    this.checkDataAnalysis(tx, ctx)
     // 1.3.7 row 100 (A4, spec B1 7 / RC-5): a fan-out row closes when every child is done or dropped and one is done.
     checkChildrenClosed(tx, m.id, rowId)
     // Row 102 last, and whether or not the output gate is on: real output problems are fixed before the agent is asked
@@ -1334,12 +1512,10 @@ export class MissionStore {
    * last one also `unproven`). The clock is the latest move to running (OQ-9); the close time is the job's time. A fast
    * close (under FAST_CLOSE_MS) adds its reply line; it never refuses. Reads only (lstat / readdir, never open).
    */
-  private checkOutputFresh(tx: StoreTx, m: MissionDbRow, rowId: string, close: RowClose): void {
-    const row = this.rowDb(tx, m.id, rowId)
+  private checkOutputFresh(tx: StoreTx, ctx: RowDoneContext, close: RowClose): void {
     // closeRefusal hands a plain reader here (no job time): the wall clock then stands in for the close time.
     const finished = tx.now ?? this.now()
-    const startAt = rowDispatchedAt(tx, m.id, rowId) ?? row.time_started ?? 0
-    const ev = rowOutputEvidence(tx, { id: m.id, projectDir: nativeProjectDir(m.project_dir) }, { id: rowId, kind: row.kind }, startAt, finished, this.outputTargets(m, row), this.host.dataEvidence?.())
+    const ev = rowOutputEvidence(tx, ctx.mission, { id: ctx.row.row_id, kind: ctx.row.kind }, ctx.startAt, finished, ctx.targets, ctx.data)
     if (!ev.ok) throw ev.error
     const lines = [...(ev.message ? [ev.message] : []), ...(ev.closed ? [ev.closed] : [])]
     if (ev.closed) close.closed = [...(close.closed ?? []), ev.closed]
@@ -1353,10 +1529,9 @@ export class MissionStore {
    * move to running (`DATA_COLLECTION_NOT_STORED`); a Markdown output full of table rows with no database input adds
    * the `DATA_RAW_IN_MARKDOWN` reply line. Whether or not the output gate is on; gate and pre-1.3.7 rows are exempt.
    */
-  private checkDataCollection(tx: StoreTx, m: MissionDbRow, rowId: string, close: RowClose): void {
-    const row = this.rowDb(tx, m.id, rowId)
-    const startAt = rowDispatchedAt(tx, m.id, rowId) ?? row.time_started ?? 0
-    const v = rowDataCollection(tx, { id: m.id, projectDir: nativeProjectDir(m.project_dir) }, { id: rowId, kind: row.kind, resources: row.resources }, startAt, this.outputTargets(m, row), this.host.dataEvidence?.())
+  private checkDataCollection(tx: StoreTx, ctx: RowDoneContext, close: RowClose): void {
+    const { row } = ctx
+    const v = rowDataCollection(tx, ctx.mission, { id: row.row_id, kind: row.kind, resources: row.resources }, ctx.startAt, ctx.targets, ctx.data)
     if (!v.ok) throw v.error
     if (v.lines.length > 0) close.lines = [...(close.lines ?? []), ...v.lines]
   }
@@ -1368,11 +1543,25 @@ export class MissionStore {
    * newest check of each document is on the current revision with no DATA_VALUE_MISMATCH / DATA_REF_UNKNOWN:
    * `DATA_CHECK_NOT_CLEAN`. Whether or not the output gate is on; gate and pre-1.3.7 rows are exempt.
    */
-  private checkDataAnalysis(tx: StoreTx, m: MissionDbRow, rowId: string): void {
-    const row = this.rowDb(tx, m.id, rowId)
-    const startAt = rowDispatchedAt(tx, m.id, rowId) ?? row.time_started ?? 0
-    const v = rowDataAnalysis(tx, { id: m.id, projectDir: nativeProjectDir(m.project_dir) }, { id: rowId, kind: row.kind, resources: row.resources }, startAt, this.outputTargets(m, row), this.host.dataEvidence?.())
+  private checkDataAnalysis(tx: StoreTx, ctx: RowDoneContext): void {
+    const { row } = ctx
+    const v = rowDataAnalysis(tx, ctx.mission, { id: row.row_id, kind: row.kind, resources: row.resources }, ctx.startAt, ctx.targets, ctx.data)
     if (!v.ok) throw v.error
+  }
+
+  /**
+   * 1.3.8 H138-06 (data spec S-2): the done context of `closeChecks`, once: the row, its clock (latest move to running,
+   * OQ-9), its declared outputs and the per-done memo view of the host's data reader (`doneDataView`).
+   */
+  private doneContext(tx: StoreTx, m: MissionDbRow, rowId: string): RowDoneContext {
+    const row = this.rowDb(tx, m.id, rowId)
+    return {
+      row,
+      startAt: rowDispatchedAt(tx, m.id, rowId) ?? row.time_started ?? 0,
+      targets: this.outputTargets(m, row),
+      mission: { id: m.id, projectDir: nativeProjectDir(m.project_dir) },
+      data: doneDataView(this.host.dataEvidence?.()),
+    }
   }
 
   // ── fan-out children (1.3.7 row 100, A4 store half; row-children.ts row 52) ─────────────────────────────────
@@ -1384,6 +1573,7 @@ export class MissionStore {
    */
   applyChildren(tx: StoreTx, mission: string, rowId: string, patches: readonly RowChildPatch[], opts?: MissionWriteOptions): ChildChange[] {
     const actor = this.actorOf(opts)
+    this.leaseGuard(tx, mission, opts)
     const m = this.openMission(tx, mission)
     const changes = applyRowChildren(tx, mission, rowId, patches, actor, { evidence: (q, c) => this.childEvidence(q, m, c) })
     this.afterWrite(tx, mission, opts)
@@ -1584,7 +1774,12 @@ export class MissionStore {
     const row = this.rowDb(tx, m.id, rowId)
     const from = row.status
     const allowed = ROW_TRANSITIONS[from]
-    if (!allowed.includes(to)) throw err("STATUS_TRANSITION", `row ${rowId} ${from} -> ${to} is not allowed`, { row: rowId, from, to, allowed })
+    if (!allowed.includes(to)) {
+      // 1.3.8 row 59 (B7, spec MC 1.3): name the one status in between as `via`; no auto-step. The message stays
+      // byte-identical because next-call.ts parses it.
+      const via = from === to ? [] : allowed.filter((s) => ROW_TRANSITIONS[s].includes(to))
+      throw err("STATUS_TRANSITION", `row ${rowId} ${from} -> ${to} is not allowed`, { row: rowId, from, to, allowed, ...(via.length === 1 ? { via: via[0] } : {}) })
+    }
     // 1.3.7 row 92 (B2, spec B1 4.2): a row that went running in this job closes in a later call (every kind, reports too).
     if (to === "done" && this.startedInJob.txId === tx.id && this.startedInJob.rows.has(rowId)) {
       throw err("DONE_WITHOUT_START", `row ${rowId} started in this same call: delegate the work now and close the row with done in a later call, after its output exists`, { row: rowId })
@@ -1710,6 +1905,7 @@ export class MissionStore {
   /** studio_mission_record_decision: append-only (DECISION_ID_TAKEN, DECISION_IMMUTABLE). */
   recordDecision(tx: StoreTx, mission: string, decision: MissionDecision, opts?: MissionWriteOptions): { id: string } {
     const actor = this.actorOf(opts)
+    this.leaseGuard(tx, mission, opts)
     this.openMission(tx, mission)
     this.assertCallerDecision(tx, mission, decision)
     this.insertDecision(tx, mission, decision, actor, opts)
@@ -1766,6 +1962,7 @@ export class MissionStore {
   /** studio_mission_record_finding: upsert by id; a change of status or severity is an event. */
   recordFinding(tx: StoreTx, mission: string, finding: MissionFinding, opts?: MissionWriteOptions): { id: string; status: MissionFinding["status"] } {
     const actor = this.actorOf(opts)
+    this.leaseGuard(tx, mission, opts)
     this.openMission(tx, mission)
     this.upsertFinding(tx, mission, finding, actor)
     this.afterWrite(tx, mission, opts)
@@ -1806,8 +2003,11 @@ export class MissionStore {
 
   linkSession(tx: StoreTx, mission: string, link: SessionLink, opts?: MissionWriteOptions): void {
     const actor = this.actorOf(opts)
+    const lease = this.leaseGuard(tx, mission, opts)
     this.openMission(tx, mission)
-    this.upsertSession(tx, mission, link, actor)
+    // 1.3.8 row 92b: the linked session follows the lease link rule (a descendant cannot link a controller).
+    const l = leaseLink(lease, link)
+    if (l.link) this.upsertSession(tx, mission, l.link, actor)
     this.touch(tx, mission)
   }
 
@@ -1832,6 +2032,7 @@ export class MissionStore {
   linkReport(tx: StoreTx, link: { documentId: string; mission: string; kind: "row" | "delegation"; row?: string; docKey?: string }, opts?: MissionWriteOptions): void {
     const actor = this.actorOf(opts)
     if (!link?.mission) throw err("MISSION_REQUIRED", "a work report needs a mission", { documentId: link?.documentId })
+    this.leaseGuard(tx, link.mission, opts)
     const m = this.openMission(tx, link.mission)
     if (link.kind === "row") {
       if (!link.row) throw err("DOC_KEY_MISMATCH", "a row report needs a row", { mission: m.id, docKey: link.docKey })
@@ -1864,6 +2065,7 @@ export class MissionStore {
     const actor = this.actorOf(opts)
     const link = tx.get<{ mission_id: string; kind: string; row_id: string | null }>("SELECT mission_id, kind, row_id FROM mission_report WHERE document_id = ?", [rep.documentId])
     if (!link) throw err("REPORT_NOT_IN_MISSION", "document has no mission link", { documentId: rep.documentId })
+    this.leaseGuard(tx, link.mission_id, opts)
     const m = this.openMission(tx, link.mission_id)
     if (m.status === "draft") throw err("MISSION_NOT_APPROVED", "reports are accepted after approval", { mission: m.id })
     this.event(tx, { mission: m.id, verb: "report", actor, row: link.row_id ?? undefined, detail: { documentId: rep.documentId, revisionNo: rep.revisionNo, status: rep.status } })
@@ -1959,7 +2161,27 @@ export class MissionStore {
 
   /** 1.3.7 B8 (spec B2 2.2 rule 1): `supersedes` withdraws the named open requests in the same write; plain overlap is refused. */
   requestDecision(tx: StoreTx, mission: string, req: NewDecisionRequest, opts?: MissionWriteOptions): DecisionRequest {
+    // 1.3.8 row 92b (spec MC 2.7, rule 8): a refused proven root may open one handover request naming itself.
+    const handover = handoverOf(req?.context)
+    const lease = this.leaseGuard(tx, mission, opts, handover?.session !== undefined && handover.session === opts?.session?.ref ? handover.session : undefined)
+    if (handover) this.assertHandoverRequest(tx, mission, req, opts, lease, handover.session)
     return openRequest(this.syncKernel(), tx, mission, req, opts).request
+  }
+
+  /** Spec MC 2.7 shape of a handover request: the caller's own session, options handover-accept and decline, no rows, one open. */
+  private assertHandoverRequest(tx: StoreTx, mission: string, req: NewDecisionRequest, opts: MissionWriteOptions | undefined, lease: LeaseAccept, session: string | undefined): void {
+    const bad = (path: string, message: string): never => {
+      throw err("SCHEMA_INVALID", "the mission handover request is malformed", { at: "request", issues: [{ path, keyword: "c57", message }] })
+    }
+    if (session === undefined) bad("/context", "the line must be: mission_handover session=<your session id>")
+    if (opts?.callerProven !== undefined && session !== opts?.session?.ref) bad("/context", "a handover request names the calling session")
+    if (lease.effect === "holder" || lease.effect === "descendant") bad("/context", "the session that holds the mission does not ask for it")
+    const ids = Array.isArray(req.options) ? req.options.map((o) => o?.id).sort() : []
+    if (ids.length !== 2 || ids[0] !== HANDOVER_DECLINE_OPTION || ids[1] !== HANDOVER_ACCEPT_OPTION) bad("/options", `options are exactly ${HANDOVER_ACCEPT_OPTION} and ${HANDOVER_DECLINE_OPTION}`)
+    if ((req.blockingRows ?? []).length > 0) bad("/blockingRows", "a handover request blocks no row")
+    if (req.supersedes !== undefined) bad("/supersedes", "a handover request supersedes nothing")
+    const open = this.openHandoverRequest(tx, mission)
+    if (open) throw err("DECISION_REQUEST_OVERLAP", "a mission handover request is already open", { mission, request: req.id, overlap: [open] })
   }
 
   /**
@@ -1967,7 +2189,15 @@ export class MissionStore {
    * the attested side; `via: "chat"` is never stored from here (a chat answer is `answerDecisionFromChat`).
    */
   answerDecision(tx: StoreTx, mission: string, requestId: string, answer: DecisionAnswer, opts?: MissionWriteOptions): { request: DecisionRequest; decision: MissionDecision; released: string[] } {
-    return answerRequest(this.syncKernel(), tx, mission, requestId, answer, opts)
+    this.leaseGuard(tx, mission, opts)
+    // 1.3.8 row 92b (spec MC 2.7): a handover request is answered only by the person, attested; handover-accept hands over.
+    const req = this.getDecisionRequest(mission, requestId, tx)
+    const handover = req?.status === "open" ? handoverOf(req.context) : null
+    if (handover && (opts?.attested !== true || answer?.by !== "user")) throw handoverNotAttested(mission, requestId)
+    const from = handover ? (readMissionHolder(tx, mission)?.session ?? null) : null
+    const out = answerRequest(this.syncKernel(), tx, mission, requestId, answer, opts)
+    if (handover?.session && answer.option === HANDOVER_ACCEPT_OPTION) this.handOver(tx, mission, from, handover.session, this.actorOf(opts), { via: "card", request: requestId })
+    return out
   }
 
   /**
@@ -1976,11 +2206,16 @@ export class MissionStore {
    * meta (decision-tools.ts calls `verifyChatQuote` first, row 107), never from tool arguments.
    */
   answerDecisionFromChat(tx: StoreTx, mission: string, requestId: string, a: ChatAnswer, opts?: MissionWriteOptions): { request: DecisionRequest; decision: MissionDecision; released: string[] } {
+    this.leaseGuard(tx, mission, opts)
+    // 1.3.8 row 92b (spec MC 2.7): chat words never hand a mission over.
+    const req = this.getDecisionRequest(mission, requestId, tx)
+    if (req?.status === "open" && handoverOf(req.context)) throw handoverNotAttested(mission, requestId)
     return answerFromChat(this.syncKernel(), tx, mission, requestId, a, opts)
   }
 
   /** 1.3.7 B8 (spec B2 2.2 rule 2): an optional one-line reason (1-300 chars) goes into the event. `superseded_by` is set only by requestDecision. */
   withdrawDecision(tx: StoreTx, mission: string, requestId: string, opts?: MissionWriteOptions, reason?: string): DecisionRequest {
+    this.leaseGuard(tx, mission, opts)
     return withdrawRequest(this.syncKernel(), tx, mission, requestId, opts, reason === undefined ? undefined : { reason })
   }
 
@@ -1995,6 +2230,7 @@ export class MissionStore {
    */
   setProjectDir(tx: StoreTx, mission: string, dir: string, approvalRef: { request: string; tidyMission?: string }, opts?: MissionWriteOptions): { id: string; from: string; to: string; unchanged: boolean } {
     const actor = this.actorOf(opts)
+    this.leaseGuard(tx, mission, opts)
     const m = this.missionRow(tx, mission)
     const holder = approvalRef.tidyMission ?? mission
     const refuse = (reason: string): never => {
@@ -2039,6 +2275,7 @@ export class MissionStore {
   recordCheckpoint(tx: StoreTx, mission: string, rowId: string, cp: { n: number; m: number; label?: string }, opts?: MissionWriteOptions): RowCheckpoint {
     const actor = this.actorOf(opts)
     assertCheckpoint(cp?.n, cp?.m, cp?.label)
+    this.leaseGuard(tx, mission, opts)
     this.openMission(tx, mission)
     const row = this.rowDb(tx, mission, rowId)
     if (row.status === "done" || row.status === "dropped") throw err("ROW_CLOSED", `row ${rowId} is ${row.status}`, { mission, row: rowId, status: row.status })
@@ -2062,6 +2299,7 @@ export class MissionStore {
   postMessage(tx: StoreTx, mission: string, msg: NewMissionMessage, opts?: MissionWriteOptions): MissionMessage {
     this.actorOf(opts)
     assertMessage(msg)
+    this.leaseGuard(tx, mission, opts)
     this.openMission(tx, mission)
     if (msg.row !== undefined) this.rowDb(tx, mission, msg.row)
     const r = tx.run("INSERT INTO mission_message (mission_id, row_id, from_party, to_party, actor, kind, text, time_created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [

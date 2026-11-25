@@ -996,16 +996,16 @@
               "widthMm": 128,
               "heightMm": 76.2,
               "defects": [
-                "GEOM_EDGE_SHARED",
                 "LABEL_NUMBERED"
               ],
               "notices": [
                 "AUTO_FIT",
                 "CAPACITY_ADAPT",
+                "EDGE_LANES",
                 "LABEL_MOVED",
                 "P1-labels_verified"
               ],
-              "firstDefect": "LABEL_NUMBERED: label tepi 'data' tidak mendapat posisi bebas; diganti nomor 1 + catatan; saran: garis label tepi ini terlalu pendek untuk teks (2.8 mm bebas): pindahkan rinciannya ke tabel pendamping, atau pecah menjadi 2 diagram"
+              "firstDefect": "LABEL_NUMBERED: label tepi 'data' tidak mendapat posisi bebas; diganti nomor 1 + catatan; saran: persingkat label tepi menjadi paling banyak 1 karakter (ruang bebas di garisnya 3.5 mm), pindahkan rinciannya ke tabel pendamping, atau pecah menjadi 2 diagram"
             },
             "alsoPass": [],
             "scannedTo": 8
@@ -1568,6 +1568,660 @@
             },
             "alsoPass": [],
             "scannedTo": 9
+          }
+        ]
+      },
+      {
+        "key": "sld.rankedBranches",
+        "family": "sld",
+        "varies": "cabang di bawah rel yang diumpan satu sumber di atasnya",
+        "fixed": "1 sumber, 1 rel",
+        "start": 1,
+        "max": 12,
+        "cells": [
+          {
+            "width": "text",
+            "widthMm": 128,
+            "limit": 3,
+            "renderLimit": 3,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 128,
+              "heightMm": 76.2,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 4,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-37-sheet",
+              "message": "DATUM-37-sheet: SLD di bawah rel bus memuat 4 kolom cabang, maks 3 cabang per tingkat pada 128 mm (rentang rel 128.0 mm) (P8); batas: cabang per tingkat maks 3 cabang, terukur 4 cabang; saran: rel bus memuat 4 cabang, maks 3 cabang per tingkat pada 128 mm; muat 3 cabang per tingkat pada 128 mm, 4 pada 166 mm; pilih width \"full\" (width_mm 166), pecah rel, atau pecah menjadi 2 diagram",
+              "split": false
+            },
+            "alsoPass": [],
+            "scannedTo": 7
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 4,
+            "renderLimit": 4,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 76.2,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 5,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-37-sheet",
+              "message": "DATUM-37-sheet: SLD di bawah rel bus memuat 5 kolom cabang, maks 4 cabang per tingkat pada 166 mm (rentang rel 160.0 mm) (P8); batas: cabang per tingkat maks 4 cabang, terukur 5 cabang; saran: rel bus memuat 5 cabang, maks 4 cabang per tingkat pada 166 mm; muat 3 cabang per tingkat pada 128 mm, 4 pada 166 mm; width \"full\" sudah dipakai: pecah rel atau pecah menjadi 2 diagram; kerangka pecahan tidak ditawarkan: pada potongan terbaik (sumbu urutan simpul) bagian 1 (7 simpul) tetap ditolak DATUM-43: konektor daya bus->offpage-S1 naik atau mendatar; SLD dari atas ke bawah: sumber di atas, beban di",
+              "split": false
+            },
+            "alsoPass": [],
+            "scannedTo": 8
+          }
+        ]
+      },
+      {
+        "key": "sequence.fragments",
+        "family": "sequence",
+        "varies": "fragmen, masing-masing membungkus satu pesan",
+        "fixed": "3 garis hidup, 6 pesan",
+        "start": 1,
+        "max": 6,
+        "cells": [
+          {
+            "width": "text",
+            "widthMm": 128,
+            "limit": 6,
+            "renderLimit": 6,
+            "capped": true,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 128,
+              "heightMm": 242.887,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": null,
+            "above": null,
+            "alsoPass": [],
+            "scannedTo": 6
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 6,
+            "renderLimit": 6,
+            "capped": true,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 242.887,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": null,
+            "above": null,
+            "alsoPass": [],
+            "scannedTo": 6
+          }
+        ]
+      },
+      {
+        "key": "gatetree.gates",
+        "family": "gatetree",
+        "varies": "gerbang AND di bawah satu akar OR, masing-masing 2 daun",
+        "fixed": "1 akar OR",
+        "start": 2,
+        "max": 8,
+        "cells": [
+          {
+            "width": "text",
+            "widthMm": 128,
+            "limit": 3,
+            "renderLimit": 3,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 128,
+              "heightMm": 119.062,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 4,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-37-sheet",
+              "message": "DATUM-37-sheet: pohon gatetree butuh 4 kolom (daun ditumpuk), maks 3 kolom pada 128 mm (P8); pakai width full, atau pindahkan subpohon ke gambar kedua dengan konektor offpage; batas: lebar gambar tidak terukur; saran: maks 3 kolom pohon pada 128 mm; pakai width \"full\" (maks 4 kolom), atau pindahkan subpohon ke gambar kedua dengan konektor offpage; kerangka pecahan tidak ditawarkan: pada potongan terbaik (sumbu urutan simpul) bagian 1 (9 simpul) tetap ditolak DATUM-37-sheet: pohon gatetree butuh 4 kolom (daun ditumpuk), maks 3 kolom pada 128 mm (P8); pakai width full, atau pindahkan subpohon ke",
+              "split": false
+            },
+            "alsoPass": [],
+            "scannedTo": 7
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 4,
+            "renderLimit": 4,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 119.062,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 5,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-37-sheet",
+              "message": "DATUM-37-sheet: pohon gatetree butuh 5 kolom (daun ditumpuk), maks 4 kolom pada 166 mm (P8); pakai width full, atau pindahkan subpohon ke gambar kedua dengan konektor offpage; batas: lebar gambar tidak terukur; saran: maks 4 kolom pohon pada 166 mm; pindahkan subpohon ke gambar kedua dengan konektor offpage; kerangka pecahan tidak ditawarkan: pada potongan terbaik (sumbu urutan simpul) bagian 1 (12 simpul) tetap ditolak DATUM-37-sheet: pohon gatetree butuh 5 kolom (daun ditumpuk), maks 4 kolom pada 166 mm (P8); pakai width full, atau pindahkan subpohon ke gambar kedua dengan konektor offpage; ",
+              "split": false
+            },
+            "alsoPass": [],
+            "scannedTo": 8
+          }
+        ]
+      },
+      {
+        "key": "gatetree.leaves",
+        "family": "gatetree",
+        "varies": "daun langsung di bawah satu akar OR (sisir)",
+        "fixed": "1 akar OR",
+        "start": 2,
+        "max": 16,
+        "cells": [
+          {
+            "width": "text",
+            "widthMm": 128,
+            "limit": 10,
+            "renderLimit": 10,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 128,
+              "heightMm": 238.125,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 11,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-33",
+              "message": "DATUM-33: tinggi gambar 257.17 mm melewati blok teks 247.0 mm (kaki aparatus 0.00 mm) (P8); batas: tinggi gambar maks 247 mm, terukur 257.2 mm, kaki aparatus (KUNCI/SUMBER) 0 mm; saran: kurangi simpul/pesan per gambar atau pecah menjadi 2 diagram (12 simpul, 11 konektor dalam gambar ini); kerangka pecahan tidak ditawarkan: pada potongan terbaik (sumbu urutan simpul) bagian 1 (12 simpul) tetap ditolak DATUM-33: tinggi gambar maks 247 mm, terukur 261.94 mm; bagian 2 (12 simpul) tetap ditolak DATUM-47: 6 akar (offpage-S1, offpage-S2, offpage-S3, offpage-S4, offpage-S5, offpage-S6); pohon tepat sa",
+              "split": false
+            },
+            "alsoPass": [],
+            "scannedTo": 14
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 10,
+            "renderLimit": 10,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 238.125,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 11,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-33",
+              "message": "DATUM-33: tinggi gambar 257.17 mm melewati blok teks 247.0 mm (kaki aparatus 0.00 mm) (P8); batas: tinggi gambar maks 247 mm, terukur 257.2 mm, kaki aparatus (KUNCI/SUMBER) 0 mm; saran: kurangi simpul/pesan per gambar atau pecah menjadi 2 diagram (12 simpul, 11 konektor dalam gambar ini); kerangka pecahan tidak ditawarkan: pada potongan terbaik (sumbu urutan simpul) bagian 1 (12 simpul) tetap ditolak DATUM-33: tinggi gambar maks 247 mm, terukur 261.94 mm; bagian 2 (12 simpul) tetap ditolak DATUM-47: 6 akar (offpage-S1, offpage-S2, offpage-S3, offpage-S4, offpage-S5, offpage-S6); pohon tepat sa",
+              "split": false
+            },
+            "alsoPass": [],
+            "scannedTo": 14
+          }
+        ]
+      },
+      {
+        "key": "rack.elevation1U",
+        "family": "rack",
+        "varies": "perangkat 1U berlabel penunjuk",
+        "fixed": "rak 42U, elevasi, tanpa konektor",
+        "start": 1,
+        "max": 24,
+        "cells": [
+          {
+            "width": "text",
+            "widthMm": 128,
+            "limit": 0,
+            "renderLimit": 0,
+            "capped": false,
+            "atLimit": null,
+            "aboveSize": 1,
+            "above": {
+              "result": "defect",
+              "widthMm": 128,
+              "heightMm": 142.875,
+              "defects": [
+                "DATUM-49"
+              ],
+              "notices": [
+                "P1-labels_verified"
+              ],
+              "firstDefect": "DATUM-49: DATUM-49: U1-U41 kosong tanpa simpul Panel penutup"
+            },
+            "alsoPass": [],
+            "scannedTo": 4
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 0,
+            "renderLimit": 0,
+            "capped": false,
+            "atLimit": null,
+            "aboveSize": 1,
+            "above": {
+              "result": "defect",
+              "widthMm": 166,
+              "heightMm": 142.875,
+              "defects": [
+                "DATUM-49"
+              ],
+              "notices": [
+                "P1-labels_verified"
+              ],
+              "firstDefect": "DATUM-49: DATUM-49: U1-U41 kosong tanpa simpul Panel penutup"
+            },
+            "alsoPass": [],
+            "scannedTo": 4
+          }
+        ]
+      },
+      {
+        "key": "rack.elevationUnits",
+        "family": "rack",
+        "varies": "U rak (elevasi)",
+        "fixed": "4 perangkat 2U",
+        "start": 8,
+        "max": 60,
+        "cells": [
+          {
+            "width": "text",
+            "widthMm": 128,
+            "limit": 8,
+            "renderLimit": 8,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 128,
+              "heightMm": 47.625,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 9,
+            "above": {
+              "result": "defect",
+              "widthMm": 128,
+              "heightMm": 47.625,
+              "defects": [
+                "DATUM-49"
+              ],
+              "notices": [
+                "P1-labels_verified"
+              ],
+              "firstDefect": "DATUM-49: DATUM-49: U9-U9 kosong tanpa simpul Panel penutup"
+            },
+            "alsoPass": [],
+            "scannedTo": 12
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 8,
+            "renderLimit": 8,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 47.625,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 9,
+            "above": {
+              "result": "defect",
+              "widthMm": 166,
+              "heightMm": 47.625,
+              "defects": [
+                "DATUM-49"
+              ],
+              "notices": [
+                "P1-labels_verified"
+              ],
+              "firstDefect": "DATUM-49: DATUM-49: U9-U9 kosong tanpa simpul Panel penutup"
+            },
+            "alsoPass": [],
+            "scannedTo": 12
+          }
+        ]
+      },
+      {
+        "key": "relmatrix.square",
+        "family": "relmatrix",
+        "varies": "baris = kolom (DSM)",
+        "fixed": "satu sel per baris di atas diagonal",
+        "start": 2,
+        "max": 24,
+        "cells": [
+          {
+            "width": "text",
+            "widthMm": 128,
+            "limit": 24,
+            "renderLimit": 24,
+            "capped": true,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 128,
+              "heightMm": 128.587,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": null,
+            "above": null,
+            "alsoPass": [],
+            "scannedTo": 24
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 24,
+            "renderLimit": 24,
+            "capped": true,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 157.162,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": null,
+            "above": null,
+            "alsoPass": [],
+            "scannedTo": 24
+          }
+        ]
+      },
+      {
+        "key": "relmatrix.cols",
+        "family": "relmatrix",
+        "varies": "kolom (matriks persegi panjang)",
+        "fixed": "12 baris",
+        "start": 1,
+        "max": 12,
+        "cells": [
+          {
+            "width": "text",
+            "widthMm": 128,
+            "limit": 12,
+            "renderLimit": 12,
+            "capped": true,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 128,
+              "heightMm": 100.012,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": null,
+            "above": null,
+            "alsoPass": [],
+            "scannedTo": 12
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 12,
+            "renderLimit": 12,
+            "capped": true,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 100.012,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": null,
+            "above": null,
+            "alsoPass": [],
+            "scannedTo": 12
+          }
+        ]
+      },
+      {
+        "key": "timeline.lanes",
+        "family": "timeline",
+        "varies": "garis tema",
+        "fixed": "1 peristiwa per garis",
+        "start": 1,
+        "max": 24,
+        "cells": [
+          {
+            "width": "text",
+            "widthMm": 128,
+            "limit": 22,
+            "renderLimit": 22,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 128,
+              "heightMm": 238.125,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 23,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-33",
+              "message": "DATUM-33: tinggi gambar 247.65 mm melewati blok teks 247.0 mm (kaki aparatus 0.00 mm) (P8); batas: tinggi gambar maks 247 mm, terukur 247.7 mm, kaki aparatus (KUNCI/SUMBER) 0 mm; saran: kurangi simpul/pesan per gambar atau pecah menjadi 2 diagram (23 simpul, 0 konektor dalam gambar ini)",
+              "split": true
+            },
+            "alsoPass": [],
+            "scannedTo": 24
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 22,
+            "renderLimit": 22,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 238.125,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 23,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-33",
+              "message": "DATUM-33: tinggi gambar 247.65 mm melewati blok teks 247.0 mm (kaki aparatus 0.00 mm) (P8); batas: tinggi gambar maks 247 mm, terukur 247.7 mm, kaki aparatus (KUNCI/SUMBER) 0 mm; saran: kurangi simpul/pesan per gambar atau pecah menjadi 2 diagram (23 simpul, 0 konektor dalam gambar ini)",
+              "split": true
+            },
+            "alsoPass": [],
+            "scannedTo": 24
+          }
+        ]
+      },
+      {
+        "key": "timeline.perLane",
+        "family": "timeline",
+        "varies": "peristiwa dalam satu garis",
+        "fixed": "1 garis tema",
+        "start": 1,
+        "max": 24,
+        "cells": [
+          {
+            "width": "text",
+            "widthMm": 128,
+            "limit": 17,
+            "renderLimit": 17,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 128,
+              "heightMm": 47.625,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 18,
+            "above": {
+              "result": "refused",
+              "code": "FIGURE_OVER_CAPACITY",
+              "checkId": "DATUM-37-lebar",
+              "message": "DATUM-37-lebar: garis tema 'Garis 1' butuh lebih dari 3 tingkat label (simpul e0n17); batas: tingkat label maks 3 tingkat, terukur 4 tingkat; saran: persingkat label peristiwa, sebar ke garis tema lain, atau pecah per fase (lebar 128 mm)",
+              "split": true
+            },
+            "alsoPass": [],
+            "scannedTo": 21
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 24,
+            "renderLimit": 24,
+            "capped": true,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 47.625,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": null,
+            "above": null,
+            "alsoPass": [],
+            "scannedTo": 24
+          }
+        ]
+      },
+      {
+        "key": "scaleplan.footprints",
+        "family": "scaleplan",
+        "varies": "tapak berdampingan",
+        "fixed": "denah 1:100, tapak 0,6 x 1,2 m",
+        "start": 1,
+        "max": 24,
+        "cells": [
+          {
+            "width": "text",
+            "widthMm": 128,
+            "limit": 13,
+            "renderLimit": 13,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 128,
+              "heightMm": 66.675,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 14,
+            "above": {
+              "result": "defect",
+              "widthMm": 128,
+              "heightMm": 66.675,
+              "defects": [
+                "SCALE_RATIO_DROPPED"
+              ],
+              "notices": [
+                "P1-labels_verified"
+              ],
+              "firstDefect": "SCALE_RATIO_DROPPED: gambar diperkecil 94 %: skala angka tidak dicetak; batang skala tetap benar. Penyebut ISO 5455 yang muat tanpa diperkecil: 1:200"
+            },
+            "alsoPass": [],
+            "scannedTo": 17
+          },
+          {
+            "width": "full",
+            "widthMm": 166,
+            "limit": 17,
+            "renderLimit": 17,
+            "capped": false,
+            "atLimit": {
+              "result": "pass",
+              "widthMm": 166,
+              "heightMm": 66.675,
+              "defects": [],
+              "notices": [
+                "P1-labels_verified"
+              ]
+            },
+            "aboveSize": 18,
+            "above": {
+              "result": "defect",
+              "widthMm": 166,
+              "heightMm": 66.675,
+              "defects": [
+                "SCALE_RATIO_DROPPED"
+              ],
+              "notices": [
+                "P1-labels_verified"
+              ],
+              "firstDefect": "SCALE_RATIO_DROPPED: gambar diperkecil 96 %: skala angka tidak dicetak; batang skala tetap benar. Penyebut ISO 5455 yang muat tanpa diperkecil: 1:200"
+            },
+            "alsoPass": [],
+            "scannedTo": 21
           }
         ]
       }

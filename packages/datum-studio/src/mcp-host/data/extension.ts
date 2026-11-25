@@ -17,6 +17,9 @@
  *   glossary block and `carriedFrom` are source text and appear only inside the untrusted fence (R-G6), as do the
  *   refusal details `samples`, `column` and `sheetNames`.
  *
+ * 1.3.8 row 79b (H138-09): an eighth tool, `studio_data_backfill`, listed after the seven; its `status` action needs no
+ * mission and no database, so it runs without the preamble (backfill-tool.ts).
+ *
  * Every call is checked against its full closed schema first (`SCHEMA_INVALID` with JSON pointers); tools/list carries
  * the lean listing of tool-schemas.ts. R-G11: one log line per call with tool, ids, codes, counts and time only; never
  * arguments, cell values, SQL or source text.
@@ -29,7 +32,7 @@ import { StoreError } from "../../store/errors.ts"
 import { describeAjvError } from "../../store/mission/validate.ts"
 import type { MissionStore } from "../../store/mission/mission-store.ts"
 import { DataToolError, isDataToolError } from "../../data-store/codes.ts"
-import { DATA_TOOL_NAMES, DATA_TOOLSET, type DataToolName } from "../../data-store/constants.ts"
+import { DATA_TOOLSET } from "../../data-store/constants.ts"
 import type { DataLogger, DataStoreHost } from "../../data-store/data-host.ts"
 import { importData } from "../../data-store/import-core.ts"
 import { applyProjectMigration, revertProjectMigration, type MigrateResult } from "../../data-store/migrate.ts"
@@ -58,7 +61,8 @@ import { makeDataOpen, type DataOpenReply } from "./open.ts"
 import { dataCallPreamble, missionLookupFromStore, type DataCallGate, type DataMissionLookup } from "./preamble.ts"
 import { queryData } from "./query.ts"
 import { dataQueryResult } from "./query-tool.ts"
-import { DATA_TOOL_LISTING, listedSchema } from "./tool-schemas.ts"
+import { BACKFILL_TOOL, DATA_TOOL_LISTING, LISTED_DATA_TOOLS, listedSchema, type ListedDataTool } from "./tool-schemas.ts"
+import { backfillAnswer, backfillAnswerResult, backfillCandidatesLine, backfillRecord, backfillRecordResult, backfillStatus, type BackfillAnswerInput, type BackfillRecordInput, type BackfillRecordReader } from "./backfill-tool.ts"
 
 /** Log source of the extension (the cores log under their own function names, prefixed the same way). */
 const DATA_LOG_SOURCE = "datum-studio-host.data"
@@ -80,6 +84,8 @@ interface DataExtensionOptions {
   release: string
   /** Test seam: clock. */
   now?: () => Date
+  /** 1.3.8 row 80 binds the `docs/00_register/backfill.json` reader here (default: no project has an answer yet). */
+  backfillRecord?: BackfillRecordReader
 }
 
 /** The `DataLogger` of the cores on the host log: ids, codes and counts as given; an unexpected error keeps its stack. */
@@ -96,14 +102,14 @@ export function dataLoggerOf(log: MissionLog): DataLogger {
 
 // strictRequired off: the migrate `oneOf` / upsert `not` name top-level properties in `required` alone (by design).
 const ajv = new Ajv({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true })
-const VALIDATORS = new Map<DataToolName, ValidateFunction>(DATA_TOOL_NAMES.map((n) => [n, ajv.compile(DATA_TOOL_LISTING[n].inputSchema)]))
+const VALIDATORS = new Map<ListedDataTool, ValidateFunction>(LISTED_DATA_TOOLS.map((n) => [n, ajv.compile(DATA_TOOL_LISTING[n].inputSchema)]))
 
 function issues(errors: ErrorObject[] | null | undefined) {
   return (errors ?? []).slice(0, 50).map((e) => ({ pointer: e.instancePath || "/", keyword: e.keyword, message: describeAjvError(e) }))
 }
 
 /** The full closed schema of `tool`: `SCHEMA_INVALID` (a store code, the mission envelope's refusal) with pointers. */
-function assertDataInput(tool: DataToolName, input: unknown): void {
+function assertDataInput(tool: ListedDataTool, input: unknown): void {
   const v = VALIDATORS.get(tool)!
   if (!v(input)) throw new StoreError("SCHEMA_INVALID", "arguments do not match the tool input schema", { def: `${tool} input`, issues: issues(v.errors) })
 }
@@ -138,6 +144,8 @@ function openResult(tool: string, out: DataOpenReply): CallToolResult {
     `path: ${out.path}; schemaVersion: ${out.schemaVersion}; created: ${out.created}`,
     `counts: ${JSON.stringify(out.counts)}`,
     `glossary: ${out.glossaryPath}`,
+    // 1.3.8 row 79b (MIG 4.5): counts only; a reply line, never a refusal.
+    ...(out.backfillCandidates ? [backfillCandidatesLine(out.backfillCandidates)] : []),
   ].map(line)
   // glossaryBlock and carriedFrom are already neutralised and named in untrustedFields by openProjectData (R-G6).
   const fenced = { ...(out.glossaryBlock ? { glossaryBlock: out.glossaryBlock } : {}), ...(out.carriedFrom ? { carriedFrom: out.carriedFrom } : {}) }
@@ -190,7 +198,7 @@ function codeOf(e: unknown): string {
 }
 
 /** Counts of a success, for the call log line (R-G11). */
-function countsOf(tool: DataToolName, sc: Record<string, unknown>): Record<string, unknown> {
+function countsOf(tool: ListedDataTool, sc: Record<string, unknown>): Record<string, unknown> {
   const pick = (...k: string[]) => Object.fromEntries(k.filter((x) => typeof sc[x] === "number" || typeof sc[x] === "boolean").map((x) => [x, sc[x]]))
   switch (tool) {
     case "studio_data_open":
@@ -207,6 +215,10 @@ function countsOf(tool: DataToolName, sc: Record<string, unknown>): Record<strin
       return { ...pick("rowCount", "truncated"), queryId: sc.queryId ?? null, runId: sc.runId ?? null }
     case "studio_data_check":
       return { verdict: sc.verdict, runId: sc.runId ?? null }
+    case "studio_data_backfill": {
+      const scan = (sc.scan ?? {}) as Record<string, unknown>
+      return { state: sc.state, record: sc.record, files: scan.files ?? null, truncated: scan.truncated ?? null }
+    }
   }
 }
 
@@ -223,7 +235,7 @@ export function dataHostExtension(store: DataExtensionStore, opts: DataExtension
     dataCallPreamble(lookup, input, { write, fileRoot: session.fileRoot })
 
   type Run = (input: never, session: HostToolSession, cid: string, args: Record<string, unknown>) => Promise<CallToolResult>
-  const run: Record<DataToolName, Run> = {
+  const run: Record<ListedDataTool, Run> = {
     studio_data_open: async (input: DataOpenInput, session, cid) =>
       openResult("studio_data_open", (await open(input, { tool: "studio_data_open", session, log: opts.log, correlationId: cid })) as DataOpenReply),
 
@@ -279,9 +291,30 @@ export function dataHostExtension(store: DataExtensionStore, opts: DataExtension
       const g = gate(input, input.row !== undefined, session)
       return dataCheckResult(await checkData(input, { host: opts.host, paths: g.paths, query: opts.query, documents: store, log: dlog, now }))
     },
+
+    // 1.3.8 row 79b (MIG 6.2): no mission and no database for status, so no preamble; the folder is the session's
+    // file root. Row 80: answer writes only the record (approves nothing). Row 81: record needs a running row (preamble).
+    studio_data_backfill: async (input: { action: "status" | "answer" | "record" }, session) => {
+      if (input.action === "answer") return backfillAnswerResult(backfillAnswer(input as BackfillAnswerInput, session, { missions: lookup, log: dlog, now: () => now().getTime() }))
+      if (input.action === "record") return backfillRecordResult(backfillRecord(input as BackfillRecordInput, session, { missions: lookup, log: dlog, now: () => now().getTime() }))
+      if (input.action !== "status") {
+        throw new StoreError("SCHEMA_INVALID", `action ${input.action} is not available in this build; use action status`, { field: "action", reason: "not-built" })
+      }
+      const out = await backfillStatus(session, { missions: lookup, log: dlog, now: () => now().getTime(), ...(opts.backfillRecord ? { record: opts.backfillRecord } : {}) })
+      const head = [
+        `${BACKFILL_TOOL}: ${out.sentence}`,
+        `state: ${out.state}; record: ${out.record}; database: ${out.database}${out.mission ? `; mission: ${out.mission.id} (${out.mission.status})` : ""}`,
+        `scan: ${JSON.stringify(out.scan)}`,
+        `moves: ${JSON.stringify(out.moves)}`,
+      ].map(line)
+      // Candidate paths and older figures are project text: inside the untrusted fence only (MIG 12.3, R-G6).
+      const fenced = { ...(out.candidates.length > 0 ? { candidates: out.candidates } : {}), ...(out.olderFigures.length > 0 ? { olderFigures: out.olderFigures } : {}) }
+      const body = Object.keys(fenced).length > 0 ? `\n${untrustedBlock(JSON.stringify(fenced), { sumber: "data-proyek" })}` : ""
+      return { content: [{ type: "text", text: `${head.join("\n")}${body}` }], structuredContent: { ok: true, tool: BACKFILL_TOOL, ...(out as unknown as Record<string, unknown>) } }
+    },
   }
 
-  return DATA_TOOL_NAMES.map((tool): HostToolExtension => {
+  return LISTED_DATA_TOOLS.map((tool): HostToolExtension => {
     const listing = DATA_TOOL_LISTING[tool]
     return {
       name: tool,

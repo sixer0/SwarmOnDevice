@@ -291,7 +291,7 @@ describe("approve, dependencies and status transitions", () => {
 
   test("invalid transitions are STATUS_TRANSITION {from, to, allowed}; paused mission: no row may go running", async () => {
     const d1 = await refused("row pending -> done", tx((t) => M.updateRows(t, FR, [{ id: "4", status: "done" }])), "STATUS_TRANSITION")
-    expect(d1).toEqual({ row: "4", from: "pending", to: "done", allowed: ["running", "blocked", "dropped"] })
+    expect(d1).toEqual({ row: "4", from: "pending", to: "done", allowed: ["running", "blocked", "dropped"], via: "running" }) // 1.3.8 row 59: one status between
     const d2 = await refused("mission running -> draft", tx((t) => M.setStatus(t, FR, "draft")), "STATUS_TRANSITION")
     expect(d2).toEqual({ from: "running", to: "draft", allowed: ["paused", "done", "cancelled"] })
     const draftOnly = await refused("mission draft -> running", tx((t) => M.setStatus(t, "2026-11-07_empty", "running")), "STATUS_TRANSITION")

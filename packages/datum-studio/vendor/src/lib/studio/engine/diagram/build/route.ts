@@ -13,7 +13,7 @@ import type { DiagramEdge, RoutedEdge, StudioDiagramV1 } from "../../../contract
 import { LATTICE_Y, polylineD, snap, type Sheet, type SheetNode } from "../core";
 import { keepLinkRepeats } from "../core/svg"; // Swarm 1.2.9 row 26 (AC-A02, C12)
 import { diagramFitNote, diagramFitQuiet, diagramFitRoute } from "../fit/state";
-import { nudgeRoutes, offRules, routeRulesOf } from "./lanesroute";
+import { nudgeRoutes, offRules, routeRulesOf, separateSharedRuns } from "./lanesroute";
 import { activeElkRoutes } from "../elk/routes";
 import { edgeConflicts, ENTRY_COLLISION_MM, sharedRuns } from "../fit/lint";
 import { flowDirectionOf, flowRanks } from "../layout-a/flow";
@@ -123,6 +123,9 @@ export function routePlaced(s: StudioDiagramV1, sheet: Sheet): RoutedEdge[] {
   return out;
 }
 
+/** Swarm 1.3.8 row 74: true while `routePlacedEdges` routes the discarded first pass and the facing-side trials. */
+let sharedPassOff = false;
+
 function routePlacedEdges(s: StudioDiagramV1, sheet: Sheet): RoutedEdge[] {
   clearFirstRender(); // Swarm 1.2.8 row 35 (H-NB2): a new first-render routing starts with no recorded self-correction
   const elk = activeElkRoutes(s, sheet);
@@ -136,8 +139,17 @@ function routePlacedEdges(s: StudioDiagramV1, sheet: Sheet): RoutedEdge[] {
   // fit notes (EDGE_LANES with counts of routes never drawn) must not reach the report. Both run quiet; the routes drawn
   // run last and record theirs. The routing is deterministic, so re-running the first one when no pair is kept gives
   // the same bytes with its notes recorded.
-  const first = diagramFitQuiet(() => routeCleanEnds(s, sheet, new Map()));
-  const facing = tierFacingSides(s, sheet, first);
+  // Swarm 1.3.8 row 74 (H138-05): the first routing and the 42d / FX-4 trials are scored without the shared-run pass,
+  // so the facing-side decisions (and the bytes of figures they made clean, 12.3) stay as in 1.3.7; the routes drawn
+  // (below) run the pass.
+  let facing: Map<number, SidePair> | undefined;
+  sharedPassOff = true;
+  try {
+    const first = diagramFitQuiet(() => routeCleanEnds(s, sheet, new Map()));
+    facing = tierFacingSides(s, sheet, first);
+  } finally {
+    sharedPassOff = false;
+  }
   // the final pass runs last, so the first-render record and the fit notes are those of the routes drawn
   clearFirstRender();
   return routeCleanEnds(s, sheet, facing ?? new Map());
@@ -517,7 +529,7 @@ function routeWithSides(s: StudioDiagramV1, sheet: Sheet, over: ReadonlyMap<numb
   const out: RoutedEdge[] = [];
   // A flow without `direction` (legacy serial layout) is frozen at its 1.2.5 bytes (01e A15).
   const legacyFlow = s.family === "flow" && !dir;
-  const finish = (rawPts: readonly Pt[][]): { routes: Pt[][]; moved: number } => {
+  const finish = (rawPts: readonly Pt[][]): { routes: Pt[][]; moved: number; shared: number } => {
     let routes = edges.map((e, i) => {
       const pts = rawPts[i];
       if (edgeRouteOf(e) || viaOf(e)) return [...pts]; // rows 56/56b: no detour (styled or via); a crossed node is reported by the lint
@@ -555,10 +567,17 @@ function routeWithSides(s: StudioDiagramV1, sheet: Sheet, over: ReadonlyMap<numb
     }
     // Swarm 1.2.8 row 56d (C134 G3-07): inner runs lying on a lane / phase / pool rule move off it (swimlanes only);
     // styled, glued and via routes keep their geometry.
-    routes = offRules(routes, routeRulesOf(sheet), edges.map((e) => [e.from, e.to] as const), nodes, sheet.widthMm, edges.map((e) => !!edgeRouteOf(e) || glued(e) || !!viaOf(e)));
-    return { routes, moved };
+    const keep = edges.map((e) => !!edgeRouteOf(e) || glued(e) || !!viaOf(e));
+    routes = offRules(routes, routeRulesOf(sheet), edges.map((e) => [e.from, e.to] as const), nodes, sheet.widthMm, keep);
+    // Swarm 1.3.8 row 74 (H138-05): two connectors drawn as one line (GEOM_EDGE_SHARED) get separate lanes, on every
+    // render (first render and fit pass), after offRules so no later pass puts a run back on the shared line. A figure
+    // without such a pair is returned as it is (bytes unchanged). A legacy flow (no `direction`) is frozen at its 1.2.5
+    // bytes (01e A15) and skips the pass (1.3.8 C37, F3).
+    const sr = sharedPassOff || legacyFlow ? { paths: routes, moved: 0 } : separateSharedRuns(routes, edges.map((e) => [e.from, e.to] as const), nodes, sheet.widthMm, keep, edges.map((e) => edgeRouteOf(e) === "curved"));
+    routes = sr.paths;
+    return { routes, moved: moved + sr.moved, shared: sr.moved };
   };
-  let { routes, moved } = finish(raw);
+  let { routes, moved, shared } = finish(raw);
   // Row 56d (C134 G3-06, C137): a straightened drop that crosses another finished route where its jogged route did not
   // is undone (prefer no new crossing; f6_fan_in spec 5), edge by edge in edge order.
   for (const [i, alt] of alignedAlt) {
@@ -566,7 +585,7 @@ function routeWithSides(s: StudioDiagramV1, sheet: Sheet, over: ReadonlyMap<numb
     const trial = finish(trialRaw);
     if (edgeConflicts(trial.routes).cross < edgeConflicts(routes).cross) {
       raw[i] = alt;
-      ({ routes, moved } = trial);
+      ({ routes, moved, shared } = trial);
     }
   }
   // 1.2.6 row 64 (T-08, 01e §8): fan groups whose members conflict get sorted slots, distinct exits and
@@ -583,7 +602,7 @@ function routeWithSides(s: StudioDiagramV1, sheet: Sheet, over: ReadonlyMap<numb
     if (before === 0) continue;
     const alt = fanRaw(sheet, edges, sides, grouped, gk, g.node, g.side, g.out, members, raw, stub);
     if (!alt) continue; // no room for the turn levels: the group keeps its routes (§8.5)
-    let trial: { routes: Pt[][]; moved: number };
+    let trial: { routes: Pt[][]; moved: number; shared: number };
     try {
       trial = finish(alt);
     } catch {
@@ -600,13 +619,20 @@ function routeWithSides(s: StudioDiagramV1, sheet: Sheet, over: ReadonlyMap<numb
     }
     routes = trial.routes;
     moved = trial.moved;
+    shared = trial.shared;
     fanKept += members.length;
   }
+  // Row 74: in the lane fit `moved` counts the nudge and the shared-run pass (C24: no note outside it, 18.1 at 166 mm got
+  // one for a routing pass that was not drawn).
   if (laneFix && moved) diagramFitNote("EDGE_LANES", `${moved} segmen konektor berimpit dipindah ke jalur sendiri`, "kurangi konektor yang berbagi kanal bila jalur terlalu rapat");
   const fanNote = { checkId: "EDGE_LANES", detail: `${fanKept} konektor kipas diberi titik keluar dan tingkat belok sendiri`, suggest: "kurangi cabang dari satu sisi simpul bila kipas terlalu rapat" };
   if (fanKept) diagramFitNote(fanNote.checkId, fanNote.detail, fanNote.suggest);
   // Swarm 1.2.8 row 35 (H-NB2, AC-HNB2): the fan split also runs on the first render, where diagramFitNote records
   // nothing; this pass's record (the last pass is the one drawn) goes to autoFitDiagram. No-op inside the fit.
+  // Swarm 1.3.8 row 74 (H138-05, C24): no first-render note for the shared-run pass. autoFitDiagram reports the
+  // first-render record on every path, also when the fit re-renders and draws other routes, so a note here showed on
+  // figures whose drawn routes never moved (04.3, 12.3, 18.1 at 166 mm). The fit pass counts the pieces it moves in the
+  // EDGE_LANES note above; the drawn SVG and the lint (GEOM_EDGE_SHARED gone or kept) show the first render's result.
   noteFirstRender(s, fanKept ? [fanNote] : []);
   edges.forEach((e, i) => {
     // Swarm 1.2.8 row 53 (VIS-1b): an end on the bottom side of a document / offpage lands on the wave / point.

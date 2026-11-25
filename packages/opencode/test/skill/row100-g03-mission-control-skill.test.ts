@@ -176,7 +176,8 @@ describe("row 100 G-03 shape test: every quoted call runs against the store", ()
     await store.open(path.join(RUN, "store"), { release: "1.2.6", log: () => {}, agentClock: () => ++tick })
     opened = store
     const tools = missionTools(store, { log: () => {}, exporter: missionDocsExporter }) as S[]
-    const session = { sessionId: "mcp-row100", agentId: "swarm", fileRoot: PROJECT, autonomousMode: true }
+    // 1.3.8 row 90 (R-16): the autonomous mark is honoured only on a proven call (callerProven).
+    const session = { sessionId: "mcp-row100", agentId: "swarm", fileRoot: PROJECT, autonomousMode: true, callerProven: true }
     // 1.2.9 row 50d (C46, C72): the person's answer comes from an attested session (Mission Control key on the
     // request, as the host marks it); the agent's calls keep the unattested session.
     const person = { ...session, attested: true as const }

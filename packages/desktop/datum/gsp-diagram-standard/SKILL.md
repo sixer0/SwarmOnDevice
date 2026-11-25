@@ -1,8 +1,8 @@
 ---
 name: gsp-diagram-standard
-description: "Standar gambar GSP (GSP Diagram Manual, Multi-Domain, Rev B) untuk agen yang menggambar lewat DATUM Studio: prosedur kerja, pemilihan jenis gambar, tata visual, batas kapasitas mesin per family, aturan nilai kosong, aturan ringkas per domain, daftar penolakan, dan contoh rujukan. Muat sebelum membuat atau merevisi diagram, skema, topologi, SLD, rak, swimlane, sequence, atau gambar teknik apa pun di dokumen Studio; saat pengguna menyebut 'standar diagram GSP', 'Diagram Manual', 'gambar teknik', 'drawing set'; atau saat studio_figure_preview menolak dengan FIGURE_OVER_CAPACITY, DATUM-35, DATUM-25L, DATUM-26. Bukan untuk grafik data biasa (pakai kode chart) dan bukan untuk prosa (pakai gsp-document-prose)."
+description: "Standar gambar GSP (GSP Diagram Manual, Multi-Domain, Rev B) untuk agen yang menggambar lewat DATUM Studio: prosedur kerja, pemilihan jenis gambar, tata visual, batas kapasitas mesin per family, aturan nilai kosong, aturan ringkas per domain, daftar penolakan, dan contoh rujukan. Muat sebelum membuat atau merevisi diagram, skema, topologi, SLD, rak (rack), swimlane, sequence, pohon serangan atau gangguan (gatetree), matriks relasi (relmatrix), timeline, denah berskala (scaleplan), atau gambar teknik apa pun di dokumen Studio; saat pengguna menyebut 'standar diagram GSP', 'Diagram Manual', 'gambar teknik', 'drawing set'; atau saat studio_figure_preview menolak dengan FIGURE_OVER_CAPACITY, DATUM-35, DATUM-25L, DATUM-26. Bukan untuk grafik data biasa (pakai kode chart) dan bukan untuk prosa (pakai gsp-document-prose)."
 triggers:
-  keywords: [diagram, skema, topologi, SLD, swimlane, sequence, rack, drawing set, Diagram Manual, studio_figure_preview, studio_figure_revise, FIGURE_OVER_CAPACITY, DATUM-35]
+  keywords: [diagram, skema, topologi, SLD, swimlane, sequence, rack, gatetree, relmatrix, timeline, scaleplan, drawing set, Diagram Manual, studio_figure_preview, studio_figure_revise, FIGURE_OVER_CAPACITY, DATUM-35]
   missionTypes: [document]
 ---
 
@@ -36,17 +36,21 @@ Jawab sepuluh pertanyaan dari atas. Jawaban "ya" pertama menentukan jenis utama 
 | 1 | Urutan langkah dengan cabang? | Flowchart ISO 5807 | `flow` + `direction: "TB"`; `stadium`, `box`, `diamond`, `parallelogram`, `predefined`, `document` | bisa |
 | 2 | SIAPA yang bertindak di tiap langkah? | Cross-functional flowchart | `swimlane` + `class.lane`; `phases[]` untuk kolom tahap atau batas waktu | bisa |
 | 2b | Model proses BPMN untuk auditor? | BPMN 2.0.2 | `swimlane` + `pools[]` + `event_*`, `task`, `subprocess`, `gateway_*`, `data_object` | sebagian: message flow antar pool bisa (resep di `diagram-flow` bagian 4); tanpa boundary event dan link event |
-| 3 | Pesan antar pihak sepanjang waktu? | UML sequence | `sequence`; urutan `nodes` = aktor, urutan `edges` = waktu | bisa: tanpa activation bar dan fragmen loop/alt |
+| 3 | Pesan antar pihak sepanjang waktu? | UML sequence | `sequence`; urutan `nodes` = aktor, urutan `edges` = waktu; `fragments[]` (alt, opt, loop, par), `number_messages` | bisa: tanpa activation bar |
+| 3b | Peristiwa atau jadwal pada satu sumbu waktu? | Garis waktu | `timeline` + `time_axis`; `class.lane` = garis tema, `shape: "diamond"` = tonggak, `status_at` | bisa; Gantt biasa dari tabel data tetap chart `W-07` |
 | 4 | Satu objek berubah keadaan? | State machine | `flow` atau `graph`; `stadium` untuk state, `circle` untuk awal dan akhir | sebagian: tulis "state diagram disederhanakan" |
-| 5 | Rantai daya dari satu busbar? | SLD IEC 60617 | `sld`; simpul `shape: "bus"`; `symbol: "iec:breaker"` dan sejenisnya | sebagian: simbol hanya lencana di dalam kotak |
-| 6 | Pemasang membangun dari posisi U? | Elevasi rak | `rack`; `class.row`, `u` | sebagian: tanpa nomor U dan tabel total |
-| 7 | DI MANA letaknya, berskala? | Denah, peta, potongan, coverage | tidak ada | tidak bisa |
+| 4b | Sebab serangan atau kegagalan bercabang AND/OR? | Attack tree, fault tree | `gatetree`, akar di atas; `gate_type` and/or, `prob` pada daun | bisa |
+| 5 | Rantai daya dari satu busbar? | SLD IEC 60617 | `sld`; rel `shape: "bus"` atau `symbol: "iec:busbar"`; `class.row` = level, `tag` IEC 81346, `interlocks[]` | bisa: sumber di atas rel, cabang paralel, simbol pada garis |
+| 6 | Pemasang membangun dari posisi U? | Elevasi rak | `rack` + `units`; `u` = U terbawah, `size` = tinggi U, `rack_face`, `kw`, `kg` | bisa: nomor U dari bawah, U kosong diarsir, baris total; tanpa `units` = rak tumpuk lama |
+| 7 | DI MANA letaknya, berskala? | Denah, peta sederhana | `scaleplan`; `scale_denominator` ISO 5455, `extent_m`, `at_m`, `size_m`, `view` plan atau map | sebagian: tapak dan area persegi, batang skala, panah utara; tanpa kurva, underlay, potongan, coverage |
 | 8 | Bagian masuk ke tier, zona, lapisan? | Arsitektur berlapis, zona | `layered` + `class.tier` + `zones[]`; `tiers[]` untuk label tier | bisa |
 | 9 | Perangkat dan link berkapasitas? | Topologi | `topology` + `class.tier` | bisa di level konsep |
-| 10 | Relasi banyak-ke-banyak? | Matriks, atau link chart | matriks: blok tabel atau chart `H-03`, `P-15`; link chart: `graph` + `route: "straight"` | sebagian |
+| 10 | Relasi banyak-ke-banyak? | Matriks, atau link chart | relasi padat (garis/simpul > 2): `relmatrix` (DSM persegi atau baris x kolom, sel `mark`); nilai: chart `H-03`, `P-15`; link chart: `graph` + `route: "straight"` | bisa |
 | - | Tidak ada yang cocok | Graph, notasi dijelaskan di key row | `graph` + `class.col`, `class.row` + `legend[]` | bisa (SEL-02) |
 
-Jenis yang sering diminta: C4 context atau container memakai `layered` + satu `zones[]` sebagai batas sistem, `cylinder` untuk penyimpanan, `sub: "[Container: Go · REST]"`. DFD memakai `graph` dengan `shadowed` untuk entitas luar. Pipeline data, video, atau ML memakai `flow` + `direction: "LR"`. Lineage dan skema property-graph memakai `graph`. Subsistem yang punya gambar sendiri memakai `doubled`. Jadwal dan garis waktu proyek memakai chart `W-07` dengan `timeUnit` (sumbu waktu bersatuan, jalur kritis, float, garis status). Anggaran kumulatif memakai chart `P-10`, satu nilai terhadap batas memakai `P-11`, KPI memakai `P-09`. RACI memakai tabel, bukan diagram.
+Field tiap jenis (sld, sequence, gatetree, rack, relmatrix, timeline, scaleplan) ada di resource `studio://skema/diagram-kinds`.
+
+Jenis yang sering diminta: C4 context atau container memakai `layered` + satu `zones[]` sebagai batas sistem, `cylinder` untuk penyimpanan, `sub: "[Container: Go · REST]"`. DFD memakai `graph` dengan `shadowed` untuk entitas luar. Pipeline data, video, atau ML memakai `flow` + `direction: "LR"`. Lineage dan skema property-graph memakai `graph`. Subsistem yang punya gambar sendiri memakai `doubled`. Jadwal dari tabel data memakai chart `W-07` dengan `timeUnit` (batang tugas, jalur kritis, float, garis status); garis tema, rentang tak pasti, beberapa tonggak, atau ketergantungan antar tugas memakai `timeline`. Anggaran kumulatif memakai chart `P-10`, satu nilai terhadap batas memakai `P-11`, KPI memakai `P-09`. RACI memakai tabel, bukan diagram.
 
 Kapan TIDAK menggambar (SEL-04, SEL-05): daftar atribut tanpa relasi menjadi tabel. Satu angka terhadap batas menjadi chart ambang. Relasi banyak-ke-banyak di atas sekitar 15 butir menjadi matriks.
 
@@ -56,15 +60,15 @@ Bila permintaan jatuh ke daftar ini, tulis kalimat "Mesin diagram Studio belum d
 
 - Tabel revisi dan awan revisi pada lembar. Bingkai, zona grid, baris kunci, dan strip judul dibuat dengan skrip sesudah gambar lolos (bagian 12).
 - Tabel, blok derivasi, atau panel DEFECT/CORRECTED di dalam gambar. Pengganti: blok tabel tepat di bawah gambar, dirujuk dari caption.
-- Semua gambar berskala (denah, elevasi, potongan, dimensi, scale bar, panah utara, coverage kamera) dan peta bergrid koordinat.
+- Gambar berskala di luar `scaleplan`: potongan, dimensi, bentuk lengkung, coverage kamera, peta dengan underlay.
 - Plot teknik: profil lintasan radio, jejak OTDR, pola antena, rencana spektrum, diagram waktu.
 - P&ID, PFD, ladder, FBD, GRAFCET, skema rangkaian, sirkuit hidraulik, logika IEC 60617-12.
-- UML class, ER crow's foot, SysML, ArchiMate, IDEF0, state komposit, gerbang AND/OR attack tree, RBD.
+- UML class, ER crow's foot, SysML, ArchiMate, IDEF0, state komposit, RBD.
 - Bagian BPMN di luar kolaborasi dasar: boundary event, link event, dan ekspor XML. Message flow antar pool sudah bisa (`diagram-flow` bagian 4).
 - DFD dengan batas kepercayaan berupa GARIS yang memotong aliran; Studio hanya punya bingkai zona.
-- Matriks sebagai gambar (cause-and-effect, N², DSM, RACI, risiko 5 x 5, ATT&CK berarsir); Gantt dengan panah ketergantungan antar tugas (`W-07` punya batang, tonggak, jalur kritis, dan float, tanpa panah).
+- Matriks berwarna sebagai gambar (risiko 5 x 5, ATT&CK berarsir); RACI tetap tabel.
 - Diagram splice satu baris per fiber, matriks alokasi fiber, skema strip chainage.
-- SLD di atas 24 simbol atau dengan simbol sebagai bentuk simpul; rak di atas 23U dalam satu gambar; zona bersarang; lencana ID terpisah dari label.
+- SLD di atas 24 simbol; rak di atas 60U dalam satu gambar; zona bersarang; lencana ID terpisah dari label.
 
 ## 3. Tata visual dalam angka dan token
 
@@ -135,12 +139,13 @@ Gambar manual sendiri bisa melanggar aturan mesin. Contoh Gambar 16.6: garis WAN
 
 Tabel lengkap per family dan lebar ada di resource `studio://kapasitas/diagram`. Tabel itu dibangkitkan dari render nyata; baca di sana, jangan menyalin angka dari ingatan. Ringkasan batas yang lolos pratinjau dan render tanpa cacat, 128 mm (`text`) / 166 mm (`full`):
 
-- **Melebar:** `layered`, `topology`, `stack` 3 / 4 simpul per tier; `sld` 3 / 4 cabang per rel; `flow` TB 4 / 5 simpul per rank; `flow` LR 3 / 4 rank (6 simpul per rank); `graph` 4 / 5 kolom; `swimlane` 3 / 4 simpul per lane; `sequence` 6 / 8 lifeline.
-- **Meninggi, sama di kedua lebar:** `layered` 6 tier; `topology` dan `stack` 9 tier; `flow` tanpa `direction` 9 simpul; `flow` TB 7 rank; `sequence` 15 pesan; `graph` 10 baris; `rack` 23U.
+- **Melebar:** `layered`, `topology`, `stack` 3 / 4 simpul per tier; `sld` 3 / 4 cabang per rel; `flow` TB 4 / 5 simpul per rank; `flow` LR 3 / 4 rank (6 simpul per rank); `graph` 4 / 5 kolom; `swimlane` 3 / 4 simpul per lane; `sequence` 6 / 8 lifeline; `gatetree` 3 / 4 kolom.
+- **Meninggi, sama di kedua lebar:** `layered` 6 tier; `topology` dan `stack` 9 tier; `flow` tanpa `direction` 9 simpul; `flow` TB 7 rank; `sequence` 15 pesan, fragmen bersarang paling dalam 3; `graph` 10 baris; `rack` tanpa `units` 23U, elevasi dengan `units` sampai 60U; `relmatrix` paling banyak 625 sel.
+- **Angka family baru 1.3.8** (`relmatrix`, `timeline`, `scaleplan`, rak elevasi): baca baris terukurnya di tabel resource, jangan ditebak.
 - **Batas keras semua family:** 24 simpul, 48 garis, 24 zona, 8 phase, 4 pool, tinggi 247 mm termasuk caption dan sumber.
 - **Label tier memakan lebar.** `tiers[]` menyisakan pita di kiri. Label sependek satu huruf tidak mengubah apa pun pada 128 mm; label lebih panjang (misalnya "Tier 2 · Polda") mengurangi satu simpul per tier, dan pada 166 mm setiap label tier mengurangi satu.
 
-Mesin menolak, tidak memampatkan: `FIGURE_OVER_CAPACITY` dengan id cek (`DATUM-33` tinggi, `DATUM-37-sheet` lebar lembar, `DATUM-37-rank`, `DATUM-37-lebar`). Penolakan lain: `DATUM-35` notasi bercampur, `DATUM-26` aksen lebih dari satu, `DATUM-25L` gaya garis, `DATUM-24` garis tanpa label, `DATUM-34` tanda tanpa key row, `E-17` SLD tanpa `bus`. Untuk cacat `GEOM_*`, ubah urutan simpul dulu, baru rute (LAY-02). Jangan mengecilkan huruf untuk memuat isi.
+Mesin menolak, tidak memampatkan: `FIGURE_OVER_CAPACITY` dengan id cek (`DATUM-33` tinggi, `DATUM-37-sheet` lebar lembar, `DATUM-37-rank`, `DATUM-37-lebar`). Penolakan lain: `DATUM-35` notasi bercampur, `DATUM-26` aksen lebih dari satu, `DATUM-25L` gaya garis, `DATUM-24` garis tanpa label, `DATUM-34` tanda tanpa key row, `E-17` SLD tanpa rel (`bus` atau `iec:busbar`). Untuk cacat `GEOM_*`, ubah urutan simpul dulu, baru rute (LAY-02). Jangan mengecilkan huruf untuk memuat isi.
 
 **Kapan memilih `full`.** Pilih `width: "full"` hanya bila pesan penolakan berbunyi `muat N ... pada 128 mm, M pada 166 mm; pilih width "full"` dan gambar Anda muat dalam M. Pasang `width` pada blok diagram, atau lewat `datum-studio_studio_figure_revise` dengan patch `width`. Bila pesan berbunyi `width "full" tidak cukup` atau `width "full" sudah dipakai`, pecah gambar. Selebihnya tetap `text`. Gambar `full` yang dibingkai tidak muat di kolom 128 mm (bagian 12).
 
@@ -173,10 +178,10 @@ Pasangan nomor dan teks aturan di bagian ini sudah dicocokkan dengan halaman man
 - NET-05: "Draw denied flows that a reviewer will ask about, in the alert pattern, labelled 'denied'."
 - NET-07: "Group identical devices into one counted node on topology views."
 
-**Komputasi dan rak (ch. 10).** `rack` untuk elevasi, `layered` satu tier per plane untuk klaster.
+**Komputasi dan rak (ch. 10).** `rack` + `units` untuk elevasi, `layered` satu tier per plane untuk klaster.
 - DC-01: "Number rack units from the bottom (U1 at the floor) and draw every device at its true U height."
 - DC-02: "Show and label every empty U as a hatched blank."
-- DC-03: "Print rack totals beside every elevation ..., each with its value mark." Studio: blok tabel di bawah gambar.
+- DC-03: "Print rack totals beside every elevation ..., each with its value mark." Studio: `kw` dan `kg` per perangkat mencetak baris total; U kosong tanpa simpul Panel penutup dilaporkan `DATUM-49`.
 - DC-05: "Draw GPU clusters with three planes (compute, storage, management/OOB) and three key-row line types."
 - DC-12: "Draw an air-gapped enclave with its single ingress path ... and an explicit statement that no egress path exists."
 
@@ -187,7 +192,7 @@ Pasangan nomor dan teks aturan di bagian ini sudah dicocokkan dengan halaman man
 - FO-10: "Draw PON trees with every splitter ratio and loss, the fibre length per branch ..." Studio: `layered` sebagai pohon.
 - FO-16: "Mark every number as measured or designed and state its source."
 
-**Daya dan SLD (ch. 12).** `sld`, atas ke bawah, sumber di atas.
+**Daya dan SLD (ch. 12).** `sld`, atas ke bawah, sumber di atas; `class.row` untuk level, `interlocks[]` untuk dua pemutus saling kunci.
 - PWR-01: "Use IEC 60617 symbols and cite the database as consulted; no IEEE or ANSI symbols on Indonesian projects."
 - PWR-02: "Distinguish breaker, disconnector, contactor and switch by their IEC marks."
 - PWR-03: "Draw a transfer switch as a changeover contact or as interlocked breakers, always with its control function KF ...; never as an invented box." Studio: `iec:changeover` + simpul KF dengan garis `control`.
@@ -217,7 +222,7 @@ Pasangan nomor dan teks aturan di bagian ini sudah dicocokkan dengan halaman man
 - AI-06: "Access control is applied inside retrieval ..., and the answer's label is computed from what it cites."
 - AI-09: "Retrieved and tool-returned content is drawn as untrusted and is never executed as instructions."
 
-**Zona siber (ch. 22).** Mesin: `layered` untuk ikhtisar pertahanan berlapis level proposal, `swimlane` dan `sequence` untuk respons insiden.
+**Zona siber (ch. 22).** Mesin: `layered` untuk ikhtisar pertahanan berlapis level proposal, `swimlane` dan `sequence` untuk respons insiden, `gatetree` untuk attack tree.
 - CYB-01: "Draw trust boundaries as lines that cut flows, and number every flow that crosses one." Studio belum bisa; katakan demikian.
 - CYB-04: "Zone diagrams give every zone an SL-T vector over FR1 to FR7 and every conduit a numbered row in a conduit schedule."
 - CYB-05: "Put administrative access in its own zone with its own conduit; never inside the zone it administers."

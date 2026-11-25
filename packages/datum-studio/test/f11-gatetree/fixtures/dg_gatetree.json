@@ -1,0 +1,173 @@
+{
+  "family": "gatetree",
+  "id": "22.3",
+  "title": "Pencurian data operasi punya empat jalur, masing-masing butuh dua langkah.",
+  "classification": "BIASA",
+  "width_mm": 166,
+  "labels_verified": true,
+  "sources": [
+    "Fiktif; struktur mengikuti pola pohon serangan AND/OR"
+  ],
+  "nodes": [
+    {
+      "id": "G0",
+      "label": "Curi data operasi",
+      "gate_type": "or",
+      "class": {}
+    },
+    {
+      "id": "A1",
+      "label": "Jalur akun",
+      "gate_type": "and",
+      "class": {}
+    },
+    {
+      "id": "A2",
+      "label": "Jalur fisik",
+      "gate_type": "and",
+      "class": {}
+    },
+    {
+      "id": "A3",
+      "label": "Jalur jaringan",
+      "gate_type": "and",
+      "class": {}
+    },
+    {
+      "id": "A4",
+      "label": "Jalur orang dalam",
+      "gate_type": "and",
+      "class": {}
+    },
+    {
+      "id": "l1",
+      "label": "Phishing kredensial operator",
+      "prob": 0.3,
+      "tag": "M-01",
+      "class": {}
+    },
+    {
+      "id": "l2",
+      "label": "Lewati MFA",
+      "prob": 0.1,
+      "tag": "M-02",
+      "class": {}
+    },
+    {
+      "id": "l3",
+      "label": "Akses fisik ruang server",
+      "prob": 0.05,
+      "tag": "M-03",
+      "class": {}
+    },
+    {
+      "id": "l4",
+      "label": "Pasang perangkat sadap",
+      "prob": 0.2,
+      "tag": "M-04",
+      "class": {}
+    },
+    {
+      "id": "l5",
+      "label": "Eksploitasi VPN usang",
+      "prob": 0.15,
+      "tag": "M-05",
+      "class": {}
+    },
+    {
+      "id": "l6",
+      "label": "Naikkan hak akses",
+      "prob": 0.25,
+      "tag": "M-06",
+      "class": {}
+    },
+    {
+      "id": "l7",
+      "label": "Suap pegawai internal",
+      "prob": 0.02,
+      "tag": "M-07",
+      "class": {}
+    },
+    {
+      "id": "l8",
+      "label": "Salin data ke media lepas",
+      "prob": 0.4,
+      "tag": "M-08",
+      "class": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "G0",
+      "to": "A1",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "G0",
+      "to": "A2",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "G0",
+      "to": "A3",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "G0",
+      "to": "A4",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A1",
+      "to": "l1",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A1",
+      "to": "l2",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A2",
+      "to": "l3",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A2",
+      "to": "l4",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A3",
+      "to": "l5",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A3",
+      "to": "l6",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A4",
+      "to": "l7",
+      "kind": "data",
+      "label": ""
+    },
+    {
+      "from": "A4",
+      "to": "l8",
+      "kind": "data",
+      "label": ""
+    }
+  ]
+}

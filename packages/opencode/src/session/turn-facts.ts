@@ -31,17 +31,23 @@ export interface Volatile {
   tools?: string
   /** `<mcp_instructions>` block (system.ts mcp) */
   mcp?: string
+  /**
+   * 1.3.8 row 82 (H138-09, U23): the session-start historical-data line (MissionFacts.backfillFact), root sessions
+   * only; counts and ids, never paths. Written on the first turn and again only when it changes.
+   */
+  backfill?: string
 }
 export type Key = keyof Volatile
 /** @internal test seam */
 export type Emitted = Partial<Record<Key, string | null>>
 
-const ORDER: readonly Key[] = ["date", "folder", "routing", "tools", "mcp"]
+const ORDER: readonly Key[] = ["date", "folder", "routing", "tools", "mcp", "backfill"]
 
 const GONE: Record<Exclude<Key, "date" | "folder">, string> = {
   routing: "<agent_routing_update>\n- researcher: not available now.\n</agent_routing_update>",
   tools: "<installed_tools>\n  none now\n</installed_tools>",
   mcp: "<mcp_instructions>\n  none now\n</mcp_instructions>",
+  backfill: "Historical data: nothing to ask now.",
 }
 
 const write = (key: Key, value: string) => {

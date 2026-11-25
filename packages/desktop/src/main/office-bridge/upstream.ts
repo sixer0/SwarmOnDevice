@@ -145,6 +145,15 @@ function upstreamQuery(admission: ProxyAdmission, workspace: string) {
   return query.toString()
 }
 
+/**
+ * 1.3.8 R-08 (SEC 5.1): part 0 of a two-part P6 body is the pane-composed document context, marked with the app origin
+ * `office-context`; part 2 (the typed instruction) gets nothing. Descriptive only: P6 never carries the desktop nonce,
+ * so the sidecar never adds the typed mark (`swarmPersonTyped`) to any Office part, and the bridge never sets it. The
+ * two values mirror OC mcp/catalog.ts `APP_ORIGIN_META` / `APP_ORIGINS` (DT does not depend on OC; pinned by test).
+ */
+const OFFICE_APP_ORIGIN_META = "swarmAppOrigin"
+const OFFICE_CONTEXT_ORIGIN = "office-context"
+
 /** The bridge-built body (§9.2): P2 forced to ruleset + metadata, P6 `{ parts }`, P9 `{ result }`, nothing else. */
 function upstreamBody(admission: ProxyAdmission) {
   if (admission.route === "P2")
@@ -154,7 +163,15 @@ function upstreamBody(admission: ProxyAdmission) {
       metadata: { [OFFICE_ORIGIN_METADATA_KEY]: OFFICE_ORIGIN_VALUE, [OFFICE_HOST_METADATA_KEY]: admission.host },
     }
   if (admission.route === "P6")
-    return { parts: admission.parts.map((part) => ({ type: "text" as const, text: part.text })) }
+    return {
+      parts: admission.parts.map((part, index) => ({
+        type: "text" as const,
+        text: part.text,
+        ...(index === 0 && admission.parts.length === 2
+          ? { metadata: { [OFFICE_APP_ORIGIN_META]: OFFICE_CONTEXT_ORIGIN } }
+          : {}),
+      })),
+    }
   if (admission.route === "P9") return { result: admission.result }
   return
 }

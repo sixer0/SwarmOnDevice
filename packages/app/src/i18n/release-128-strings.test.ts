@@ -179,6 +179,7 @@ describe("1.2.8 i18n contract (N8-303)", () => {
   // 1.3.7 row 123-A: 369 -> 380 follows the guard (1.3.7 row 34, + 11 approved keys, moved in row 116).
   test("the exemption pin is 381 at both sites (INTENT, office-addin C13 + C49 + C65: 349 + 17 + 1 + 2, + 11 of 1.3.7 row 34; pinned in release-office-addin-strings.test.ts)", async () => {
     const guard = await Bun.file(new URL("./parity-exemption-guard.test.ts", import.meta.url)).text()
-    expect(guard.split("toBe(381)").length - 1).toBe(2)
+    // 1.3.8 F5 (C37): parity guard count 381 -> 384 (row 53 added 3 keys).
+    expect(guard.split("toBe(384)").length - 1).toBe(2)
   })
 })

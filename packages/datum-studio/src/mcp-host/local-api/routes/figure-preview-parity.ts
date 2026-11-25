@@ -58,6 +58,15 @@ export const RULE_SCOPE: Readonly<Record<string, PreviewRuleScope>> = {
   // Swarm 1.3.7 IP-3b (C28/C33, rows 89/97): key-label and figure-title notices walk `diagrams` too
   "DATUM-40": "figure",
   "DATUM-41": "figure",
+  // 1.3.8 row 54c: F11 kind codes walk diagrams like DATUM-24/35
+  "DATUM-42": "figure",
+  "DATUM-43": "figure",
+  "DATUM-44": "figure",
+  "DATUM-45": "figure",
+  "DATUM-46": "figure",
+  "DATUM-47": "figure",
+  "DATUM-48": "figure",
+  "DATUM-49": "figure",
   // structure, group D: figure checks (checks-d.ts) and the placeholder twin (row 52)
   D09: "figure",
   // structure, group D: text audits per text unit (checks-d.ts `proseTexts`); a figure's caption and source are one

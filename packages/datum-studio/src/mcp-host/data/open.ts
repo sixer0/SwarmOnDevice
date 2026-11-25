@@ -26,8 +26,8 @@
  * migrations, and the job then runs the sync in its own `BEGIN IMMEDIATE ... COMMIT`; a throw inside it is rolled back
  * by `exclusive`, and `SQLITE_BUSY` is `DATA_BUSY` there as in `write`.
  */
-import { closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, readSync, type Stats } from "node:fs"
 import path from "node:path"
+import { readSmallProjectFile } from "../../data-store/backfill-record.ts"
 import type { SqliteDb } from "../../store/driver-types.ts"
 import { isStoreError } from "../../store/errors.ts"
 import { DataToolError, isDataToolError } from "../../data-store/codes.ts"
@@ -44,6 +44,7 @@ import type { MissionLog } from "../mission/tool-result.ts"
 import type { DataToolHandler } from "./handlers.ts"
 import { checkScanRoots, scanInventory, storeInventory, type InventoryLimits, type InventoryResult, type InventoryWrite } from "./inventory.ts"
 import { dataCallPreamble, type DataMissionLookup } from "./preamble.ts"
+import { backfillOpenCandidates, type BackfillOpenCandidates } from "./backfill-tool.ts"
 
 /** Delta placement P-3: the carry record G-P1 writes last into the group's register folder. */
 const CARRY_REL_PATH = "docs/00_register/carry.json"
@@ -51,7 +52,6 @@ const CARRY_REL_PATH = "docs/00_register/carry.json"
 const JOURNAL_ID_RE = /^rh-\d+-[0-9a-f]{8}$/
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/
 const LOG_SOURCE = "datum-studio-host.data.studio_data_open"
-const O_NOFOLLOW = (fsConstants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0
 
 /** @internal test seam */
 export interface DataOpenDeps {
@@ -73,58 +73,16 @@ interface DataOpenCallContext {
 }
 
 /** The reply, with the vendor's untrusted-field markers when it carries project text (R-G6). */
-export type DataOpenReply = DataOpenOutput & { untrusted?: true; untrustedFields?: string[]; untrustedNote?: string }
+export type DataOpenReply = DataOpenOutput & {
+  untrusted?: true
+  untrustedFields?: string[]
+  untrustedNote?: string
+  /** 1.3.8 row 79b (MIG 4.5): uncovered raw-data files among those just inventoried (counts only); absent when none. */
+  backfillCandidates?: BackfillOpenCandidates
+}
 
 // ---- small project files: no link on the way, regular file, bounded ----
-
-type SmallFile = { text: string } | { reason: "absent" | "not-file" | "too-large" | "unreadable" }
-
-function lstatSegments(projectDir: string, rel: string): { st: Stats } | { reason: "absent" | "not-file" | "unreadable" } {
-  const parts = rel.split("/")
-  for (let i = 0; i < parts.length; i++) {
-    let st: Stats | undefined
-    try {
-      st = lstatSync(path.join(projectDir, ...parts.slice(0, i + 1)), { throwIfNoEntry: false })
-    } catch {
-      return { reason: "unreadable" }
-    }
-    if (!st) return { reason: "absent" }
-    if (st.isSymbolicLink()) return { reason: "not-file" }
-    if (i < parts.length - 1 ? !st.isDirectory() : !st.isFile()) return { reason: i < parts.length - 1 ? "absent" : "not-file" }
-    if (i === parts.length - 1) return { st }
-  }
-  return { reason: "absent" }
-}
-
-/** Reads `<projectDir>/<rel>` when it is a regular file reached without a link and at most `max` bytes. */
-function readSmallProjectFile(projectDir: string, rel: string, max: number): SmallFile {
-  const at = lstatSegments(projectDir, rel)
-  if ("reason" in at) return at
-  if (at.st.size > max) return { reason: "too-large" }
-  let fd: number
-  try {
-    fd = openSync(path.join(projectDir, rel), fsConstants.O_RDONLY | O_NOFOLLOW | fsConstants.O_NONBLOCK)
-  } catch {
-    return { reason: "unreadable" }
-  }
-  try {
-    const st = fstatSync(fd)
-    if (!st.isFile() || st.ino !== at.st.ino || st.dev !== at.st.dev) return { reason: "not-file" }
-    const buf = Buffer.alloc(max + 1)
-    let got = 0
-    for (;;) {
-      const n = readSync(fd, buf, got, buf.length - got, null)
-      if (n <= 0) break
-      got += n
-      if (got > max) return { reason: "too-large" }
-    }
-    return { text: buf.subarray(0, got).toString("utf8") }
-  } catch {
-    return { reason: "unreadable" }
-  } finally {
-    closeSync(fd)
-  }
-}
+// 1.3.8 row 80 (MIG 5.4): `readSmallProjectFile` lives in data-store/backfill-record.ts now (shared with backfill.json).
 
 /**
  * `carriedFrom` (delta placement P-7): from `docs/00_register/carry.json` when it is a regular file that parses as the
@@ -351,6 +309,14 @@ export async function openProjectData(input: DataOpenInput, deps: DataOpenDeps, 
       return { schemaVersion, counts, block }
     })
     const carriedFrom = readCarriedFrom(p.projectDir)
+    // 1.3.8 row 79b (MIG 4.5): the files just inventoried, reusing their sha256 (no extra walk); never a refusal.
+    const backfill = inventory
+      ? await backfillOpenCandidates(p.projectDir, inventory.result.files, {
+          now,
+          log: (level, source, err, context) =>
+            log(level, `${LOG_SOURCE}.${source}`, err instanceof Error ? err.message.slice(0, 300) : source, err instanceof Error ? { ...base, ...context, stack_trace: err.stack } : { ...base, ...context }),
+        })
+      : null
 
     const reply: DataOpenReply = {
       path: DATA_FILE_REL,
@@ -370,6 +336,7 @@ export async function openProjectData(input: DataOpenInput, deps: DataOpenDeps, 
       fenced.push("carriedFrom.from")
     }
     if (fenced.length > 0) Object.assign(reply, untrustedFields(fenced))
+    if (backfill) reply.backfillCandidates = backfill
 
     log("info", LOG_SOURCE, "project database opened", {
       ...base,
@@ -381,6 +348,7 @@ export async function openProjectData(input: DataOpenInput, deps: DataOpenDeps, 
       inventory: inventory ? { files: inventory.result.files.length, truncated: inventory.result.truncated, links: inventory.result.links, skipped: inventory.result.skipped, ...inventory.write } : null,
       carried: carriedFrom !== undefined,
       glossaryBlock: read.block !== undefined,
+      backfillCandidates: backfill,
     })
     return reply
   } catch (e) {

@@ -1,0 +1,263 @@
+{
+  "$schema": "studio.diagram/v1",
+  "family": "relmatrix",
+  "id": "37.11",
+  "title": "Setiap kebutuhan ruang data terlacak ke sedikitnya satu lembar gambar.",
+  "classification": "BIASA",
+  "width_mm": 128,
+  "labels_verified": true,
+  "sources": [
+    "Data rekaan untuk pengajaran; pola matriks jejak penerimaan M603 Gambar 37.11"
+  ],
+  "nodes": [
+    {
+      "id": "k1",
+      "label": "K-01 Catu daya ganda",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "k2",
+      "label": "K-02 Pendinginan N+1",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "k3",
+      "label": "K-03 Akses berlapis",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "k4",
+      "label": "K-04 Rekam CCTV 90 hari",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "k5",
+      "label": "K-05 Pemadam gas",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "k6",
+      "label": "K-06 Deteksi asap dini",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "k7",
+      "label": "K-07 Lantai angkat",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "k8",
+      "label": "K-08 Grounding mesh",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "k9",
+      "label": "K-09 Kabel terpisah",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "k10",
+      "label": "K-10 UPS 15 menit",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "k11",
+      "label": "K-11 Genset 72 jam",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "k12",
+      "label": "K-12 Pantau suhu",
+      "matrix_axis": "row",
+      "class": {}
+    },
+    {
+      "id": "e-101",
+      "label": "Lembar E-101",
+      "matrix_axis": "col",
+      "class": {}
+    },
+    {
+      "id": "e-102",
+      "label": "Lembar E-102",
+      "matrix_axis": "col",
+      "class": {}
+    },
+    {
+      "id": "e-201",
+      "label": "Lembar E-201",
+      "matrix_axis": "col",
+      "class": {}
+    },
+    {
+      "id": "m-101",
+      "label": "Lembar M-101",
+      "matrix_axis": "col",
+      "class": {}
+    },
+    {
+      "id": "m-102",
+      "label": "Lembar M-102",
+      "matrix_axis": "col",
+      "class": {}
+    },
+    {
+      "id": "a-101",
+      "label": "Lembar A-101",
+      "matrix_axis": "col",
+      "class": {}
+    },
+    {
+      "id": "a-102",
+      "label": "Lembar A-102",
+      "matrix_axis": "col",
+      "class": {}
+    },
+    {
+      "id": "f-101",
+      "label": "Lembar F-101",
+      "matrix_axis": "col",
+      "class": {}
+    },
+    {
+      "id": "f-102",
+      "label": "Lembar F-102",
+      "matrix_axis": "col",
+      "class": {}
+    },
+    {
+      "id": "s-101",
+      "label": "Lembar S-101",
+      "matrix_axis": "col",
+      "class": {}
+    },
+    {
+      "id": "s-102",
+      "label": "Lembar S-102",
+      "matrix_axis": "col",
+      "class": {}
+    }
+  ],
+  "cells": [
+    {
+      "row": "k1",
+      "col": "e-101",
+      "mark": "dot"
+    },
+    {
+      "row": "k1",
+      "col": "e-102",
+      "mark": "dot"
+    },
+    {
+      "row": "k2",
+      "col": "m-101",
+      "mark": "dot"
+    },
+    {
+      "row": "k2",
+      "col": "m-102",
+      "mark": "dot"
+    },
+    {
+      "row": "k3",
+      "col": "a-101",
+      "mark": "dot"
+    },
+    {
+      "row": "k3",
+      "col": "s-101",
+      "mark": "dot"
+    },
+    {
+      "row": "k4",
+      "col": "s-101",
+      "mark": "dot"
+    },
+    {
+      "row": "k4",
+      "col": "s-102",
+      "mark": "dot"
+    },
+    {
+      "row": "k5",
+      "col": "f-101",
+      "mark": "dot"
+    },
+    {
+      "row": "k6",
+      "col": "f-101",
+      "mark": "dot"
+    },
+    {
+      "row": "k6",
+      "col": "f-102",
+      "mark": "dot"
+    },
+    {
+      "row": "k7",
+      "col": "a-102",
+      "mark": "dot"
+    },
+    {
+      "row": "k8",
+      "col": "e-201",
+      "mark": "dot"
+    },
+    {
+      "row": "k9",
+      "col": "e-102",
+      "mark": "dot"
+    },
+    {
+      "row": "k9",
+      "col": "a-102",
+      "mark": "dot"
+    },
+    {
+      "row": "k10",
+      "col": "e-101",
+      "mark": "dot"
+    },
+    {
+      "row": "k11",
+      "col": "e-201",
+      "mark": "dot"
+    },
+    {
+      "row": "k11",
+      "col": "m-102",
+      "mark": "dot"
+    },
+    {
+      "row": "k12",
+      "col": "m-101",
+      "mark": "dot"
+    },
+    {
+      "row": "k12",
+      "col": "s-102",
+      "mark": "dot"
+    },
+    {
+      "row": "k5",
+      "col": "e-101",
+      "mark": "forbidden"
+    }
+  ],
+  "edges": [],
+  "notes": [
+    "Sel kosong = tidak terlacak ke lembar itu"
+  ]
+}

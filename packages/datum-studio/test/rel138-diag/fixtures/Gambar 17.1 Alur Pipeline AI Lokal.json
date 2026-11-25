@@ -1,0 +1,188 @@
+{
+ "family": "layered",
+ "id": "17.1",
+ "lang": "id",
+ "width_mm": 166,
+ "apparatus": "figure",
+ "title": "Model hanya menulis model isi, sedangkan kode memvalidasi, memancarkan, merender, dan manusia menandatangani.",
+ "source": "Contoh ilustrasi GSP, disusun dari R7 §8 (pola DiagramAgent, NOMAD, ProMoAI)",
+ "provenance": "urutan tahap [DITURUNKAN] · batas tiga putaran perbaikan [ASUMSI, diuji di pilot]",
+ "tiers": [
+  {
+   "id": "t1",
+   "label": "1 · MASUKAN",
+   "note": "manusia"
+  },
+  {
+   "id": "t2",
+   "label": "2 · MODEL PEMIKIR",
+   "note": "LLM, terkekang tata bahasa"
+  },
+  {
+   "id": "t3",
+   "label": "3 · KODE",
+   "note": "deterministik, tanpa LLM"
+  },
+  {
+   "id": "t4",
+   "label": "4 · PEMERIKSAAN",
+   "note": "veto oleh kode"
+  },
+  {
+   "id": "t5",
+   "label": "5 · RILIS",
+   "note": "manusia"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "brief",
+   "label": "Brief Tugas",
+   "sub": "pertanyaan · pembaca",
+   "tier": "t1"
+  },
+  {
+   "id": "reg",
+   "label": "Register Proyek",
+   "sub": "BoQ · kalkulasi",
+   "tier": "t1"
+  },
+  {
+   "id": "jenis",
+   "label": "Pilih Jenis",
+   "sub": "katalog Bab 3",
+   "tier": "t2"
+  },
+  {
+   "id": "model",
+   "label": "Model Isi JSON",
+   "sub": "GBNF / JSON Schema",
+   "tier": "t2",
+   "accent": true
+  },
+  {
+   "id": "val",
+   "label": "Validator Semantik",
+   "sub": "uji graf",
+   "tier": "t3"
+  },
+  {
+   "id": "emit",
+   "label": "Pemancar Templat",
+   "sub": "D2 · DOT · BPMN",
+   "tier": "t3"
+  },
+  {
+   "id": "render",
+   "label": "Render Luring",
+   "sub": "CLI tanpa jaringan",
+   "tier": "t3"
+  },
+  {
+   "id": "lint",
+   "label": "Lint SVG",
+   "sub": "DATUM · Uji Geometri",
+   "tier": "t4"
+  },
+  {
+   "id": "vlm",
+   "label": "Tinjau VLM",
+   "sub": "saran saja",
+   "tier": "t4"
+  },
+  {
+   "id": "human",
+   "label": "Pemeriksa Manusia",
+   "sub": "tanda tangan",
+   "tier": "t5"
+  },
+  {
+   "id": "git",
+   "label": "Git dan Provenans",
+   "sub": "spec · SVG",
+   "tier": "t5"
+  }
+ ],
+ "edges": [
+  {
+   "from": "brief",
+   "to": "jenis",
+   "label": "pertanyaan",
+   "kind": "data"
+  },
+  {
+   "from": "reg",
+   "to": "model",
+   "label": "ID terkendali",
+   "kind": "data"
+  },
+  {
+   "from": "jenis",
+   "to": "model",
+   "label": "skema jenis",
+   "kind": "data"
+  },
+  {
+   "from": "model",
+   "to": "val",
+   "label": "JSON",
+   "kind": "accent"
+  },
+  {
+   "from": "val",
+   "to": "emit",
+   "label": "lulus",
+   "kind": "data"
+  },
+  {
+   "from": "emit",
+   "to": "render",
+   "label": "kode DSL",
+   "kind": "data"
+  },
+  {
+   "from": "render",
+   "to": "lint",
+   "label": "SVG",
+   "kind": "data"
+  },
+  {
+   "from": "lint",
+   "to": "vlm",
+   "label": "PNG",
+   "kind": "control"
+  },
+  {
+   "from": "lint",
+   "to": "human",
+   "label": "laporan lint",
+   "kind": "data"
+  },
+  {
+   "from": "vlm",
+   "to": "human",
+   "label": "catatan saran",
+   "kind": "sync"
+  },
+  {
+   "from": "human",
+   "to": "git",
+   "label": "disetujui",
+   "kind": "data"
+  }
+ ],
+ "legend": [
+  {
+   "symbol": "data",
+   "label": "artefak wajib"
+  },
+  {
+   "symbol": "control",
+   "label": "pemicu"
+  },
+  {
+   "symbol": "sync",
+   "label": "saran tanpa veto"
+  }
+ ]
+}

@@ -167,7 +167,10 @@ afterAll(async () => {
 
 describe("row 127: mission bridge against the real host", () => {
   beforeAll(async () => {
-    const call = raw(host!)
+    // 1.3.8 fix F4 (C37, spec MC 2 rule 2): the mission is Swarm-held by IT_SES, so the lease refuses every write from an
+    // unproven caller (lease.ts "caller-unproven"); the set-up writes come from the attested (key-bearing) holder caller,
+    // as the real Mission Control client sends every request with the key (mission-client.ts post()).
+    const call = raw(host!, "swarm", PROJECT, host!.key, IT_SES)
     // The U1 "go" models the person: it is recorded from an attested (key-bearing) request.
     // 1.2.9 row 52a (C03): mission.sessions links only the calling session, so the create comes from the swarm client with
     // IT_SES as its caller session (the one case row 52 still links); the session-filtered list below keeps its meaning.

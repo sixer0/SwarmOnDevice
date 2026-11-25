@@ -477,7 +477,8 @@ export async function renderResolved(
     // Row 123-D (SR-10): the export's title-block helper; no render tier here, so the document tier (else NOTA), which
     // is the tier a render of this document gets unless it is given another one explicitly.
     // Row FX-9 (FX-6 request): the template's org.shortName as the export passes it (WS-2 byte identity).
-    const framed = framedSheetSvg(solo.sheet, r, sheetTitleInput(solo.id, (doc as { doc?: { meta?: unknown } } | undefined)?.doc?.meta, undefined, templateOrgShortName(tpl)));
+    // 1.3.8 F11-I (K-44): family passed as the export does, so the preview reports SCALE_RATIO_DROPPED too.
+    const framed = framedSheetSvg(solo.sheet, r, { ...sheetTitleInput(solo.id, (doc as { doc?: { meta?: unknown } } | undefined)?.doc?.meta, undefined, templateOrgShortName(tpl)), family: String(solo.family) });
     shown = framed;
     for (const n of framed.notices) {
       const failing = n.level === "fail";

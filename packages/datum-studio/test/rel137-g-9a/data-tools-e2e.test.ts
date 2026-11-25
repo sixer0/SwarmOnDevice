@@ -23,7 +23,7 @@ import { DataStoreHost } from "../../src/data-store/data-host.ts"
 import { childProcessTransport } from "../../src/data-store/query-child-transport.ts"
 import { queryClient } from "../../src/data-store/query-client.ts"
 import { dataHostExtension, dropDataOnPlace, type DataExtensionStore } from "../../src/mcp-host/data/extension.ts"
-import { DATA_DESCRIPTION_MAX_CHARS } from "../../src/mcp-host/data/tool-schemas.ts"
+import { DATA_DESCRIPTION_MAX_CHARS, LISTED_DATA_TOOLS } from "../../src/mcp-host/data/tool-schemas.ts"
 import { missionTools } from "../../src/mcp-host/mission/mission-tools.ts"
 import type { HostToolExtension, HostToolSession } from "../../src/mcp-host/tool-table.ts"
 import { SqliteStudioStore } from "../../src/store/index.ts"
@@ -111,8 +111,8 @@ await tx((t) => {
 })
 
 describe("G-9a listing", () => {
-  test("seven data tools in the missions toolset, closed schemas, descriptions <= 450 chars, together <= 9 000 B", () => {
-    expect(data.map((e) => e.name)).toEqual([...DATA_TOOL_NAMES])
+  test("eight data tools in the missions toolset, closed schemas, descriptions <= 450 chars, together <= 10 789 B", () => {
+    expect(data.map((e) => e.name)).toEqual([...LISTED_DATA_TOOLS]) // 1.3.8 row 79b (row 123b): + studio_data_backfill
     const closed = (v: unknown): boolean => {
       if (Array.isArray(v)) return v.every(closed)
       if (!v || typeof v !== "object") return true
@@ -129,7 +129,8 @@ describe("G-9a listing", () => {
       bytes += Buffer.byteLength(JSON.stringify({ name: e.name, title: e.title, description: e.description, inputSchema: e.inputSchema }))
     }
     console.log(`G-9a data tools tools/list entries: ${data.length} tools, ${bytes} B`)
-    expect(bytes).toBeLessThanOrEqual(9_000)
+    // 1.3.8 row 79b (row 123b): 8 796 -> 10 329 B (+ studio_data_backfill, 1 533 B); cap 9 000 -> 10 789 = 9 000 + 1 533 + 256 (masterplan/03_size_budget.md)
+    expect(bytes).toBeLessThanOrEqual(10_789)
   })
 })
 

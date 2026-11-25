@@ -398,8 +398,9 @@ describe("B6 lease on create", () => {
     expect(await create(m, "feature-release", [row("1")], as(sid("child1"), HOLDER.ref))).toMatchObject({ reused: true })
     // the grandchild's parent (child2) has not been seen: refused (safe default)
     expect((await outcome(create(m, "feature-release", [row("1")], as(sid("grand1"), sid("child2"))))).code).toBe("MISSION_ID_TAKEN")
+    // 1.3.8 RC-9: only a proven call feeds the memo
     // child2 writes once with its _meta callerParent: the store remembers child2 -> holder
-    await tx((t) => M.recordFinding(t, m, { id: "F-1", severity: "low", title: "seen", sourceRow: "1", ownerRow: "1", status: "open" } as never, as(sid("child2"), HOLDER.ref)))
+    await tx((t) => M.recordFinding(t, m, { id: "F-1", severity: "low", title: "seen", sourceRow: "1", ownerRow: "1", status: "open" } as never, { ...as(sid("child2"), HOLDER.ref), callerProven: true }))
     expect(await create(m, "feature-release", [row("1")], as(sid("grand1"), sid("child2")))).toMatchObject({ reused: true })
   })
 

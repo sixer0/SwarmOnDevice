@@ -14,7 +14,9 @@
  *    (engine/html/base/markup.ts `registerFieldValue` "org"). Bab 07 Tabel 7.3 fixes the legal owner as the
  *    organisation (PT Gemilang Satria Perkasa), and §7.4 prints it as "GSP · <nomor>" in the register block;
  *  - sheet (row FX-6): "1/1". This input serves the stand-alone export of ONE figure, which is one sheet; the strip
- *    prints it as "LEMBAR 1 DARI 1" (Bab 07 Tabel 7.3: "3/12", register block "LEMBAR 3 DARI 12").
+ *    prints it as "LEMBAR 1 DARI 1" (Bab 07 Tabel 7.3: "3/12", register block "LEMBAR 3 DARI 12");
+ *  - parentNumber (1.3.8 row 107, N-40): the document's `docNumber` when it is a non-empty string, else absent; the
+ *    title block prints it as DOKUMEN INDUK when the spec gives no `induk`.
  * Pure: data in, data out.
  */
 import { STUDIO_TIERS, type StudioTier } from "../../../contract/enums";
@@ -37,11 +39,11 @@ const tierOf = (v: unknown): StudioTier | undefined => ((STUDIO_TIERS as readonl
 
 /**
  * Title-block input of a framed sheet: `number` is the figure number (the stand-alone spec id), `docMeta` the document
- * metadata (any shape; only `rev`, `issueDate`, `classification` and `tier` are read), `tier` the render tier when the
+ * metadata (any shape; only `rev`, `issueDate`, `classification`, `tier` and `docNumber` are read), `tier` the render tier when the
  * caller has one, `orgShortName` the template's `org.shortName` when the caller has the resolved template.
  */
 export function sheetTitleInput(number: string, docMeta: unknown, tier?: StudioTier, orgShortName?: string): SheetTitleInput {
-  const m = (docMeta !== null && typeof docMeta === "object" ? docMeta : {}) as Partial<Record<"rev" | "issueDate" | "classification" | "tier", unknown>>;
+  const m = (docMeta !== null && typeof docMeta === "object" ? docMeta : {}) as Partial<Record<"rev" | "issueDate" | "classification" | "tier" | "docNumber", unknown>>;
   const meta: TitleBlockMeta = {
     owner: str(orgShortName)?.trim() ?? ORG_SHORT_DEFAULT,
     number,
@@ -49,6 +51,7 @@ export function sheetTitleInput(number: string, docMeta: unknown, tier?: StudioT
     date: str(m.issueDate),
     classification: str(m.classification),
     sheet: STANDALONE_SHEET,
+    parentNumber: str(m.docNumber),
   };
   return { meta, tier: tier ?? tierOf(m.tier) ?? "NOTA" };
 }

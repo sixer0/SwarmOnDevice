@@ -187,12 +187,11 @@ describe("row 17: STATUS_TRANSITION", () => {
   test("blocked -> done with a note is corrected to the start alone; without a note no note is written for the agent", () => {
     const c = fix(UR, "STATUS_TRANSITION", "m", T("26", "blocked", "done", ["running", "dropped"]), { mission: MI, rows: [{ id: "26", status: "done", note: "gerbang mata lulus" }] })
     expect(passes(UR, c.corrected).rows.map((r: S) => r.status)).toEqual(["running", undefined])
+    // 1.3.8 row 117 (spec MC 1.4, P-25 moved per K-11): pending -> done without a note is corrected to the start
+    // alone; the note is asked for at the later done, so no note is written for the agent and `fields` is absent.
     const d = fix(UR, "STATUS_TRANSITION", "m", T("26", "pending", "done", ["running", "blocked", "dropped"]), { mission: MI, rows: [{ id: "26", status: "done" }] })
-    expect(d.corrected).toBeUndefined()
-    expect(d.fields).toEqual([
-      { field: "/rows/0/status", allowed: ["running", "blocked", "dropped"] },
-      { field: "/rows/0/note", allowed: expect.stringContaining("the check") },
-    ])
+    expect(passes(UR, d.corrected).rows).toEqual([{ id: "26", status: "running" }])
+    expect(d.fields).toBeUndefined()
   })
 
   test("a row already in the status: the status is taken out and the note stays; an empty patch gives no corrected", () => {

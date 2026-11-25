@@ -100,9 +100,22 @@ export function refusal(tool: string, code: string, rawMessage: string, rawDetai
   }
 }
 
+/**
+ * 1.3.8 row 60 (B7, N-12): one `mission write refused` line at warn in `datum-studio-host.mission.<tool>`, fields
+ * {mission, code, row?, agent} only, each value a safe token or "?". Never the message, details, arguments or quote.
+ */
+export function logRefusal(log: MissionLog, tool: string, code: string, context: Record<string, unknown>): void {
+  const opt = (v: unknown) => (v === undefined || v === null ? undefined : tok(v, "?"))
+  const row = opt(context.row)
+  log("warn", `datum-studio-host.mission.${tool}`, "mission write refused", { mission: opt(context.mission), code: tok(code, "?"), ...(row !== undefined ? { row } : {}), agent: opt(context.agent) })
+}
+
 /** Store and tool refusals -> refusal; anything else is logged with its stack and returned as INTERNAL_ERROR. */
 export function errorResult(tool: string, e: unknown, log: MissionLog, context: Record<string, unknown> = {}, args?: Record<string, unknown>): CallToolResult {
   // 1.3.3 row 17: `args` (the arguments as sent) reach only the refusal shaping; they are never logged.
+  // 1.3.8 row 60 (B7, N-12): every store and tool refusal is logged by its code only (logRefusal), before it is shaped.
+  const code = e instanceof MissionToolError ? e.code : isStoreError(e) && CODE_RE.test(e.code) ? e.code : null
+  if (code !== null) logRefusal(log, tool, code, context)
   if (e instanceof MissionToolError) return refusal(tool, e.code, e.message, e.details, args)
   if (isStoreError(e) && CODE_RE.test(e.code)) return refusal(tool, e.code, bareMessage(e.code, e.message), e.details ?? {}, args)
   const err = e instanceof Error ? e : new Error(String(e))

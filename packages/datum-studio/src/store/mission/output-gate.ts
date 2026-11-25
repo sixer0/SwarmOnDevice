@@ -959,13 +959,11 @@ export function rowDataCollection(q: MissionReader, m: EvidenceMission, row: Dat
   // row stored: the rule is off there, as it is in a project without a database. The Studio store wires the G-14c
   // reader (data-store/data-collection.ts `ProjectDataCollection`).
   if (row.kind === "gate" || !data || typeof data.rowInputs !== "function") return off
-  const projectDir = m.projectDir
-  if (!projectDir || !isAbsolute(projectDir)) return off
   const collect = projectDatabaseRoles(row.resources).has("collect")
   const markdown = (targets ?? []).flatMap((t) => (t.kind === "file" && /\.md$/i.test(t.path) ? [t.path] : []))
   if (!collect && markdown.length === 0) return off
-  if (!plannedUnderRules(q, m.id, row.id)) return off
-  if (!data.hasDatabase(projectDir)) return off
+  if (!dataRuleApplies(q, m, row, data)) return off
+  const projectDir = m.projectDir as string
   const inputs = data.rowInputs(projectDir, m.id, row.id, startAt)
   if (inputs.state === "no-database") return off
   if (collect && (inputs.state === "unavailable" || inputs.imports + inputs.upserts === 0)) {
@@ -1012,15 +1010,12 @@ type DataAnalysisVerdict = { ok: true } | { ok: false; error: StoreError }
  */
 export function rowDataAnalysis(q: MissionReader, m: EvidenceMission, row: DataCollectionRow, startAt: number, targets: readonly EvidenceTarget[] | null, data?: DataEvidenceReader | null): DataAnalysisVerdict {
   const ok: DataAnalysisVerdict = { ok: true }
-  if (row.kind === "gate" || !data) return ok
   const roles = projectDatabaseRoles(row.resources)
   const analyse = roles.has("analyse")
   const check = roles.has("check")
   if (!analyse && !check) return ok
-  const projectDir = m.projectDir
-  if (!projectDir || !isAbsolute(projectDir)) return ok
-  if (!plannedUnderRules(q, m.id, row.id)) return ok
-  if (!data.hasDatabase(projectDir)) return ok
+  if (!dataRuleApplies(q, m, row, data)) return ok
+  const projectDir = m.projectDir as string
   if (analyse) {
     const refusal = analysisRefusal(m, row.id, projectDir, startAt, targets, data)
     if (refusal) return { ok: false, error: refusal }
@@ -1030,6 +1025,20 @@ export function rowDataAnalysis(q: MissionReader, m: EvidenceMission, row: DataC
     if (refusal) return { ok: false, error: refusal }
   }
   return ok
+}
+
+/**
+ * 1.3.8 H138-06 (N-48, data spec S-5): the shared preamble of `rowDataCollection` and `rowDataAnalysis`. True when the
+ * row is not a gate row, a reader is present, the mission has an absolute project folder, the row was planned under
+ * the 1.3.7 rules and that folder holds the project database. Every test is a pure read, so the callers' order of
+ * their own off-returns before it does not change a verdict (assumption A-3, rel138-data-reader T-1).
+ */
+function dataRuleApplies(q: MissionReader, m: EvidenceMission, row: EvidenceRow, data: DataEvidenceReader | null | undefined): data is DataEvidenceReader {
+  if (row.kind === "gate" || !data) return false
+  const projectDir = m.projectDir
+  if (!projectDir || !isAbsolute(projectDir)) return false
+  if (!plannedUnderRules(q, m.id, row.id)) return false
+  return data.hasDatabase(projectDir)
 }
 
 function analysisRefusal(m: EvidenceMission, rowId: string, projectDir: string, startAt: number, targets: readonly EvidenceTarget[] | null, data: DataEvidenceReader): StoreError | null {

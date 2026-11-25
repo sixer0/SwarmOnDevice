@@ -35,7 +35,8 @@ const M = store.missions
 type S = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const tools = missionTools(store, { log: () => {} })
 const tool = (name: string) => tools.find((t) => t.name === name)!
-const ROOT: HostToolSession = { sessionId: "mcp-101-root", agentId: "swarm", fileRoot: PROJECT, autonomousMode: true }
+// 1.3.8 row 90 (R-16): the autonomous mark is honoured only on a call proven with the caller key (callerProven).
+const ROOT: HostToolSession = { sessionId: "mcp-101-root", agentId: "swarm", fileRoot: PROJECT, autonomousMode: true, callerProven: true }
 /** A Swarm child session: Swarm's code puts the parent in `_meta["studio/callerParent"]` (sessionForCall -> callerParent). */
 const SUB: HostToolSession = { ...ROOT, sessionId: "mcp-101-sub", callerParent: "ses_rootparent0101" }
 /** b1 forged root: the same subagent whose call came without the `_meta` key (a client that drops it). */

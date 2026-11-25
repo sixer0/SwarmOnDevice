@@ -1,0 +1,124 @@
+{
+  "$schema": "studio.diagram/v1",
+  "family": "scaleplan",
+  "id": "31.5",
+  "title": "Tapak 40 x 34 m menempatkan enam bangunan di luar jalur bebas pagar.",
+  "classification": "BIASA",
+  "width_mm": 128,
+  "labels_verified": true,
+  "sources": [
+    "Data rekaan untuk pengajaran; pola M603 Fig 31.5 (denah tapak)"
+  ],
+  "scale_denominator": 200,
+  "extent_m": [
+    40,
+    34
+  ],
+  "north_deg": 20,
+  "grid_m": 5,
+  "nodes": [
+    {
+      "id": "utama",
+      "label": "Gedung utama",
+      "class": {},
+      "at_m": [
+        6,
+        18
+      ],
+      "size_m": [
+        12,
+        8
+      ]
+    },
+    {
+      "id": "gardu",
+      "label": "Gardu listrik",
+      "class": {},
+      "at_m": [
+        22,
+        22
+      ],
+      "size_m": [
+        4,
+        3
+      ]
+    },
+    {
+      "id": "genset",
+      "label": "Rumah genset",
+      "class": {},
+      "at_m": [
+        28,
+        22
+      ],
+      "size_m": [
+        5,
+        3
+      ]
+    },
+    {
+      "id": "tangki",
+      "label": "Tangki BBM",
+      "class": {},
+      "at_m": [
+        35,
+        22
+      ],
+      "size_m": [
+        3,
+        3
+      ]
+    },
+    {
+      "id": "pos",
+      "label": "Pos jaga",
+      "class": {},
+      "at_m": [
+        2,
+        4
+      ],
+      "size_m": [
+        2,
+        2
+      ]
+    },
+    {
+      "id": "antena",
+      "label": "Menara antena",
+      "class": {},
+      "at_m": [
+        20,
+        6
+      ],
+      "size_m": [
+        2,
+        2
+      ]
+    }
+  ],
+  "edges": [],
+  "zones": [
+    {
+      "id": "bebas",
+      "label": "Jalur bebas pagar",
+      "members": [],
+      "area_m": [
+        0,
+        0,
+        40,
+        3
+      ]
+    },
+    {
+      "id": "parkir",
+      "label": "Area parkir",
+      "members": [],
+      "area_m": [
+        26,
+        5,
+        12,
+        8
+      ]
+    }
+  ]
+}

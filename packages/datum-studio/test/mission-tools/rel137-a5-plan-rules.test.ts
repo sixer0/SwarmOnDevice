@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import {
   APPROVAL_EXCLUDED_MARKS,
+  MISSION_HANDOVER_MARK,
   APPROVE_OPTION_RE,
   CHILD_ID_RE,
   CLOSE_KINDS,
@@ -64,7 +65,7 @@ describe("row 29: REC 1.2 constants", () => {
   test("lists", () => {
     expect([...THINKER_AGENTS]).toEqual(["planner", "analyst", "architect", "verifier"])
     expect([...THINKER_REFUSED_TIERS]).toEqual(["worker", "worker-fast"])
-    expect([...APPROVAL_EXCLUDED_MARKS]).toEqual(["doc_rev_issue ", "labels_verified "])
+    expect([...APPROVAL_EXCLUDED_MARKS]).toEqual(["doc_rev_issue ", "labels_verified ", "mission_handover "]) // 1.3.8 MC 2.7: third carrier mark
     expect([...REWRITE_LOCKED_FIELDS]).toEqual(["agent", "title", "output", "phase", "kind"])
     expect([...EDIT_KINDS]).toEqual(["draft", "fix", "implementation", "spec", "synthesis"])
     expect([...CLOSE_KINDS]).toEqual(["gate", "synthesis", "release", "publish"])
@@ -138,8 +139,9 @@ describe("row 29: cross-layer pins (SB1 2.1, 3.2)", () => {
     const thinkers = Object.entries(AGENT_TIERS).filter(([, m]) => m.tier === "thinker").map(([a]) => a)
     expect(([...THINKER_AGENTS] as string[]).sort()).toEqual(thinkers.sort())
   })
-  test("APPROVAL_EXCLUDED_MARKS equals the two carrier marks plus a space", () => {
-    expect([...APPROVAL_EXCLUDED_MARKS]).toEqual([`${DOC_REV_ISSUE_MARK} `, `${LABELS_CHECK_MARK} `])
+  test("APPROVAL_EXCLUDED_MARKS equals the two carrier marks plus a space, and the 1.3.8 handover mark", () => {
+    // 1.3.8 MC 2.7 (K-17): the handover mark joins the excluded marks
+    expect([...APPROVAL_EXCLUDED_MARKS]).toEqual([`${DOC_REV_ISSUE_MARK} `, `${LABELS_CHECK_MARK} `, MISSION_HANDOVER_MARK])
   })
   test("plan-rules.ts does not import mcp-host (store layering)", () => {
     const src = readFileSync(path.join(import.meta.dir, "../../src/store/mission/plan-rules.ts"), "utf8")

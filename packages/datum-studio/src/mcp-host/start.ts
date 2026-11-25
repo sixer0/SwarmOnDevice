@@ -45,6 +45,8 @@ export const LOCAL_API_BASE_URL = "http://127.0.0.1:1"
 const TOKEN_RE = /^[0-9a-fA-F]{64}$/
 /** 1.2.8 row 45b: = desktop protocol.ts isHostCommand (row 45c): 64 lowercase hex. */
 const MISSION_CONTROL_KEY_RE = /^[0-9a-f]{64}$/
+/** 1.3.8 row 90 (R-16, N-20): = desktop protocol.ts isHostCommand callerKey (row 88): 64 lowercase hex. */
+const CALLER_KEY_RE = /^[0-9a-f]{64}$/
 
 export type HostLogLevel = "info" | "warn" | "error"
 
@@ -57,6 +59,11 @@ export interface StudioHostServerOptions {
    * host start message only; never from env or a file, never logged. Absent: no session is attested.
    */
   missionControlKey?: string
+  /**
+   * 1.3.8 row 90 (R-16, SEC 5.4; desktop row 88): the per-launch caller key (64 hex), from the host start message only;
+   * never from env or a file, never logged. Verifies `studio/callerProof` on each call. Absent: no call is proven.
+   */
+  callerKey?: string
   hostname: "127.0.0.1"
   port: number
   log: (level: HostLogLevel, source: string, message: string, context?: Record<string, unknown>) => void
@@ -92,6 +99,11 @@ export async function startStudioHostServer(opts: StudioHostServerOptions): Prom
   if (opts.missionControlKey !== undefined && (typeof opts.missionControlKey !== "string" || !MISSION_CONTROL_KEY_RE.test(opts.missionControlKey) || opts.missionControlKey === opts.token)) {
     throw new HostConfigError("missionControlKey must be 32 random bytes as hex, distinct from the token")
   }
+  if (opts.callerKey !== undefined && (typeof opts.callerKey !== "string" || !CALLER_KEY_RE.test(opts.callerKey) || opts.callerKey === opts.token.toLowerCase() || opts.callerKey === opts.missionControlKey)) {
+    throw new HostConfigError("callerKey must be 32 random bytes as hex, distinct from the token and the Mission Control key")
+  }
+  // Row 90: held as bytes for the whole launch (a host restart gets the same key, D-SEC-2); never logged or exported.
+  const callerKey = opts.callerKey !== undefined ? Buffer.from(opts.callerKey, "hex") : undefined
   if (opts.queryBroker !== undefined && (!opts.queryBroker || typeof opts.queryBroker.run !== "function")) throw new HostConfigError("queryBroker must have a run(request) function")
   if (!Number.isInteger(opts.port) || opts.port < 0 || opts.port > 65535) throw new HostConfigError("port must be 0..65535")
   if (getStudioStore() !== (opts.store as unknown)) throw new HostConfigError("the store passed is not the installed store (call openHostStore first)")
@@ -194,7 +206,7 @@ export async function startStudioHostServer(opts: StudioHostServerOptions): Prom
         root,
       )
       const api = createLocalStudioApi({ baseUrl: config.baseUrl, secret, agentId, routes: LOCAL_ROUTES, fileRoot: root })
-      const server = createHostMcpServer({ config, fetchImpl: api.fetch, session: { sessionId, agentId, fileRoot: root, ...(callerSessionOf(callerSession) ? { callerSession: callerSessionOf(callerSession) } : {}), ...(attested === true ? { attested: true as const } : {}) }, extensions, repoRoot: REPO_ROOT, log: lineLog, projectDirOf: downloadProjectDirOf(opts.store as unknown as DownloadProjectStore) })
+      const server = createHostMcpServer({ config, fetchImpl: api.fetch, session: { sessionId, agentId, fileRoot: root, ...(callerSessionOf(callerSession) ? { callerSession: callerSessionOf(callerSession) } : {}), ...(attested === true ? { attested: true as const } : {}) }, extensions, repoRoot: REPO_ROOT, log: lineLog, projectDirOf: downloadProjectDirOf(opts.store as unknown as DownloadProjectStore), ...(callerKey ? { callerKey } : {}) })
       let closed = false
       return {
         server,

@@ -65,9 +65,9 @@ afterAll(async () => {
 })
 
 describe("row 99 G-06: full host tools/list", () => {
-  test("51 tools (1.3.7 G-9a: + 7 studio_data_*; 44 before: 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list, studio_library_read; 1.3.5: + studio_text_check); serialised list < 75 000 B (measured 73 012 B before row 99; 74 259 B at 1.3.5, C44)", async () => {
+  test("52 tools (1.3.8 row 79b: + studio_data_backfill; 1.3.7 G-9a: + 7 studio_data_*; 44 before: 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list, studio_library_read; 1.3.5: + studio_text_check); serialised list < 75 000 B (measured 73 012 B before row 99; 74 259 B at 1.3.5, C44)", async () => {
     const tools = (await c.listTools()).tools
-    expect(tools.length).toBe(51) // 1.3.7 row G-PIN (C120): 44 -> 51, +7 studio_data_* (G-9a)
+    expect(tools.length).toBe(52) // 1.3.8 row 79b (row 123b): + studio_data_backfill; 1.3.7 row G-PIN (C120): 44 -> 51, +7 studio_data_* (G-9a)
     const bytes = Buffer.byteLength(JSON.stringify({ tools }))
     console.log(`row99 host tools/list: ${tools.length} tools, ${bytes} B`)
     // 1.3.5 CS-7c: +studio_text_check (C44)
@@ -75,6 +75,7 @@ describe("row 99 G-06: full host tools/list", () => {
     // fences flexible when explained. Cap 75 000 -> 80 000.
     // 1.3.7 row G-PIN (C120, U14): +7 studio_data_* tools, 87 433 B measured; cap 80 000 -> 90 000.
     // 1.3.7 U18: cap measured on the packaged app's guarded setup (91 985 B; see rel137-g-pin2).
-    expect(bytes).toBeLessThan(93_000)
+    // 1.3.8 row 79b (row 123b): host tools/list guarded 91 985 -> 93 519 B (+ studio_data_backfill, 1 534 B with the comma); cap 93 000 -> 94 790 = 93 000 + 1 534 + 256 (masterplan/03_size_budget.md).
+    expect(bytes).toBeLessThan(94_790)
   })
 })
