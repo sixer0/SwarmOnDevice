@@ -102,7 +102,8 @@ describe("IN-3: /init template", () => {
       // reply form. The check's rules live in the agent prompt and in command/init-check.ts, not in the template.
       // 1.3.6 row 40b (U8, C24): the cap stays 6656 B; the 1.3.6 workflow text was paid for by compressing wording.
       // 6656 -> 7278 B: 1.3.8 row 57 (H138-01); 6656 + 366 measured + 256 = 7278. Measured 7013 B (base 6647).
-      expect(Buffer.byteLength(TEMPLATE)).toBeLessThanOrEqual(7278)
+      // 7278 -> 7878 B: 1.3.8 row IW (U22/U23): step 5 backfill status line; 7278 + 344 measured + 256. Measured 7357 B.
+      expect(Buffer.byteLength(TEMPLATE)).toBeLessThanOrEqual(7878)
       expect(TEMPLATE.split("$ARGUMENTS").length).toBe(2)
       // The getter replaces the first ${path} only (command/index.ts), so the template holds exactly one.
       expect(TEMPLATE.split("${path}").length).toBe(2)
@@ -144,11 +145,14 @@ describe("IN-3: /init template", () => {
       const schemas: S = await import(path.join(STUDIO, "mcp-host/mission/schemas.ts"))
       const textCheck: S = await import(path.join(STUDIO, "mcp-host/text-check.ts"))
       const data: S = await import(path.join(STUDIO, "data-store/constants.ts"))
+      // 1.3.8 row IW: the backfill tool (not one of the 7 data tools) that step 5 calls with action "status".
+      const dataSchemas: S = await import(path.join(STUDIO, "mcp-host/data/tool-schemas.ts"))
       const known = new Set<string>([
         ...table.HOST_KEPT_TOOLS,
         ...schemas.MISSION_TOOL_NAMES,
         textCheck.TEXT_CHECK_TOOL,
         ...data.DATA_TOOL_NAMES,
+        dataSchemas.BACKFILL_TOOL,
       ])
       const named = new Set([...flat.matchAll(/(datum-studio_)?(studio_[a-z_]*[a-z])\b/g)].map((m) => {
         expect(m[1] ? "prefixed" : `no server prefix on ${m[2]}`).toBe("prefixed")
@@ -276,6 +280,19 @@ describe("IN-3: /init template", () => {
       expect(step5).toContain("The project database `docs/00_register/data/project.sqlite` is optional")
       expect(flat.indexOf("is optional")).toBeGreaterThan(-1)
       expect(flat.indexOf("is optional")).toBeLessThan(flat.indexOf("Do not create a mission for /init."))
+    }),
+  )
+
+  // 1.3.8 row IW (U22, U23): step 5 asks the backfill tool for its status only, writes the result and never answers or
+  // migrates; the person decides at session start. The line sits before the "no mission" sentence.
+  it.live("1.3.8 IW: step 5 calls studio_data_backfill status once and leaves the decision to the person", () =>
+    Effect.sync(() => {
+      const step5 = flat.slice(flat.indexOf("5. Studio and Mission Control."), flat.indexOf("6. Memory and Obsidian."))
+      expect(step5).toContain('If datum-studio_studio_data_backfill is listed, call it once with action "status" (no mission, no database needed)')
+      expect(step5).toContain("historical raw data sits only in Markdown, CSV, XLSX or JSON files")
+      expect(step5).toContain("whether the person was already asked (`docs/00_register/backfill.json`)")
+      expect(step5).toContain("Never answer or migrate here: the person decides at session start.")
+      expect(step5.indexOf("studio_data_backfill")).toBeLessThan(step5.indexOf("Do not create a mission for /init."))
     }),
   )
 
