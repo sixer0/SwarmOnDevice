@@ -205,7 +205,7 @@ export type StoreErrorDetails1_3_7 = {
   PLAN_INVALID: { rules: { rule: string; rows: string[]; message: string }[]; more?: number }
   APPROVE_BY_SUBAGENT: { mission?: string; decision?: string }
   APPROVAL_REQUEST_OPEN: { requests: string[] }
-  APPROVAL_ANSWER_NOT_APPROVE: { request: string; option: string; latest?: true; mission?: string; decision?: string; reason?: "not-an-approval-request" }
+  APPROVAL_ANSWER_NOT_APPROVE: { request: string; option: string; latest?: true; mission?: string; decision?: string; reason?: "not-an-approval-request" | "not-host-card" }
   DECISION_CLAIMS_PERSON: { decision: string; requests: string[] }
   DONE_WITHOUT_START: { row: string }
   // 1.3.7 G-14d (C103 ISSUE-2): an F4 `data:` token (output-gate.ts `dataEvidence`) names `evidence` and one of the
@@ -234,6 +234,20 @@ export type StoreErrorDetails1_3_7 = {
   OPEN_ITEM_CLOSED: undefined
   EXTENSION_CLOSED: undefined
 }
+
+/*
+ * 1.3.9 detail shapes (reconciliation 7.3, names register addendum): no new code, only detail fields.
+ * `reason: "backfill"` and `requests` (open approval request ids of the current draft period) ride on the
+ * refusals of a draft backfill mission (MC B5); `not-draft` is RC-A; `reserved` is RC-B.
+ * The fields, all optional (row 109b, 107 ISSUE 2: the former `StoreErrorDetails1_3_9` type had no reader and
+ * typed no raiser, so it is kept as text, not as an unchecked export):
+ * - APPROVAL_NEEDS_USER_DECISION: mission, decision, by, requests (string[]),
+ *   reason "person-asked" | "unattested" | "extension" | "stale-decision" | "backfill"
+ * - DECISION_REQUIRED, SESSION_NOT_ATTESTED: mission, reason "backfill", requests
+ * - MISSION_NOT_APPROVED: mission, row, reason "backfill", requests
+ * - MISSION_CLOSED: mission, status, reason "not-draft"
+ * - SCHEMA_INVALID: field, reason "reserved"
+ */
 
 export type StoreErrorCode = (typeof STORE_ERROR_CODES)[number]
 

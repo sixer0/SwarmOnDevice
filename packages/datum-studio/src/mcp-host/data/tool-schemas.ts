@@ -186,6 +186,7 @@ const DATA_BACKFILL_INPUT_SCHEMA: Record<string, unknown> = {
   properties: {
     action: { enum: ["status", "answer", "record"] },
     answer: { enum: ["yes", "no"] },
+    quote: str(500),
     mission,
     row,
     move: {
@@ -300,7 +301,7 @@ export const DATA_TOOL_LISTING: Readonly<Record<ListedDataTool, DataToolListing>
   studio_data_backfill: {
     title: "Historical data check",
     description:
-      "Historical raw data kept only in Markdown tables, CSV, XLSX or JSON. status (no mission, no database needed) lists files not in the project database and the person's recorded answer; answer records yes or no once per project (yes needs the drafted mission and approves nothing); record notes what a source moved (needs a running row). Guide: studio://guide/data.",
+      "Historical raw data kept only in Markdown tables, CSV, XLSX or JSON. status (no mission, no database needed) lists files not in the project database and the person's recorded answer; answer records the person's typed yes or no once per project, with quote: their exact words (yes needs the drafted mission and approves nothing); record notes what a source moved (needs a running row). Guide: studio://guide/data.",
     inputSchema: DATA_BACKFILL_INPUT_SCHEMA,
   },
 }

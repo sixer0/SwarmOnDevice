@@ -58,7 +58,8 @@ function rowDocumentSnapshots(tx: StoreTx, mission: string, rowId: string, outpu
   // Paths (F1) are not documents, so the absolute-path form (projectDir) is not needed here.
   const targets = typeof output === "string" ? parseRowOutput(output, mission, rowId) : []
   for (const t of targets) {
-    if (t.kind !== "document") continue
+    // 1.3.9 row 139 (PV09 B3): an F2W target is the row's own work report, not a delivered document; not merge-checked.
+    if (t.kind !== "document" || t.form === "F2W") continue
     const id = typeof t.docKey === "string" ? resolveMissionDocKey(tx, mission, t.docKey)?.documentId : typeof t.documentId === "string" && docRevAuthority(tx, mission, t.documentId) !== null ? t.documentId : undefined
     if (id !== undefined && !ids.includes(id)) ids.push(id)
   }

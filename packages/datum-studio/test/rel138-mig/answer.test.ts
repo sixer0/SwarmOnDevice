@@ -31,7 +31,8 @@ function project() {
   return dir
 }
 const dbFile = (dir: string) => path.join(dir, ...DATA_DIR_SEGMENTS, DATA_FILE_NAME)
-const session = (fileRoot: string): HostToolSession => ({ sessionId: "s-1", agentId: "swarm", fileRoot }) as HostToolSession
+// 1.3.9 row 71 (C-23): an attested session proves the person (CONSENT B1 step 3), so these fixtures still record answers.
+const session = (fileRoot: string): HostToolSession => ({ sessionId: "s-1", agentId: "swarm", fileRoot, attested: true }) as HostToolSession
 
 /** Missions are frozen: any write to them throws, which proves `answer` only reads (MIG 6.2 rule 6). */
 function lookupOf(missions: Record<string, { status: string; dir: string | null }>) {
@@ -140,14 +141,17 @@ describe("row 80 answer yes (MIG 6.2 rules 2-6, 12.1 ruling (c))", () => {
     expect(refusalCode(() => backfillAnswer({ action: "answer" }, session(dir), { missions: lookupOf({}).lookup }))).toBe("SCHEMA_INVALID")
   })
 
-  test("an earlier answer moves to history; the reply carries no project text", () => {
+  // 1.3.9 row 71 (C-07, CONSENT A2.1): a recorded answer is final; a later answer is refused `answered`, nothing moves to history.
+  test("an earlier answer is final; the reply carries no project text", () => {
     const dir = project()
     const { lookup } = lookupOf({ [MID]: { status: "draft", dir } })
     backfillAnswer({ action: "answer", answer: "no" }, session(dir), { missions: lookup, now })
-    const out = backfillAnswer({ action: "answer", answer: "yes", mission: MID }, session(dir), { missions: lookup, now: () => now() + 60_000 })
-    expect(out).toMatchObject({ replaced: "valid", history: 1 })
+    expect(refusalCode(() => backfillAnswer({ action: "answer", answer: "yes", mission: MID }, session(dir), { missions: lookup, now: () => now() + 60_000 }))).toBe("DATA_BACKFILL_PERSON_ONLY")
     const rec = readBackfillRecord(dir)
-    expect(rec.state === "valid" && rec.record.history).toEqual([{ answer: "no", answeredAt: "2026-11-26T02:14:09Z" }])
+    expect(rec.state === "valid" && rec.record).toMatchObject({ answer: "no", history: [] })
+    const fresh = project()
+    const out = backfillAnswer({ action: "answer", answer: "yes", mission: MID }, session(fresh), { missions: lookupOf({ [MID]: { status: "draft", dir: fresh } }).lookup, now })
+    expect(out).toMatchObject({ replaced: "absent", history: 0 })
     const text = (backfillAnswerResult(out).content[0] as { text: string }).text
     expect(text).not.toContain("02_collection")
     expect(text).toContain(`mission: ${MID} (draft)`)

@@ -418,7 +418,7 @@ const BACKFILL_SESSIONS_MAX = 500
 /** Failures in a row after which the producer stops calling for the session (MIG 10.3). */
 /** @internal test seam */
 export const BACKFILL_FAILURES_MAX = 3
-/** The largest count written; 7 digits keep the ask line at most 380 B (MIG 10.2). */
+/** The largest count written; 7 digits keep the ask line at most 459 B (MIG 10.2; 380 B before CONSENT T2 +82 B). */
 const BACKFILL_COUNT_MAX = 9_999_999
 /** The six mission statuses (MIG 10.2: `<status>` is written only when it is one of them). */
 const MISSION_STATUSES: readonly string[] = ["draft", "approved", "running", "paused", "done", "cancelled"]
@@ -431,6 +431,15 @@ const BACKFILL_SETTLED: readonly string[] = ["answered", "none", "blocked"]
 
 const ASK_HEAD = "Historical data: "
 const ASK_BODY = " files in this project hold raw data ("
+
+/**
+ * 1.3.9 row 136 (CONSENT 8, 04a R1): true when `line` is a historical-data ask line (starts with ASK_HEAD and holds
+ * ASK_BODY). The one check the producer and the newest-ask-line anchor of `chatQuoteMeta` (row 72) share.
+ */
+/** @internal test seam */
+export function isBackfillAskLine(line: unknown): line is string {
+  return typeof line === "string" && line.startsWith(ASK_HEAD) && line.includes(ASK_BODY)
+}
 
 /** @internal test seam */
 export const BACKFILL_UNKNOWN_LINE = `Historical data: the check did not finish; call studio_data_backfill {action: "status"} before any mission work.`
@@ -450,8 +459,10 @@ export function backfillLine(data: Record<string, unknown>): string | undefined 
     if (files === undefined || tables === undefined || rows === undefined || files < 1) return undefined
     return (
       `${ASK_HEAD}${files}${ASK_BODY}${tables} tables, about ${rows} rows) that is not in the project database. ` +
-      `Before any mission work, ask the person once, in plain words, whether to move all of it into the database, ` +
-      `then record the answer with studio_data_backfill {action: "answer"}. A yes only drafts the mission; the person approves it on the card.`
+      // CONSENT T2 (1.3.9 row 136): ask in the reply and end the turn; the answer carries the person's own words.
+      `Before any mission work, ask the person once, in your reply and in plain words, whether to move all of it into the database, ` +
+      `and end your turn. Record their reply with studio_data_backfill {action: "answer", quote: their exact words}; never answer for them. ` +
+      `A yes only drafts the mission; the person approves it on the card.`
     )
   }
   if (data.state === "pending") {
@@ -478,6 +489,14 @@ const backfillMemory = new Map<string, BackfillMemory>()
 /** @internal test seam */
 export function backfillReset() {
   backfillMemory.clear()
+}
+
+/**
+ * 1.3.9 row 136 (CONSENT B5.1, O-11 option b): true when the producer's last read status for this root session was
+ * `ask` (a later failed read keeps it). Read-only: no Studio call, no change to the memory or its order.
+ */
+export function backfillAsking(sessionID: string): boolean {
+  return backfillMemory.get(sessionID)?.state === "ask"
 }
 
 const remember = (sessionID: string, entry: BackfillMemory) => {
@@ -535,7 +554,7 @@ export function backfillFact(input: {
       state === "ask"
         ? memory.state === "ask" && memory.line
           ? memory.line
-          : stated?.startsWith(ASK_HEAD) && stated.includes(ASK_BODY)
+          : isBackfillAskLine(stated)
             ? stated
             : undefined
         : undefined

@@ -92,8 +92,8 @@ import type { KeySample } from "../core/key";
 import { KEY_SAMPLE_LINE_RISE_MM, keySamplePaint } from "../core/key-sample"; // row 123-C (SR-4): the one sample paint
 import { colourBudgetDetail, diagramColourSources, svgColourBudget } from "../core/colour"; // row 62 (T-06); 1.3.3 row 57 (ST-6)
 import { edgeArrowsOfPaths, edgeLineDash, nodeShadowSvg, type EdgeArrows } from "../core/svg"; // row 57 (VIS-7); row 57b: shared path-edge matching; row 57c: node shadow; 1.2.9 row 27: edgeLineDash
-import { labelAtBaseline, runOrder, spotClear } from "../fit/labels"; // row 57b (VIS-9); row 57c: runOrder, spotClear
-import { sequenceMessageEndDefects, type HeadSize } from "../fit/lint"; // row 57c; row 130h: message-end check
+import { labelAtBaseline, ruleCrosses, runOrder, spotClear, type ContainerRule } from "../fit/labels"; // row 57b (VIS-9); row 57c: runOrder, spotClear; 1.3.9 row 146: ruleCrosses
+import { decorationOf, sequenceMessageEndDefects, type HeadSize } from "../fit/lint"; // row 57c; row 130h: message-end check; 1.3.9 row 146: decorationOf
 import { ARROW_SIZES_MM } from "../core/tokens"; // row 57c
 
 /**
@@ -266,7 +266,15 @@ function midLabel(pts: RoutedEdge["points"]): [number, number] {
  * pilih yang pertama di luar kotak simpul mana pun (diperbesar setengah kotak
  * label); semua bertabrakan = titik tengah terpanjang.
  */
-function labelPos(pts: RoutedEdge["points"], nodes: readonly SheetNode[], lw: number, lh: number, heads?: LabelHeads, dash?: readonly number[]): [number, number] {
+function labelPos(
+  pts: RoutedEdge["points"],
+  nodes: readonly SheetNode[],
+  lw: number,
+  lh: number,
+  heads?: LabelHeads,
+  dash?: readonly number[],
+  lanes?: LabelLanes,
+): [number, number] {
   const segs = segsOf(pts);
   if (!segs.length) return [0.0, 0.0];
   const order = segs.map((_, i) => i).sort((a, b) => segLen(segs[b]) - segLen(segs[a]) || a - b);
@@ -299,7 +307,12 @@ function labelPos(pts: RoutedEdge["points"], nodes: readonly SheetNode[], lw: nu
   // (the auto-fit path already passes it, build/fitlabels.ts); solid connectors pass none.
   const clear = (x: number, y: number) => {
     const b = band(x, y);
-    return spotClear(pts, heads, b, dash) && !nodes.some((nd) => b[0] < nd.x + nd.w + 0.3 && b[2] > nd.x - 0.3 && b[1] < nd.y + nd.h + 0.3 && b[3] > nd.y - 0.3);
+    if (!spotClear(pts, heads, b, dash) || nodes.some((nd) => b[0] < nd.x + nd.w + 0.3 && b[2] > nd.x - 0.3 && b[1] < nd.y + nd.h + 0.3 && b[3] > nd.y - 0.3)) return false;
+    // Swarm 1.3.9 row 146 (K1-T): no container rule shows inside the band (lint `labelCollision` "garis wadah"); the band
+    // is shrunk by the lint's 0.05 mm (`LABEL_COLLISION_EPS_MM`), so exactly the spots the lint reports are rejected.
+    if (!lanes) return true;
+    const s: [number, number, number, number] = [b[0] + 0.05, b[1] + 0.05, b[2] - 0.05, b[3] - 0.05];
+    return !lanes.rules.some((r) => ruleCrosses(r, s, lanes.lines));
   };
   if (clear(first[0], first[1])) return first;
   for (const run of runOrder(pts)) {
@@ -321,6 +334,9 @@ function labelPos(pts: RoutedEdge["points"], nodes: readonly SheetNode[], lw: nu
 
 /** Row 57c: marker sizes of a connector's heads (core/svg.ts `arrowMarkerSvg`: L by size, W = 0.89 L). */
 type LabelHeads = { end?: HeadSize | null; start?: HeadSize | null };
+
+/** Swarm 1.3.9 row 146 (K1-T): container rules of the lane decoration and every drawn connector, for `labelPos`. */
+type LabelLanes = { rules: readonly ContainerRule[]; lines: ReadonlyArray<{ points: RoutedEdge["points"] }> };
 
 function headSizeOf(h: EdgeArrows["end"] | EdgeArrows["start"]): HeadSize | null {
   if (!h) return null;
@@ -1094,6 +1110,9 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
   } else {
     const heads = labelHeadsOf(s, hopped); // row 57c
     const dashes = labelDashOf(s, hopped); // 1.2.9 row 27 (AC-A04)
+    // Swarm 1.3.9 row 146 (K1-T): timeline only (its routed paths are the dependency edges): the label spot also
+    // clears the lane rules. Every other family passes nothing and keeps its spot.
+    const lanes: LabelLanes | undefined = s.family === "timeline" ? { rules: decorationOf(laneDecor, W).rules, lines: hopped } : undefined;
     hopped.forEach((p, i) => {
       sheet.add(edgePathSvg(p.points, p.kind, { index: i, route: routeStyleOfPath(p), arrows: arrows[i] }));
       const lw = estTextMm(p.label, "evidence_rail");
@@ -1104,7 +1123,7 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
         labels.push([ax, ay, p.label, p.kind]);
         return;
       }
-      const [mx, my] = labelPos(p.points, nodes, lw, railMm * 1.4, heads[i], dashes[i]);
+      const [mx, my] = labelPos(p.points, nodes, lw, railMm * 1.4, heads[i], dashes[i], lanes);
       const [lx, ly] = (s.family === "sequence" ? sequenceLabelSpot(p.points, mx, lw, heads[i], W) : null) ?? [mx, my - pt2mm(1.2)]; // row 130h
       labels.push([lx, ly, p.label, p.kind]);
     });
@@ -1134,6 +1153,7 @@ function buildOnceWith(s: StudioDiagramV1, opts: DiagramBuildOptions, deps: Diag
           canvas,
           ...(shadows[i] ? { shadowDrawn: true } : {}),
           ...(markEnds.length && nd.spec.mark && nd.spec.shape === "circle" ? { markEnds } : {}),
+          ...(s.family === "sequence" ? { wrapOverflow: true } : {}), // 1.3.9 row 147 (K1-S-H): head label wraps when it overruns
         }),
     ),
   );

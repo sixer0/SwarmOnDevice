@@ -59,6 +59,6 @@ describe("row 152: Mission Control skill names the recording call", () => {
     for (const line of text.split("\n").filter((l) => l.includes("11_deliverables")))
       expect(line).not.toMatch(/(save|keep) final|final deliverables with/i)
     expect(text.split("\n").length).toBeLessThanOrEqual(180)
-    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(24000)
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(24354) // row 99 (O6)
   })
 })

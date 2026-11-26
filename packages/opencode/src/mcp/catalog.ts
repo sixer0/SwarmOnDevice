@@ -158,6 +158,9 @@ export const SERVER_PART_META: readonly string[] = [
   "text_call_correction",
   "command",
   "arguments",
+  // 1.3.9 row 137 (04a R2, CONSENT A4.12): `TurnFacts.METADATA_KEY`, kept a literal so catalog does not import the
+  // session code; only prompt.ts writes it, and the backfill quote proof anchors on it.
+  "turnFacts",
 ]
 
 /**

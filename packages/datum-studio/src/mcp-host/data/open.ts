@@ -39,7 +39,7 @@ import { NAME_PATTERN } from "../../data-store/names.ts"
 import { applySystemMigrations } from "../../data-store/system-migrations.ts"
 import type { DataCarriedFrom, DataOpenCounts, DataOpenInput, DataOpenOutput } from "../../data-store/types.ts"
 import { neutralizeDeep, untrustedFields } from "../../../vendor/scripts/studio/mcp/tool-kit"
-import { parseRegister, REGISTER_FILE_READ_MAX_BYTES, REGISTER_REL_PATH, type ParsedRegister } from "../mission/register-delta.ts"
+import { parseRegister, REGISTER_FILE_READ_MAX_BYTES, REGISTER_REL_PATH, SOURCES_TABLE_HEADER, type ParsedRegister } from "../mission/register-delta.ts"
 import type { MissionLog } from "../mission/tool-result.ts"
 import type { DataToolHandler } from "./handlers.ts"
 import { checkScanRoots, scanInventory, storeInventory, type InventoryLimits, type InventoryResult, type InventoryWrite } from "./inventory.ts"
@@ -115,14 +115,24 @@ interface SourceSync {
   retired: number
   /** Register lines that are not valid Sources rows (counted only). */
   malformed: number
+  /** 1.3.9 W3: the register has a `## Sources` heading, and how many source-like lines lie outside it. */
+  sourcesSection: boolean
+  ignored: number
 }
+
+/** 1.3.9 W4 (spec DATA B2.2): the register has no `## Sources` heading; the row format comes from D1. */
+/** @internal test seam */
+export const REGISTER_NO_SOURCES_SECTION_TEXT = `sources.md tidak punya judul "## Sources" (tepat begitu), jadi tidak ada sumber yang dibaca; tulis tiap sumber sebagai baris tabel di bawah judul itu: ${SOURCES_TABLE_HEADER}`
+/** 1.3.9 W5 (spec DATA B2.3): source-like lines outside `## Sources`, appended after the malformed part. */
+/** @internal test seam */
+export const REGISTER_LINES_IGNORED_TEXT = (n: number): string => `, ${n} baris sources.md di luar "## Sources" diabaikan`
 
 /**
  * `meta_source` synced from the parsed register inside the caller's write turn: listed sources inserted or updated
  * (and made active again), active rows no longer listed become `obsolete` (never deleted, R-G8). Bound parameters only.
  */
 function syncSources(db: SqliteDb, reg: ParsedRegister, who: { mission: string; row: string | null; at: string }): SourceSync {
-  const res: SourceSync = { added: 0, updated: 0, retired: 0, malformed: reg.malformed.length }
+  const res: SourceSync = { added: 0, updated: 0, retired: 0, malformed: reg.malformed.length, sourcesSection: reg.sourcesSection, ignored: reg.ignored.length }
   const have = new Map(
     db.all<{ id: string; path: string; sha256: string; register_line: number; status: string }>(`SELECT "id", "path", "sha256", "register_line", "status" FROM "meta_source"`).map((r) => [r.id, r]),
   )
@@ -223,6 +233,9 @@ function openSentence(o: {
       const s = o.register.sync
       let t = `daftar sumber: ${s.added} baru, ${s.updated} diperbarui, ${s.retired} tidak lagi terdaftar`
       if (s.malformed > 0) t += `, ${s.malformed} baris sources.md tidak terbaca`
+      // 1.3.9 W4/W5: fixed words plus a count (R-G6); W4 already says nothing was read, so W5 only with the heading.
+      if (!s.sourcesSection) t += `; ${REGISTER_NO_SOURCES_SECTION_TEXT}`
+      else if (s.ignored > 0) t += REGISTER_LINES_IGNORED_TEXT(s.ignored)
       parts.push(t)
     } else if (o.register.reason === "absent") parts.push("sources.md belum ada, jadi daftar sumber belum diisi")
     else parts.push("sources.md tidak dibaca (bukan berkas biasa atau terlalu besar), daftar sumber tidak diubah")

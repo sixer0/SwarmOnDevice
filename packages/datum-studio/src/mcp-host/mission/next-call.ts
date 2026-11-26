@@ -176,6 +176,10 @@ const NEXT_WITHOUT_DOCUMENT: Record<string, string> = {
   DATA_CHECK_NOT_CLEAN: `no check of this row names a document yet (rincian has no documentId): run studio_data_check with mission, documentId: <the Studio document this row checks, as its output names it> and row: <this row> on that document's current revision; ${CHECK_FIX}`,
 }
 
+/** 1.3.9 row 66 (spec MC B5, exact text): the one clause of every backfill key; it never offers the autonomous path. */
+const BACKFILL_CARD_CLAUSE =
+  "this is the data migration (backfill) mission: only the person approves it, on the mission card in Mission Control (the approval request Swarm opened when the yes was recorded; rincian.requests names it while it is open): wait for their answer there. If no card is open (rincian.requests is empty), open one with studio_mission_request_decision, options approve and decline (after a decline, revise the plan first), and wait; never approve this mission yourself"
+
 /**
  * 1.3.7 row 68 (register 1.2 reason tokens, SEC R-04/R-05/R-06/R-10/R-12, RC-1, RC-5): a clause per `details.reason`
  * (`details.cause` for OUTPUT_MISSING), keyed `<code>:<reason>`, put in front of the code's hint. An unknown or absent
@@ -187,8 +191,16 @@ const NEXT_BY_REASON: Record<string, string> = {
   "APPROVAL_NEEDS_USER_DECISION:extension": "the mission is an extension draft (a reopen asked by the person): only the person's answer approves it",
   "APPROVAL_NEEDS_USER_DECISION:stale-decision": "the decision is older than the current draft (the mission was reopened or re-planned since): ask the person again",
   // 1.3.8 row 117 (RC-12, row 80b approve-guard.ts): the backfill mission named by a yes in backfill.json.
-  "APPROVAL_NEEDS_USER_DECISION:backfill":
-    "this is the data migration (backfill) mission: only the person approves it, on the mission card in Mission Control: wait for their answer there",
+  // 1.3.9 row 66 (spec MC B5, register H1/H3, C-25, C-27, RC-C (2)): every refusal of a draft backfill mission names
+  // the card Swarm opened; all five backfill keys are in REASON_ONLY.
+  "APPROVAL_NEEDS_USER_DECISION:backfill": BACKFILL_CARD_CLAUSE,
+  "MISSION_NOT_APPROVED:backfill": BACKFILL_CARD_CLAUSE,
+  "DECISION_REQUIRED:backfill": BACKFILL_CARD_CLAUSE,
+  "SESSION_NOT_ATTESTED:backfill": BACKFILL_CARD_CLAUSE,
+  "APPROVAL_ANSWER_NOT_APPROVE:not-host-card": BACKFILL_CARD_CLAUSE,
+  // 1.3.9 row 66 (RC-A, register addendum): a backfill yes for a mission that is no longer draft.
+  "MISSION_CLOSED:not-draft":
+    "a backfill yes binds only a draft mission: draft a new backfill mission with studio_mission_create and answer again naming it; the person approves it on the card Swarm opens",
   // 1.3.8 row 117 (spec MC 2.6, mission-store.ts handover refusal): a handover request is answered on the card only.
   "SESSION_NOT_ATTESTED:mission-handover":
     "a mission handover is answered by the person in Mission Control (the card or the panel), never from chat or by an agent: wait for their answer; the holder may withdraw its own request",
@@ -222,6 +234,9 @@ const NEXT_BY_REASON: Record<string, string> = {
   "OUTPUT_MISSING:empty": "the output file is empty",
   "OUTPUT_MISSING:document": "no Studio document matches the output (id or docKey of this mission, a linked mission or the parent)",
   "OUTPUT_MISSING:document-foreign": "the document belongs to a mission this one does not own, link or descend from: name a document of this mission",
+  // 1.3.9 row 66 (PV09 B3-2): a row whose output is its own work report docKey row-<id>; not reason-only (C-27).
+  "OUTPUT_MISSING:work-report":
+    "the row names its own work report as output: call studio_report_submit with mission, row and docKey row-<row> (the report itself, not a document named row-<row>-<name>), then retry done",
   // 1.3.7 G-14d (C103 ISSUE-1): the F4 causes of G-14b (output-gate.ts DATA_EVIDENCE_CAUSES) and the fail-closed cause
   // of the three G-14 codes.
   "OUTPUT_MISSING:data-record":
@@ -237,6 +252,18 @@ const NEXT_BY_REASON: Record<string, string> = {
   "GATE_UNDECIDED:no-request": "no decision request names this row yet",
   "GATE_UNDECIDED:request-open": "the request in rincian.requests is still open: wait for the person's answer on the card",
   "GATE_UNDECIDED:not-answered-by-person": "no request naming this row (rincian.requests) was answered by the person after the plan's approval: ask again with a request that names the row",
+  // 1.3.9 row 109i (row 153 ISSUE-1): DATA_BACKFILL_PERSON_ONLY_REASONS (codes.ts), each agreeing with its CONSENT B6 T4
+  // message; all five are in REASON_ONLY, so the generic "retry the same call" never follows them.
+  "DATA_BACKFILL_PERSON_ONLY:subagent":
+    "only the root session records the historical-data answer: report back to the controller (your final message); do not retry from this session",
+  "DATA_BACKFILL_PERSON_ONLY:no-person-proof":
+    "ask the person the historical-data question in your reply and end your turn; once they type their answer in the Swarm chat window, send answer with quote (their exact words); do not retry with a quote of your own",
+  "DATA_BACKFILL_PERSON_ONLY:quote-mismatch":
+    "quote is not the person's exact words: copy them from their latest message in the Swarm chat window, no paraphrase; if they have not answered yet, ask in your reply and end your turn",
+  "DATA_BACKFILL_PERSON_ONLY:quote-too-short":
+    "the quote needs at least 2 characters of the person's own words: copy their whole latest message; if they have not answered yet, ask in your reply and end your turn",
+  "DATA_BACKFILL_PERSON_ONLY:answered":
+    'the person\'s answer stands and is not asked again: do not retry or ask; continue with what it decided (studio_data_backfill {action: "status"} shows it)',
 }
 
 const FALLBACK = "read the mission with studio_mission_get and fix what rincian names, then retry the same call"
@@ -257,7 +284,21 @@ export function nextCall(code: string, tool?: string, details?: Record<string, u
 }
 
 /** 1.3.8 row 130e (walkthrough F1, C43): reasons whose clause is the whole hint, because the code's hint offers the autonomous path they close. */
-const REASON_ONLY: ReadonlySet<string> = new Set(["APPROVAL_NEEDS_USER_DECISION:backfill"])
+/** 1.3.9 row 66 (C-27): 1 -> 6 keys; OUTPUT_MISSING:work-report stays out (its code's hint offers no autonomous path). */
+const REASON_ONLY: ReadonlySet<string> = new Set([
+  "APPROVAL_NEEDS_USER_DECISION:backfill",
+  "MISSION_NOT_APPROVED:backfill",
+  "DECISION_REQUIRED:backfill",
+  "SESSION_NOT_ATTESTED:backfill",
+  "APPROVAL_ANSWER_NOT_APPROVE:not-host-card",
+  "MISSION_CLOSED:not-draft",
+  // 1.3.9 row 109i (row 153 ISSUE-1): 6 -> 11 keys; the generic FALLBACK ("retry the same call") contradicts each.
+  "DATA_BACKFILL_PERSON_ONLY:subagent",
+  "DATA_BACKFILL_PERSON_ONLY:no-person-proof",
+  "DATA_BACKFILL_PERSON_ONLY:quote-mismatch",
+  "DATA_BACKFILL_PERSON_ONLY:quote-too-short",
+  "DATA_BACKFILL_PERSON_ONLY:answered",
+])
 
 /** 1.3.7 row 68: the reason keys that have a clause (for the error-code test). */
 /** @internal test seam */

@@ -44,7 +44,7 @@ const DESCRIPTION =
 // --- Register revision 2 (masterplan/01_specs_g_register.md) ---------------------------------------------------------
 /** Section 2.1, codes 1-48 (G contract module). */
 const REGISTER_CONTRACT_CODES = [
-  "DATA_ABBREVIATION_DECISION", "DATA_ABBREVIATION_LIMIT", "DATA_ABBREVIATION_TAKEN", "DATA_BACKFILL_RECORD_INVALID", "DATA_BUSY",
+  "DATA_ABBREVIATION_DECISION", "DATA_ABBREVIATION_LIMIT", "DATA_ABBREVIATION_TAKEN", "DATA_BACKFILL_PERSON_ONLY", "DATA_BACKFILL_RECORD_INVALID", "DATA_BUSY",
   "DATA_COLUMN_UNKNOWN", "DATA_CONCEPT_DUPLICATE", "DATA_CONCEPT_SIMILAR", "DATA_CONCEPT_UNKNOWN",
   "DATA_CONFLICT_UNKNOWN", "DATA_DB_MISSING", "DATA_DESCRIPTION_MISSING", "DATA_ENTITY_UNKNOWN",
   "DATA_FILE_FOREIGN", "DATA_FILE_INVALID", "DATA_GLOSSARY_HANDWRITTEN", "DATA_HASH_STALE",
@@ -94,10 +94,11 @@ describe("1.3.7 row G-11a built-in skill database-standard", () => {
   // Cap 9 000 -> 9 400 B, reason U16 (G-14f, C90/C110): section 7 names the collection tools and carries the XLSX
   // formula line (formulas without a cached value import empty; never filled by hand). Measured 9 283 B.
   // 9 400 -> 10 630 B: 1.3.8 row 83 (section 13, historical data); 9 400 + 974 measured + 256 = 10 630. Measured 10 257 B, 102 lines.
-  test("caps: at most 10 630 B and 160 lines (spec G line 287, register section 7; raised for U16 in G-14f)", () => {
+  // 10 630 -> 12 502 B: 1.3.9 row 99 (O4).
+  test("caps: at most 12 502 B and 160 lines (spec G line 287, register section 7; raised for U16 in G-14f)", () => {
     const bytes = Buffer.byteLength(text, "utf8")
     const lines = text.split("\n").length - (text.endsWith("\n") ? 1 : 0)
-    expect(bytes).toBeLessThanOrEqual(10_630)
+    expect(bytes).toBeLessThanOrEqual(12_502) // row 99: 10_630 -> 12_502 (O4)
     expect(lines).toBeLessThanOrEqual(160)
   })
 
@@ -127,7 +128,7 @@ describe("1.3.7 row G-11a built-in skill database-standard", () => {
 
   test("codes: every code and line named is in register 2.1, 2.2 or 2.3; codes 1-48 are in the G-C1 module", async () => {
     const allowed = new Set([...REGISTER_CONTRACT_CODES, ...REGISTER_STORE_CODES, ...REGISTER_LINES])
-    expect(REGISTER_CONTRACT_CODES).toHaveLength(49) // 48 + 1: 1.3.8 row 79b, DATA_BACKFILL_RECORD_INVALID
+    expect(REGISTER_CONTRACT_CODES).toHaveLength(50) // 48 + 2: 1.3.8 row 79b DATA_BACKFILL_RECORD_INVALID, 1.3.9 row 99 (O5) DATA_BACKFILL_PERSON_ONLY
     const named = namedCodes()
     expect(named.length).toBeGreaterThanOrEqual(25)
     expect(named.filter((code) => !allowed.has(code))).toEqual([])

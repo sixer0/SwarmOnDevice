@@ -537,6 +537,19 @@ export interface DecisionRequest extends NewDecisionRequest {
   supersededBy?: string
 }
 
+/**
+ * 1.3.9 row 131 (spec MC B1/B2 `card`; reconciliation C-05, C-08): what `MissionStore.openBackfillApproval` did.
+ * `opened` wrote the host card (and withdrew the agent's open approval requests, `superseded`); every other outcome
+ * wrote nothing, except `not-draft` with `finding` (the RC-A race finding). `code` of `not-opened` is a store code
+ * (`APPROVE_BY_SUBAGENT`, `MISSION_HELD`, `DECISION_REQUEST_ID_TAKEN`) or the data code `DATA_BACKFILL_PERSON_ONLY`.
+ */
+export type BackfillApprovalOutcome =
+  | { outcome: "opened"; request: string; superseded: string[] }
+  | { outcome: "open"; request: string }
+  | { outcome: "answered"; request: string; option: string | null }
+  | { outcome: "not-draft"; status: MissionStatus; finding?: string }
+  | { outcome: "not-opened"; code: string; reason?: string }
+
 export interface DecisionAnswer {
   option: string
   by: "user" | "controller"

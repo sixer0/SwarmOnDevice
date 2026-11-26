@@ -14,6 +14,7 @@ import { containsPath, type InstanceContext } from "../project/instance-context"
 import { Risk } from "./risk"
 import { Secrets } from "./secrets"
 import { SKILL_FOLDER_HELD_TEXT, VAULT_INBOX_TOOL_ONLY_TEXT, VAULT_MIRROR_REFUSED_TEXT } from "../permission/autonomy-texts"
+import { BackfillFiles } from "../permission/backfill-files"
 
 const git = promisify(execFile)
 // Asking whether Undo can help must not itself run what the repository says to.
@@ -828,6 +829,10 @@ class MissionRootWriteRefused extends Error {
  * judged for `removed`.
  */
 export function missionRootRefusal(written: readonly string[], instance: InstanceContext, removed: readonly string[] = []) {
+  // 1.3.9 row 138 (R4, CONSENT B7): the backfill record, proof, temp and .bak files first, for what is written and what is
+  // taken away alike; write, edit and apply_patch all reach this before any prompt, in every mode.
+  const backfill = BackfillFiles.backfillFileRefusal([...written, ...removed], instance.directory)
+  if (backfill) return backfill
   for (const file of written) {
     const hit = missionRootHit(file, instance)
     if (hit) return new MissionRootWriteRefused(hit)

@@ -17,19 +17,34 @@
  * names another folder's mission is read as invalid by the status action.
  */
 import { createHash, randomBytes } from "node:crypto"
-import { closeSync, constants as fsConstants, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, renameSync, rmSync, writeSync, type Stats } from "node:fs"
+import { closeSync, constants as fsConstants, fstatSync, fsyncSync, mkdirSync, openSync, readSync, realpathSync, renameSync, rmSync, writeSync } from "node:fs"
 import path from "node:path"
 import { DataToolError } from "./codes.ts"
 import { IMPORT_FILE_MAX_BYTES, MISSION_ID_PATTERN } from "./constants.ts"
 import { ProjectDataEvidence } from "./data-evidence.ts"
-import { BACKFILL_RECORD_MAX_BYTES, BACKFILL_RECORD_REL, lstatSegments, readSmallProjectFile } from "../store/project-file-read.ts"
+import {
+  BACKFILL_PROOF_MAX_BYTES,
+  BACKFILL_PROOF_REL,
+  BACKFILL_RECORD_MAX_BYTES,
+  BACKFILL_RECORD_REL,
+  lstatOrNull,
+  lstatSegments,
+  parseBackfillProof,
+  readBackfillProof,
+  readSmallProjectFile,
+  type BackfillTypedProof,
+} from "../store/project-file-read.ts"
 
 // N-25 / N-27 are defined once, in the leaf module approve-guard.ts reads too; re-exported for this module's callers.
 export { BACKFILL_RECORD_MAX_BYTES, BACKFILL_RECORD_REL }
+// 1.3.9 row 133 (CONSENT B3): the proof constants, type and reader live in the same leaf module, so the mission store
+// reads the proof without the import cycle described there; re-exported here beside the writer.
+export { BACKFILL_PROOF_MAX_BYTES, BACKFILL_PROOF_REL, readBackfillProof, type BackfillTypedProof }
 /** MIG 5.4: where the bytes of an invalid record are kept before it is replaced. @internal test seam */
 export const BACKFILL_RECORD_BAK_REL = "docs/00_register/backfill.json.bak"
 /** N-26 */
 const BACKFILL_RECORD_VERSION = 1
+/** @internal test seam */
 export const BACKFILL_HISTORY_MAX = 20
 /** @internal test seam */
 export const BACKFILL_MOVES_MAX = 2_000
@@ -197,14 +212,6 @@ export function readBackfillRecord(projectDir: string): BackfillRecordRead {
   return record ? { state: "valid", record } : { state: "invalid", fault: "shape" }
 }
 
-function lstatOrNull(p: string): Stats | null {
-  try {
-    return lstatSync(p, { throwIfNoEntry: false }) ?? null
-  } catch {
-    return null
-  }
-}
-
 /** Every existing parent segment of the record is a real folder (a missing one is fine: nothing was written yet). */
 function parentsAreFolders(projectDir: string): boolean {
   const parts = BACKFILL_RECORD_REL.split("/").slice(0, -1)
@@ -244,8 +251,11 @@ function refuseLink(reason: string): never {
   throw new DataToolError("DATA_BACKFILL_RECORD_INVALID", "docs/00_register/backfill.json cannot be written safely: a link or a non-folder is on its path; nothing was written", { reason })
 }
 
-/** lstat walk of `docs/00_register`, creating a missing segment; a link or a non-folder is refused (RC-10). */
-function ensureRegisterFolder(projectDir: string): string {
+/**
+ * lstat walk of `docs/00_register`, creating a missing segment; a link or a non-folder is refused (RC-10).
+ * 1.3.9 row 59 (DATA B5 step 5): exported for the `sources.md` writer of register-write.ts.
+ */
+export function ensureRegisterFolder(projectDir: string): string {
   const parts = BACKFILL_RECORD_REL.split("/").slice(0, -1)
   for (let i = 0; i < parts.length; i++) {
     const p = path.join(projectDir, ...parts.slice(0, i + 1))
@@ -263,8 +273,12 @@ function ensureRegisterFolder(projectDir: string): string {
   return path.join(projectDir, ...parts)
 }
 
-/** Writes `bytes` to `<folder>/<name>` by a fresh temporary file (`O_CREAT|O_EXCL|O_NOFOLLOW`) and a rename. */
-function writeByRename(folder: string, name: string, bytes: Buffer): void {
+/**
+ * Writes `bytes` to `<folder>/<name>` by a fresh temporary file (`O_CREAT|O_EXCL|O_NOFOLLOW`) and a rename.
+ * 1.3.9 row 59 (DATA B5 step 5): exported for register-write.ts; `beforeRename` runs after the temporary file is
+ * written and just before the rename, and a throw from it leaves the target untouched (the temporary file is removed).
+ */
+export function writeByRename(folder: string, name: string, bytes: Buffer, beforeRename?: () => void): void {
   const target = path.join(folder, name)
   const existing = lstatOrNull(target)
   // A folder at the target would make the rename fail or nest; anything else (a link included) is replaced, never followed.
@@ -277,6 +291,7 @@ function writeByRename(folder: string, name: string, bytes: Buffer): void {
     while (off < bytes.length) off += writeSync(fd, bytes, off, bytes.length - off)
     fsyncSync(fd)
     closeSync(fd)
+    beforeRename?.()
     renameSync(tmp, target)
     renamed = true
   } finally {
@@ -329,6 +344,21 @@ export function writeBackfillRecord(projectDir: string, record: BackfillRecord, 
   }
   writeByRename(folder, path.basename(BACKFILL_RECORD_REL), bytes)
   return { bak }
+}
+
+/**
+ * 1.3.9 row 133 (CONSENT B3.2; C-14, R6): writes `docs/00_register/backfill.proof.json` with the record's folder walk
+ * and temporary-file-and-rename writer (a link on the path is refused, a link at the target is replaced, never
+ * followed). Only the C-14 keys are written, rebuilt by the reader's own parser, so a `sha256` or quote passed in by a
+ * caller never reaches the file. The caller holds `withBackfillRecordLock` and writes the proof before the record: a
+ * failure here throws before the record is touched, and a crash between the two leaves a proof that does not bind.
+ */
+export function writeBackfillProof(projectDir: string, proof: BackfillTypedProof): void {
+  const clean = parseBackfillProof(proof)
+  if (clean === null || (clean.answer === "yes" && !isMission(clean.mission))) throw new Error("writeBackfillProof: proof breaks CONSENT B3 / C-14")
+  const bytes = Buffer.from(`${JSON.stringify(clean, null, 2)}\n`, "utf8")
+  if (bytes.length > BACKFILL_PROOF_MAX_BYTES) throw new DataToolError("DATA_BACKFILL_RECORD_INVALID", "the proof would exceed its size cap; nothing was written", { reason: "too-large", limit: BACKFILL_PROOF_MAX_BYTES })
+  writeByRename(ensureRegisterFolder(projectDir), path.basename(BACKFILL_PROOF_REL), bytes)
 }
 
 // ---- row 81: what a move claims, checked against the project (MIG 6.2 record rules, 8.2) ----

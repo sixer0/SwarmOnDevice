@@ -31,7 +31,9 @@ const MIN_SECTION_BYTES = 400
 // 1.3.7 G-WN (U12 project database, U16/U17; same owner rule): 18 KiB -> 19 KiB for the agent-facing group G lines
 // (studio_data_* tools, one name per meaning, collection into the database, analysis through queries, the three
 // refusals and PV-11, XLSX formulas, conflicts as findings, register carry): +1 527 B to 19 261 B; 195 B left.
-const MAX_BYTES = 19_456
+// 1.3.9 row 95 (H139-01..11, K1; same owner rule, old cap + measured increase + 256 B): 19 456 -> 22 132 B for the
+// 1.3.9 section and the corrected 1.3.8 lines (rows 79, 84, 85): file 19 452 -> 21 872 B (+2 420 B); 260 B left.
+const MAX_BYTES = 22_132
 const SKILL = path.join("packages", "opencode", "src", "skill", "swarm-whats-new.md")
 const CHANGELOG = "CHANGELOG.md"
 const PACKAGE = path.join("packages", "desktop", "package.json")

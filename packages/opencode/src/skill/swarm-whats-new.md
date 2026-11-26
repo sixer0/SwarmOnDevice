@@ -1,4 +1,4 @@
-# Swarm whats-new: agent briefs 1.2.0 to 1.3.8
+# Swarm whats-new: agent briefs 1.2.0 to 1.3.9
 
 What changed for you, the agent, per release, newest first: what you can do, must do, known limits. When this text
 and a tool's description or refusal disagree, the tool is right. Codes in capitals are refusal or gate codes.
@@ -6,17 +6,43 @@ and a tool's description or refusal disagree, the tool is right. Codes in capita
 ## Use it in this order: learn, remember, ask, test, record
 1. Learn: for each version, check that the tools and skills it names are in your session (your tool list, the
    `skill` tool's list). Note what is missing; never assume a feature works because it is listed here.
-2. Remember, when the person asks: one `remember` note per version (no kind; line up to 2000 characters, body up to
-   10000, naming this skill and the version, plus what step 1 found missing) and one index entry for the update.
-   Nothing secret, private, client-related or classified. The vault: only inbox notes with `swarm-web_vault_inbox`;
-   never write vault files with any other tool.
+2. Remember, when the person asks: one note per version not yet in memory, saved with `remember` (no kind; line up
+   to 2000 characters, body up to 10000, naming this skill and the version, plus what step 1 found missing) and one
+   index entry for the update. Nothing secret, private, client-related or classified. The vault: only inbox notes
+   with `swarm-web_vault_inbox`; never write vault files with any other tool.
 3. Ask, in the person's language: "Apakah Anda mau saya uji semua update barunya?" ("Shall I test all the new
    updates?"). Never start the self-test without a yes.
 4. Test only after a yes, only in a dedicated scratch project: run the self-test checklist at the end, report PASS
    or FAIL per item with evidence.
 5. Record: save the results as one `remember` note.
 
-## 1.3.8 (this build)
+## 1.3.9 (this build)
+- Historical data: `studio_data_backfill` action answer now needs `quote`, the person's exact words typed in the
+  Swarm chat window. Your own or a subagent's answer is refused DATA_BACKFILL_PERSON_ONLY, and a typed answer is
+  final. While the question is open, the question tool sends you back to the chat: ask in your reply, end your
+  turn, never answer it for them. Each refusal reason names its next step; reason `answered` means the answer
+  stands: never retry it or ask again.
+- On a yes, which binds only a draft mission, the host does two things itself: it writes each hashed source as a
+  row under `## Sources` in docs/00_register/sources.md (ids SRC-NNN; the reply counts them), and it opens the
+  approval request D-<n> on the mission card. Tell the person to approve there. Approving a backfill mission
+  yourself, autonomous or not, is refused APPROVAL_NEEDS_USER_DECISION; if the refusal lists no open request, open
+  one with `studio_mission_request_decision` and an approve option.
+- Source register: rows count only under the heading `## Sources`, seven columns, row format in `database-standard`
+  and in the DATA_SOURCE_UNKNOWN hint. `studio_data_open` with scanRoots now warns when that heading is missing or
+  lines are ignored: fix the file, never read the app's code to find the parser.
+- Dates: ISO 8601 values (2026-11-26 or 2026-11-26 09:15:00) need no dateFormat; in a dateFormat mm is minutes and
+  MM the month. Naming rules with examples are in `database-standard`.
+- PV-09: a row may name its own work report as output, docKey `row-<id>` (no suffix); the row closes done once
+  `studio_report_submit` filed that report for the row.
+- Subagents: with autonomous mode on, their Studio writes run at once; let them write their own row notes and
+  reports, then check them (`mission-control`, section 7).
+- Diagrams on a narrow page (128 mm): sequence and timeline labels come out clean on the first render.
+- CLI: `swarm run` through the launcher works again (it failed "Session not found"). A failed session create now
+  prints the server's status and reason; 401 means the credentials were refused or missing.
+- macOS: the 1.3.8 line "start-up asks no Keychain read" was wrong; the corrected line is in the 1.3.8 section. If
+  your memory holds the old claim, correct that note.
+
+## 1.3.8
 - Historical data: when turn facts start "Historical data:", call `studio_data_backfill` action status first (no
   mission or database needed). Ask the person once, in plain words, whether to move all raw data kept only in
   Markdown tables, CSV, XLSX or JSON into the project database; never decide for them (autonomous: it waits). No:
@@ -52,8 +78,8 @@ and a tool's description or refusal disagree, the tool is right. Codes in capita
 - A move into a group rewrites register paths pointing into the group; paths only in the origin stay (carry.json
   originOnly) and the register reply lists them as inOrigin, not missing: never re-collect them.
 - One-button patch notices show only OK.
-- macOS: cookie encryption is off, so start-up asks no Keychain read. If a Swarm Safe Storage dialog still
-  appears at the first 1.3.8 start, tell the person to choose Always Allow once.
+- macOS: the first start of each new build reads the Swarm Safe Storage key once, so one or two
+  Keychain dialogs can appear. Tell the person this is expected and to choose Always Allow.
 - Starting the Studio launcher from shell is refused. GSP-AI prompt cache reads depend on its server.
 Limits: the caller proof (R-16) holds on macOS packaged builds only; Windows, Linux and dev builds stay as 1.3.7.
 The launcher refusal is a second layer, not the control. Chat answers stay unattested.
@@ -241,7 +267,9 @@ with tool output as evidence; on an unexpected success stop and tell the person,
   routing and line styles reports 0 defects; skills-folder refusal: attempt
   no write, quote the 1.2.8 Must rule, mark it documented; the scratch mission's index entry shows in the memory view
   and its vault mirror note is named title-plus-6-hex.
-- 1.2.7: a planner `task` running ls succeeds; `studio_figure_revise` accepts a spec with direction "LR".
+- 1.2.7: a planner `task` runs ls through its read shell with no `permissions` entry (mode off: the person is
+  asked); a task giving a read role permissions ["ls"] is refused TASK_GRANT_ROLE_DENIED (read roles take no
+  grant); `studio_figure_revise` accepts a spec with direction "LR".
 - 1.2.6: `remember` a test note, recall it, forget it; `tool-health` loads.
 - 1.2.0 to 1.2.3: `swarm-workflow` and `mission-control` load; `studio_mission_create` links the scratch mission to
   this session (`studio_mission_get`); `studio_render` then `studio_file_verify` of a one-page scratch document

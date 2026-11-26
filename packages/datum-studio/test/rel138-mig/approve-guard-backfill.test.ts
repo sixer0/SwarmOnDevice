@@ -9,7 +9,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { BACKFILL_RECORD_MAX_BYTES, BACKFILL_RECORD_REL } from "../../src/data-store/backfill-record.ts"
+import { BACKFILL_RECORD_MAX_BYTES, BACKFILL_RECORD_REL, readBackfillRecord, writeBackfillRecord } from "../../src/data-store/backfill-record.ts"
 import * as leaf from "../../src/store/project-file-read.ts"
 import { backfillAnswer } from "../../src/mcp-host/data/backfill-tool.ts"
 import { missionLookupFromStore } from "../../src/mcp-host/data/preamble.ts"
@@ -40,7 +40,8 @@ function project(): string {
   writeFileSync(path.join(dir, "docs", "research", "02_collection.md"), ["| a | b |", "| --- | --- |", "| 1 | x |"].join("\n"))
   return dir
 }
-const session = (fileRoot: string): HostToolSession => ({ sessionId: "s-1", agentId: "swarm", fileRoot }) as HostToolSession
+// 1.3.9 row 71 (C-23): an attested session proves the person (CONSENT B1 step 3), so these fixtures still record answers.
+const session = (fileRoot: string): HostToolSession => ({ sessionId: "s-1", agentId: "swarm", fileRoot, attested: true }) as HostToolSession
 const tx = <T>(fn: (t: StoreTx) => T): Promise<T> => store.transaction(async (t) => fn(t))
 const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
 const draft = (id: string, dir: string) =>
@@ -67,8 +68,8 @@ describe("row 80b RC-12: the backfill mission is approved on the card only", () 
     const dir = project()
     const m = "2026-11-25_backfill-80b-a"
     await draft(m, dir)
-    expect(yes(dir, m)).toMatchObject({ answer: "yes", mission: { id: m, status: "draft" } })
     await record(m, C("C1"))
+    expect(yes(dir, m)).toMatchObject({ answer: "yes", mission: { id: m, status: "draft" } })
     // autonomous mode on, autonomous controller decision: refused, reason backfill; the mission stays draft
     expect(await outcome(approve(m, "C1"))).toMatchObject({ code: "APPROVAL_NEEDS_USER_DECISION", details: { mission: m, decision: "C1", by: "controller", reason: "backfill" } })
     expect(status(m)).toBe("draft")
@@ -89,9 +90,13 @@ describe("row 80b RC-12: the backfill mission is approved on the card only", () 
     const dir = project()
     const m = "2026-11-25_backfill-80b-c"
     await draft(m, dir)
-    yes(dir, m)
-    no(dir)
     await record(m, C("C1"))
+    yes(dir, m)
+    // 1.3.9 row 71 (C-07): a recorded answer is final, so the later no is written as a record whose history holds the yes.
+    expect(() => no(dir)).toThrow()
+    const cur = readBackfillRecord(dir)
+    if (cur.state !== "valid") throw new Error("fixture: no record")
+    writeBackfillRecord(dir, { version: 1, answer: "no", answeredAt: cur.record.answeredAt, history: [{ answer: "yes", answeredAt: cur.record.answeredAt, mission: m }], moves: [], olderFigures: [] })
     expect(await outcome(approve(m, "C1"))).toMatchObject({ code: "APPROVAL_NEEDS_USER_DECISION", details: { reason: "backfill" } })
   })
 

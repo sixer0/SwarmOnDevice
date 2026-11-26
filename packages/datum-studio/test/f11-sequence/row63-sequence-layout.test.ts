@@ -203,8 +203,7 @@ describe("row 63: message numbering (F11-A 4.2 rule 7)", () => {
 
 // Row 63b (C29): a frame encloses the label bands of the messages it covers, so dg_sequence_frag_rag at 166 mm (alt over
 // two messages between neighbouring lifelines, label "04 8 chunk + sumber" slid off its arrowhead past the frame side)
-// renders clean the first time: no AUTO_FIT note. At 128 mm the first render still has nine fragment-independent defects
-// (actor heads, message 01 at the sheet edge; the same nine without `fragments`), which the fit pass resolves.
+// renders clean the first time: no AUTO_FIT note. At 128 mm it is clean too since 1.3.9 row 147 (K1-S-H, block below).
 describe("row 63b: frames enclose the covered message labels", () => {
   const fix = (name: string): J => JSON.parse(readFileSync(path.join(import.meta.dir, "fixtures", `${name}.json`), "utf8"));
   test("dg_sequence_frag_rag @166: first render clean, each covered label inside its frame", async () => {
@@ -233,6 +232,66 @@ describe("row 63b: frames enclose the covered message labels", () => {
       const [loop, alt] = L.fragmentFrames!;
       expect(alt.x).toBeGreaterThan(loop.x);
       expect(alt.x + alt.w).toBeLessThan(loop.x + loop.w);
+    }
+  });
+});
+
+// Swarm 1.3.9 row 147 (K1-S-H, 01_specs_carried.md 3.3, A3-A5): at 128 mm a head box is 10.67 mm wide, so "Gerbang API",
+// "Layanan RAG", "Vector Store" and "Server Inferensi" overran it on one line in the first render (4 textExceedsNode and
+// 3 textOverNode, row 87; C17). The first render of a sequence now wraps such a head label inside its box, as the fit
+// pass did, so the build returns the first render with zero defects, with and without `fragments`.
+describe("row 147 K1-S-H: sequence head labels wrap in the first render", () => {
+  const fix = (name: string): J => JSON.parse(readFileSync(path.join(import.meta.dir, "fixtures", `${name}.json`), "utf8"));
+  const MM_PER_PT = 25.4 / 72;
+  const variants = (): Array<[string, J]> => {
+    const s: J = { ...fix("dg_sequence_frag_rag"), width_mm: 128 };
+    const { fragments: _f, ...bare } = s;
+    return [["fragments", s], ["no fragments", bare]];
+  };
+  for (const release of [true, false]) {
+    for (const [name, s] of variants()) {
+      test(`A3/A4 dg_sequence_frag_rag @128 ${name} (${release ? "release" : "draft"}): no AUTO_FIT, defects [], heads inside boxes`, async () => {
+        const { buildDiagramSvg } = await import("@/lib/studio/engine/diagram/build");
+        const { lintDiagramGeometry } = await import("@/lib/studio/engine/diagram/fit/lint");
+        const { measure } = await import("@/lib/studio/engine/chart/core/textfit");
+        const r = buildDiagramSvg(structuredClone(s) as any, { release });
+        expect((r.report.geometry ?? []).find((g: J) => g.checkId === "AUTO_FIT")?.detail ?? null).toBeNull();
+        expect(lintDiagramGeometry(r.svg).defects).toEqual([]);
+        // A4: every head label line lies inside its head box plus 0.3 mm; "Analis" stays one plain line.
+        for (const nd of s.nodes as J[]) {
+          const rect = new RegExp(`<rect x="([\\d.]+)" y="[\\d.]+" width="([\\d.]+)"[^>]*data-node="${nd.id}"`).exec(r.svg)!;
+          expect(rect).not.toBeNull();
+          const [bx, bw] = [Number(rect[1]), Number(rect[2])];
+          const text = /<text x="([\d.]+)"[^>]*font-size="([\d.]+)" font-weight="(\d+)"[^>]*>(.*?)<\/text>/.exec(r.svg.slice(rect.index))!;
+          const lines = text[4].includes("<tspan") ? [...text[4].matchAll(/<tspan[^>]*>([^<]*)<\/tspan>/g)].map((m) => m[1]) : [text[4]];
+          expect(lines.join(" ")).toBe(nd.label);
+          if (nd.label === "Analis") expect(text[4]).toBe("Analis");
+          else expect(lines.length).toBeGreaterThan(1);
+          const cx = Number(text[1]);
+          for (const ln of lines) {
+            const w = measure(ln, Number(text[2]) / MM_PER_PT, "struct", { bold: Number(text[3]) >= 600 });
+            expect(cx - w / 2).toBeGreaterThanOrEqual(bx - 0.3);
+            expect(cx + w / 2).toBeLessThanOrEqual(bx + bw + 0.3);
+          }
+        }
+      });
+    }
+  }
+  test("A5 dg_sequence_frag_rag @128: each covered message label inside its frame", async () => {
+    const { buildDiagramSvg } = await import("@/lib/studio/engine/diagram/build");
+    const { estTextMm } = await import("@/lib/studio/engine/diagram/core/tokens");
+    const s = { ...fix("dg_sequence_frag_rag"), width_mm: 128 };
+    const r = buildDiagramSvg(structuredClone(s) as any, { release: true });
+    const L = layoutSequence(structuredClone(s) as any, new Sheet(128) as any);
+    const labels = routeSequenceMessages(structuredClone(s) as any, L).paths.map((p) => p.label);
+    expect(L.fragmentFrames!.length).toBeGreaterThan(0);
+    for (const f of L.fragmentFrames!) {
+      for (let i = f.first - 1; i < f.last; i++) {
+        const m = new RegExp(`<text x="([\\d.]+)"[^>]*>${labels[i].replace(/[+()]/g, "\\$&")}</text>`).exec(r.svg)!;
+        const half = (estTextMm(labels[i], "evidence_rail") + 1.6) / 2;
+        expect(Number(m[1]) - half).toBeGreaterThan(f.x);
+        expect(Number(m[1]) + half).toBeLessThan(f.x + f.w);
+      }
     }
   });
 });

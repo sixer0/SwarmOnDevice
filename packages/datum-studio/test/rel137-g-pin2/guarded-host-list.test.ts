@@ -36,7 +36,8 @@ const FACTS = { home: HOME, resourcesPath: RES, execPath: path.join(WORK, "Swarm
 
 // measured through the real host with the options above (G-PIN controller follow-up, re-measured by G-PIN2)
 // 1.3.8 row 79b (row 123b): + studio_data_backfill, 91 985 -> 93 519 B; cap 93 000 -> 94 790 = 93 000 + 1 534 + 256 (masterplan/03_size_budget.md)
-const GUARDED_BASE_BYTES = 93_519
+// 1.3.9 row 98 (D7, pin_debt row 134): 93 519 -> 93 595 B (+76: quote schema 26 B listed + T7 50 B); cap unchanged. Port-bind: controller confirms.
+const GUARDED_BASE_BYTES = 93_595
 const GUARDED_TOOL_COUNT = 52
 const CAP_BYTES = 94_790
 

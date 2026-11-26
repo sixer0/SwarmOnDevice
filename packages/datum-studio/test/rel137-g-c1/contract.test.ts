@@ -111,7 +111,8 @@ describe("G-C1 (a): register 2.1 codes", () => {
     const registerCodes = table.map((r) => /^`([A-Z][A-Z0-9_]+)`/.exec(r[1])![1])
     expect(new Set(registerCodes).size).toBe(48)
     // 1.3.8 pin P-14: row 49 DATA_BACKFILL_RECORD_INVALID (N-06) follows the 48 register codes
-    expect(DATA_CODE_LIST as string[]).toEqual([...registerCodes, "DATA_BACKFILL_RECORD_INVALID"])
+    // 1.3.9 row 98 (pin_debt row 58): DATA_BACKFILL_PERSON_ONLY appended after it (refusal codes 42 -> 43).
+    expect(DATA_CODE_LIST as string[]).toEqual([...registerCodes, "DATA_BACKFILL_RECORD_INVALID", "DATA_BACKFILL_PERSON_ONLY"])
     for (const r of table) {
       const code = /^`([A-Z][A-Z0-9_]+)`/.exec(r[1])![1]
       expect(isDataCode(code)).toBe(true)
@@ -121,7 +122,7 @@ describe("G-C1 (a): register 2.1 codes", () => {
       expect(entry.kind as string).toBe(r[2])
       expect(entry.owner as string).toBe(/^G-[A-Za-z0-9]+/.exec(r[3])![0])
     }
-    expect(DATA_REFUSAL_CODES.length).toBe(42) // 41 + N-06
+    expect(DATA_REFUSAL_CODES.length).toBe(43) // 41 + N-06 + 1.3.9 row 98: DATA_BACKFILL_PERSON_ONLY (pin_debt row 58)
     expect(DATA_FINDING_CODES.length).toBe(7)
   })
 

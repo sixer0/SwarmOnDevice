@@ -495,7 +495,12 @@ function argumentIssue(tool: string, pointer: string, keyword: string, message: 
 function registerLine(g: RegisterResult): string {
   if (g.register === null) return `register: not read (${g.registerReason})`
   const r = g.register
-  return `register ${r.path}: changed ${r.changed.length}, missing ${r.missing.length}, new ${r.new.length}, unchanged ${r.unchanged}${r.notFile.length > 0 ? `, not files ${r.notFile.length}` : ""}${r.outside.length > 0 ? `, outside ${r.outside.length}` : ""}${r.malformed.length > 0 ? `, malformed lines ${r.malformed.length}` : ""}${r.truncated ? ", truncated" : ""}`
+  return `register ${r.path}: changed ${r.changed.length}, missing ${r.missing.length}, new ${r.new.length}, unchanged ${r.unchanged}${r.notFile.length > 0 ? `, not files ${r.notFile.length}` : ""}${r.outside.length > 0 ? `, outside ${r.outside.length}` : ""}${r.malformed.length > 0 ? `, malformed lines ${r.malformed.length}` : ""}${r.truncated ? ", truncated" : ""}${registerWarnings(r)}`
+}
+
+/** 1.3.9 row 128 (DATA B3, W7, O-5): the warnings studio_data_open gives (row 60), appended after the 1.3.7 items. */
+function registerWarnings(r: { sourcesSection: boolean; ignored: readonly number[] }): string {
+  return `${r.sourcesSection ? "" : ', no "## Sources" heading'}${r.ignored.length > 0 ? `, ignored lines ${r.ignored.length}` : ""}`
 }
 
 /** 1.3.7 row 106 (spec B2 3.1): the carried findings of a reopen or a parent-linked create, ids and titles only. */

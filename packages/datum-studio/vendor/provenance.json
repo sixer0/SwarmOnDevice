@@ -145,7 +145,7 @@
   "patched": 207,
   "replaced": 12,
   "added": 83,
-  "bytes": 11348286
+  "bytes": 11350650
  },
  "files": [
   {
@@ -2746,9 +2746,10 @@
   {
    "path": "src/lib/studio/engine/diagram/build/svg.ts",
    "status": "patched",
-   "bytes": 80599,
+   "bytes": 81898,
    "source_sha256": "a9ab8856426161f4b087bb26315fdd57c534ba81ee3e9d8117eb271d683c4ea0",
-   "sha256": "8b47f3abc2801457a6503da368b2cc937db9bd08c2710140a220843781630aad",
+   "sha256": "5ff08b9ce055101a863f8cebacc25495ae78c4e3b489d42e4c657d072ac79389",
+   "patch_94": {"row":"94","summary":"Swarm vendor change since the previous provenance run; see the row notes of 94","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"8b47f3abc2801457a6503da368b2cc937db9bd08c2710140a220843781630aad","after_sha256":"5ff08b9ce055101a863f8cebacc25495ae78c4e3b489d42e4c657d072ac79389"},
    "patch_131": {"row":"131","summary":"re-run after review fixes 130a-130j","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"b7e5c162d47ec0c619ec1bf9cffaa5db1d6c94ed0b903088fe92e4b3bcce6bd3","after_sha256":"8b47f3abc2801457a6503da368b2cc937db9bd08c2710140a220843781630aad"},
    "patch_122": {"row":"122","summary":"Regenerated after the last 1.3.8 vendor edit (row 122)","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"52e1749dfc15946a00c613a4cfa5329498a6472ecd85ca9f71ba9e069bc2c250","after_sha256":"b7e5c162d47ec0c619ec1bf9cffaa5db1d6c94ed0b903088fe92e4b3bcce6bd3"},
    "patch_123F_5e": {"row":"123F-5e","summary":"F-5e export guard: un-export or mark test seam, no behaviour change","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"04322f2302d672ba5870fcb06cbb9779185de3351ff5d8b63641002c14ded34c","after_sha256":"52e1749dfc15946a00c613a4cfa5329498a6472ecd85ca9f71ba9e069bc2c250"},
@@ -2988,9 +2989,10 @@
   {
    "path": "src/lib/studio/engine/diagram/core/svg.ts",
    "status": "patched",
-   "bytes": 88385,
+   "bytes": 89274,
    "source_sha256":"6c1846b3c5b2966476dbe1fff3fe44283daea1c70eb7bf12d5b3fbece817c741",
-   "sha256": "7360e46b1cea3b4e937a9df3f2bc34529f61780107cc01cb21f1ece9caf76546",
+   "sha256": "448acbdf4ed99b274dd3e04c43d71a399c54b5cb82adae65d66202750dc234ac",
+   "patch_94": {"row":"94","summary":"Swarm vendor change since the previous provenance run; see the row notes of 94","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"7360e46b1cea3b4e937a9df3f2bc34529f61780107cc01cb21f1ece9caf76546","after_sha256":"448acbdf4ed99b274dd3e04c43d71a399c54b5cb82adae65d66202750dc234ac"},
    "patch_123F_5e": {"row":"123F-5e","summary":"F-5e export guard: un-export or mark test seam, no behaviour change","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"01185cb0baa6877b0dad8afcd94ba3f0b5a6527c91089ff9676bf33106e97f2d","after_sha256":"7360e46b1cea3b4e937a9df3f2bc34529f61780107cc01cb21f1ece9caf76546"},
    "patch_FX4_9_137": {"row":"FX4-9-137","summary":"Swarm vendor change since the previous provenance run; see the row notes of FX4-9-137","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"1149e8a0f2dabbab7ece94c4cb188b316a3553a2411044d008c72e7120f2072c","after_sha256":"01185cb0baa6877b0dad8afcd94ba3f0b5a6527c91089ff9676bf33106e97f2d"},
    "patch_rowPU2_135": {"id": "rowPU2-135-print-filter", "row": "PU-2", "decision": "1.3.5 spec 04 PU-2 (U12, U16, C55; S4-13; AC-PUS-5)", "summary": "markGlyphSvg and the hatched-node text ground draw the node glyph only for isPrintedMark marks; layout and data-mark unchanged", "diff_base": "sha256 before this row (= the PU-1 entry sha256)", "before_sha256": "56c94ac4410572b582cf0b1a79b04161265db3c2dbd5aace720702113f6db9ef", "after_sha256": "1149e8a0f2dabbab7ece94c4cb188b316a3553a2411044d008c72e7120f2072c", "diff": "docs/2026-11-18_swarm_1_3_5_patch/implementation/pu2_diffs/engine_diagram_core_svg.ts.diff", "diff_sha256": "779d87f9b2a541cd7f2c70f2455152f2e1172847c40396fec722db4cfddeddbb"},
@@ -3112,9 +3114,10 @@
   {
    "path": "src/lib/studio/engine/diagram/fit/labels.ts",
    "status": "patched",
-   "bytes": 41094,
+   "bytes": 41270,
    "source_sha256": "b9f4e67979a24d3247e1d60ef34f2f33aa53a8615e742609b4323115133ea38f",
-   "sha256": "1008228b089c7d65045dc8cd6ae6d2fea9da05d6670eb9721a16e7e8eeb5e178",
+   "sha256": "9f91f0f74e87bc238a25aa842384e689854fa027711ece6ef940f89e33f1a2f8",
+   "patch_94": {"row":"94","summary":"Swarm vendor change since the previous provenance run; see the row notes of 94","diff_base":"sha256 pinned by the previous provenance run","before_sha256":"1008228b089c7d65045dc8cd6ae6d2fea9da05d6670eb9721a16e7e8eeb5e178","after_sha256":"9f91f0f74e87bc238a25aa842384e689854fa027711ece6ef940f89e33f1a2f8"},
    "patch_row129-61": {"id": "129-61-a03", "row": "61", "decision": "1.2.9 AC-A03.61 (N9-102 block .61; C91 markers; 60_a03_list.md)", "summary": "A03: the names of this file with no reader outside it lose `export` (declaration, body and values unchanged); test-only exports in this file carry `/** @internal test seam */` (comment only). No behaviour change", "diff_base": "sha256 before this row", "before_sha256": "a5fa72fefd37a7a234a4faced6a5ffd89904928844783cff01485bbbf2f718ce", "after_sha256": "ac69b8db58d9cafcb199b21f6f052b6e2e8ee5b16e7e0ae4027b31ca44d25f95", "diff": "docs/2026-11-14_swarm_1_2_9_patch/implementation/61_row61_diffs/engine_diagram_fit_labels.ts.diff", "diff_sha256": "e0c94ca73092fc6e2809a7cb24915d830230d1e8a24a81d5dfdcd3cbb9518558"},
    "patch_row56d": {"id": "128-56d-jogs-rules", "row": "56d", "decision": "C134, C137 (1.2.8 row 56d; M3 gate G3-06, G3-07, G3-09)", "summary": "G3-09: SOURCE_PIECE_MIN_MM 1.5 for the source piece beside a band that stops before the run end (was 1.0); dashFragment: a band edge that cuts a dash leaves at least min(1 mm, dash/2) of it (dots never count); floatBetween: two placed bands on one run leave no piece between SLIVER and 2 mm (hard penalty); spotClear takes an optional dash", "diff_base": "sha256 before this row", "before_sha256": "304e10bf2a5663bc261d5644039ce39e00acc8c0b59ffa9bde4b12962acfc512", "after_sha256": "a5fa72fefd37a7a234a4faced6a5ffd89904928844783cff01485bbbf2f718ce", "diff": "docs/2026-11-13_swarm_1_2_8_patch/implementation/56d_row56d_diffs/engine_diagram_fit_labels.ts.diff", "diff_sha256": "880244d4a92d868d8f2ccdf1508161493fd2b57db6115c8fd32c544cfd21f2fa"},
    "patch_row57c": {"id": "128-57c-label-placement", "row": "57c", "decision": "1.2.8 row 57c (C71, C86, C101, C102, C116, C119, C123)", "summary": "hard collisions also for arrowheads (headQuad), container rules no connector runs along, another connector's first/last 3 mm, and stray pieces of the own connector (strayPiece over straight runs, lint stub rules); NEW besidePath (label beside a horizontal/vertical run, two offsets) before a leader; leaders start 1 mm off outlines and outside the own head, cross no other band or connector and keep 1 mm from other connectors; scanPath also over straight runs (runOrder); NEW spotClear, runOrder", "diff_base": "sha256 before this row", "before_sha256": "de221669955e6ec33b6ff5192fb7c96363dbd4d1c19b3f32429ebfdf339d814e", "after_sha256": "304e10bf2a5663bc261d5644039ce39e00acc8c0b59ffa9bde4b12962acfc512", "diff": "docs/2026-11-13_swarm_1_2_8_patch/implementation/57c_row57c_diffs/engine_diagram_fit_labels.ts.diff", "diff_sha256": "69344cf253cd03fa7cf038b885fe4bbcc9ac46d211fd8359563567b247e1e686"},
@@ -7547,6 +7550,7 @@
   "row123F-5f",
   "row137G-V5E",
   "row122",
-  "row131"
+  "row131",
+  "row94"
  ]
 }

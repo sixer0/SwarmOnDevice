@@ -18,9 +18,9 @@
  * Synchronous, because the done gate runs inside the store's write transaction. Reads do not block the data host's
  * writer (WAL); the host checkpoints after every write, so the main file is current (G-1a).
  */
-import { lstatSync } from "node:fs"
 import { isAbsolute, join } from "node:path"
 import { openSqlite } from "#sqlite"
+import { lstatOrNull } from "../store/project-file-read.ts"
 import type { SqliteDb } from "../store/driver-types.ts"
 import type { DataEvidenceFacts, DataEvidenceReader } from "../store/mission/output-gate.ts"
 import type { DataEvidenceRef } from "../store/mission/output-target.ts"
@@ -50,14 +50,6 @@ export function projectDataFile(projectDir: string): string | null {
   const st = lstatOrNull(file)
   if (!st || st.isSymbolicLink() || !st.isFile()) return null
   return file
-}
-
-function lstatOrNull(p: string) {
-  try {
-    return lstatSync(p, { throwIfNoEntry: false }) ?? null
-  } catch {
-    return null
-  }
 }
 
 /** ISO `...Z` text of a data-store timestamp column -> ms; anything unreadable is 0 (older than every row start). */

@@ -35,6 +35,7 @@ import { formatOf, IMPORT_CAPS, readTable, type ImportTable, type ReadCaps } fro
 import { checkName, quoteIdentifier, RAW_TABLE_SYSTEM_COLUMNS, slugHeaders, SQLITE_RESERVED_COLUMN_NAMES } from "./names.ts"
 import { noDeleteTriggerSql } from "./schema-contract.ts"
 import type { DataImportColumn, DataImportInput, DataImportOutput } from "./types.ts"
+import { SOURCES_TABLE_HEADER } from "./register-parse.ts"
 
 /** Register 4 "source id" (spec line 126, as `register-delta.ts:32`). */
 const SOURCE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,39}$/
@@ -191,13 +192,13 @@ function projectAbbreviations(db: SqliteDb): Set<string> {
 function checkSourceAndDataset(db: SqliteDb, source: string, dataset: string): DatasetRowState | undefined {
   const src = db.get<SourceRowState>(`SELECT "status" FROM "meta_source" WHERE "id" = ?`, [source])
   if (!src) {
-    throw new DataToolError("DATA_SOURCE_UNKNOWN", `source ${source} is not in the project's source register; add it to docs/00_register/sources.md, run studio_data_open to sync, then import.`, {
+    throw new DataToolError("DATA_SOURCE_UNKNOWN", `source ${source} is not in the project's source register. Add it as a row under the heading "## Sources" of docs/00_register/sources.md: ${SOURCES_TABLE_HEADER} (sha256 = the file's 64 lower-case hex; digest may be -), run studio_data_open with row and scanRoots to sync, then import.`, {
       source,
       reason: "unknown",
     })
   }
   if (src.status !== "active") {
-    throw new DataToolError("DATA_SOURCE_UNKNOWN", `source ${source} is no longer in docs/00_register/sources.md (status ${src.status}); register it again before importing.`, {
+    throw new DataToolError("DATA_SOURCE_UNKNOWN", `source ${source} is no longer in docs/00_register/sources.md (status ${src.status}); put its row back under "## Sources" (${SOURCES_TABLE_HEADER}), run studio_data_open with row and scanRoots to sync, then import.`, {
       source,
       reason: "obsolete",
     })

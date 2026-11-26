@@ -147,6 +147,14 @@ export class BackfillCoverageReader extends ProjectDataEvidence {
       return { state: "parts" as const, parts }
     })
   }
+
+  /** 1.3.9 row 59 (DATA B5 step 3b): every `meta_source.id`, all statuses, read-only (the backfill writer never reuses one). */
+  sourceIds(projectDir: string) {
+    return this.withDataFile(projectDir, "BackfillCoverageReader.sourceIds", {}, (db, unavailable) => {
+      if (!db.get("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'meta_source'")) return unavailable(null, "no-table")
+      return { state: "ids" as const, ids: db.all<{ id: string }>(`SELECT "id" FROM "meta_source"`).map((r) => String(r.id)) }
+    })
+  }
 }
 
 /** True when the base name of `rel` looks like a credential (Rec-2). */

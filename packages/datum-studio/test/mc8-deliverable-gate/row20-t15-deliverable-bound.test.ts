@@ -158,7 +158,9 @@ describe("row 20 AC-T15-2..4: DELIVERABLE_NOT_BOUND, then the existing gate", ()
       [
         ...T15_ROWS(),
         { title: "names another row's key", phase: "draft", output: "uses docKey row-2-doc of row 2" },
-        { title: "key inside a word", phase: "draft", output: "see xrow-5-doc and row-5 alone" },
+        // 1.3.9 row 139 (PV09 B1-4, risk R2): " and row-5 alone" dropped; a bare own row-5 is now row 5's work report
+        // key (F2W) and done asks for that report (rel139-pv09-done-gate.test.ts B3-2). The in-word intent is kept.
+        { title: "key inside a word", phase: "draft", output: "see xrow-5-doc alone" },
         { title: "fixture path", phase: "draft", output: "implementation/6.md" },
       ],
       ["3", "4", "5", "6"],

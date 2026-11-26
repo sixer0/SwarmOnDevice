@@ -10,13 +10,16 @@ import { homedir } from "node:os"
 import { posix } from "node:path"
 import { StoreError } from "../errors.ts"
 import { translateFtsQuery } from "../fts-query.ts"
-import { nativeProjectDir } from "../project-file-read.ts"
+// 1.3.9 row 131 (RC-E): the current record and its bound typed proof, read through the leaf (no data-store cycle);
+// row 109g (07 ISSUES 5, 7): one import, and the one loose backfill.json reader.
+import { nativeProjectDir, readBackfillProof, readBackfillRecordLoose } from "../project-file-read.ts"
 import { canonicalJson, newId, sha256Hex } from "../ids.ts"
 import type { SqliteDb, SqlParam } from "../driver-types.ts"
 import type { NewDocument, Row, StoreTx } from "../types.ts"
 import { BUILTIN_MISSION_TYPES } from "./builtin-types.ts"
 import { computeWaves, countStatuses, emptyCounts, findBCycle, openBDeps, parseDep, readyRows, type DepEdge, type GraphRow } from "./derive.ts"
 import type {
+  BackfillApprovalOutcome,
   DecisionAnswer,
   DecisionRequest,
   FindingSeverity,
@@ -63,7 +66,20 @@ import { ROW_HUMAN_CHECKS } from "./types.ts"
 import { ROW_DELIVERABLE_KEY, evidenceTargetOf, rowCloseGate, rowDataAnalysis, rowDataCollection, rowDispatchedAt, rowOutputEvidence, rowStartRevisions, type DataEvidenceReader, type EvidenceTarget, type RowCloseNote } from "./output-gate.ts"
 // 1.3.7 row 92 (store wiring 1 of 4): B1 approve guard (row 54), B2 done evidence (row 55), B5 retire-add (row 58),
 // D2 heartbeat (row 61), SD S-04 (row 30's deliverable prefix test).
-import { approvalPreRefusal, approvalRefusal, assertNoPersonClaim } from "./approve-guard.ts"
+// 1.3.9 row 70 (MC B4/B5, RC-B): the backfill detector, the open approval requests and the reserved host text (row 130).
+// 1.3.9 row 131 (MC B1, C-05): the host card's event mark and the latest host card of the draft period (row 130).
+// 1.3.9 row 109g (07 ISSUES 6, 7): one import from the guard, and its one backfill refusal text.
+import {
+  approvalPreRefusal,
+  approvalRefusal,
+  assertNoPersonClaim,
+  BACKFILL_APPROVAL_CONTEXT,
+  BACKFILL_HOST_MARK,
+  BACKFILL_NEEDS_USER_TEXT,
+  isBackfillMission,
+  latestBackfillHostCard,
+  openApprovalRequestIds,
+} from "./approve-guard.ts"
 import { assertNoRewrite, replacesDetail, replacesRefusal } from "./retire-add.ts"
 import { deriveHeartbeat, listItemWaiting, type HeartbeatRow } from "./heartbeat.ts"
 import { parseRowOutput, type DataEvidenceRef } from "./output-target.ts"
@@ -72,7 +88,7 @@ import { deliverableRefusal, deliverablesNotInProject, missionDeliverables, name
 import { assertActor, assertCheckpoint, assertMessage, assertMissionSchema, groupNameOk } from "./validate.ts"
 // 1.3.7 row 105 (store wiring 2 of 4): the B8 decision path lives in decision-sync.ts (row 60); this store binds its
 // kernel and keeps requestDecision / answerDecision / withdrawDecision as delegations plus answerDecisionFromChat.
-import { answerFromChat, answerRequest, gateUndecided, openRequest, withdrawRequest, type ChatAnswer, type DecisionSyncKernel } from "./decision-sync.ts"
+import { answerFromChat, answerRequest, gateUndecided, openRequest, refuseHostCardUnlessPerson, withdrawRequest, type ChatAnswer, type DecisionSyncKernel } from "./decision-sync.ts"
 // 1.3.7 row 100 (store wiring 3 of 4): A5 plan validation on create / add_row / set in draft (rows 29, 51), A4 fan-out
 // children (row 52) and the B6 lease on create (row 59).
 import { PLAN_RULES_VERSION, type PlanIssue } from "./plan-rules.ts"
@@ -483,6 +499,70 @@ const ROW_PATCH_SAVEPOINT = "mission_row_patch"
 /** Row 197 (S194-01): a self-approval while Swarm's autonomous mode is off (the person turns it on, never the agent). */
 function autonomousModeOff(mission: string, decision: string): StoreError {
   return err("AUTONOMOUS_MODE_OFF", "autonomous: true needs Swarm's autonomous mode setting to be on for this session (the person turns it on); it is off", { mission, decision })
+}
+
+/**
+ * 1.3.9 row 70 (MC B5): `reason: "backfill"` and the open approval requests of the draft period for a refusal of a
+ * backfill mission, or nothing. Called on refusal paths only, so a mission that is no backfill mission pays nothing.
+ */
+function backfillDetail(q: MissionReader, mission: string): { reason: "backfill"; requests: string[] } | Record<string, never> {
+  return isBackfillMission(q, mission) ? { reason: "backfill", requests: openApprovalRequestIds(q, mission) } : {}
+}
+
+/** 1.3.9 row 131 (MC B1 table, O-10): the host card's two options; no `recommended` (Swarm does not lean either way). */
+const BACKFILL_APPROVAL_OPTIONS = [
+  { id: "approve", label: "Setujui", consequence: "Misi disetujui; agen boleh memulai baris migrasinya." },
+  { id: "decline", label: "Tolak", consequence: "Misi tetap draf; agen tidak memindahkan data dan merevisi rencana sesuai arahan Anda." },
+]
+/** 1.3.9 row 131 (RC-H, register 4.2 BACKFILL_APPROVAL_TITLE_MAX): code points of the mission title the question shows. */
+const BACKFILL_APPROVAL_TITLE_MAX = 80
+/** 1.3.9 row 131 (RC-A, C-08, register 4.2 BACKFILL_APPROVED_WITHOUT_CARD): the race finding; one fixed id per mission. */
+const BACKFILL_APPROVED_WITHOUT_CARD = { id: "backfill-approved-without-card", title: "backfill mission approved before the person's yes, without the approval card" } as const
+
+/**
+ * 1.3.9 row 109m (02b ISSUE-106R-2, 03b R2): every format (Cf) and default-ignorable character, one class for the
+ * reserved-text check and the card title. It covers the zero-width marks, U+FEFF, the bidi controls and the tag
+ * characters that row 109g listed by hand, plus U+00AD, U+034F, U+180E, U+206A-U+206F and U+FE00-U+FE0F.
+ */
+const FORMAT_CHARS = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu
+
+/**
+ * RC-H (register 4.2 BACKFILL_APPROVAL_QUESTION): host-read facts, so a yes on the wrong mission shows on the card.
+ * C0 and DEL become a space; rows 109g/109m (ISSUE-106-6, 106R-2) drop every format character (FORMAT_CHARS), so the
+ * title cannot reorder or hide card text.
+ */
+function backfillApprovalQuestion(mission: string, title: string, rows: number): string {
+  const cut = [...title.replace(/[\u0000-\u001f\u007f]/g, " ").replace(FORMAT_CHARS, "")].slice(0, BACKFILL_APPROVAL_TITLE_MAX).join("")
+  return `Setujui misi ${mission} "${cut}" (${rows} baris) sebagai migrasi data (backfill)?`
+}
+
+/**
+ * 1.3.9 row 131 (RC-E, C-05 step 1): the CURRENT backfill record of the mission's own folder (never `history[]`) is a
+ * yes naming `mission`, and the typed proof file binds to it (CONSENT B3.1). The proof is agent-writable, so this guards
+ * against a code-order regression, not a forger (CONSENT stops the forger on the tool path). Never throws.
+ */
+function backfillYesBound(dir: string | null, mission: string): boolean {
+  if (typeof dir !== "string" || dir === "") return false
+  const native = nativeProjectDir(dir)
+  const rec = readBackfillRecordLoose(native) // row 109g (07 ISSUE 5): null when absent, a link, oversize or not JSON
+  const r = rec !== null && typeof rec === "object" && !Array.isArray(rec) ? (rec as Record<string, unknown>) : {}
+  if (r.answer !== "yes" || r.mission !== mission || typeof r.answeredAt !== "string") return false
+  return readBackfillProof(native, { answer: "yes", answeredAt: r.answeredAt, mission }).state === "valid"
+}
+
+/**
+ * 1.3.9 row 109g (verification/02_security.md ISSUE-106-3, RC-B): a caller context as the reserved-text check reads it.
+ * Every format and default-ignorable character (FORMAT_CHARS, row 109m) is dropped anywhere in the text, NFKC folds
+ * look-alikes (fullwidth letters), then
+ * leading white space is trimmed. Used for the prefix test only; the stored context is the caller's text unchanged.
+ */
+function reservedFold(context: string): string {
+  return context.replace(FORMAT_CHARS, "").normalize("NFKC").trimStart()
+}
+
+/** 1.3.9 row 70 (MC B4/B5): the backfill mission is approved only by the person on the mission card. */
+function backfillNeedsUser(mission: string, decision: string, by: string, requests: string[]): StoreError {
+  return err("APPROVAL_NEEDS_USER_DECISION", BACKFILL_NEEDS_USER_TEXT, { mission, decision, by, reason: "backfill", requests })
 }
 
 /**
@@ -981,13 +1061,15 @@ export class MissionStore {
     if (pre) throw pre
     const live = tx.get<{ n: number }>("SELECT count(*) AS n FROM mission_row WHERE mission_id = ? AND status <> 'dropped'", [mission])!.n
     if (Number(live) === 0) throw err("MISSION_EMPTY", "a mission without rows cannot be approved", { mission })
-    if (!decision) throw err("DECISION_REQUIRED", "approval needs the id of a user decision", { mission })
+    if (!decision) throw err("DECISION_REQUIRED", "approval needs the id of a user decision", { mission, ...backfillDetail(tx, mission) })
     const d = this.hasDecision(tx, mission, decision)
     if (!d) throw err("DECISION_UNKNOWN", "decision is not recorded in this mission", { mission, decision })
     // Row 188 (L47, L19): a controller decision passes only when it is marked autonomous; it stays by: controller.
     const autonomous = d.by === "controller" && Number(d.autonomous) === 1
     if (autonomous && opts?.autonomousMode === false) throw autonomousModeOff(mission, decision)
     if (d.by !== "user" && !autonomous) {
+      const bf = backfillDetail(tx, mission)
+      if ("reason" in bf) throw backfillNeedsUser(mission, decision, d.by, bf.requests)
       throw err("APPROVAL_NEEDS_USER_DECISION", "the approval decision must be recorded by: user, or by: controller with autonomous: true when Swarm's autonomous mode is on", { mission, decision, by: d.by, autonomous: false })
     }
     // 1.3.7 row 92 (B1, RC-1; SEC R-01, R-02): S, P, R2, R2b, R4, R5, R3, judged from the store, before the UPDATE.
@@ -1795,7 +1877,7 @@ export class MissionStore {
     if (to === "needs-review") this.checkDeliverablesInProject(tx, m, rowId, "needs-review")
     let decision: string | null = null
     if (to === "running") {
-      if (m.status === "draft") throw err("MISSION_NOT_APPROVED", "rows start only after approval", { mission: m.id, row: rowId })
+      if (m.status === "draft") throw err("MISSION_NOT_APPROVED", "rows start only after approval", { mission: m.id, row: rowId, ...backfillDetail(tx, m.id) })
       if (m.status === "paused") throw err("MISSION_PAUSED", "mission is paused; no row may go running", { mission: m.id, row: rowId })
       if (from === "done") decision = this.requireDecision(tx, m.id, a.decision, "reopening a done row")
       const g = this.graph(tx, m.id)
@@ -1943,6 +2025,11 @@ export class MissionStore {
     // except the store's own chat source, which marks the decision provenance 'chat' (approve refuses it, rule P).
     if (d.by === "user" && opts?.attested !== true && source !== "chat") throw err("SESSION_NOT_ATTESTED", "a by: user decision is stored only from Mission Control in the Swarm app (attested session)", { mission, decision: d.id })
     if (d.autonomous === true && opts?.autonomousMode === false) throw autonomousModeOff(mission, d.id)
+    // 1.3.9 row 70 (MC B4, O-1): the one sink refuses an autonomous controller decision on a DRAFT backfill mission
+    // when it is recorded (record and create alike); after approval the run's autonomous decisions are stored.
+    if (d.by === "controller" && d.autonomous === true && tx.get<{ status: string }>("SELECT status FROM mission WHERE id = ?", [mission])?.status === "draft" && isBackfillMission(tx, mission)) {
+      throw backfillNeedsUser(mission, d.id, d.by, openApprovalRequestIds(tx, mission))
+    }
     if (this.hasDecision(tx, mission, d.id)) throw err("DECISION_ID_TAKEN", "decision id exists", { mission, decision: d.id })
     for (const s of d.supersedes ?? []) if (!this.hasDecision(tx, mission, s)) throw err("DECISION_UNKNOWN", "superseded decision is not recorded", { mission, decision: d.id, supersedes: s })
     tx.run("INSERT INTO mission_decision (mission_id, decision_id, by, date, text, rows, supersedes, autonomous, time_created, provenance) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
@@ -2068,7 +2155,7 @@ export class MissionStore {
     if (!link) throw err("REPORT_NOT_IN_MISSION", "document has no mission link", { documentId: rep.documentId })
     this.leaseGuard(tx, link.mission_id, opts)
     const m = this.openMission(tx, link.mission_id)
-    if (m.status === "draft") throw err("MISSION_NOT_APPROVED", "reports are accepted after approval", { mission: m.id })
+    if (m.status === "draft") throw err("MISSION_NOT_APPROVED", "reports are accepted after approval", { mission: m.id, ...backfillDetail(tx, m.id) })
     this.event(tx, { mission: m.id, verb: "report", actor, row: link.row_id ?? undefined, detail: { documentId: rep.documentId, revisionNo: rep.revisionNo, status: rep.status } })
     let rowStatus: RowStatus | undefined
     if (link.kind === "row" && link.row_id) {
@@ -2166,7 +2253,79 @@ export class MissionStore {
     const handover = handoverOf(req?.context)
     const lease = this.leaseGuard(tx, mission, opts, handover?.session !== undefined && handover.session === opts?.session?.ref ? handover.session : undefined)
     if (handover) this.assertHandoverRequest(tx, mission, req, opts, lease, handover.session)
+    // 1.3.9 row 70 (RC-B, C-10): the host card's text is reserved; only openBackfillApproval writes it (and the mark,
+    // which no caller can send: an unknown request field is SCHEMA_INVALID in assertDecisionRequest).
+    // Row 109g (ISSUE-106-3): judged after invisible, format and bidi characters are dropped and NFKC folds look-alikes.
+    if (typeof req?.context === "string" && reservedFold(req.context).startsWith(BACKFILL_APPROVAL_CONTEXT)) throw err("SCHEMA_INVALID", "this context text is reserved for Swarm", { mission, request: req.id, field: "/context", reason: "reserved" })
     return openRequest(this.syncKernel(), tx, mission, req, opts).request
+  }
+
+  /**
+   * 1.3.9 row 131 (spec MC B1 as amended by reconciliation C-05 and C-08; 04b RC-A, RC-C (1), RC-D, RC-E, RC-H): Swarm
+   * opens the backfill approval card (the host card) after the person's yes. Every check and the insert run in the
+   * caller's one store transaction, in the C-05 order:
+   *   (0) caller: a subagent -> `not-opened` APPROVE_BY_SUBAGENT; neither attested nor proven -> `not-opened`
+   *       MISSION_HELD reason `caller-unproven` (RC-D; `opts` only refuses more, so a subagent is refused even attested)
+   *   (1) the current record says yes for this mission and the typed proof binds -> else `not-opened`
+   *       DATA_BACKFILL_PERSON_ONLY (RC-E)
+   *   (2) mission draft -> else `not-draft`; when the approval decision is not the person's (by: user, NULL provenance)
+   *       one high finding is recorded (RC-A race: an approve landed between the answer and this step)
+   *   (3) a host card of this draft period exists -> `open` while open, `answered` once answered or withdrawn
+   *   (4) open the host card through `openRequest` (every store check applies; the event carries BACKFILL_HOST_MARK)
+   *       and withdraw every open approval request of this draft period, all the agent's (reason `superseded`,
+   *       superseded_by = the host card) -> `opened`
+   * Records no decision and changes no mission status. A lease refusal (MISSION_HELD) is `not-opened`; any other store
+   * error is thrown, the transaction rolls back and the caller reports `not-opened` with its code.
+   */
+  openBackfillApproval(tx: StoreTx, mission: string, opts?: MissionWriteOptions): BackfillApprovalOutcome {
+    if (opts?.callerParent != null) return { outcome: "not-opened", code: "APPROVE_BY_SUBAGENT" }
+    if (opts?.attested !== true && opts?.callerProven !== true) return { outcome: "not-opened", code: "MISSION_HELD", reason: "caller-unproven" }
+    const m = this.missionRow(tx, mission)
+    if (!backfillYesBound(m.project_dir, mission)) return { outcome: "not-opened", code: "DATA_BACKFILL_PERSON_ONLY" }
+    if (m.status !== "draft") return this.backfillNotDraft(tx, m, opts)
+    const host = latestBackfillHostCard(tx, mission)
+    if (host) return host.status === "open" ? { outcome: "open", request: host.request } : { outcome: "answered", request: host.request, option: host.option }
+    const held = this.backfillHeld(() => this.leaseGuard(tx, mission, opts))
+    if (held) return held
+    // Next free D-<n>: the highest number of any request of the mission, in any status, plus one (MC B1 table).
+    const next = tx.all<{ id: string }>("SELECT request_id AS id FROM mission_decision_request WHERE mission_id = ?", [mission]).reduce((n, r) => Math.max(n, Number(r.id.slice(2)) || 0), 0) + 1
+    if (next > 99999) return { outcome: "not-opened", code: "DECISION_REQUEST_ID_TAKEN" }
+    const id = `D-${next}`
+    // Row 132: agent cards only. Step (3) returned on any host card of this draft period, and this list is epoch-bound.
+    const agentCards = openApprovalRequestIds(tx, mission)
+    const live = Number(tx.get<{ n: number }>("SELECT count(*) AS n FROM mission_row WHERE mission_id = ? AND status <> 'dropped'", [mission])?.n ?? 0)
+    const k = this.syncKernel()
+    openRequest(k, tx, mission, { id, question: backfillApprovalQuestion(mission, m.title, live), context: BACKFILL_APPROVAL_CONTEXT, options: BACKFILL_APPROVAL_OPTIONS }, opts, { host: BACKFILL_HOST_MARK.host })
+    for (const r of agentCards) withdrawRequest(k, tx, mission, r, opts, { reason: "superseded", supersededBy: id })
+    return { outcome: "opened", request: id, superseded: agentCards }
+  }
+
+  /** Row 131 step (2): `not-draft`, plus the RC-A finding once (an existing finding is left as the person set it). */
+  private backfillNotDraft(tx: StoreTx, m: MissionDbRow, opts: MissionWriteOptions | undefined): BackfillApprovalOutcome {
+    const notDraft = { outcome: "not-draft" as const, status: m.status }
+    if (m.status === "done" || m.status === "cancelled") return notDraft
+    const d = m.approval_decision_id ? tx.get<{ by: string; provenance: string | null }>("SELECT by, provenance FROM mission_decision WHERE mission_id = ? AND decision_id = ?", [m.id, m.approval_decision_id]) : undefined
+    if (d?.by === "user" && (d.provenance ?? null) === null) return notDraft
+    const found = BACKFILL_APPROVED_WITHOUT_CARD.id
+    if (tx.get("SELECT 1 FROM mission_finding WHERE mission_id = ? AND finding_id = ?", [m.id, found])) return { ...notDraft, finding: found }
+    const sourceRow = tx.get<{ id: string }>("SELECT row_id AS id FROM mission_row WHERE mission_id = ? ORDER BY ord LIMIT 1", [m.id])?.id
+    if (!sourceRow || this.backfillHeld(() => this.leaseGuard(tx, m.id, opts))) return notDraft
+    const evidence = `approval decision ${m.approval_decision_id ?? "none"} (by ${d?.by ?? "unknown"}) recorded before the backfill yes`
+    this.upsertFinding(tx, m.id, { id: found, severity: "high", title: BACKFILL_APPROVED_WITHOUT_CARD.title, sourceRow, ownerRow: sourceRow, status: "open", evidence }, this.actorOf(opts))
+    this.afterWrite(tx, m.id, opts)
+    return { ...notDraft, finding: found }
+  }
+
+  /** Row 131: the write lease before the first write; a MISSION_HELD refusal becomes `not-opened` (nothing written yet). */
+  private backfillHeld(guard: () => unknown): BackfillApprovalOutcome | null {
+    try {
+      guard()
+      return null
+    } catch (e) {
+      if (!(e instanceof StoreError) || e.code !== "MISSION_HELD") throw e
+      const reason = (e.details as { reason?: unknown } | undefined)?.reason
+      return { outcome: "not-opened", code: "MISSION_HELD", ...(typeof reason === "string" ? { reason } : {}) }
+    }
   }
 
   /** Spec MC 2.7 shape of a handover request: the caller's own session, options handover-accept and decline, no rows, one open. */
@@ -2195,6 +2354,8 @@ export class MissionStore {
     const req = this.getDecisionRequest(mission, requestId, tx)
     const handover = req?.status === "open" ? handoverOf(req.context) : null
     if (handover && (opts?.attested !== true || answer?.by !== "user")) throw handoverNotAttested(mission, requestId)
+    // 1.3.9 row 132 (MC B3 / C-09): the host card is answered only attested `by: user`, as the handover above.
+    if (req?.status === "open") refuseHostCardUnlessPerson(tx, mission, req, opts?.attested === true && answer?.by === "user")
     const from = handover ? (readMissionHolder(tx, mission)?.session ?? null) : null
     const out = answerRequest(this.syncKernel(), tx, mission, requestId, answer, opts)
     if (handover?.session && answer.option === HANDOVER_ACCEPT_OPTION) this.handOver(tx, mission, from, handover.session, this.actorOf(opts), { via: "card", request: requestId })
@@ -2211,12 +2372,17 @@ export class MissionStore {
     // 1.3.8 row 92b (spec MC 2.7): chat words never hand a mission over.
     const req = this.getDecisionRequest(mission, requestId, tx)
     if (req?.status === "open" && handoverOf(req.context)) throw handoverNotAttested(mission, requestId)
+    // 1.3.9 row 132 (RC-F): chat words never answer the host card, whatever the option (a decline would close it).
+    if (req?.status === "open") refuseHostCardUnlessPerson(tx, mission, req, false)
     return answerFromChat(this.syncKernel(), tx, mission, requestId, a, opts)
   }
 
   /** 1.3.7 B8 (spec B2 2.2 rule 2): an optional one-line reason (1-300 chars) goes into the event. `superseded_by` is set only by requestDecision. */
   withdrawDecision(tx: StoreTx, mission: string, requestId: string, opts?: MissionWriteOptions, reason?: string): DecisionRequest {
     this.leaseGuard(tx, mission, opts)
+    // 1.3.9 row 132 (MC B3): only the person (attested) withdraws the host card; `set_status cancelled` still closes it (A3).
+    const req = this.getDecisionRequest(mission, requestId, tx)
+    if (req?.status === "open") refuseHostCardUnlessPerson(tx, mission, req, opts?.attested === true)
     return withdrawRequest(this.syncKernel(), tx, mission, requestId, opts, reason === undefined ? undefined : { reason })
   }
 

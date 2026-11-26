@@ -62,6 +62,7 @@ describe("rel138 R-08: names and the route sanitiser", () => {
       "text_call_correction",
       "command",
       "arguments",
+      "turnFacts", // 1.3.9 row 137 (R2)
     ])
   })
 

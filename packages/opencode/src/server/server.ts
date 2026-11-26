@@ -14,6 +14,7 @@ import { WebSocketTracker } from "./routes/instance/httpapi/websocket-tracker"
 import { PublicApi } from "./routes/instance/httpapi/public"
 import type { CorsOptions } from "@opencode-ai/server/cors"
 import { lazy } from "@/util/lazy"
+import { ServerAuth } from "./auth"
 
 // @ts-ignore This global is needed to prevent ai-sdk from logging warnings to stdout https://github.com/vercel/ai/blob/2dc67e0ef538307f21368db32d5a12345d98831b/packages/ai/src/logger/log-warnings.ts#L85
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -82,8 +83,33 @@ export async function listen(opts: ListenOptions): Promise<Listener> {
   }
 }
 
+// 1.3.9 row 109e (ISSUE-106-5): the start guards (serve, web, acp, tui worker) decide from serverPasswordSet(),
+// which reads the live env with SWARM_* first; the auth layer decides from ServerAuth.Config, read through Effect
+// Config. Every real start reaches Server.listen, so this is where both answers are compared, under the same
+// ConfigProvider the listener's auth layer is built with. A disagreement means a guard passed for a server whose
+// auth is off, or the reverse: refuse before any port is bound. The text names no value.
+/** @internal test seam */
+export function authAgreementRefusal(config: ServerAuth.Info): string | undefined {
+  const authRequired = ServerAuth.required(config)
+  if (authRequired === ServerAuth.serverPasswordSet()) return undefined
+  if (!authRequired)
+    return "The server password is set for the start check (SWARM_SERVER_PASSWORD or OPENCODE_SERVER_PASSWORD) but the auth layer does not see OPENCODE_SERVER_PASSWORD, so the server would run without authentication; refusing to start. Set OPENCODE_SERVER_PASSWORD to the same non-empty value and start again."
+  return "The auth layer sees OPENCODE_SERVER_PASSWORD but the start check finds no server password (SWARM_SERVER_PASSWORD is empty or unset and wins over OPENCODE_SERVER_PASSWORD); refusing to start. Give both names the same non-empty value, or unset SWARM_SERVER_PASSWORD, and start again."
+}
+
+const authAgreement = Effect.gen(function* () {
+  const refusal = authAgreementRefusal(yield* ServerAuth.Config)
+  if (refusal) return yield* Effect.fail(new Error(refusal))
+}).pipe(Effect.provide(ServerAuth.Config.layer))
+
+// The ConfigProvider each listener (and its auth agreement check) reads through.
+function listenerConfigProvider() {
+  return ConfigProvider.layer(ConfigProvider.fromEnv())
+}
+
 const listenEffect: (opts: ListenOptions) => Effect.Effect<EffectListener, unknown> = Effect.fn("Server.listen")(
   function* (opts: ListenOptions) {
+    yield* authAgreement.pipe(Effect.provide(listenerConfigProvider()))
     const state = yield* startWithPortFallback(opts)
     const address = yield* tcpAddress(state)
     const listenerUrl = makeURL(opts.hostname, address.port)
@@ -116,7 +142,7 @@ function listenerLayer(opts: ListenOptions, port: number) {
     // `ConfigProvider` snapshots `process.env` on first read and caches the
     // result on a module-singleton Reference; without overriding it here,
     // every later `Server.listen()` keeps observing that initial snapshot.
-    Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv())),
+    Layer.provide(listenerConfigProvider()),
   )
 }
 

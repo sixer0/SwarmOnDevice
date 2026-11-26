@@ -29,6 +29,7 @@ Starter entities (create with `createEntity`; nothing is pre-created): `source`,
 - Foreign key `<entity>_id`; boolean `is_`/`has_`; timestamp `_at`; date `_on`.
 - Source id = its register id in `docs/00_register/sources.md`; slug lower case without `-` (`SRC-013` gives `src_src013_vendor_list`).
 - Abbreviations: only `id, ref, url, qty, pct, avg, min, max, no, sku, iso, api, gps, nib, npwp`; spell out the rest (`DATA_NAME_ABBREVIATION` names the word).
+- Common refusals: `action`, `order`, `key` are SQLite keywords (use `action_type`, `purchase_order_no`); `seq`, `amt`, `cust` are abbreviations (`sequence_no`, `amount`, `customer`); a natural key lists concept ids of the entity it creates (`vendor.legal_name`, not `legal_name` or `company.legal_name`), never a mandatory column such as `id` or `status`; `distinctFrom` names only the candidates the refusal listed.
 - Project abbreviation: record a decision in this mission whose text names it (studio_mission_record_decision), then studio_data_concept `abbreviations: [{abbreviation, expansion, description, decision}]`, at most 10 per call, 100 per project, pattern `^[a-z][a-z0-9]{1,9}$`, English expansion. Never removed; the glossary lists it under "Singkatan". `DATA_ABBREVIATION_DECISION`: the decision is missing, superseded or does not name it.
 
 ## 4. Mandatory columns and relations
@@ -42,6 +43,7 @@ Starter entities (create with `createEntity`; nothing is pre-created): `source`,
 ## 5. The meaning dictionary: one meaning, one name
 
 - Register a concept before a column or view uses it (studio_data_concept `register`): id, term (Indonesian), type, unit (for number and money), description, synonyms. Types: `text, integer, number, money, date, datetime, boolean, enum:<v1|v2..>, url, ref:<entity>`.
+- Dates: ISO 8601 values need no transform (`2024-05-01` into a `date`, `2024-05-01 13:45:00` into a `datetime`). Other layouts give `transform.dateFormat` built from `YYYY`, `YY`, `MM`, `M`, `DD`, `D`, `HH`, `H`, `mm`, `ss` and `-`, `/`, `.`, `:`, `T` or a space; minute and second are lower case (`DD/MM/YYYY HH:mm`).
 - Map each source column to its concept (`map`); the source keeps its labels, the dictionary holds the meaning.
 - One meaning has one name; the guard folds case, plurals and abbreviations.
   - `DATA_CONCEPT_DUPLICATE`: use the existing concept; add your word as its synonym.
@@ -57,6 +59,7 @@ Only studio_data_migrate steps `createEntity`, `createRelation`, `promote`, `cre
 ## 7. Collection: data goes into the database, notes only log it
 
 - Add each source to `sources.md` first; studio_data_open syncs it (`DATA_SOURCE_UNKNOWN`). Import with studio_data_import (`csv`, `xlsx`, `md`, `json`), register and map concepts (studio_data_concept), upsert into `ent_` (studio_data_upsert).
+- `sources.md` format: first lines `# Source register` and `roots: <folder>, <folder>`, then a table under the heading `## Sources` (exactly that) with 7 cells `| id | path | sha256 | bytes | digest | mission | date |`, e.g. `| SRC-013 | docs/raw/vendor_list.csv | <sha256> | 48211 | - | <mission id> | 2026-11-24 |`. id: letters, digits and `-`; path relative to the project folder; sha256: 64 lower-case hex of the file. Lines outside `## Sources` and `## Results` are not read; studio_data_open with `scanRoots` syncs the register and warns about them.
 - XLSX formulas are never calculated: when the import reply counts formulas without a cached value, those cells are empty. Tell the person to open and save the file in Excel, or export CSV, and import again before relying on those columns; never fill them by hand calculation.
 - A researcher's findings are imported by the collection row.
 - Row notes, work reports and research notes hold narrative plus one line per input, never the data or SQL. Copy the line the tool reply ends with:
@@ -95,8 +98,8 @@ Plain Indonesian, no SQL or table names unless asked: "142 vendor dari 3 sumber,
 
 ## 13. Historical data
 
-- When turn facts say `Historical data:`, call studio_data_backfill `status` first: it lists files whose tables, CSV, XLSX or JSON are not in the database. Ask the person once whether to move all of it; never decide for them.
-- No: `answer {answer: "no"}`. Nothing is created and the project is not asked again; ask again only when the person asks.
-- Yes: draft one `research` mission, one row per source marked `project-database:collect` (register in `sources.md`, import each table, map concepts, upsert), then `answer {answer: "yes", mission}`. The person approves it on the card; a chat yes never does.
+- When turn facts say `Historical data:`, call studio_data_backfill `status` first: it lists files whose tables, CSV, XLSX or JSON are not in the database. Ask the person once, in your reply, whether to move all of it, and end your turn; record their reply with `quote` = their exact typed words. Never decide or answer for them.
+- No: `answer {answer: "no", quote}`. Nothing is created and the project is not asked again; a typed answer is final, and only the person deleting `docs/00_register/backfill.json` brings the question back.
+- Yes: draft one `research` mission, one row per source marked `project-database:collect` (import each table, map concepts, upsert), then, while it is still draft, `answer {answer: "yes", mission, quote}`. The answer adds the files to `sources.md` (register by hand only what its reply counts as skipped) and Swarm opens the approval card; only the person approves it there, never a chat yes.
 - After each source: `record` it as moved, partial (unmapped columns) or not moved with the refusal code. A refused source's row is dropped with that reason; report a partial migration in plain words.
 - Numbers already in finished documents stay unedited: `record` each document as older figures; at its next revision cite them from queries.

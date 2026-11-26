@@ -20,8 +20,8 @@
 | 5_c4_container | layered | text | preview | BUILT 128 mm; defects [GEOM_EDGE_HEADER]; notices [AUTO_FIT, D09, D11, DATUM-40, LABEL_LEADER, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
 | 5_c4_container | layered | full | document | BUILT 166 mm; defects [GEOM_EDGE_HEADER]; notices [AUTO_FIT, DATUM-40, LABEL_LEADER, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
 | 5_c4_container | layered | full | preview | BUILT 166 mm; defects [GEOM_EDGE_HEADER]; notices [AUTO_FIT, D09, D11, DATUM-40, LABEL_LEADER, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
-| 6_rag_sequence | sequence | text | document | BUILT 128 mm; defects []; notices [AUTO_FIT, DATUM-40, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
-| 6_rag_sequence | sequence | text | preview | BUILT 128 mm; defects []; notices [AUTO_FIT, D09, D11, DATUM-40, LABEL_MOVED, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
+| 6_rag_sequence | sequence | text | document | BUILT 128 mm; defects []; notices [DATUM-40, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
+| 6_rag_sequence | sequence | text | preview | BUILT 128 mm; defects []; notices [D09, D11, DATUM-40, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
 | 6_rag_sequence | sequence | full | document | BUILT 166 mm; defects []; notices [DATUM-40, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
 | 6_rag_sequence | sequence | full | preview | BUILT 166 mm; defects []; notices [D09, D11, DATUM-40, P1-labels_verified]; struck 0, hatch 0, border 0, case 0 |
 | 7_quality_gates | flow | text | document | REFUSED FIGURE_OVER_CAPACITY (DATUM-33): DATUM-33: tinggi gambar 314.32 mm melewati blok teks 247.0 mm (kaki aparatus 14.29 mm) (P8); batas: tinggi gambar maks 247 mm, terukur 314.3 mm, kaki aparatus (KUNCI/SUMBER) 14.3 mm; saran: kurangi simpul per gambar, pakai direction "LR" (peringkat kiri-kanan), atau pecah menjadi 2 diagram (7 simpul |

@@ -18,12 +18,14 @@ describe("G-9b data guide text", () => {
   test(`at most ${DATA_GUIDE_MAX_BYTES} B (register cap)`, () => {
     console.log(`[g-9b] studio://guide/data ${bytes} B, ${text.split("\n").length} lines`)
     // 1.3.8 row 84: cap = old 8 000 + measured 459 B + 256 B (owner rule, U27 question 2): backfill lines in the guide.
-    expect(DATA_GUIDE_MAX_BYTES).toBe(8_715)
+    // 1.3.9 row 98 (C-03, pin_debt row 61): cap = 8 715 + measured 652 B + 256 B = 9 623 (guide 9 037 B).
+    expect(DATA_GUIDE_MAX_BYTES).toBe(9_623)
     expect(bytes).toBeLessThanOrEqual(DATA_GUIDE_MAX_BYTES)
   })
 
-  test("every DATA_ refusal code (42) has exactly one non-empty fix line", () => {
-    expect(DATA_REFUSAL_CODES.length).toBe(42)
+  // 1.3.9 row 98 (D1): 42 -> 43, + DATA_BACKFILL_PERSON_ONLY (row 58).
+  test("every DATA_ refusal code (43) has exactly one non-empty fix line", () => {
+    expect(DATA_REFUSAL_CODES.length).toBe(43)
     for (const code of DATA_REFUSAL_CODES) {
       const lines = fixLine(code)
       expect({ code, n: lines.length }).toEqual({ code, n: 1 })

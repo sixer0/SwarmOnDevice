@@ -19,6 +19,8 @@ import { TOOLS } from "../../../vendor/scripts/studio/mcp/tools"
 import { withStudioTx } from "../../store-bridge/index.ts"
 import { StoreError, type StoreTx } from "../../store/index.ts"
 import type { MissionDoc, MissionRow, ReportStatus } from "../../store/mission/types.ts"
+// 1.3.9 row 139 (PV09 B4, register E2): one report key pattern, defined beside ROW_DELIVERABLE_KEY.
+import { ROW_REPORT_KEY_RE } from "../../store/mission/output-gate.ts"
 import type { HostToolExtension, HostToolNext, HostToolSession } from "../tool-table.ts"
 import type { MissionHostStore } from "./mission-tools.ts"
 import { writeOptions } from "./mission-tools.ts"
@@ -28,7 +30,6 @@ import { errorResult, MissionToolError, refusal, type MissionLog } from "./tool-
 
 const WORK_REPORT = "agentWorkReport"
 const ROW_RE = new RegExp(ROW_ID_PATTERN)
-const DOCKEY_ROW_RE = /^row-([1-9][0-9]{0,3}[a-z]?)$/
 
 /**
  * H-N16 (1.2.8 row 34b): every DOC_KEY_MISMATCH message ends with one example payload: a studio_report_submit
@@ -90,7 +91,7 @@ export function resolveTarget(facts: Pick<ReportFacts, "mission" | "docKey">, ro
   }
   const docKey = facts.docKey ?? (row !== null ? `row-${row}` : null)
   if (docKey === "delegation") return { mission: facts.mission, kind: "delegation", docKey }
-  const m = docKey !== null ? DOCKEY_ROW_RE.exec(docKey) : null
+  const m = docKey !== null ? ROW_REPORT_KEY_RE.exec(docKey) : null
   if (!m) throw new MissionToolError("DOC_KEY_MISMATCH", `a mission work report has docKey row-<row> or delegation${docKeyExample(facts.mission, row)}`, { mission: facts.mission, docKey })
   return { mission: facts.mission, kind: "row", row: m[1], docKey: docKey as string }
 }

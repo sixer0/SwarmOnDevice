@@ -25,15 +25,17 @@ import {
   RAW_TABLE_ROWS_WARN,
   UPSERT_RECORDS_MAX,
 } from "../../data-store/constants.ts"
+import { SOURCES_TABLE_HEADER } from "../../data-store/register-parse.ts"
 
 export const DATA_GUIDE_URI = "studio://guide/data"
 export const DATA_GUIDE_NAME = "guide-data"
 /**
  * Register cap table: the guide text is at most this many UTF-8 bytes.
  * 1.3.8 row 84 (H138-09, K-08): 8 000 + 459 B measured (backfill fix line and historical-data line) + 256 B = 8 715.
+ * 1.3.9 row 98 (C-03): 8 715 + 652 B measured (row 61 lines) + 256 B = 9 623.
  */
 /** @internal test seam */
-export const DATA_GUIDE_MAX_BYTES = 8_715
+export const DATA_GUIDE_MAX_BYTES = 9_623
 /** The guide is listed and readable while this tool is active (register section 1). */
 export const DATA_GUIDE_TOOL = "studio_data_open" as const
 
@@ -52,7 +54,8 @@ export const DATA_FIX_LINES: Readonly<Record<DataRefusalCode | DataRowDoneCode, 
   DATA_BUSY: "another writer holds the file; retry the same call once it is done.",
   DATA_FILE_FOREIGN: "the file is not this project's database; stop and report, never repair or replace it.",
   DATA_FILE_INVALID: "stop and report; never edit the file.",
-  DATA_SOURCE_UNKNOWN: "add the source to docs/00_register/sources.md, run studio_data_open to sync, then import.",
+  // 1.3.9 row 61 (DATA B4, H7): the heading and the 7-cell row (D1), and that only scanRoots syncs.
+  DATA_SOURCE_UNKNOWN: `add a row under "## Sources" in docs/00_register/sources.md (${SOURCES_TABLE_HEADER}), run studio_data_open with scanRoots to sync, then import.`,
   DATA_IMPORT_FORMAT: "read details.reason: give `format`, `encoding`, `sheet` or `headerRow`; encrypted or DOCTYPE files: ask for a plain export.",
   DATA_IMPORT_TOO_LARGE: `split the file or import an extract (${IMPORT_FILE_MAX_BYTES / MiB} MiB, ${IMPORT_ROWS_MAX} rows per file).`,
   DATA_NAME_INVALID: "lower snake case English singular, at most 30 characters, no SQLite keyword, no unit in the name.",
@@ -61,9 +64,11 @@ export const DATA_FIX_LINES: Readonly<Record<DataRefusalCode | DataRowDoneCode, 
   DATA_CONCEPT_DUPLICATE: "use the existing concept; add your word as its synonym.",
   DATA_CONCEPT_SIMILAR: "same meaning: use the candidate; different: `distinctFrom` [{concept, reason (20+ characters)}] for every candidate.",
   DATA_SYNONYM_TAKEN: "the word names another concept; choose another synonym.",
-  DATA_CONCEPT_UNKNOWN: "register the concept first (`register`), then map, migrate or upsert.",
+  // 1.3.9 row 61 (DATA B6, H10, O-4): the distinctFrom and other-entity natural-key variants.
+  DATA_CONCEPT_UNKNOWN: "register the concept first (`register`), then map, migrate or upsert; `distinctFrom` names only the listed candidates; a natural key uses its own entity's concepts.",
   DATA_COLUMN_UNKNOWN: "import the dataset first; map a column by its name (not its source label) as the refusal lists them.",
-  DATA_MAP_TYPE: "pick the concept type the values have, or add `transform` (`dateFormat`, `enumMap`).",
+  // 1.3.9 row 61 (DATA B6, H8): ISO 8601 values map with no transform.
+  DATA_MAP_TYPE: "pick the concept type the values have, or add `transform` (`dateFormat`, `enumMap`); ISO 8601 dates and date-times need no dateFormat.",
   DATA_MAP_UNIT: "add `transform.factor` from the source unit to the concept unit.",
   DATA_DESCRIPTION_MISSING: "write an Indonesian description of 20-500 characters.",
   DATA_ABBREVIATION_DECISION: "record a decision in this mission whose text names the abbreviation and pass its id (details.reason says what failed).",
@@ -91,6 +96,8 @@ export const DATA_FIX_LINES: Readonly<Record<DataRefusalCode | DataRowDoneCode, 
   DATA_COLLECTION_NOT_STORED: "the collect row has no import or upsert of its own: import or upsert with this row, name the token.",
   ANALYSIS_WITHOUT_QUERY: "the analyse row has no query run of its own: query with this row, cite data:Q- or data:v_ in the output.",
   DATA_BACKFILL_RECORD_INVALID: "docs/00_register/backfill.json is not a valid record; record the answer again with studio_data_backfill answer (the old file is kept as backfill.json.bak).",
+  // 1.3.9 row 61 (CONSENT T5 as amended by C-15 / R7: names where the person types).
+  DATA_BACKFILL_PERSON_ONLY: "only the person answers the historical-data question. Ask in your reply, end your turn, then send answer with quote (their exact words, typed in the Swarm chat window) from the root session. details.reason: subagent, no-person-proof, quote-mismatch, quote-too-short, answered (their answer stands; do not ask again).",
   DATA_CHECK_NOT_CLEAN: "fix each DATA_VALUE_MISMATCH and DATA_REF_UNKNOWN (findings below), then re-run studio_data_check with this row.",
 }
 
@@ -114,7 +121,7 @@ const FIX_GROUPS: ReadonlyArray<[string, ReadonlyArray<DataRefusalCode | DataRow
   ["upsert", ["DATA_ENTITY_UNKNOWN", "DATA_MAPPING_MISSING", "DATA_SOURCE_REF_INVALID", "DATA_TYPE_INVALID", "DATA_CONFLICT_UNKNOWN"]],
   ["query", ["DATA_QUERY_INVALID", "DATA_QUERY_DENIED", "DATA_QUERY_MULTI", "DATA_QUERY_NOT_READ_ONLY", "DATA_QUERY_TIMEOUT", "DATA_QUERY_UNAVAILABLE", "DATA_QUERY_UNKNOWN"]],
   ["row done (studio_mission_update_row)", [...DATA_ROW_DONE_CODES]],
-  ["backfill (studio_data_backfill)", ["DATA_BACKFILL_RECORD_INVALID"]],
+  ["backfill (studio_data_backfill)", ["DATA_BACKFILL_RECORD_INVALID", "DATA_BACKFILL_PERSON_ONLY"]],
 ]
 
 export function dataGuideText(): string {
@@ -150,7 +157,7 @@ export function dataGuideText(): string {
     "- Document numbers: a register entry from the reply's `registerEntry` (src = the token); tables say \"Sumber: basis data proyek, Q-0007\".",
     "- Copy the reply's `data-log:` line into the note.",
     `- Row markers in \`resources\`: project-database:collect | :analyse | :check. A Markdown data table of ${RAW_TABLE_ROWS_WARN}+ rows draws DATA_RAW_IN_MARKDOWN: import it.`,
-    "- Historical data: studio_data_backfill status needs no mission and no database. Record the person's yes or no once with answer; a yes needs the drafted mission and approves nothing. Record each source as moved, partial or not moved, with the refusal code for not moved.",
+    "- Historical data: studio_data_backfill status needs no mission and no database. Ask in your reply and end your turn; record the person's typed yes or no once with answer and quote (their exact words); a yes needs the drafted mission and approves nothing. Record each source as moved, partial or not moved, with the refusal code for not moved.",
     "",
     "## Refusal fixes",
     ...fixes,

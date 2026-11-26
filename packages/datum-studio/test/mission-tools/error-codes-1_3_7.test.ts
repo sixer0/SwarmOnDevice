@@ -15,6 +15,7 @@ import {
 } from "../../src/store/errors.ts"
 import { MISSION_SKILL, NEXT_REASON_KEYS, nextCall } from "../../src/mcp-host/mission/next-call.ts"
 import { DATA_EVIDENCE_CAUSES } from "../../src/store/mission/output-gate.ts"
+import { DATA_BACKFILL_PERSON_ONLY_REASONS } from "../../src/data-store/codes.ts"
 
 const FALLBACK_TAIL = "read the mission with studio_mission_get and fix what rincian names"
 const SUFFIX = `(skill: ${MISSION_SKILL})`
@@ -39,6 +40,15 @@ const REASONS: [code: string, field: "reason" | "cause", tokens: readonly string
   // 1.3.8 row 117 (RC-12, spec MC 2.6): clauses added beside the 1.3.7 ones; their own test is rel138-next-call-hints.test.ts.
   ["APPROVAL_NEEDS_USER_DECISION", "reason", ["backfill"]],
   ["SESSION_NOT_ATTESTED", "reason", ["mission-handover"]],
+  // 1.3.9 row 98 (C-27, pin_debt row 66): +6 register keys from rows 66/75.
+  ["MISSION_NOT_APPROVED", "reason", ["backfill"]],
+  ["DECISION_REQUIRED", "reason", ["backfill"]],
+  ["SESSION_NOT_ATTESTED", "reason", ["backfill"]],
+  ["APPROVAL_ANSWER_NOT_APPROVE", "reason", ["not-host-card"]],
+  ["MISSION_CLOSED", "reason", ["not-draft"]],
+  ["OUTPUT_MISSING", "cause", ["work-report"]],
+  // 1.3.9 row 109i (row 153 ISSUE-1): +5 register keys, the reasons of DATA_BACKFILL_PERSON_ONLY (all reason-only).
+  ["DATA_BACKFILL_PERSON_ONLY", "reason", DATA_BACKFILL_PERSON_ONLY_REASONS],
 ]
 
 const wellFormed = (hint: string) => {
@@ -81,7 +91,9 @@ describe("1.3.7 reason tokens: every register token has a clause", () => {
         wellFormed(hint)
         expect(hint.startsWith(`rincian.${field} ${token}: `)).toBe(true)
         // 130e (F1, C43): the backfill clause is the whole hint; the code's hint would offer the autonomous path it closes.
-        if (token !== "backfill") expect(hint).toContain(nextCall(code).replace(` ${SUFFIX}`, ""))
+        // 1.3.9 row 98 (C-27): REASON_ONLY 1 -> 6; its tokens are backfill, not-host-card and not-draft.
+        // 1.3.9 row 109i: the five DATA_BACKFILL_PERSON_ONLY keys are reason-only (skip by code: their tokens are shared).
+        if (code !== "DATA_BACKFILL_PERSON_ONLY" && !["backfill", "not-host-card", "not-draft"].includes(token)) expect(hint).toContain(nextCall(code).replace(` ${SUFFIX}`, ""))
       })
     }
   }

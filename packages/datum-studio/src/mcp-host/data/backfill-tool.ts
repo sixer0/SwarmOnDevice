@@ -37,19 +37,22 @@ import { neutralizeDeep, untrustedBlock, untrustedFields } from "../../../vendor
 import { backfillCoverage, BackfillCoverageReader, classifyBackfillFiles, scanBackfill } from "../../data-store/backfill-scan.ts"
 import {
   BACKFILL_DOCUMENTS_MAX,
-  BACKFILL_HISTORY_MAX,
   BACKFILL_MOVES_MAX,
   BackfillImportReader,
   hashProjectFile,
+  readBackfillProof,
   readBackfillRecord,
   withBackfillRecordLock,
+  writeBackfillProof,
   writeBackfillRecord,
   type BackfillMove,
   type BackfillOlderFigures,
   type BackfillRecord,
 } from "../../data-store/backfill-record.ts"
-import { DataToolError } from "../../data-store/codes.ts"
+import { DataToolError, type DATA_BACKFILL_PERSON_ONLY_REASONS } from "../../data-store/codes.ts"
+import { appendRegisterSources } from "../../data-store/register-write.ts"
 import { isPlainSegment } from "../../store/mission/deliverable-path.ts"
+import { CHAT_QUOTE_MIN_CHARS, chatQuoteSha256, normaliseQuote } from "../../store/mission/decision-sync.ts"
 import { StoreError } from "../../store/errors.ts"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { BACKFILL_LIST_MAX, BACKFILL_MISSION_SOURCES_MAX } from "../../data-store/constants.ts"
@@ -58,6 +61,10 @@ import type { BackfillCandidate, BackfillScanResult } from "../../data-store/typ
 import { MISSION_ID_PATTERN } from "../mission/schemas.ts"
 import type { HostToolSession } from "../tool-table.ts"
 import { dataCallPreamble, type DataMissionLookup } from "./preamble.ts"
+import type { BackfillAnswerReply } from "./backfill-replies.ts"
+
+// Row 109h (ISSUE 19): the answer reply builders live in backfill-replies.ts; existing importers keep this name.
+export { backfillAnswerResult } from "./backfill-replies.ts"
 
 /** MIG 6.2 `state` values. */
 type BackfillState = "ask" | "pending" | "answered" | "none" | "unknown" | "blocked"
@@ -194,7 +201,7 @@ function stateSentence(r: Omit<BackfillStatusReply, "sentence">): string {
   const { files, tables, rows } = r.scan
   switch (r.state) {
     case "ask":
-      return `Ada ${files} berkas berisi data mentah lama (${tables} tabel, sekitar ${rows} baris) yang belum ada di basis data proyek; tanyakan sekali kepada pengguna apakah semuanya dipindahkan, lalu catat jawabannya dengan action "answer".`
+      return `Ada ${files} berkas berisi data mentah lama (${tables} tabel, sekitar ${rows} baris) yang belum ada di basis data proyek; tanyakan sekali kepada pengguna dalam balasan Anda, bukan dengan kotak pertanyaan, apakah semuanya dipindahkan, lalu akhiri giliran Anda; catat jawaban yang diketik pengguna dengan action "answer" dan quote berisi kata-katanya persis. Jangan menjawab atas nama pengguna.`
     case "pending":
       return `Misi migrasi data ${r.mission!.id} berstatus ${r.mission!.status}; lanjutkan misi itu, atau sampaikan bahwa misi menunggu persetujuan pengguna di kartu misi.`
     case "answered":
@@ -351,6 +358,8 @@ export interface BackfillAnswerInput {
   action: "answer"
   answer?: "yes" | "no"
   mission?: string
+  /** 1.3.9 (CONSENT B1, F1): the person's exact typed words; checked against the host's `userQuote` hash, never stored. */
+  quote?: string
   row?: string
   move?: unknown
   document?: unknown
@@ -362,48 +371,229 @@ export interface BackfillAnswerDeps {
   missions: DataMissionLookup
   log?: DataLogger
   now?: () => number
+  /**
+   * 1.3.9 row 59 (DATA B5 step 1.2, names register DATA 11): the pre-scanned candidates of an accepted yes, from
+   * `backfillRegisterCandidates`. Absent: no `sources.md` write and the 1.3.8 reply (direct callers, existing tests).
+   */
+  registerCandidates?: BackfillRegisterCandidates
 }
 
-interface BackfillAnswerReply {
-  answer: "yes" | "no"
-  answeredAt: string
-  mission?: { id: string; status: string }
-  record: "valid"
-  /** What the file held before this answer. */
-  replaced: "absent" | "valid" | "invalid"
-  /** `true` when the old (invalid) file was kept as `backfill.json.bak`. */
-  bak: boolean
-  history: number
-  sentence: string
+/** DATA B5 step 1.2: what the handler scanned for a yes that passed the person checks (counts and hashes, no reads later). */
+interface BackfillRegisterCandidates {
+  /** The coverage's `uncovered` list (what the mission migrates). */
+  candidates: readonly Pick<BackfillCandidate, "path" | "bytes" | "sha256">[]
+  /** `scan.flagged.length`: secret-named files, a count only. */
+  flagged: number
+  truncated: boolean
+  database: "absent" | "present" | "unreadable"
+  /** Every `meta_source.id`, all statuses (`BackfillCoverageReader.sourceIds`). */
+  sourceIds: readonly string[]
+}
+
+/** @internal test seam */
+export interface BackfillRegisterDeps extends BackfillAnswerDeps {
+  /** Test seams of the scanner (RC-11 home folder, caps) and the scan itself (spy for A5.15). */
+  homeDir?: string
+  limits?: { maxFiles?: number; maxBytes?: number; maxMs?: number }
+  scan?: typeof scanBackfill
 }
 
 const CLOSED_STATUSES: ReadonlySet<string> = new Set(["done", "cancelled"])
+
+// ---- 1.3.9 row 71: the typed-by-person guard (CONSENT B1, B2 as amended by C-07, B6 T4 with R7; S1; RC-A; RC-G) ----
+
+/** Row 109h (ISSUE 9): the one list of reasons is `DATA_BACKFILL_PERSON_ONLY_REASONS` (codes.ts). */
+type PersonOnlyReason = (typeof DATA_BACKFILL_PERSON_ONLY_REASONS)[number]
+
+/** CONSENT B6 T4, one message per `details.reason` (`no-person-proof` as amended by R7, C-15: where to type). */
+const PERSON_ONLY_TEXT: Readonly<Record<PersonOnlyReason, string>> = {
+  subagent: "only the root session records the historical-data answer; a subagent cannot",
+  "no-person-proof":
+    "no proof that the person typed this answer: ask them in your reply, end your turn, then send their exact words as quote; only words typed in the Swarm chat window count (not the Office pane, a question box, Mission Control or the CLI)",
+  "quote-mismatch": "the quote is not the person's verified words: send their exact words from their latest message",
+  "quote-too-short": "the quote needs at least 2 characters of the person's own words",
+  answered: "the person already answered for this project; their answer stands and is not asked again",
+}
+
+function personOnly(reason: PersonOnlyReason): never {
+  throw new DataToolError("DATA_BACKFILL_PERSON_ONLY", PERSON_ONLY_TEXT[reason], { reason })
+}
+
+/**
+ * S1 (04a, reconciliation 3.2): closed polarity lists. A quote under `SHORT_QUOTE_CHARS` code points is the person's
+ * whole message (OC `chatQuoteProof` matches a short quote only against the whole message, `catalog.ts`
+ * `CHAT_QUOTE_SHORT_CHARS` = 12); when it is on the opposite list it contradicts the answer.
+ */
+const BACKFILL_NO_WORDS: ReadonlySet<string> = new Set(["tidak", "no", "jangan", "nggak", "gak", "enggak", "bukan", "batal"])
+const BACKFILL_YES_WORDS: ReadonlySet<string> = new Set(["ya", "yes", "iya", "boleh", "oke", "ok", "setuju"])
+const SHORT_QUOTE_CHARS = 12
+const USER_QUOTE_ID_RE = /^[A-Za-z0-9_]{1,128}$/
+const USER_QUOTE_SHA_RE = /^[0-9a-f]{64}$/
+
+/** What proved the person's answer: their typed chat message (its id from the host meta), or an attested session. */
+type BackfillPersonProof = { kind: "chat"; messageID: string } | { kind: "attested" }
+
+/**
+ * Reconciliation section 1 step 4 (CONSENT B1 steps 2-6, S1; R3): the person checks of an `answer` call, pure (no read,
+ * no write). Step 2 (subagent) is repeated here so a direct caller is guarded too. Throws DATA_BACKFILL_PERSON_ONLY.
+ * `backfillAnswer` calls it before any write; row 59's `backfillRegisterCandidates` (this file) runs the scan only after
+ * it passed, so its production readers sit in this file and the export serves the tests.
+ * @internal test seam
+ */
+export function backfillAnswerPreCheck(input: Pick<BackfillAnswerInput, "answer" | "quote"> & { action?: string }, session: HostToolSession): BackfillPersonProof {
+  if (session.callerParent !== undefined) personOnly("subagent")
+  if (session.attested === true) return { kind: "attested" }
+  const m = session.userQuote
+  const wellFormed =
+    m !== undefined && typeof m.messageID === "string" && USER_QUOTE_ID_RE.test(m.messageID) && Number.isInteger(m.time) && m.time > 0 && typeof m.sha256 === "string" && USER_QUOTE_SHA_RE.test(m.sha256)
+  if (!wellFormed || typeof input.quote !== "string" || input.quote.length === 0) personOnly("no-person-proof")
+  if (chatQuoteSha256(input.quote!) !== m!.sha256) personOnly("quote-mismatch")
+  const q = normaliseQuote(input.quote!)
+  const chars = [...q].length
+  if (chars < CHAT_QUOTE_MIN_CHARS) personOnly("quote-too-short")
+  if (chars < SHORT_QUOTE_CHARS) {
+    const word = q.toLowerCase().replace(/^[\s.,!?;:]+|[\s.,!?;:]+$/gu, "")
+    if ((input.answer === "yes" && BACKFILL_NO_WORDS.has(word)) || (input.answer === "no" && BACKFILL_YES_WORDS.has(word))) personOnly("quote-mismatch")
+  }
+  return { kind: "chat", messageID: m!.messageID }
+}
+
+/** The one verdict of an `answer` call that passed every read-only check (row 109h, ISSUE 4). */
+type BackfillAnswerVerdict =
+  | { kind: "repeat"; mission: { id: string; status: string }; record: BackfillRecord; proof: "chat" | "attested" }
+  | { kind: "first-yes"; mission: { id: string; status: string }; proven: BackfillPersonProof }
+  | { kind: "no"; proven: BackfillPersonProof }
+
+/**
+ * 1.3.9 row 109h (code review ISSUE 4; reconciliation section 1 steps 1-4, R3): the read-only checks of an `answer`
+ * call, in the binding order, shared by `backfillAnswer` and its pre-scan `backfillRegisterCandidates` so the two can
+ * never drift. Throws the refusal; otherwise returns `repeat`, `first-yes` or `no`. (1) shape and mission, a yes
+ * binding only a draft mission (RC-A) unless it is an identical repeat; (2) subagent; (3) the identical repeat;
+ * (4) `backfillAnswerPreCheck`; then finality (C-07): any other valid record refuses `answered` here too, so a refused
+ * answer never scans. `backfillAnswer` repeats the finality test inside the record lock (the scan runs in between).
+ * `log` undefined: the pre-scan logs nothing, because `backfillAnswer` logs the same refusal.
+ */
+function answerVerdict(input: BackfillAnswerInput, session: HostToolSession, missions: DataMissionLookup, log: DataLogger | undefined): BackfillAnswerVerdict {
+  const projectDir = session.fileRoot
+  const found = answerMission(input, projectDir, missions)
+  const prev = readBackfillRecord(projectDir)
+  const repeat = session.callerParent === undefined ? identicalRepeat(input, prev, projectDir, log) : null
+  // Step 1, RC-A: a yes binds only a draft mission. An identical repeat is exempt, so a repeat after the person
+  // approved reaches the card step (row 68 answers `not-draft`); a subagent is not, so its order stays step 1 first.
+  if (found && found.status !== "draft" && !repeat) {
+    throw new StoreError("MISSION_CLOSED", `the mission is ${found.status}; a backfill yes binds only a draft mission: draft a new backfill mission, then answer`, {
+      mission: found.id,
+      status: found.status,
+      reason: "not-draft",
+    })
+  }
+  if (session.callerParent !== undefined) personOnly("subagent")
+  if (repeat) return { kind: "repeat", mission: found!, ...repeat }
+  let proven: BackfillPersonProof
+  try {
+    proven = backfillAnswerPreCheck(input, session)
+  } catch (e) {
+    log?.("warn", "backfillAnswer", null, { refused: "DATA_BACKFILL_PERSON_ONLY", reason: (e as DataToolError).details?.reason ?? null, answer: input.answer })
+    throw e
+  }
+  if (prev.state === "valid") refuseAnswered(input, log)
+  return found ? { kind: "first-yes", mission: found, proven } : { kind: "no", proven }
+}
+
+/** Step 6, C-07: any valid record, typed or not, is final for the data tool (CONSENT B2.2 dropped, R8). */
+function refuseAnswered(input: BackfillAnswerInput, log: DataLogger | undefined): never {
+  log?.("warn", "backfillAnswer", null, { refused: "DATA_BACKFILL_PERSON_ONLY", reason: "answered", answer: input.answer })
+  return personOnly("answered")
+}
+
+/**
+ * Reconciliation section 1 step 3 (RC-G, R5): the current record and its proof, read-only. An identical repeat is a
+ * yes naming the record's mission while the record is a valid yes whose proof binds (CONSENT B3.1). A proof that is
+ * absent, unreadable or unbound is logged by fault name only (B3.3) and gives no repeat.
+ */
+function identicalRepeat(
+  input: BackfillAnswerInput,
+  r: ReturnType<typeof readBackfillRecord>,
+  projectDir: string,
+  log: DataLogger | undefined,
+): { record: BackfillRecord; proof: "chat" | "attested" } | null {
+  if (input.answer !== "yes" || input.mission === undefined) return null
+  if (r.state !== "valid" || r.record.answer !== "yes" || r.record.mission !== input.mission) return null
+  const p = readBackfillProof(projectDir, { answer: "yes", answeredAt: r.record.answeredAt, mission: r.record.mission })
+  if (p.state !== "valid") {
+    log?.("info", "backfillAnswer", null, { repeat: false, proof: p.state === "none" ? p.fault : "absent" })
+    return null
+  }
+  return { record: r.record, proof: p.proof.kind }
+}
 
 /**
  * `studio_data_backfill {action: "answer"}`: records the person's yes or no once for the session's project folder.
  * A `no` writes only the record: no database, no mission, no source (MIG 5.5). A `yes` needs the drafted mission of
  * this folder and approves nothing: the mission is read, never written; the person approves it on the card (12.1).
+ *
+ * 1.3.9 row 71, in the binding order of reconciliation section 1: (1) shape and mission, a yes binding only a draft
+ * mission (RC-A); (2) subagent; (3) an identical repeat yes writes nothing; (4) `backfillAnswerPreCheck`; (5) the scan,
+ * yes only (row 59); (6) inside the record lock: finality (C-07: any valid record refuses `answered`), then the proof,
+ * then the record. The quote is never stored, logged or echoed. Row 109p: the handler reaches it through
+ * `backfillAnswerSerialised` (one turn per project); the export serves the tests.
+ * @internal test seam
  */
 export function backfillAnswer(input: BackfillAnswerInput, session: HostToolSession, deps: BackfillAnswerDeps): BackfillAnswerReply {
   const projectDir = session.fileRoot
-  const mission = answerMission(input, projectDir, deps.missions)
+  const verdict = answerVerdict(input, session, deps.missions, deps.log)
+  if (verdict.kind === "repeat") {
+    // Step 3: no quote needed, nothing written (no record, no proof, no sources.md), no scan; the card step (row 68) follows.
+    const rec = verdict.record
+    const m = verdict.mission
+    deps.log?.("info", "backfillAnswer", null, { answer: "yes", mission: rec.mission ?? null, repeat: true, proof: verdict.proof })
+    return {
+      answer: "yes",
+      answeredAt: rec.answeredAt,
+      mission: m,
+      record: "valid",
+      replaced: "valid",
+      bak: false,
+      history: rec.history.length,
+      proof: verdict.proof,
+      repeat: true,
+      // Reconciliation 8.3: a repeat reads like a first yes; the card step's sentence replaces this (row 67).
+      sentence: `Jawaban ya sudah dicatat untuk misi ${m.id} (status ${m.status}); jawaban ini tidak menyetujui misi: pengguna menyetujuinya di kartu misi.`,
+    }
+  }
+  const mission = verdict.kind === "first-yes" ? verdict.mission : null
+  const proven = verdict.proven
+  // Step 5 (row 59): the handler ran the scan and read the source ids before this call, for a yes only and only after
+  // the same verdict passed (`backfillRegisterCandidates`, R3); they arrive as `deps.registerCandidates`.
   const at = new Date((deps.now ?? Date.now)()).toISOString().replace(/\.\d{3}Z$/, "Z")
   const out = withBackfillRecordLock(projectDir, () => {
     const prev = readBackfillRecord(projectDir)
-    const old = prev.state === "valid" ? prev.record : null
-    const history = old ? [...old.history, { answer: old.answer, answeredAt: old.answeredAt, ...(old.mission ? { mission: old.mission } : {}) }].slice(-BACKFILL_HISTORY_MAX) : []
+    // Step 6, C-07, again under the lock: a record written after the verdict is final too.
+    if (prev.state === "valid") refuseAnswered(input, deps.log)
     const record: BackfillRecord = {
       version: 1,
       answer: input.answer!,
       answeredAt: at,
       ...(mission ? { mission: mission.id } : {}),
-      history,
-      moves: old?.moves ?? [],
-      olderFigures: old?.olderFigures ?? [],
+      history: [],
+      moves: [],
+      olderFigures: [],
     }
+    // CONSENT B3.2: the proof first (C-14 keys only), then the record; a crash between them leaves a proof that does
+    // not bind, which is harmless. A failed proof write throws before the record is touched.
+    writeBackfillProof(projectDir, {
+      version: 1,
+      ...(mission ? { answer: "yes" as const, mission: mission.id } : { answer: "no" as const }),
+      answeredAt: at,
+      ...(proven.kind === "chat" ? { kind: "chat" as const, messageID: proven.messageID } : { kind: "attested" as const }),
+    } as Parameters<typeof writeBackfillProof>[1])
     // An invalid file is kept as .bak first (MIG 5.4); a link or a non-regular file there is refused, never followed.
     const w = writeBackfillRecord(projectDir, record, { keepOld: prev.state === "invalid" })
-    return { replaced: prev.state, bak: w.bak, history: history.length }
+    // DATA B5 step 1.3 (row 59): only after the record write succeeded, still inside the one lock turn; never throws
+    // and never undoes the answer (reconciliation section 1 step 6).
+    const rc = mission ? deps.registerCandidates : undefined
+    const register = rc ? registerSources(projectDir, rc, mission!.id, at, deps.log) : undefined
+    return { replaced: prev.state, bak: w.bak, history: 0, ...register }
   })
   const reply: BackfillAnswerReply = {
     answer: input.answer!,
@@ -411,16 +601,109 @@ export function backfillAnswer(input: BackfillAnswerInput, session: HostToolSess
     ...(mission ? { mission } : {}),
     record: "valid",
     ...out,
+    proof: proven.kind,
+    repeat: false,
     sentence:
       input.answer === "no"
         ? "Jawaban tidak sudah dicatat; tidak ada basis data, misi atau sumber yang dibuat, dan proyek ini tidak akan ditanya lagi."
         : `Jawaban ya sudah dicatat untuk misi ${mission!.id} (status ${mission!.status}); jawaban ini tidak menyetujui misi: pengguna menyetujuinya di kartu misi.`,
   }
-  deps.log?.("info", "backfillAnswer", null, { answer: reply.answer, mission: mission?.id ?? null, replaced: out.replaced, bak: out.bak, history: out.history })
+  deps.log?.("info", "backfillAnswer", null, {
+    answer: reply.answer,
+    mission: mission?.id ?? null,
+    proof: proven.kind,
+    replaced: out.replaced,
+    bak: out.bak,
+    history: out.history,
+    ...(out.registered !== undefined ? { registered: out.registered, skipped: out.skipped, registerReason: out.registerReason ?? null, scanTruncated: out.scanTruncated === true } : {}),
+  })
   return reply
 }
 
-/** MIG 6.2 answer rules 1-5: the mission a `yes` names, checked read-only; null for a `no`. */
+/**
+ * 1.3.9 row 59 (DATA B5 step 1.2; reconciliation section 1 steps 1-5, C-06, R3): the handler's pre-scan for the
+ * `answer` call. It runs the same `answerVerdict` as `backfillAnswer` (row 109h) and scans only for a `first-yes`;
+ * a refusal, a repeat or a no returns undefined without scanning, and `backfillAnswer` then raises (and logs) the
+ * refusal, or gives the repeat or the no, from the same verdict. The verdict is read again there on purpose: the scan
+ * is async, so the mission and the record may change in between. The full scan (not quick), the coverage and every
+ * `meta_source.id` are read here, outside the record lock. Row 109p: the handler reaches it through
+ * `backfillAnswerSerialised`, inside the project's answer turn; the export serves the tests.
+ * @internal test seam
+ */
+export async function backfillRegisterCandidates(input: BackfillAnswerInput, session: HostToolSession, deps: BackfillRegisterDeps): Promise<BackfillRegisterCandidates | undefined> {
+  const projectDir = session.fileRoot
+  if (input.answer !== "yes") return undefined
+  try {
+    if (answerVerdict(input, session, deps.missions, undefined).kind !== "first-yes") return undefined
+  } catch (e) {
+    // A refused call never scans (R3, A5.15); backfillAnswer raises and logs the same refusal from the same verdict.
+    if (e instanceof StoreError || e instanceof DataToolError) return undefined
+    deps.log?.("error", "backfillRegisterCandidates", e, { answer: input.answer })
+    throw e
+  }
+  const scan = await (deps.scan ?? scanBackfill)(projectDir, {
+    ...(deps.now ? { now: deps.now } : {}),
+    ...(deps.homeDir ? { homeDir: deps.homeDir } : {}),
+    ...(deps.limits ? { limits: deps.limits } : {}),
+  })
+  const reader = new BackfillCoverageReader(deps.log ? { log: deps.log } : {})
+  const coverage = backfillCoverage(projectDir, scan.candidates, reader)
+  const ids = coverage.database === "present" ? reader.sourceIds(projectDir) : undefined
+  return {
+    candidates: coverage.uncovered,
+    flagged: scan.flagged.length,
+    truncated: scan.truncated,
+    database: ids?.state === "unavailable" ? "unreadable" : coverage.database,
+    sourceIds: ids?.state === "ids" ? ids.ids : [],
+  }
+}
+
+/**
+ * 1.3.9 row 109p (security 106R-3): the `studio_data_backfill {action: "answer"}` handler's two steps, the pre-scan
+ * then the answer, as one turn per project folder. A second parallel answer waits for the first turn to end, then its
+ * verdict (refused `answered` once the first recorded) runs before any scan. The turn is an in-process promise chain
+ * keyed by the resolved project root; it is released in `finally` and never holds across different projects.
+ */
+export async function backfillAnswerSerialised(input: BackfillAnswerInput, session: HostToolSession, deps: BackfillRegisterDeps): Promise<BackfillAnswerReply> {
+  return withAnswerTurn(realOrResolved(session.fileRoot), async () => {
+    const registerCandidates = await backfillRegisterCandidates(input, session, deps)
+    return backfillAnswer(input, session, { ...deps, ...(registerCandidates ? { registerCandidates } : {}) })
+  })
+}
+
+/** Row 109p: the tail of each project's answer chain. Every tail only resolves, so a waiter never sees a rejection. */
+const answerTurns = new Map<string, Promise<void>>()
+
+async function withAnswerTurn<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = answerTurns.get(key) ?? Promise.resolve()
+  let release!: () => void
+  const mine = new Promise<void>((r) => (release = r))
+  const tail = prev.then(() => mine)
+  answerTurns.set(key, tail)
+  await prev
+  try {
+    return await fn()
+  } finally {
+    release()
+    // The last turn of a project removes its entry, so the map holds only projects with a turn in flight.
+    if (answerTurns.get(key) === tail) answerTurns.delete(key)
+  }
+}
+
+/** DATA B5 steps 2-6 inside the record lock: a database the coverage reader refused lists nothing and writes nothing. */
+function registerSources(projectDir: string, rc: BackfillRegisterCandidates, mission: string, answeredAt: string, log: DataLogger | undefined) {
+  const r =
+    rc.database === "unreadable"
+      ? { registered: 0, skipped: { tooLarge: 0, alreadyListed: 0, unsafePath: 0, registerFull: 0, secretName: rc.flagged }, registerReason: "database-unreadable" as const }
+      : appendRegisterSources(projectDir, { candidates: rc.candidates, takenIds: rc.sourceIds, mission, date: answeredAt.slice(0, 10), secretName: rc.flagged, ...(log ? { log } : {}) })
+  if (r.registerReason) log?.("warn", "backfillAnswer.register", null, { mission, registerReason: r.registerReason, candidates: rc.candidates.length })
+  return { ...r, ...(rc.truncated ? { scanTruncated: true as const } : {}) }
+}
+
+/**
+ * MIG 6.2 answer rules 1-5: the mission a `yes` names, checked read-only; null for a `no`. `done` and `cancelled`
+ * keep their 1.3.8 refusal; the draft-only rule (RC-A) is applied by the caller, after the repeat test.
+ */
 function answerMission(input: BackfillAnswerInput, projectDir: string, missions: DataMissionLookup): { id: string; status: string } | null {
   for (const k of ["row", "move", "document"] as const) {
     if (input[k] !== undefined) throw new StoreError("SCHEMA_INVALID", `${k} belongs to action record, not answer`, { field: k, reason: "not-for-answer" })
@@ -440,15 +723,6 @@ function answerMission(input: BackfillAnswerInput, projectDir: string, missions:
   }
   if (CLOSED_STATUSES.has(found.status)) throw new StoreError("MISSION_CLOSED", `the mission is ${found.status}; draft a new backfill mission, then answer`, { mission: found.id, status: found.status })
   return { id: found.id, status: found.status }
-}
-
-/** The tool reply of `answer`: counts, the answer and a pattern-checked mission id only (no project text). */
-export function backfillAnswerResult(out: BackfillAnswerReply): CallToolResult {
-  const text = [
-    `studio_data_backfill: ${out.sentence}`,
-    `answer: ${out.answer}; answeredAt: ${out.answeredAt}${out.mission ? `; mission: ${out.mission.id} (${out.mission.status})` : ""}; replaced: ${out.replaced}${out.bak ? "; old file kept as docs/00_register/backfill.json.bak" : ""}`,
-  ].join("\n")
-  return { content: [{ type: "text", text }], structuredContent: { ok: true, tool: "studio_data_backfill", action: "answer", ...(out as unknown as Record<string, unknown>) } }
 }
 
 // ---- row 81: the `record` action (MIG 6.2 record rules, 8, 9; U28 Q3) ----

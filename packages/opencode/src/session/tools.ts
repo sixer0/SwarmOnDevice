@@ -41,6 +41,8 @@ import { missionTypeSuggestion } from "./system"
 import { Memory } from "@/memory/memory"
 import { VaultMirror } from "@/memory/vault-mirror"
 import { MissionBinding } from "./mission-binding"
+import { isBackfillAskLine } from "./mission-facts"
+import { TurnFacts } from "./turn-facts"
 import { Database } from "@opencode-ai/core/database/database"
 import { MessageTable } from "@opencode-ai/core/session/sql"
 import { and, eq, inArray } from "drizzle-orm"
@@ -191,11 +193,11 @@ export function chatQuoteProof(
 }
 
 /**
- * 1.3.8 row 130b (SEC L-3): `chatQuoteProof` with each user message's time read from the stored `time_created` column
- * of this session's message rows. A message with no row in this session gives no direct origin.
- * @internal test seam
+ * The stored `time_created` of this session's user messages in `messages`, by id (1.3.8 row 130b, SEC L-3). A message
+ * with no row in this session gives no direct origin. `chatQuoteMeta` passes it to `chatQuoteProof` and the backfill
+ * anchor (row 109f); its tests drive `chatQuoteMeta` itself (row 109o, 107R R4).
  */
-export const storedQuoteProof = (sessionID: string, messages: readonly SessionV1.WithParts[], quote: string) =>
+const storedTimes = (sessionID: string, messages: readonly SessionV1.WithParts[]) =>
   Effect.gen(function* () {
     const { db } = yield* Database.Service
     const ids = messages.filter((m) => m.info.role === "user").map((m) => m.info.id)
@@ -208,8 +210,39 @@ export const storedQuoteProof = (sessionID: string, messages: readonly SessionV1
             .where(and(eq(MessageTable.session_id, sessionID as never), inArray(MessageTable.id, ids as never[])))
             .all()
             .pipe(Effect.orDie)
-    return chatQuoteProof(messages, quote, new Map(rows.map((r) => [r.id as string, r.time_created])))
+    return new Map(rows.map((r) => [r.id as string, r.time_created])) as ReadonlyMap<string, number>
   })
+
+/**
+ * 1.3.9 row 72 (CONSENT B4.2, 04a R1, reconciliation C-16): why a backfill answer's quote proof is withheld, or
+ * undefined when it may be sent. The anchor is the NEWEST `turnFacts.backfill` emission in the window: a synthetic text
+ * part on a user message (as prompt.ts writes it; the route strips `turnFacts`, row 137), newest message first. It
+ * must be the ask line (`isBackfillAskLine`); `null` (gone) or a pending line give `backfill-not-asking`. The quoted
+ * message must be strictly later than the message carrying it, both times from `times` (the stored-time map); no
+ * emission, or a time missing from the map, gives `backfill-ask-not-before-quote`. A restated ask line (after
+ * compaction or a gone period) moves the anchor forward, so the message that carries it can never be the answer.
+ * @internal test seam
+ */
+export function backfillQuoteRefusal(
+  messages: readonly SessionV1.WithParts[],
+  proof: { messageID: string },
+  times: ReadonlyMap<string, number>,
+): "backfill-ask-not-before-quote" | "backfill-not-asking" | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i]!
+    if (msg.info.role !== "user") continue
+    const emitted = msg.parts
+      .map((part) => (part.type === "text" && part.synthetic === true ? part.metadata?.[TurnFacts.METADATA_KEY] : undefined))
+      .filter((value): value is Record<string, unknown> => isRecord(value) && "backfill" in value)
+      .at(-1)
+    if (!emitted) continue
+    if (!isBackfillAskLine(emitted.backfill)) return "backfill-not-asking"
+    const anchor = times.get(msg.info.id)
+    const quoted = times.get(proof.messageID)
+    return anchor !== undefined && quoted !== undefined && quoted > anchor ? undefined : "backfill-ask-not-before-quote"
+  }
+  return "backfill-ask-not-before-quote"
+}
 
 /**
  * 1.3.8 row 130b (SEC L-3, controller ruling): an explicit seam for unit-test layers that stub Session with no database.
@@ -724,24 +757,35 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   // own words in their latest real message (`chatQuoteProof`). A subagent session gets none (DS refuses `subagent` from
   // studio/callerParent). Read from the session store, never from the arguments; the model cannot set `_meta`. No
   // match or a failed read gives no key (DS refuses quote-not-verified); the log names ids only, never the quote.
+  // 1.3.9 row 72 (CONSENT B4, R1): the backfill answer too, kept only when the quote is newer than the newest ask line.
+  // 1.3.9 row 109f (107 ISSUE 15): one time map for every scoped tool, computed once here: the stored column, or the
+  // view's time under the unit-test seam, or none (withheld, fail closed). It serves the proof and the backfill anchor.
   const chatQuoteMeta = (name: string, args: Record<string, unknown>): Effect.Effect<Record<string, unknown>> => {
+    const backfill = name === "studio_data_backfill" && args.action === "answer"
     const scoped =
       (name === "studio_mission_answer_decision" && args.via === "chat") ||
-      (name === "studio_mission_set_status" && isRecord(args.extend))
+      (name === "studio_mission_set_status" && isRecord(args.extend)) ||
+      backfill
     const quote = args.quote
     if (!scoped || typeof quote !== "string" || input.session.parentID || !sessions) return Effect.succeed({})
+    const log = { source: "SessionTools.chatQuoteMeta", sessionID: input.session.id, tool: name }
     return sessions.messages({ sessionID: input.session.id, limit: McpCatalog.CHAT_QUOTE_SCAN_MESSAGES }).pipe(
-      Effect.flatMap((messages) =>
-        database
-          ? storedQuoteProof(input.session.id, messages, quote).pipe(Effect.provideService(Database.Service, database))
-          : viewTimeForUnitTests
-            ? Effect.succeed(chatQuoteProof(messages, quote))
-            : Effect.logWarning("chat quote proof withheld: no database", {
-                source: "SessionTools.chatQuoteMeta",
-                sessionID: input.session.id,
-                tool: name,
-              }).pipe(Effect.as(undefined)),
-      ),
+      Effect.flatMap((messages) => {
+        const timesOf: Effect.Effect<ReadonlyMap<string, number> | undefined> = database
+          ? storedTimes(input.session.id, messages).pipe(Effect.provideService(Database.Service, database))
+          : Effect.succeed(
+              viewTimeForUnitTests ? new Map(messages.map((m) => [m.info.id as string, m.info.time.created])) : undefined,
+            )
+        return timesOf.pipe(
+          Effect.flatMap((times) => {
+            if (!times) return Effect.logWarning("chat quote proof withheld: no database", log).pipe(Effect.as(undefined))
+            const proof = chatQuoteProof(messages, quote, times)
+            const reason = backfill && proof ? backfillQuoteRefusal(messages, proof, times) : undefined
+            if (!reason) return Effect.succeed(proof)
+            return Effect.logWarning("chat quote proof withheld", { ...log, reason }).pipe(Effect.as(undefined))
+          }),
+        )
+      }),
       Effect.map((proof): Record<string, unknown> => (proof ? { [McpCatalog.USER_QUOTE_META]: proof } : {})),
       Effect.catchCause((cause) =>
         Effect.logError("chat quote lookup failed", {

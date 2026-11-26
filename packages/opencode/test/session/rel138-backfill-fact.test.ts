@@ -10,10 +10,12 @@ import { TurnFacts } from "../../src/session/turn-facts"
 
 const run = <A>(effect: Effect.Effect<A>) => Effect.runPromise(effect)
 const MISSION = "2026-11-26_backfill_vendor_study"
+// 1.3.9 row 150 (budget O7): CONSENT T2 middle sentence, 364 -> 446 B (+82, measured).
 const ASK_14 =
   "Historical data: 14 files in this project hold raw data (37 tables, about 2140 rows) that is not in the project " +
-  "database. Before any mission work, ask the person once, in plain words, whether to move all of it into the database, " +
-  'then record the answer with studio_data_backfill {action: "answer"}. A yes only drafts the mission; the person approves it on the card.'
+  "database. Before any mission work, ask the person once, in your reply and in plain words, whether to move all of it into the database, " +
+  'and end your turn. Record their reply with studio_data_backfill {action: "answer", quote: their exact words}; never answer for them. ' +
+  "A yes only drafts the mission; the person approves it on the card."
 const GONE = "Historical data: nothing to ask now."
 
 type Reply = MissionFacts.StudioCallResult
@@ -58,12 +60,13 @@ async function turn(history: SessionV1.WithParts[], sessionID: string, call: Mis
 beforeEach(() => MissionFacts.backfillReset())
 
 describe("rel138 row 82: backfillLine (MIG 10.2)", () => {
-  test("ask: the exact line, 364 B with f=14, t=37, r=2140, at most 380 B with 7-digit counts", () => {
+  // 1.3.9 row 150 (O7): exact 364 -> 446 B; 7-digit cap 380 -> 462 (old cap + 82 B measured; max line measures 459 B).
+  test("ask: the exact line, 446 B with f=14, t=37, r=2140, at most 462 B with 7-digit counts", () => {
     const ask = MissionFacts.backfillLine((askReply() as { data: Record<string, unknown> }).data)
     expect(ask).toBe(ASK_14)
-    expect(Buffer.byteLength(ask!)).toBe(364)
+    expect(Buffer.byteLength(ask!)).toBe(446)
     const big = MissionFacts.backfillLine({ state: "ask", scan: { files: 99_999_999, tables: 9_999_999, rows: 9_999_999 } })
-    expect(Buffer.byteLength(big!)).toBeLessThanOrEqual(380)
+    expect(Buffer.byteLength(big!)).toBeLessThanOrEqual(462)
   })
 
   test("ask: no path and no reply text, even when the reply carries paths and a sentence", () => {

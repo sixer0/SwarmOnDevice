@@ -285,7 +285,7 @@ function pv08(g: Graph): PlanIssue[] {
   return out
 }
 
-// PV-09 (O5): the output names a target this mission can check (F1, F1R, F1L, F2, F3); gate rows are exempt.
+// PV-09 (O5): the output names a target this mission can check (F1, F1R, F1L, F2, F2W own work report key row-<id>, F3, F4); gate rows are exempt.
 function pv09(input: PlanInput, g: Graph): PlanIssue[] {
   const out: PlanIssue[] = []
   const { id: mission, projectDir } = input.mission

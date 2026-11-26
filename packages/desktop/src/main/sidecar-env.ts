@@ -58,6 +58,18 @@ export function isRenderEnv(value: unknown): value is RenderEnv {
   )
 }
 
+// 1.3.9 row 109d (01b ISSUE-1): the server's swarm-defaults mirror copies every SWARM_* over its OPENCODE_* twin when the
+// server module loads, which is after the sidecar set its own OPENCODE_SERVER_* pair. An inherited SWARM_SERVER_* (login
+// shell via preferAppEnv, or the launching process) would so replace the sidecar's password: "" turns auth off, another
+// value locks the app out. Dropped, not set equal: a second copy of the secret under another name would only widen
+// where it can leak, and with no input the mirror has nothing to copy. Matched upper-cased, as Windows env names are.
+const INHERITED_SERVER_CREDENTIALS = new Set(["SWARM_SERVER_PASSWORD", "SWARM_SERVER_USERNAME"])
+
+/** Removes an inherited SWARM_SERVER_PASSWORD/USERNAME (any spelling) from `env` in place; sidecar.ts and createSidecarEnv. */
+export function dropInheritedServerCredentials(env: Record<string, string | undefined>) {
+  for (const key of Object.keys(env)) if (INHERITED_SERVER_CREDENTIALS.has(key.toUpperCase())) delete env[key]
+}
+
 export function createSidecarEnv(
   base: NodeJS.ProcessEnv,
   render?: RenderEnv,
@@ -85,6 +97,8 @@ export function createSidecarEnv(
   // 1.3.8 row 130c (security L-2, C20/C41): the workspaces feature opens the sync/replay path, so it is never inherited from
   // the login shell (preferAppEnv); Swarm turns it off for the sidecar whatever the parent env says.
   env.OPENCODE_EXPERIMENTAL_WORKSPACES = "false"
+  // Row 109d: only the sidecar's own server password may reach the server (the sidecar sets it, sidecar.ts).
+  dropInheritedServerCredentials(env)
   return env
 }
 

@@ -1190,13 +1190,27 @@ export interface NodeSvgOptions extends SvgMarkOptions {
    * circle of a non-legacy figure only; absent = the anchor as before.
    */
   markEnds?: ReadonlyArray<readonly [readonly [number, number], readonly [number, number]]>;
+  /**
+   * Swarm 1.3.9 row 147 (K1-S-H): in the first render, a label whose single line overruns the drawn box by more than
+   * the lint's 0.3 mm a side (`textExceedsNode`) gets the fit-pass layout (`nodeTextLayout`, wrapped inside the box).
+   * build/svg.ts sets it for a sequence only; absent = the first-render layout as before.
+   */
+  wrapOverflow?: boolean;
+}
+
+/** Row 147: the one-line label overruns the drawn box `g` by more than 0.3 mm a side, measured as the lint does. */
+function labelOverruns(nd: SheetNode, g: { x: number; w: number }): boolean {
+  const pt = role("caption").size;
+  const w = measure(pyStr(nd.spec.label), pt, "struct", { bold: (nodeLabelWeight(nd, [pyStr(nd.spec.label)]) ?? 400) >= 600 });
+  const cx = nd.x + nd.w / 2.0;
+  return Math.max(0, g.x - (cx - w / 2), cx + w / 2 - (g.x + g.w)) > 0.3;
 }
 
 export function nodeSvg(nd: SheetNode, opts: NodeSvgOptions = {}): string[] {
   if (isLabelBelow(nd.spec.shape)) return labelBelowNodeSvg(nd, opts);
   const n = nd.spec;
   // Row 165C (F113-9/F113-10): outline inset at the sheet edge; hatch drawn as vector lines under the outline.
-  const { canvas, shadowDrawn, markEnds, ...markOpts } = opts;
+  const { canvas, shadowDrawn, markEnds, wrapOverflow, ...markOpts } = opts;
   // Row FX-5 (C75, F119-2): the accent node's outline is heavier (a bus rail keeps its own weight).
   const sw = (n.shape ?? "box") === "bus" ? STROKE_PRIMARY : nodeOutlineStrokeMm(nd);
   const g = insetForStroke(nd, canvas, sw);
@@ -1206,7 +1220,7 @@ export function nodeSvg(nd: SheetNode, opts: NodeSvgOptions = {}): string[] {
   const cy = nd.y + nd.h / 2.0;
   const capMm = pt2mm(role("caption").size);
   // FIG-02b: hanya saat fit dan hanya bila label tidak muat satu baris (atau rel bus).
-  const fit = diagramFitActive() ? nodeTextLayout(nd) : firstRenderLayout(nd);
+  const fit = diagramFitActive() || (wrapOverflow && labelOverruns(nd, g)) ? nodeTextLayout(nd) : firstRenderLayout(nd);
   // Row 53b (C75 item 3): a shadowed node's shadow and paper interior go first, under the hatch and the outline.
   const shadowed = (n.shape ?? "box") === "shadowed";
   if (shadowed) out.push(shadowDrawn ? `<rect x="${r2(g.x)}" y="${r2(g.y)}" width="${r2(g.w)}" height="${r2(g.h)}" fill="${PAPER}"/>` : shadowUnderlaySvg(g.x, g.y, g.w, g.h));

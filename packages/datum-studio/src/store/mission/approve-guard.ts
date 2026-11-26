@@ -7,7 +7,7 @@
  *   1. status check (STATUS_TRANSITION)
  *   2. `approvalPreRefusal(q, mission, opts)`        R0 APPROVE_BY_SUBAGENT, R1 APPROVAL_REQUEST_OPEN
  *   3. MISSION_EMPTY, DECISION_REQUIRED, DECISION_UNKNOWN, AUTONOMOUS_MODE_OFF, APPROVAL_NEEDS_USER_DECISION (1.3.6)
- *   4. `approvalRefusal(q, mission, decision, opts)` S, P, R2, R2b, R4, R5, R3
+ *   4. `approvalRefusal(q, mission, decision, opts)` S, P, R2, R2b, H (1.3.9), R4, R5, R3
  *   5. the UPDATE, event and snapshot
  * and `assertNoPersonClaim(q, mission, d)` before `insertDecision` in `recordDecision` and in the decisions loop of
  * `create` (never in the private sink: `answerDecision`'s default text names its own, still open, request).
@@ -32,13 +32,31 @@
  * the reason that names the fix (only the person's answer approves).
  */
 import { StoreError } from "../errors.ts"
-import { BACKFILL_RECORD_MAX_BYTES, BACKFILL_RECORD_REL, nativeProjectDir, readSmallProjectFile } from "../project-file-read.ts"
+import { nativeProjectDir, readBackfillRecordLoose } from "../project-file-read.ts"
 import type { MissionReader } from "./mission-store.ts"
 import { APPROVAL_EXCLUDED_MARKS, APPROVE_OPTION_RE } from "./plan-rules.ts"
 import type { MissionDecision, MissionWriteOptions } from "./types.ts"
 
 // Single source: plan-rules.ts (row 29 pins them to DOC_REV_ISSUE_MARK / LABELS_CHECK_MARK). Re-exported, not redefined.
 export { APPROVAL_EXCLUDED_MARKS, APPROVE_OPTION_RE }
+
+/**
+ * 1.3.9 row 130 (RC-B, register F6 / 4.2): the host card. The approval request Swarm opens after the person's yes
+ * (row 131 `MissionStore.openBackfillApproval`) carries this context text exactly, and its request event carries
+ * `BACKFILL_HOST_MARK` in `detail` (merged beside `request` and `blockingRows`). Only store code writes event details,
+ * so the mark is the proof; the context prefix is the second check (a card is a host card only when both hold).
+ * Row 70 refuses a caller context that starts with this text (SCHEMA_INVALID, reason `reserved`).
+ * The text starts with no `APPROVAL_EXCLUDED_MARKS` entry, so the host card is an approval request (121 code points).
+ * Production readers: rows 70 and 131 (mission-store.ts), which import it from here.
+ */
+export const BACKFILL_APPROVAL_CONTEXT = "Dibuka oleh Swarm setelah jawaban ya untuk migrasi data (backfill); hanya jawaban Anda di kartu ini yang menyetujui misi."
+/** The event detail of the host card's request event (production writer: row 131, mission-store.ts). */
+export const BACKFILL_HOST_MARK = { action: "request", host: "backfill" } as const
+/**
+ * 1.3.9 row 109g (07 ISSUE 6): the APPROVAL_NEEDS_USER_DECISION message for a controller approval of a backfill
+ * mission. One text for the approve guard (rule `backfill` below) and the store's own backfill refusals (row 70).
+ */
+export const BACKFILL_NEEDS_USER_TEXT = "the data migration (backfill) mission is approved only by the person on the mission card"
 
 /**
  * Spec B1 3.3: a request id named in a decision text. The store's request id is `^D-[0-9]{1,5}$` (validate.ts
@@ -51,6 +69,8 @@ const CLAIM_REQUEST_RE = /\bD-[0-9]{1,5}\b/
 type ApprovalNeedsUserReason = "person-asked" | "unattested" | "extension" | "stale-decision" | "backfill"
 /** RC-1 R2b `reason` on APPROVAL_ANSWER_NOT_APPROVE. */
 const NOT_AN_APPROVAL_REQUEST = "not-an-approval-request"
+/** 1.3.9 RC-C (2) / C-12 `reason` on APPROVAL_ANSWER_NOT_APPROVE (store/errors.ts detail union, row 58). */
+const NOT_HOST_CARD = "not-host-card"
 
 /** One request of the mission, with the event seqs the epoch rule needs. */
 interface ApprovalRequestFact {
@@ -65,6 +85,8 @@ interface ApprovalRequestFact {
   timeClosed: number | null
   /** RC-1: topic NULL, not a carrier, opened in the current draft epoch */
   approval: boolean
+  /** 1.3.9 RC-B: an approval request whose request event carries BACKFILL_HOST_MARK and whose context is the host text */
+  host: boolean
 }
 
 interface RequestDbRow {
@@ -77,6 +99,7 @@ interface RequestDbRow {
   time_closed: number | null
   open_seq: number | null
   answer_seq: number | null
+  host_marked: number | null
 }
 
 interface DecisionDbRow {
@@ -99,25 +122,20 @@ export function isApprovalRequestContext(context: string | null | undefined): bo
 }
 
 /**
+ * 1.3.9 (MC B5): exported for the store's refusal paths (row 70); a pure read that only refuses more.
  * 1.3.8 row 80b (RC-12; MIG 5.2, 12.1): true when the backfill record of the mission's own project folder names this
  * mission in a `yes`, as the current answer or in its history (a later `no` does not lift it). The record is read from
  * the folder stored on the mission, never from a caller value, so a record of another folder never matches. The check
  * only refuses more, so it reads just `answer`, `mission` and `history[]` (row 80's full shape check would only make it
  * refuse less); an absent, unreadable or non-JSON record, or a mission without a folder, names nothing.
+ * Production reader: row 70, mission-store.ts.
  */
-function isBackfillMission(q: MissionReader, mission: string): boolean {
+export function isBackfillMission(q: MissionReader, mission: string): boolean {
   const dir = q.get<{ project_dir: string | null }>("SELECT project_dir FROM mission WHERE id = ?", [mission])?.project_dir
   if (typeof dir !== "string" || dir === "") return false
-  let raw: unknown
-  try {
-    // The no-link reader backfill-record.ts also uses (leaf module, no import cycle): a link, a non-file or a file
-    // over the cap names nothing.
-    const f = readSmallProjectFile(nativeProjectDir(dir), BACKFILL_RECORD_REL, BACKFILL_RECORD_MAX_BYTES)
-    if (!("text" in f)) return false
-    raw = JSON.parse(f.text)
-  } catch {
-    return false
-  }
+  // Row 109g (07 ISSUE 5): the one loose backfill.json reader of the leaf module (no-link read, capped; a link, a
+  // non-file, an oversize or non-JSON file is null and names nothing).
+  const raw = readBackfillRecordLoose(nativeProjectDir(dir))
   const names = (e: unknown): boolean => e !== null && typeof e === "object" && (e as Record<string, unknown>).answer === "yes" && (e as Record<string, unknown>).mission === mission
   if (names(raw)) return true
   const history = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>).history : undefined
@@ -140,13 +158,16 @@ function approvalRequestFacts(q: MissionReader, mission: string, epoch: number |
        (SELECT min(e.seq) FROM mission_event e WHERE e.mission_id = r.mission_id AND e.verb = 'decision' AND e.decision_id IS NULL
           AND CASE WHEN json_valid(e.detail) THEN json_extract(e.detail, '$.action') = 'request' AND json_extract(e.detail, '$.request') = r.request_id ELSE 0 END) AS open_seq,
        (SELECT max(e.seq) FROM mission_event e WHERE e.mission_id = r.mission_id AND e.verb = 'decision'
-          AND CASE WHEN json_valid(e.detail) THEN json_extract(e.detail, '$.action') = 'answer' AND json_extract(e.detail, '$.request') = r.request_id ELSE 0 END) AS answer_seq
+          AND CASE WHEN json_valid(e.detail) THEN json_extract(e.detail, '$.action') = 'answer' AND json_extract(e.detail, '$.request') = r.request_id ELSE 0 END) AS answer_seq,
+       EXISTS (SELECT 1 FROM mission_event e WHERE e.mission_id = r.mission_id AND e.verb = 'decision' AND e.decision_id IS NULL
+          AND CASE WHEN json_valid(e.detail) THEN json_extract(e.detail, '$.action') = ? AND json_extract(e.detail, '$.host') = ? AND json_extract(e.detail, '$.request') = r.request_id ELSE 0 END) AS host_marked
      FROM mission_decision_request r WHERE r.mission_id = ?`,
-    [mission],
+    [BACKFILL_HOST_MARK.action, BACKFILL_HOST_MARK.host, mission],
   )
   const facts = rows.map((r): ApprovalRequestFact => {
     const openSeq = num(r.open_seq)
     const inEpoch = epoch === null || openSeq === null || openSeq > epoch
+    const approval = (r.topic === null || r.topic === undefined) && isApprovalRequestContext(r.context) && inEpoch
     return {
       request: r.request_id,
       status: r.status,
@@ -155,10 +176,42 @@ function approvalRequestFacts(q: MissionReader, mission: string, epoch: number |
       openSeq,
       answerSeq: num(r.answer_seq),
       timeClosed: num(r.time_closed),
-      approval: (r.topic === null || r.topic === undefined) && isApprovalRequestContext(r.context) && inEpoch,
+      approval,
+      host: approval && Number(r.host_marked) === 1 && typeof r.context === "string" && r.context.startsWith(BACKFILL_APPROVAL_CONTEXT),
     }
   })
   return facts.sort((a, b) => (a.openSeq ?? Number.MAX_SAFE_INTEGER) - (b.openSeq ?? Number.MAX_SAFE_INTEGER) || a.request.localeCompare(b.request))
+}
+
+/**
+ * 1.3.9 (MC B4/B5, register `openApprovalRequestIds`): the open approval requests of the current draft period, oldest
+ * first; the same facts R1 judges. The store puts them in `details.requests` of the backfill refusals.
+ * Production reader: row 70, mission-store.ts.
+ */
+export function openApprovalRequestIds(q: MissionReader, mission: string): string[] {
+  return approvalRequestFacts(q, mission).filter((r) => r.approval && r.status === "open").map((r) => r.request)
+}
+
+/**
+ * 1.3.9 RC-C / C-05 step 3: the latest host card of the current draft period (by request event seq), or null. Row 131
+ * reads it for the repeat-yes outcome (`open` while open, `answered` once answered or withdrawn); H below for approve.
+ * Production reader: row 131, mission-store.ts.
+ */
+export function latestBackfillHostCard(q: MissionReader, mission: string): Pick<ApprovalRequestFact, "request" | "status" | "option" | "answerDecision"> | null {
+  const host = approvalRequestFacts(q, mission).filter((r) => r.host).at(-1)
+  return host ? { request: host.request, status: host.status, option: host.option, answerDecision: host.answerDecision } : null
+}
+
+/**
+ * 1.3.9 row 109g (07 ISSUE 3): the one "is this the host card" rule, for callers outside this module (decision-sync.ts
+ * `refuseHostCardUnlessPerson`, RC-F). It is the `host` fact rule H and `latestBackfillHostCard` judge: topic NULL, not a
+ * carrier, opened in the current draft period, the store-written BACKFILL_HOST_MARK on its request event, and a context
+ * that starts with BACKFILL_APPROVAL_CONTEXT. The prefix test on `req.context` (the stored context the caller read) only
+ * skips the query for a request that cannot be the host card. Production reader: decision-sync.ts.
+ */
+export function isHostCardRequest(q: MissionReader, mission: string, req: { id: string; context?: string | null }): boolean {
+  if (typeof req.context !== "string" || !req.context.startsWith(BACKFILL_APPROVAL_CONTEXT)) return false
+  return approvalRequestFacts(q, mission).some((r) => r.request === req.id && r.host)
 }
 
 /**
@@ -169,7 +222,7 @@ export function approvalPreRefusal(q: MissionReader, mission: string, opts?: Mis
   // R0: any callerParent value refuses; the host sets it only for a Swarm child session (forged values refuse more).
   if (opts?.callerParent != null) return err("APPROVE_BY_SUBAGENT", "a subagent never approves a mission", { mission })
   // R1: an approval request of the current draft epoch is still open.
-  const open = approvalRequestFacts(q, mission).filter((r) => r.approval && r.status === "open").map((r) => r.request)
+  const open = openApprovalRequestIds(q, mission)
   if (open.length > 0) return err("APPROVAL_REQUEST_OPEN", "the person has not answered the approval request yet", { mission, requests: open })
   return null
 }
@@ -213,11 +266,28 @@ export function approvalRefusal(q: MissionReader, mission: string, decision: str
     }
   }
 
+  // H (1.3.9 RC-C (2), reconciliation C-12): once Swarm's host card exists in this draft period, only the answer
+  // decision of the latest host card approves; any other decision (an agent-worded card's answer, a controller
+  // decision, an earlier host card's answer) is refused. `facts` is ordered by request event seq, so the last host fact
+  // is the latest card. The trigger is the store-written mark alone, not the record file: a rewritten backfill.json
+  // cannot lift it (only refuses more). No host card (the `not-opened` fallback): the 1.3.8 rules below apply.
+  const host = facts.filter((r) => r.host).at(-1)
+  if (host && host.answerDecision !== decision) {
+    return err("APPROVAL_ANSWER_NOT_APPROVE", "only the person's answer on the approval card Swarm opened approves this data migration (backfill) mission", {
+      mission,
+      decision,
+      request: host.request,
+      option: host.option,
+      reason: NOT_HOST_CARD,
+    })
+  }
+
   const approvals = facts.filter((r) => r.approval)
   if (d.by === "controller") {
     // 1.3.8 row 80b (RC-12, U28 Q4): the backfill mission is approved by the person on the card only, also in
-    // autonomous mode. Checked first so the reason names the cause even after the person was asked.
-    if (isBackfillMission(q, mission)) return needsUser("backfill", "the data migration (backfill) mission is approved only by the person on the mission card")
+    // autonomous mode. Checked first so the reason names the cause even after the person was asked. 1.3.9 (MC B5):
+    // `requests` names the open approval requests of the draft period (empty here, because R1 refuses first).
+    if (isBackfillMission(q, mission)) return needsUser("backfill", BACKFILL_NEEDS_USER_TEXT, { requests: approvals.filter((r) => r.status === "open").map((r) => r.request) })
     // R4: the person was asked in this draft period; self-approval is closed.
     if (approvals.length > 0) return needsUser("person-asked", "the person was already asked; only their answer approves", { requests: approvals.map((r) => r.request) })
     // R5: an extension draft (open mission_extension) needs the person's approval.

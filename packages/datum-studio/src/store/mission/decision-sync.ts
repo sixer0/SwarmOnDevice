@@ -18,6 +18,7 @@ import { StoreError, type GATE_UNDECIDED_REASONS } from "../errors.ts"
 import { sha256Hex } from "../ids.ts"
 import type { SqlParam } from "../driver-types.ts"
 import type { Row, StoreTx } from "../types.ts"
+import { isHostCardRequest } from "./approve-guard.ts"
 import { readyRows, type DepEdge, type GraphRow } from "./derive.ts"
 import { APPROVAL_EXCLUDED_MARKS, APPROVE_OPTION_RE, SCOPE_ACCEPT_OPTION } from "./plan-rules.ts"
 import type { DecisionAnswer, DecisionRequest, MissionDecision, MissionWriteOptions, NewDecisionRequest, RowKind } from "./types.ts"
@@ -162,6 +163,21 @@ function openRequests(k: DecisionSyncKernel, q: SyncReader, mission: string): De
     .map((r) => k.getDecisionRequest(mission, r.request_id, q)!)
 }
 
+// ── 1.3.9 row 132 (MC B3 / C-09, RC-F): the host card is the person's ─────────────────────────────────────────────
+
+/**
+ * Throws SESSION_NOT_ATTESTED (reason `backfill`) when `req` is the host card Swarm opened (row 131) and `person` is
+ * false. Row 109g (07 ISSUE 3): "is this the host card" is the approve guard's one rule, `isHostCardRequest` (store
+ * mark, host context prefix, topic NULL, current draft period). Every caller passes an open request, and no request is
+ * open at a reopen (done/abandon withdraw all), so the draft-period and topic parts never change the outcome here.
+ * Callers pass `person` as: answer = attested and `by: user`; withdraw or supersede = attested; chat = false. Any other
+ * request is untouched (1.3.8 rules, MC 13).
+ */
+export function refuseHostCardUnlessPerson(q: SyncReader, mission: string, req: Pick<DecisionRequest, "id" | "context"> | null | undefined, person: boolean): void {
+  if (person || !req) return
+  if (isHostCardRequest(q, mission, req)) throw new StoreError("SESSION_NOT_ATTESTED", "the approval card Swarm opened for the data migration (backfill) is answered, withdrawn or replaced only by the person in Mission Control, not by an agent or from chat words", { mission, request: req.id, reason: "backfill" })
+}
+
 // ── FX-8 (C77 F-4): one open scope request per mission ──────────────────────────────────────────────────────────
 
 /**
@@ -227,6 +243,8 @@ export function openRequest(
   mission: string,
   input: NewDecisionRequest,
   opts?: MissionWriteOptions,
+  /** 1.3.9 row 131 (RC-B): the host mark merged into the request event detail; only `openBackfillApproval` passes it. */
+  hostMark?: { readonly host: "backfill" },
 ): { request: DecisionRequest; superseded: string[] } {
   const actor = k.actorOf(opts)
   // validate.ts checks `supersedes` (shape 1-8 unique D-<n>, not itself; IP-2); existence and status are checked below.
@@ -243,6 +261,7 @@ export function openRequest(
     const r = k.getDecisionRequest(mission, id, tx)
     if (!r) throw new StoreError("DECISION_REQUEST_UNKNOWN", "superseded request is unknown", { mission, request: id, pointer })
     if (r.status !== "open") throw new StoreError("DECISION_REQUEST_CLOSED", `superseded request is ${r.status}`, { mission, request: id, status: r.status, pointer })
+    refuseHostCardUnlessPerson(tx, mission, r, opts?.attested === true) // row 132 (MC B3)
   })
   if (isPlainRequest(req)) {
     const gone = new Set(supersedes ?? [])
@@ -269,7 +288,7 @@ export function openRequest(
     [mission, req.id, req.question, req.context ?? null, JSON.stringify(req.options), req.recommended ?? null, JSON.stringify(req.blockingRows ?? []), actor, tx.now, req.topic ?? null, req.proposal ? JSON.stringify(req.proposal) : null],
   )
   for (const id of supersedes ?? []) withdrawRequest(k, tx, mission, id, opts, { reason: "superseded", supersededBy: req.id })
-  k.event(tx, { mission, verb: "decision", actor, detail: { request: req.id, action: "request", blockingRows: req.blockingRows ?? [], ...(supersedes ? { supersedes } : {}) } })
+  k.event(tx, { mission, verb: "decision", actor, detail: { request: req.id, action: "request", ...(hostMark ? { host: hostMark.host } : {}), blockingRows: req.blockingRows ?? [], ...(supersedes ? { supersedes } : {}) } })
   k.afterWrite(tx, mission, opts)
   return { request: k.getDecisionRequest(mission, req.id, tx)!, superseded: supersedes ?? [] }
 }

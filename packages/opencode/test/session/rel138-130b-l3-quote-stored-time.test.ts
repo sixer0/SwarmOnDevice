@@ -67,8 +67,6 @@ const redateData = (id: string, created: number) =>
       yield* d.update(MessageTable).set({ data: data as never }).where(eq(MessageTable.id, id as never)).run().pipe(Effect.orDie)
     }),
   )
-const storedProof = (sessionID: string, messages: Msgs, quote = QUOTE) =>
-  AppRuntime.runPromise(SessionTools.storedQuoteProof(sessionID, messages, quote))
 const config = { config: { ...testProviderConfig("http://127.0.0.1:9/v1"), model: "test/test-model" } }
 
 beforeEach(() => DesktopNonce.set(NONCE))
@@ -78,39 +76,10 @@ afterEach(async () => {
   await resetDatabase()
 })
 
+// 1.3.9 row 109o (107R R4): the two stored-time behaviour tests (`rel138_l3_proof_time_from_time_created_after_data_redate`,
+// `rel138_l3_no_stored_row_no_proof`) moved to the production-path block below. They used to call the test-only wrapper
+// `storedQuoteProof`, which production no longer called; they now run resolve -> chatQuoteMeta with the server database.
 describe("rel138 130b L-3: the quote proof time is the stored time_created column (in-memory app.request, no port)", () => {
-  test("rel138_l3_proof_time_from_time_created_after_data_redate: a re-dated data json does not move the proof time", async () => {
-    await using tmp = await tmpdir(config)
-    const s = (await (await post("/session", tmp.path, {})).json()) as { id: string }
-    expect((await post(`/session/${s.id}/message`, tmp.path, { agent: "build", noReply: true, parts: [{ type: "text", text: PERSON }] }, { [HEADER]: NONCE })).status).toBe(200)
-    const msg = (await stored(tmp.path, s.id))[0]!
-    const t0 = await timeCreated(msg.info.id)
-    const requestCreated = t0 + 1_000 // a decision request opened after the person spoke
-    await redateData(msg.info.id, t0 + 3_600_000)
-
-    const view = await stored(tmp.path, s.id)
-    expect(view[0]!.info.time.created).toBe(t0 + 3_600_000) // the API view follows data (the old proof source)
-    expect(await timeCreated(msg.info.id)).toBe(t0)
-    const p = await storedProof(s.id, view)
-    expect(p).toMatchObject({ messageID: msg.info.id, time: t0 })
-    // DS (decision-sync.ts) refuses quote-before-request when messageTime <= request.created.
-    expect(p!.time <= requestCreated).toBe(true)
-  })
-
-  test("rel138_l3_no_stored_row_no_proof: a user message the store does not hold, or holds in another session, gives no proof", async () => {
-    await using tmp = await tmpdir(config)
-    const a = (await (await post("/session", tmp.path, {})).json()) as { id: string }
-    const b = (await (await post("/session", tmp.path, {})).json()) as { id: string }
-    expect((await post(`/session/${a.id}/message`, tmp.path, { agent: "build", noReply: true, parts: [{ type: "text", text: PERSON }] }, { [HEADER]: NONCE })).status).toBe(200)
-    const view = await stored(tmp.path, a.id)
-    expect(await storedProof(a.id, view)).toMatchObject({ messageID: view[0]!.info.id })
-    // Session b holds no such row.
-    expect(await storedProof(b.id, view)).toBeUndefined()
-    // An id that was never stored.
-    const ghost = [{ ...view[0]!, info: { ...view[0]!.info, id: "msg_zzzzzzzzzzzzl3ghost00001" } }] as unknown as Msgs
-    expect(await storedProof(a.id, ghost)).toBeUndefined()
-  })
-
   test("chatQuoteProof with a stored-time map takes the map's time; without the id in the map there is no proof", () => {
     const msg = {
       info: { id: "msg_l3pure", sessionID: "ses_l3", role: "user", time: { created: 9_999 } },
@@ -125,7 +94,10 @@ describe("rel138 130b L-3: the quote proof time is the stored time_created colum
   test("the tool meta builder reads the stored column when the database is there (source pin)", () => {
     const src = readFileSync(path.join(import.meta.dir, "../../src/session/tools.ts"), "utf8")
     const meta = src.slice(src.indexOf("const chatQuoteMeta"), src.indexOf("const missionIndexed"))
-    expect(meta.includes("storedQuoteProof(input.session.id, messages, quote)")).toBe(true)
+    // 1.3.9 row 109f (107 ISSUE 15): chatQuoteMeta now reads the stored-time map once for every scoped tool, so the pin
+    // names that read instead of the wrapper (removed in row 109o).
+    expect(meta.includes("storedTimes(input.session.id, messages)")).toBe(true)
+    expect(meta.includes("chatQuoteProof(messages, quote, times)")).toBe(true)
     expect(src.includes("MessageTable.time_created")).toBe(true)
   })
 })
@@ -217,8 +189,50 @@ const redatedSession = async () => {
   expect(views[s.id]![0]!.info.time.created).toBe(t0 + 3_600_000)
   return { sessionID: SessionID.make(s.id), messageID: msg.info.id, t0, tmp }
 }
+// 1.3.9 row 109o (107R R4): the proof chatQuoteMeta sends for `messages` as session `sessionID`'s view (production path).
+const metaProof = (sessionID: string, messages: Msgs) =>
+  Effect.gen(function* () {
+    views[sessionID] = messages
+    const sent = yield* answer(yield* resolve(SessionID.make(sessionID)))
+    expect(sent.name).toBe("studio_mission_answer_decision")
+    return sent._meta?.[McpCatalog.USER_QUOTE_META] as { messageID: string; time: number } | undefined
+  })
 
 describe("rel138 130b L-3: the tool meta on the production path", () => {
+  withDb.instance("rel138_l3_proof_time_from_time_created_after_data_redate: a re-dated data json does not move the proof time", () =>
+    Effect.gen(function* () {
+      const r = yield* Effect.promise(redatedSession)
+      const requestCreated = r.t0 + 1_000 // a decision request opened after the person spoke
+      const view = views[r.sessionID]!
+      expect(view[0]!.info.time.created).toBe(r.t0 + 3_600_000) // the API view follows data (the old proof source)
+      expect(yield* Effect.promise(() => timeCreated(r.messageID))).toBe(r.t0)
+      const p = yield* metaProof(r.sessionID, view)
+      expect(p).toMatchObject({ messageID: r.messageID, time: r.t0 })
+      // DS (decision-sync.ts) refuses quote-before-request when messageTime <= request.created.
+      expect(p!.time <= requestCreated).toBe(true)
+      yield* Effect.promise(() => r.tmp[Symbol.asyncDispose]())
+    }),
+  )
+
+  withDb.instance("rel138_l3_no_stored_row_no_proof: a user message the store does not hold, or holds in another session, gives no proof", () =>
+    Effect.gen(function* () {
+      const { tmp, a, b, view } = yield* Effect.promise(async () => {
+        const tmp = await tmpdir(config)
+        const a = (await (await post("/session", tmp.path, {})).json()) as { id: string }
+        const b = (await (await post("/session", tmp.path, {})).json()) as { id: string }
+        expect((await post(`/session/${a.id}/message`, tmp.path, { agent: "build", noReply: true, parts: [{ type: "text", text: PERSON }] }, { [HEADER]: NONCE })).status).toBe(200)
+        return { tmp, a, b, view: await stored(tmp.path, a.id) }
+      })
+      expect(yield* metaProof(a.id, view)).toMatchObject({ messageID: view[0]!.info.id })
+      // Session b holds no such row.
+      expect(yield* metaProof(b.id, view)).toBeUndefined()
+      // An id that was never stored.
+      const ghost = [{ ...view[0]!, info: { ...view[0]!.info, id: "msg_zzzzzzzzzzzzl3ghost00001" } }] as unknown as Msgs
+      expect(yield* metaProof(a.id, ghost)).toBeUndefined()
+      yield* Effect.promise(() => tmp[Symbol.asyncDispose]())
+    }),
+  )
+
   withDb.instance("rel138_l3_production_meta_uses_time_created: resolve with the server database sends the stored time", () =>
     Effect.gen(function* () {
       const r = yield* Effect.promise(redatedSession)

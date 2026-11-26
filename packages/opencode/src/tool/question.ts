@@ -4,6 +4,7 @@ import { Question } from "../question"
 import { Autonomy } from "@/permission/autonomy"
 import { Session } from "@/session/session"
 import { MissionWindow } from "@/permission/mission-window"
+import { MissionFacts } from "@/session/mission-facts"
 import DESCRIPTION from "./question.txt"
 
 export const Parameters = Schema.Struct({
@@ -17,6 +18,12 @@ export const Parameters = Schema.Struct({
 export const WAITED_REASON = "the user asked to be asked"
 export const CLOSED_OUTPUT =
   "Autonomous mode is on and the user did not ask to be asked, so this question was not put to them and is closed. Do not ask again. Choose what you would recommend, preferring what is easy to reverse, and carry on. In your final message, say what you assumed."
+/**
+ * 1.3.9 row 73 (CONSENT B5.2): while the historical-data question is open, only the person's typed words can answer it.
+ * Exported so tests pin the exact text. @internal test seam
+ */
+export const BACKFILL_ASK_OUTPUT =
+  'The historical-data question is still open, and only the person can answer it. This question was not shown in a question box. Ask it in your reply, in plain words, and end your turn. When the person replies, record their answer with studio_data_backfill {action: "answer", answer, quote}, where quote is their exact words. Do not choose for them.'
 
 type Metadata = {
   answers: ReadonlyArray<Question.Answer>
@@ -64,6 +71,13 @@ export const QuestionTool = Tool.define<
           const place = yield* Autonomy.placeOf(sessions, ctx.sessionID)
           const root = place.root.id
           const directory = place.directory
+          // CONSENT B5 (O-11 b), both modes: a box answer carries no typed proof, so ask nothing and send the agent to chat.
+          if (MissionFacts.backfillAsking(root))
+            return {
+              title: `Asked ${params.questions.length} question${params.questions.length > 1 ? "s" : ""}`,
+              output: BACKFILL_ASK_OUTPUT,
+              metadata: { answers: [] },
+            }
           const on = yield* autonomy.isOn({ root, directory })
           const waited = on && (yield* askedToAsk({ root, directory }, params.user_quote))
           const noWait = on && !waited

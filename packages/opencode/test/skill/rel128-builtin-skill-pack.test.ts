@@ -180,9 +180,9 @@ describe("MEM-f", () => {
     expect(missionControl).toContain(
       '- MEMORY_INDEX_MISSING: the project memory has no index entry for this mission. Write it with the remember tool (kind "index", missionId), then close again. Other clients get warning MEMORY_INDEX_UNCHECKED instead.',
     )
-    // register section 9: at most 180 lines and 24 000 bytes (was 120 lines)
+    // register section 9: at most 180 lines and 24 354 bytes (row 99) (was 120 lines)
     expect(missionControl.replace(/\n$/, "").split("\n").length).toBeLessThanOrEqual(180)
-    expect(Buffer.byteLength(missionControl)).toBeLessThanOrEqual(24_000)
+    expect(Buffer.byteLength(missionControl)).toBeLessThanOrEqual(24_354) // row 99: 24_000 -> 24_354 (O6)
   })
 
   test('remember.txt names kind "index"; swarm-rules.txt stays 2233 B; obsidian-memory does not restate the format', () => {
@@ -547,9 +547,9 @@ describe("swarm-whats-new", () => {
   // the agent-facing 1.3.7 lines (U9 key notice, framed sheets, PAGE_NEAR_EMPTY, merge check); follows check-whats-new.ts.
   // 1.3.7 FX-10 (C80, C81; same owner rule): 17 -> 18 KiB for the C75/C77 agent-facing lines; follows check-whats-new.ts.
   // 1.3.7 G-WN (U12, U16, U17; same owner rule): 18 -> 19 KiB for the group G project-database lines.
-  test("text: built-in shape, at most 19 KB, one section per version newest first, nothing classified", () => {
+  test("text: built-in shape, at most 22,132 B, one section per version newest first, nothing classified", () => {
     expectBuiltinShape(text)
-    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(19 * 1024)
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(22_132) // row 99: cap 19 KB -> 22_132 B (measured 21872 + 256)
     const at = VERSIONS.map((version) => text.indexOf(`\n## ${version}`))
     for (const [index, position] of at.entries()) expect(position > 0 ? VERSIONS[index] : `missing ${VERSIONS[index]}`).toBe(VERSIONS[index]!)
     expect(at).toEqual([...at].sort((a, b) => a - b))

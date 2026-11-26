@@ -1,7 +1,7 @@
 /**
  * Swarm 1.3.7 group G row G-C1: the data and glossary code contract (register revision 2, section 2.1).
  *
- * The 48 codes of the G contract module: 41 refusals of the `studio_data_*` tools (kind R, mission envelope with
+ * The 50 codes of the G contract module: 43 refusals of the `studio_data_*` tools (kind R, mission envelope with
  * `isError: true`, spec G line 104) and 7 findings of `studio_data_check` (kind F, `ok: true` with a verdict,
  * spec G line 202). Each code is listed once, with the one G row that raises it and tests it (`owner`).
  *
@@ -78,13 +78,15 @@ export const DATA_CODES = {
   GLOSSARY_TERM_UNKNOWN: { kind: "F", owner: "G-8" },
   // 1.3.8 register row 49 (N-06, decision C15): backfill.json exists but is not a valid record; the read fails closed.
   DATA_BACKFILL_RECORD_INVALID: { kind: "R", owner: "MIG-80" },
+  // 1.3.9 register R2 (row 151 addendum): `studio_data_backfill {action: "answer"}` carries no verified proof that the person typed it.
+  DATA_BACKFILL_PERSON_ONLY: { kind: "R", owner: "1.3.9 row 71" },
 } as const satisfies Record<string, DataCodeEntry>
 
 type DataCode = keyof typeof DATA_CODES
 
 type KindOf<K extends DataCodeKind> = { [C in DataCode]: (typeof DATA_CODES)[C]["kind"] extends K ? C : never }[DataCode]
 
-/** The 41 refusal codes (kind R). */
+/** The 43 refusal codes (kind R). */
 export type DataRefusalCode = KindOf<"R">
 /** The 7 finding codes of `studio_data_check` (kind F). */
 export type DataFindingCode = KindOf<"F">
@@ -102,6 +104,9 @@ export const DATA_FINDING_CODES = DATA_CODE_LIST.filter((c) => DATA_CODES[c].kin
 export function isDataCode(code: unknown): code is DataCode {
   return typeof code === "string" && Object.prototype.hasOwnProperty.call(DATA_CODES, code)
 }
+
+/** `details.reason` of `DATA_BACKFILL_PERSON_ONLY` (1.3.9 register R2a, CONSENT 8; `answered` replaces `quote-reused`). */
+export const DATA_BACKFILL_PERSON_ONLY_REASONS = ["subagent", "no-person-proof", "quote-mismatch", "quote-too-short", "answered"] as const
 
 /** `details.reason` of `DATA_ABBREVIATION_DECISION` (register 2.1 row 1; delta abbreviation section 2). */
 /** @internal test seam */

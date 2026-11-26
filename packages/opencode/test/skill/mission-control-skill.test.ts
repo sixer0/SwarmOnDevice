@@ -135,7 +135,7 @@ describe("mission-control built-in skill", () => {
   test("the text passes the built-in guards and stays concise", () => {
     // 1.3.3 row 14: register section 9 cap (was 120 lines)
     expect(TEXT.replace(/\n$/, "").split("\n").length).toBeLessThanOrEqual(180)
-    expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_000)
+    expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_354) // row 99 (O6)
     expect(TEXT.includes("!`")).toBe(false)
     expect(/\$(?:\d|ARGUMENTS)/.test(TEXT)).toBe(false)
     expect(ConfigMarkdown.files(TEXT)).toHaveLength(0)
@@ -241,7 +241,7 @@ describe("mission-control built-in skill", () => {
     const types: S = await import(path.join(STUDIO, "store/mission/builtin-types.ts"))
     const ids = types.BUILTIN_MISSION_TYPES.map((t: S) => t.id)
     for (const id of ["feature-release", "design"]) expect(ids).toContain(id)
-    expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_000)
+    expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_354) // row 99 (O6)
   })
 
   // O4 (spec 191 §8): a researcher row runs on the session model: tier inherit with a reason is accepted. Finding: the

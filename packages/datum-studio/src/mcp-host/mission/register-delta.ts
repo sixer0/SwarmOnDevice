@@ -19,9 +19,8 @@ import { constants, type Stats } from "node:fs"
 import { lstat, open, readdir } from "node:fs/promises"
 import path from "node:path"
 import { projectDirOutsideRoot } from "../../store/mission/deliverable-path.ts"
+import { isPlainRelPath, parseRegister, REGISTER_FILE_READ_MAX_BYTES, REGISTER_REL_PATH } from "../../data-store/register-parse.ts"
 
-/** The register file, relative to the project folder (spec A 6.1). */
-export const REGISTER_REL_PATH = "docs/00_register/sources.md"
 /** RC-14 limits (SEC R-14 values; SA 6.3's 512 MiB and no time budget are overridden). */
 /** @internal test seam */
 export const REGISTER_MAX_FILES = 2000
@@ -29,26 +28,13 @@ export const REGISTER_MAX_FILES = 2000
 export const REGISTER_MAX_BYTES = 67_108_864
 /** @internal test seam */
 export const REGISTER_TIME_BUDGET_MS = 10_000
-export const REGISTER_FILE_READ_MAX_BYTES = 1_048_576
+// 1.3.9 row 59 (C113): the pure parse side lives in data-store/register-parse.ts (the data-store layer reads it
+// without importing mcp-host); re-exported here so every reader of this module keeps its import.
+export { isPlainRelPath, parseRegister, REGISTER_FILE_READ_MAX_BYTES, REGISTER_REL_PATH, SOURCES_TABLE_HEADER, SOURCES_TABLE_SEPARATOR, type ParsedRegister, type RegisterSource } from "../../data-store/register-parse.ts"
 
-/** Inventory id (RC id pattern: upper case kept, uniqueness case-insensitive). */
-const ID_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,39}$/
-const SHA_RE = /^[0-9a-f]{64}$/
-const SEPARATOR_CELL = /^:?-+:?$/
 const CHUNK = 65_536
 const OPEN_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 
-export interface RegisterSource {
-  id: string
-  path: string
-  sha256: string
-  line: number
-}
-export interface ParsedRegister {
-  roots: string[]
-  sources: RegisterSource[]
-  malformed: number[]
-}
 interface RegisterFile {
   path: string
   sha256: string
@@ -59,56 +45,8 @@ interface RegisterDelta {
   new: RegisterFile[]
   unchanged: number
   malformed: number[]
-}
-
-/** A non-empty project-relative path of plain segments: no `.`/`..`, no empty segment, no backslash, not absolute. */
-export function isPlainRelPath(p: unknown): p is string {
-  if (typeof p !== "string" || p === "" || p.includes("\\") || p.includes("\u0000") || p.startsWith("/") || path.isAbsolute(p)) return false
-  return p.split("/").every((s) => s !== "" && s !== "." && s !== "..")
-}
-
-/**
- * Reads the 6.1 format: `roots: a, b` before the first section; rows of `## Sources` (7 cells: id, path, sha256, bytes,
- * digest, mission, date). `## Results` and other sections are not read. A Sources line that is not a valid row (cell
- * count, id, path, sha256, duplicate id or path, not a table line) is listed in `malformed` by its 1-based number.
- */
-export function parseRegister(text: string): ParsedRegister {
-  const out: ParsedRegister = { roots: [], sources: [], malformed: [] }
-  if (typeof text !== "string") return out
-  const ids = new Set<string>()
-  const paths = new Set<string>()
-  let section: "none" | "sources" | "other" = "none"
-  let rootsSeen = false
-  text.split(/\r?\n/).forEach((raw, i) => {
-    const line = raw.trim()
-    const no = i + 1
-    if (line.startsWith("## ")) {
-      section = line.slice(3).trim().toLowerCase() === "sources" ? "sources" : "other"
-      return
-    }
-    if (section === "none" && !rootsSeen && /^roots:/i.test(line)) {
-      rootsSeen = true
-      out.roots = line
-        .slice(line.indexOf(":") + 1)
-        .split(",")
-        .map((s) => s.trim())
-        .filter((s) => s !== "")
-      return
-    }
-    if (section !== "sources" || line === "") return
-    if (!line.startsWith("|")) return void out.malformed.push(no)
-    const cells = line.replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim())
-    if (cells[0] === "id" && cells[1] === "path") return
-    if (cells.every((c) => SEPARATOR_CELL.test(c))) return
-    const [id, p, hex] = cells
-    if (cells.length !== 7 || !ID_RE.test(id!) || !isPlainRelPath(p) || !SHA_RE.test(hex!) || ids.has(id!.toLowerCase()) || paths.has(p)) {
-      return void out.malformed.push(no)
-    }
-    ids.add(id!.toLowerCase())
-    paths.add(p)
-    out.sources.push({ id: id!, path: p, sha256: hex!, line: no })
-  })
-  return out
+  sourcesSection: boolean
+  ignored: number[]
 }
 
 /**
@@ -122,7 +60,7 @@ export function registerDelta(registerText: string, files: readonly RegisterFile
   const skip = new Set(opts.notChecked ?? [])
   const onDisk = new Map<string, string>()
   for (const f of Array.isArray(files) ? files : []) if (f && typeof f.path === "string" && !onDisk.has(f.path)) onDisk.set(f.path, f.sha256)
-  const out: RegisterDelta = { changed: [], missing: [], new: [], unchanged: 0, malformed: parsed.malformed }
+  const out: RegisterDelta = { changed: [], missing: [], new: [], unchanged: 0, malformed: parsed.malformed, sourcesSection: parsed.sourcesSection, ignored: parsed.ignored }
   const listed = new Set<string>()
   for (const s of parsed.sources) {
     listed.add(s.path)
@@ -147,6 +85,9 @@ interface RegisterReply {
   notFile: { path: string; kind: NotFileKind }[]
   outside: { path: string; reason: "PATH_OUTSIDE_ROOT" }[]
   malformed: number[]
+  /** 1.3.9 DATA B1.6: carried from the parse for the mission create/reopen line (B3, row 128). */
+  sourcesSection: boolean
+  ignored: number[]
   truncated?: true
   /**
    * 1.3.8 row 78.2 (P-10 3.5, O-DATA-1): listed sources absent here that the carry recorded as present in the original
@@ -439,6 +380,8 @@ export async function computeRegister(input: ComputeRegisterInput): Promise<Regi
     notFile,
     outside,
     malformed: d.malformed,
+    sourcesSection: d.sourcesSection,
+    ignored: d.ignored,
   }
   if (truncated) reply.truncated = true
   if (inOrigin.length > 0) reply.inOrigin = inOrigin

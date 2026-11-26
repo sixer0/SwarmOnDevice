@@ -15,6 +15,8 @@
  * - F1L  `deliverables/<missionId>/[<name>]` (legacy) or `docs/<missionId>/11_deliverables/<name>` (B9, also F1-shaped;
  *        reported as F1L).
  * - F2   this row's docKey `row-<rowId>-<name>` (`ROW_DELIVERABLE_KEY`).
+ * - F2W  (1.3.9 H139-05, E-A) this row's own work report docKey `row-<rowId>` (`ROW_REPORT_KEY_RE`); another row's
+ *        `row-<R>` is no target (that report is the other row's evidence).
  * - F3   a Studio document id (`^[a-z0-9]{25}$`) or another row's docKey `row-<R>-<name>`.
  * - F4   (1.3.7 G-14b, U16/U17, collection delta 3.2) a project-database record: `data:import:I-NNNNNN`,
  *        `data:upsert:U-NNNNNN`, `data:Q-NNNN#<16 hex>` or `data:v_<purpose>#<16 hex>`. Whether the record exists, is
@@ -25,9 +27,9 @@
 // imports only types.ts and the vendored revision label, so there is no cycle).
 import { isPlainSegment, MISSION_DELIVERABLES_FOLDER, MISSION_DOCS_DIR, PROJECT_DELIVERABLES_DIR } from "./deliverable-path.ts"
 
-/** Forms of SB1 2.3 plus F1R (RC-16) and F4 (G-14b). */
+/** Forms of SB1 2.3 plus F1R (RC-16), F4 (G-14b) and F2W (1.3.9 E-A). */
 /** @internal test seam */
-export type OutputForm = "F1" | "F1R" | "F1L" | "F2" | "F3" | "F4"
+export type OutputForm = "F1" | "F1R" | "F1L" | "F2" | "F2W" | "F3" | "F4"
 
 /** The project-database record an F4 token names (collection delta 3.2). `hash` = the first 16 hex of `result_sha256`. */
 export type DataEvidenceRef =
@@ -38,13 +40,13 @@ export type DataEvidenceRef =
 
 export interface OutputTarget {
   form: OutputForm
-  /** `file` / `folder` for paths (folder when the token ends with `/`); `document` for F2 / F3; `data` for F4. */
+  /** `file` / `folder` for paths (folder when the token ends with `/`); `document` for F2 / F2W / F3; `data` for F4. */
   kind: "file" | "folder" | "document" | "data"
   /** The token as written in the output. */
   raw: string
   /** Paths: relative to `project_dir`, always `docs/...` or `deliverables/...`, `/`-separated, no trailing `/`. */
   path?: string
-  /** F2 and docKey F3: the docKey; `ownerRow` is the row id inside it. */
+  /** F2, F2W and docKey F3: the docKey; `ownerRow` is the row id inside it. */
   docKey?: string
   ownerRow?: string
   /** F3 by id. */
@@ -119,6 +121,8 @@ export function projectDatabaseRoles(resources: unknown): Set<ProjectDatabaseRol
 
 /** Same pattern as `output-gate.ts` ROW_DELIVERABLE_KEY. Kept local (SR-7 7-4): output-gate.ts imports this module, so importing it back would be a cycle. */
 const DOC_KEY_RE = /^row-([1-9][0-9]{0,3}[a-z]?)-[a-z0-9]+(-[a-z0-9]+)*$/
+/** 1.3.9 E-A (F2W): same pattern as `output-gate.ts` ROW_REPORT_KEY_RE (the work report docKey). Kept local for the same cycle reason. */
+const ROW_REPORT_KEY_RE = /^row-([1-9][0-9]{0,3}[a-z]?)$/
 const DOCUMENT_ID_RE = /^[a-z0-9]{25}$/
 const NN_FOLDER_RE = /^\d\d_[a-z0-9_]+$/
 /** Mission id pattern of the mission schema (`$defs/MissionId`). Kept local (SR-7 7-4): its store twin, validate.ts, pulls in Ajv. */
@@ -198,6 +202,8 @@ function tokenTarget(token: string, missionId: string, rowId: string, projectDir
     const ownerRow = key[1]!
     return { form: ownerRow === rowId ? "F2" : "F3", kind: "document", raw: token, docKey: token, ownerRow }
   }
+  // F2W: only this row's own report key; another row's `row-<R>` is not a target (prose naming a row must not pass).
+  if (ROW_REPORT_KEY_RE.exec(token)?.[1] === rowId) return { form: "F2W", kind: "document", raw: token, docKey: token, ownerRow: rowId }
   if (DOCUMENT_ID_RE.test(token)) return { form: "F3", kind: "document", raw: token, documentId: token }
   const data = dataEvidenceRef(token)
   if (data) return { form: "F4", kind: "data", raw: token, data }

@@ -32,7 +32,8 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex")
 const M = "2026-11-26_backfill_p"
 const OTHER = "2026-11-26_other_work"
 const now = () => Date.parse("2026-11-26T03:10:00.500Z")
-const session = (fileRoot: string): HostToolSession => ({ sessionId: "s-1", agentId: "swarm", fileRoot }) as HostToolSession
+// 1.3.9 row 71 (C-23): an attested session proves the person (CONSENT B1 step 3), so these fixtures still record answers.
+const session = (fileRoot: string): HostToolSession => ({ sessionId: "s-1", agentId: "swarm", fileRoot, attested: true }) as HostToolSession
 
 type Mission = { status: string; dir: string | null; rows: Record<string, string> }
 

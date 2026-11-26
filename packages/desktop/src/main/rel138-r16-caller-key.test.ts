@@ -157,7 +157,7 @@ describe("rel138 R-16 caller key (row 88)", () => {
       storeLogFile: "/s/l",
       templatesDir: "/t",
       assetRepoRoot: "/r",
-      release: "1.3.8",
+      release: "1.3.9",
     }
     expect(isHostCommand({ ...start, callerKey: good })).toBe(true)
     expect(isHostCommand({ ...start, callerKey: "short" })).toBe(false)

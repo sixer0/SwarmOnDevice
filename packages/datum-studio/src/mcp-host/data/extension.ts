@@ -31,6 +31,7 @@ import { neutralizeDeep, neutralizeMarkers, untrustedBlock, untrustedFields } fr
 import { StoreError } from "../../store/errors.ts"
 import { describeAjvError } from "../../store/mission/validate.ts"
 import type { MissionStore } from "../../store/mission/mission-store.ts"
+import type { BackfillApprovalOutcome, MissionWriteOptions } from "../../store/mission/types.ts"
 import { DataToolError, isDataToolError } from "../../data-store/codes.ts"
 import { DATA_TOOLSET } from "../../data-store/constants.ts"
 import type { DataLogger, DataStoreHost } from "../../data-store/data-host.ts"
@@ -62,7 +63,7 @@ import { dataCallPreamble, missionLookupFromStore, type DataCallGate, type DataM
 import { queryData } from "./query.ts"
 import { dataQueryResult } from "./query-tool.ts"
 import { BACKFILL_TOOL, DATA_TOOL_LISTING, LISTED_DATA_TOOLS, listedSchema, type ListedDataTool } from "./tool-schemas.ts"
-import { backfillAnswer, backfillAnswerResult, backfillCandidatesLine, backfillRecord, backfillRecordResult, backfillStatus, type BackfillAnswerInput, type BackfillRecordInput, type BackfillRecordReader } from "./backfill-tool.ts"
+import { backfillAnswerResult, backfillAnswerSerialised, backfillCandidatesLine, backfillRecord, backfillRecordResult, backfillStatus, type BackfillAnswerInput, type BackfillRecordInput, type BackfillRecordReader } from "./backfill-tool.ts"
 
 /** Log source of the extension (the cores log under their own function names, prefixed the same way). */
 const DATA_LOG_SOURCE = "datum-studio-host.data"
@@ -71,7 +72,37 @@ const DATA_LOG_SOURCE = "datum-studio-host.data"
 const DATA_UNTRUSTED_DETAIL_KEYS = ["samples", "column", "sheetNames"] as const
 
 /** What the data tools read from the Studio store: the mission store (lookup, abbreviation decisions) and documents. */
-export type DataExtensionStore = { missions: Pick<MissionStore, "get" | "recordFinding"> } & DataCheckDocuments & Pick<ConflictFindingStore, "transaction">
+/** 1.3.9 row 68: `openBackfillApproval` (row 131) is optional; a store without it gives the card `not-opened` INTERNAL_ERROR. */
+export type DataExtensionStore = { missions: Pick<MissionStore, "get" | "recordFinding"> & Partial<Pick<MissionStore, "openBackfillApproval">> } & DataCheckDocuments & Pick<ConflictFindingStore, "transaction">
+
+/**
+ * 1.3.9 row 68 (spec MC B1, reconciliation section 1 step 7 and C-05; 04b RC-G): the card step of an accepted yes, in
+ * its own store transaction with the calling agent's write options. It runs after the record and register write of a
+ * first yes, and alone for an identical repeat yes (RC-G: only this step reruns). MISSION_HELD comes back from the store
+ * as `not-opened`; any other store error is thrown there (the transaction rolls back) and becomes `not-opened` with its
+ * code here; an unexpected error, or a store without the method, is `not-opened` INTERNAL_ERROR (logged with its stack).
+ * The person's answer is never undone (F-5). A `not-opened` logs one line with the code and the mission id only (MC 6).
+ */
+async function openBackfillCard(store: DataExtensionStore, mission: string, optsOf: () => MissionWriteOptions, dlog: DataLogger): Promise<BackfillApprovalOutcome> {
+  let out: BackfillApprovalOutcome
+  let err: unknown = null
+  try {
+    const open = store.missions.openBackfillApproval
+    if (typeof open !== "function") throw new Error("the mission store has no openBackfillApproval")
+    const opts = optsOf()
+    out = await store.transaction(async (tx) => open.call(store.missions, tx, mission, opts))
+  } catch (e) {
+    err = e
+    out = { outcome: "not-opened", code: e instanceof StoreError ? e.code : "INTERNAL_ERROR" }
+  }
+  if (out.outcome === "not-opened") {
+    const internal = out.code === "INTERNAL_ERROR"
+    dlog(internal ? "error" : "warn", "backfillCard", internal ? err : null, { code: out.code, mission })
+  } else if (out.outcome === "opened") {
+    dlog("info", "backfillCard", null, { mission, request: out.request, superseded: out.superseded.length })
+  }
+  return out
+}
 
 interface DataExtensionOptions {
   /** The host's one data store (G-P2); start.ts passes the same instance to missionTools and the place wrapper. */
@@ -294,8 +325,20 @@ export function dataHostExtension(store: DataExtensionStore, opts: DataExtension
 
     // 1.3.8 row 79b (MIG 6.2): no mission and no database for status, so no preamble; the folder is the session's
     // file root. Row 80: answer writes only the record (approves nothing). Row 81: record needs a running row (preamble).
-    studio_data_backfill: async (input: { action: "status" | "answer" | "record" }, session) => {
-      if (input.action === "answer") return backfillAnswerResult(backfillAnswer(input as BackfillAnswerInput, session, { missions: lookup, log: dlog, now: () => now().getTime() }))
+    studio_data_backfill: async (input: { action: "status" | "answer" | "record" }, session, _cid, args) => {
+      if (input.action === "answer") {
+        // 1.3.9 row 59 (DATA B5, reconciliation section 1): a first yes that passes the person checks is scanned here,
+        // before the record lock; the answer then registers those candidates in sources.md after the record write.
+        // 1.3.9 row 109p (106R-3): both steps run as one turn per project, so a parallel second answer waits and is
+        // refused `answered` before any scan.
+        const deps = { missions: lookup, log: dlog, now: () => now().getTime() }
+        const out = await backfillAnswerSerialised(input as BackfillAnswerInput, session, deps)
+        // 1.3.9 row 68 (section 1 step 7): a yes, first or identical repeat, opens the host card; a no opens nothing.
+        // The outcome rides on the reply as `card` (structuredContent.card); row 67 writes its sentence and line.
+        if (out.answer !== "yes" || !out.mission) return backfillAnswerResult(out)
+        const card = await openBackfillCard(store, out.mission.id, () => writeOptions(args, session), dlog)
+        return backfillAnswerResult(Object.assign(out, { card }))
+      }
       if (input.action === "record") return backfillRecordResult(backfillRecord(input as BackfillRecordInput, session, { missions: lookup, log: dlog, now: () => now().getTime() }))
       if (input.action !== "status") {
         throw new StoreError("SCHEMA_INVALID", `action ${input.action} is not available in this build; use action status`, { field: "action", reason: "not-built" })

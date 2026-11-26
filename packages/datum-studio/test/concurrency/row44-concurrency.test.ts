@@ -264,8 +264,10 @@ async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>) {
   }))
 }
 
+// 1.3.9 IP6 (C31): output in the PV-09 mission-folder form docs/<mission>/NN_<folder>/<file>; the old
+// `implementation/<id>.md` names no checkable target and is refused with PLAN_INVALID at mission create.
 function rowDef(id: string) {
-  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" }
+  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `docs/${MISSION}/05_implementation/${id}.md`, verification: "tests pass", review: "gate" }
 }
 
 async function runWorkload(e: Env, s: Client, c: Client, onMidRun: (acked: () => number) => Promise<void>): Promise<RunResult> {

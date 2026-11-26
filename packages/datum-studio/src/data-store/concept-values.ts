@@ -315,7 +315,7 @@ function checkTransformFits(t: MapTarget): void {
     }
     const f = dateFormatRegex(tr.dateFormat)
     if (!f || !["YYYY", "YY"].some((x) => f.fields.includes(x)) || !["MM", "M"].some((x) => f.fields.includes(x)) || !["DD", "D"].some((x) => f.fields.includes(x))) {
-      throw typeRefusal(t, "transform", `${where}: dateFormat must hold a year (YYYY or YY), a month (MM or M) and a day (DD or D), separated by - / . : T or a space, e.g. DD/MM/YYYY.`, { field: "dateFormat" })
+      throw typeRefusal(t, "transform", `${where}: dateFormat must hold a year (YYYY or YY), a month (MM or M) and a day (DD or D), optionally an hour (HH or H), minute (mm) and second (ss) in lower case, separated by - / . : T or a space, e.g. DD/MM/YYYY HH:mm. ISO 8601 values such as 2024-05-01 13:45:00 need no dateFormat on a datetime concept; drop it.`, { field: "dateFormat" })
     }
   }
   if (tr.enumMap !== undefined) {
@@ -357,7 +357,7 @@ export function checkMapValues(db: SqliteDb, t: MapTarget): MapCheckResult {
     throw typeRefusal(
       t,
       "value",
-      `Map ${t.dataset}.${t.column} -> ${t.concept}: ${failed.length} of ${rows.length} sampled values do not read as ${t.type} (source rows ${shown.map((f) => f.sourceRow).join(", ")}${failed.length > shown.length ? ", ..." : ""}). Map the column to a concept of the type its values have, or give a transform (${NUMERIC.has(t.type) ? "factor" : t.type === "date" || t.type === "datetime" ? "dateFormat, e.g. DD/MM/YYYY" : t.type.startsWith("enum:") ? "enumMap from each source text to an enum value" : "none applies to this type"}).`,
+      `Map ${t.dataset}.${t.column} -> ${t.concept}: ${failed.length} of ${rows.length} sampled values do not read as ${t.type} (source rows ${shown.map((f) => f.sourceRow).join(", ")}${failed.length > shown.length ? ", ..." : ""}). Map the column to a concept of the type its values have, or give a transform (${NUMERIC.has(t.type) ? "factor" : t.type === "date" || t.type === "datetime" ? "dateFormat, e.g. DD/MM/YYYY or DD/MM/YYYY HH:mm; ISO 8601 values need none: 2024-05-01 for a date concept, 2024-05-01 13:45:00 for a datetime concept" : t.type.startsWith("enum:") ? "enumMap from each source text to an enum value" : "none applies to this type"}).`,
       {
         sampled: rows.length,
         failed: failed.length,

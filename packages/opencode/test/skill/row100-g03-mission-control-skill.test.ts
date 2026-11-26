@@ -96,8 +96,8 @@ describe("row 100 G-03: mission-control names the fixed behaviour", () => {
     // 1.3.7 row 149 (moved in row 116): +2 lines to 179, +345 B to 23 929, two pointer lines to studio://skema/mission
     // (B1 chat answer and no self-approve, B10 doc_rev_issue); caps 180 lines and 24 000 bytes unchanged.
     expect(TEXT.replace(/\n$/, "").split("\n").length).toBe(179)
-    expect(Buffer.byteLength(TEXT)).toBe(23_929)
-    expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_000)
+    expect(Buffer.byteLength(TEXT)).toBe(24_027)
+    expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_354) // row 99: cap 24_000 -> 24_354 (O6)
   })
 
   test("autonomous self-approval quotes the top-level autonomous field", () => {

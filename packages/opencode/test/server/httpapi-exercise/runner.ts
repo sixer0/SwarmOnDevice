@@ -1,4 +1,3 @@
-import { Flag } from "@opencode-ai/core/flag/flag"
 import { ProjectTrust } from "@opencode-ai/core/project/trust"
 import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
@@ -264,8 +263,10 @@ function fakeLlmConfig(url: string): Partial<ConfigV1.Info> {
 
 const resetState = Effect.promise(async () => {
   const modules = await runtime()
-  Flag.OPENCODE_SERVER_PASSWORD = original.OPENCODE_SERVER_PASSWORD
-  Flag.OPENCODE_SERVER_USERNAME = original.OPENCODE_SERVER_USERNAME
+  for (const key of ["OPENCODE_SERVER_PASSWORD", "OPENCODE_SERVER_USERNAME"] as const) {
+    if (original[key] === undefined) delete process.env[key]
+    else process.env[key] = original[key]
+  }
   await disposeApps()
   await modules.disposeAllInstances()
   await modules.resetDatabase()

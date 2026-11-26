@@ -189,7 +189,10 @@ describe("1.3.7 row 141 enterprise-mission names exist in code", () => {
 
     test("docs/00_register/sources.md is the register path the delta reads", () => {
       expect(text).toContain("docs/00_register/sources.md")
-      expect(read(STUDIO, "mcp-host", "mission", "register-delta.ts")).toContain('export const REGISTER_REL_PATH = "docs/00_register/sources.md"')
+      // 1.3.9 IP6 (C31): row 109j (107 ISSUE 12) moved the defining line to data-store/register-parse.ts; register-delta.ts
+      // re-exports that constant. Same pin, followed to where the value is defined, plus the re-export the delta reads.
+      expect(read(STUDIO, "data-store", "register-parse.ts")).toContain('export const REGISTER_REL_PATH = "docs/00_register/sources.md"')
+      expect(read(STUDIO, "mcp-host", "mission", "register-delta.ts")).toMatch(/^export \{[^}]*\bREGISTER_REL_PATH\b[^}]*\} from "\.\.\/\.\.\/data-store\/register-parse\.ts"$/m)
     })
 
     test("02_research/<name>.md is the research path the opencode task tool accepts", () => {

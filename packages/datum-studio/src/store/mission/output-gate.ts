@@ -27,6 +27,7 @@
 import { lstatSync, readdirSync, readFileSync, type Stats } from "node:fs"
 import { isAbsolute, join } from "node:path"
 import { StoreError } from "../errors.ts"
+import { lstatOrNull } from "../project-file-read.ts"
 // 1.3.7 G-V5 (G4-4): register G rev 3 constant #49 has one definition, in data-store/constants.ts. That module imports
 // nothing (its header), so this store-side read pulls in no data-store or host code; the reader stays inverted (the
 // gate owns the `DataEvidenceReader` interface below, data-store implements it).
@@ -39,6 +40,11 @@ import { PROJECT_DATABASE_MARKERS, projectDatabaseRoles, type DataEvidenceRef, t
 import { FAST_CLOSE_MS } from "./plan-rules.ts"
 
 export const ROW_DELIVERABLE_KEY = /^row-([1-9][0-9]{0,3}[a-z]?)-[a-z0-9]+(-[a-z0-9]+)*$/
+/**
+ * 1.3.9 row 139 (PV09 B3/B4, register E2): the one pattern of a mission work report docKey `row-<row>` (form F2W as an
+ * output). report-tools.ts uses it for DOC_KEY_MISMATCH; output-target.ts keeps a local copy of the same source (cycle).
+ */
+export const ROW_REPORT_KEY_RE = /^row-([1-9][0-9]{0,3}[a-z]?)$/
 /** Refusal lists at most this many deliverables (spec §7.3). */
 export const OUTPUT_GATE_LIST_MAX = 20
 
@@ -735,14 +741,6 @@ function plainSegments(rel: string): string[] | null {
   return parts.every(isPlainSegment) ? parts : null
 }
 
-function lstatOrNull(p: string): Stats | null {
-  try {
-    return lstatSync(p, { throwIfNoEntry: false }) ?? null
-  } catch {
-    return null
-  }
-}
-
 /**
  * The lstat walk, an adapter over deliverable-path.ts `walkProjectPath` (1.3.8 SR-7, row 94): every segment below the
  * project folder is looked at; a symbolic link at any of them is `link`, a parent that is not a folder is `not-file`.
@@ -832,10 +830,11 @@ function renderRecorded(q: MissionReader, m: EvidenceMission, rowId: string, fol
 }
 
 /** The document a docKey or id target names for this mission, with the R-12 verdict. */
-function documentOf(q: MissionReader, mission: string, t: { kind: "docKey"; key: string } | { kind: "document"; id: string }): { documentId: string } | { cause: "document" | "document-foreign"; documentId: string } {
+function documentOf(q: MissionReader, mission: string, t: { kind: "docKey"; key: string } | { kind: "document"; id: string }): { documentId: string } | { cause: "document" | "document-foreign" | "work-report"; documentId: string } {
   if (t.kind === "docKey") {
     const r = resolveMissionDocKey(q, mission, t.key)
-    return r ? { documentId: r.documentId } : { cause: "document", documentId: t.key }
+    // 1.3.9 row 139 (PV09 B3): a missing `row-<row>` (F2W) is the row's own work report; the cause names that fix.
+    return r ? { documentId: r.documentId } : { cause: ROW_REPORT_KEY_RE.test(t.key) ? "work-report" : "document", documentId: t.key }
   }
   if (!q.get("SELECT 1 AS x FROM document WHERE id = ?", [t.id])) return { cause: "document", documentId: t.id }
   // SEC R-12 (b2_f3_foreign_document_refused): a document id is evidence only under owner, linked or parent authority.
@@ -892,6 +891,8 @@ const EVIDENCE_MESSAGES: Record<EvidenceFail["code"], (d: Record<string, unknown
       ? `row ${d.row} names ${d.evidence} as its output, but ${DATA_MISSING_TEXT[d.cause as DataEvidenceCause]}`
       : d.path !== undefined
       ? `row ${d.row} declares ${d.path} as its output, but it is ${d.cause === "missing" ? "not there" : d.cause === "empty" ? "empty" : d.cause === "link" ? "reached through a symbolic link" : "not a regular file"}; write the output, then close the row`
+      : d.cause === "work-report"
+      ? `row ${d.row} names its work report ${d.documentId} as its output, but this mission has no document with that docKey; submit the work report with studio_report_submit`
       : `row ${d.row} names document ${d.documentId} as its output, but ${d.cause === "document-foreign" ? "this mission does not own it, is not linked to it, and it is not its parent's" : "no such document exists for this mission"}`,
   OUTPUT_STALE: (d) =>
     d.evidence !== undefined
