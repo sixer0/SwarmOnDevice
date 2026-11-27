@@ -19,7 +19,7 @@ describe("row 72 MC-8 open and preview (model)", () => {
     expect(pdf.format).toBe("PDF")
     expect(pdf.present).toBe(true)
     expect(pdf.latest).toBe(true)
-    expect(pdf.revision).toBe("Rev D · rev 256")
+    expect(pdf.revision).toBe("Rev D.256")
     expect(pdf.openAbsPath).toBe(`${DIR72}/deliverables/${M72}/${PDF_D}`)
     expect(pdf.previewPath).toBe(`deliverables/${M72}/${PDF_D}`)
     expect(model.linkActions(pdf)).toEqual(["open", "preview"])
@@ -34,7 +34,7 @@ describe("row 72 MC-8 open and preview (model)", () => {
   })
 
   test("a file that is not present yields no action", () => {
-    const gone = link("doc-gone", "099-GSP-KT-XI-2026 RevA rev7.pdf")
+    const gone = link("doc-gone", "099-GSP-KT-XI-2026 Rev A.007.pdf")
     expect(gone.present).toBe(false)
     expect([gone.openAbsPath, gone.previewPath]).toEqual([null, null])
     expect(model.linkActions(gone)).toEqual([])
@@ -47,15 +47,15 @@ describe("row 72 MC-8 open and preview (model)", () => {
   test("older revisions stay listed after the latest and are not marked latest", () => {
     const links = line("doc-d").links
     expect(links.map((l) => [l.format, l.revision, l.latest])).toEqual([
-      ["PDF", "Rev D · rev 256", true],
-      ["DOCX", "Rev D · rev 256", true],
-      ["HTML", "Rev D · rev 256", true],
-      ["PDF", "Rev C · rev 201", false],
+      ["PDF", "Rev D.256", true],
+      ["DOCX", "Rev D.256", true],
+      ["HTML", "Rev D.256", true],
+      ["PDF", "Rev C.201", false],
     ])
     expect(model.linkActions(link("doc-d", PDF_C))).toEqual(["open", "preview"])
     expect(model.linkGroups(links).map((g) => [g.revision, g.latest, g.links.length])).toEqual([
-      ["Rev D · rev 256", true, 3],
-      ["Rev C · rev 201", false, 1],
+      ["Rev D.256", true, 3],
+      ["Rev C.201", false, 1],
     ])
   })
 

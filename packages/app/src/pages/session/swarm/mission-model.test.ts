@@ -4,6 +4,8 @@ import {
   blockingSummary,
   buildMission,
   missionOptions,
+  activityAgeMs,
+  FROM_CHAT_KEY,
   missionStatusLine,
   phaseFamily,
   pickSelected,
@@ -322,7 +324,7 @@ describe("helpers", () => {
           updatedAt: "t",
         },
       ]),
-    ).toEqual([{ id: "a", title: "A", type: "debug", status: "running", pct: 33, openDecisions: 1 }])
+    ).toEqual([{ id: "a", title: "A", type: "debug", status: "running", pct: 33, openDecisions: 1, requests: ["D-1"] }])
   })
 })
 
@@ -448,5 +450,188 @@ describe("row 197 (S194-03): self-approved (autonomous) from the host's derived.
     expect(buildMission(wire, "en").selfApproved).toBe(false)
     const draft = { ...wire, mission: { ...wire.mission, status: "draft" as const }, derived: { ...wire.derived, approval: self } }
     expect(buildMission(draft, "en").selfApproved).toBe(false)
+  })
+})
+
+// 1.3.7 row 95 (D2: SD I-03..I-05, RC-7; SD A-03, N-03): idle status line, row heartbeat, folder dedupe.
+describe("row 95 (1.3.7 D2): idle, waiting for you, and the row heartbeat", () => {
+  const idle = (waitingForPerson: boolean | undefined, open: boolean) => {
+    const wire = fixture("document")
+    return {
+      ...wire,
+      derived: { ...wire.derived, ...(waitingForPerson === undefined ? {} : { waitingForPerson }) },
+      requests: open ? wire.requests : [],
+    }
+  }
+
+  test("running + waitingForPerson + no open decision -> the waitingForYou line", () => {
+    const model = buildMission(idle(true, false), "en")
+    expect(model.waitingForPerson).toBe(true)
+    expect(missionStatusLine(model)).toBe("waitingForYou")
+    expect(missionStatusLine({ status: "running", openDecisions: 0, waitingForPerson: true })).toBe("waitingForYou")
+  })
+
+  test("open decisions keep the card the focus; not waiting, or not running, gives no idle line (RC-7 display rule)", () => {
+    expect(missionStatusLine(buildMission(idle(true, true), "en"))).toBeNull()
+    expect(missionStatusLine(buildMission(idle(false, false), "en"))).toBeNull()
+    // The store flag also covers draft/approved (RC-7); the app line keeps the existing draft/approved wording.
+    expect(missionStatusLine({ status: "draft", openDecisions: 0, waitingForPerson: true })).toBe("notStarted")
+    expect(missionStatusLine({ status: "done", openDecisions: 0, waitingForPerson: true })).toBeNull()
+  })
+
+  test("a running row shows its last activity: host rowActivity first, else the newer of updatedAt and checkpoint at", () => {
+    const wire = fixture("document")
+    wire.mission.rows = wire.mission.rows.map((r) => (r.id === "3" ? { ...r, updatedAt: "2026-11-23T10:00:00Z" } : r))
+    wire.derived.checkpoints = { "3": { n: 2, m: 5, at: "2026-11-23T10:05:00Z" } }
+    expect(buildMission(wire, "en").agents["3"].activity).toEqual({ at: "2026-11-23T10:05:00Z", stale: false })
+
+    wire.derived.checkpoints = { "3": { n: 2, m: 5, at: "2026-11-23T09:00:00Z" } }
+    expect(buildMission(wire, "en").agents["3"].activity?.at).toBe("2026-11-23T10:00:00Z")
+
+    wire.derived.rowActivity = { "3": "2026-11-23T10:30:00.000Z" }
+    expect(buildMission(wire, "en").agents["3"].activity?.at).toBe("2026-11-23T10:30:00.000Z")
+  })
+
+  test("only running rows carry an activity; the age is the time since it", () => {
+    const wire = fixture("document")
+    wire.mission.rows = wire.mission.rows.map((r) => ({ ...r, updatedAt: "2026-11-23T10:00:00Z" }))
+    const model = buildMission(wire, "en")
+    const carriers = Object.values(model.agents).filter((a) => a.activity).map((a) => a.rowId)
+    expect(carriers).toEqual(["3"])
+    const at = model.agents["3"].activity!
+    expect(activityAgeMs(at, Date.parse("2026-11-23T10:07:00Z"))).toBe(7 * 60_000)
+    expect(activityAgeMs(at, Date.parse("2026-11-23T09:59:00Z"))).toBe(0)
+  })
+
+  test("a row the host lists in flags.stuckRunning is marked stale (warning tone)", () => {
+    const wire = fixture("document")
+    wire.derived.rowActivity = { "3": "2026-11-23T08:00:00Z" }
+    wire.derived.flags = { fastClose: [], stuckRunning: ["3"], unproven: [] }
+    expect(buildMission(wire, "en").agents["3"].activity).toEqual({ at: "2026-11-23T08:00:00Z", stale: true })
+  })
+
+  test("a 1.3.6 store (no waitingForPerson, rowActivity, flags, updatedAt or checkpoint at) renders as before", () => {
+    const model = buildMission(idle(undefined, false), "en")
+    expect("waitingForPerson" in model).toBe(false)
+    expect(missionStatusLine(model)).toBeNull()
+    expect(Object.values(model.agents).some((a) => "activity" in a)).toBe(false)
+    expect(model.agents["3"].checkpoint).toEqual({ n: 2, m: 5 })
+    // An unparseable time is ignored rather than shown.
+    const wire = fixture("document")
+    wire.derived.rowActivity = { "3": "not a time" }
+    expect("activity" in buildMission(wire, "en").agents["3"]).toBe(false)
+  })
+
+  test("A-03: a recorded project copy in docs/<m>/11_deliverables/ (any revision) is not a second folder line", () => {
+    const wire = fixture("document")
+    const dir = `docs/${wire.mission.id}/11_deliverables`
+    const copy = (name: string, revisionNo: number, latest: boolean) => ({
+      path: `${dir}/${name}`,
+      format: "PDF",
+      revisionNo,
+      sha256: "0".repeat(64),
+      latest,
+      present: true,
+    })
+    wire.deliverables![0].hasProjectCopy = true
+    wire.deliverables![0].projectFiles = [copy("Nota RevA.005.pdf", 5, true), copy("Nota RevA.004.pdf", 4, false)]
+    const delivered = new Set(["Nota RevA.005.pdf", "Nota RevA.004.pdf", "notes.txt"])
+    const folderLines = buildMission(wire, "en", new Set(), delivered).deliverables.filter((d) => d.origin === "folder")
+    expect(folderLines.map((d) => d.title)).toEqual(["notes.txt"])
+  })
+
+  test("A-03: a legacy deliverables/<m>/ copy does not hide a same-named file in the new folder", () => {
+    const wire = fixture("document")
+    wire.deliverables![0].hasProjectCopy = true
+    wire.deliverables![0].projectFiles = [
+      { path: `deliverables/${wire.mission.id}/Nota.pdf`, format: "PDF", sha256: "0".repeat(64), latest: true, present: true },
+    ]
+    const lines = buildMission(wire, "en", new Set(), new Set(["Nota.pdf"])).deliverables.filter((d) => d.origin === "folder")
+    expect(lines.map((d) => d.title)).toEqual(["Nota.pdf"])
+  })
+
+  test("N-03: missionOptions carries the open request ids", () => {
+    const item = { id: "m", title: "M", type: "debug", status: "running" as const, progress: { done: 0, total: 1 }, updatedAt: "t" }
+    expect(missionOptions([{ ...item, openRequests: ["D-1", "D-2"] }])[0].requests).toEqual(["D-1", "D-2"])
+    expect(missionOptions([{ ...item, openRequests: [] }])[0].requests).toEqual([])
+  })
+})
+
+describe("row 150 (1.3.7 B8): supersededBy, chat answers and decision provenance", () => {
+  const chatQuote = 'Person in chat (message msg_9): "go narrow" -> Narrow (D-01)'
+
+  test("the wire fields are parsed when present: a chat answer is flagged and carries the decision text as the quote", () => {
+    const wire = fixture("document")
+    wire.requests = [
+      ...wire.requests!.filter((r) => r.id !== "D-01"),
+      {
+        id: "D-01",
+        question: "Scope?",
+        options: [{ id: "narrow", label: "Narrow", consequence: "faster" }],
+        status: "answered",
+        createdAt: "2026-11-07T10:00:00Z",
+        closedAt: "2026-11-07T10:20:00Z",
+        answer: { option: "narrow", by: "user", decision: "U2", via: "chat", attested: false, message: "msg_9" },
+      },
+    ]
+    wire.mission.decisions = [
+      { id: "U1", by: "user", text: "Plan approved" },
+      { id: "U2", by: "user", text: chatQuote, provenance: "chat" },
+    ]
+    const model = buildMission(wire, "en")
+    const line = model.feed.find((l) => l.key === "aD-01")!
+    expect(line.fromChat).toBe(true)
+    expect(line.quote).toBe(chatQuote)
+    expect(line.text).toBe("D-01: Narrow")
+    // The attested panel answer D-00 is not a chat line.
+    const panel = model.feed.find((l) => l.key === "aD-00")!
+    expect("fromChat" in panel).toBe(false)
+    expect("quote" in panel).toBe(false)
+    expect(FROM_CHAT_KEY).toBe("session.mission.decision.fromChat")
+  })
+
+  test("provenance chat alone marks the line; via chat without the decision sent marks it without a quote", () => {
+    const wire = fixture("document")
+    const answered = wire.requests!.find((r) => r.id === "D-00")!
+    wire.mission.decisions = [{ id: "U1", by: "user", text: chatQuote, provenance: "chat" }]
+    expect(buildMission(wire, "en").feed.find((l) => l.key === "aD-00")).toMatchObject({ fromChat: true, quote: chatQuote })
+
+    wire.mission.decisions = undefined
+    answered.answer = { ...answered.answer!, via: "chat" }
+    const line = buildMission(wire, "en").feed.find((l) => l.key === "aD-00")!
+    expect(line.fromChat).toBe(true)
+    expect("quote" in line).toBe(false)
+  })
+
+  test("a superseded request is not counted as waiting and produces no card or feed line", () => {
+    const wire = fixture("document")
+    wire.requests = wire.requests!.map((r) =>
+      r.id === "D-01" ? { ...r, status: "withdrawn" as const, closedAt: "2026-11-07T10:10:00Z", supersededBy: "D-02" } : r,
+    )
+    const model = buildMission(wire, "en")
+    expect(model.openDecisions).toBe(1)
+    expect(model.decision?.id).toBe("D-02")
+    expect(model.feed.some((l) => l.key === "aD-01")).toBe(false)
+    expect(model.agents["6"].status).toBe("waiting")
+
+    // Defensive: a request still listed open but already naming its successor is not waiting either.
+    wire.requests = wire.requests!.map((r) => (r.id === "D-01" ? { ...r, status: "open" as const } : r))
+    const caught = buildMission(wire, "en")
+    expect(caught.openDecisions).toBe(1)
+    expect(caught.decision?.id).toBe("D-02")
+  })
+
+  test("a 1.3.6 store without the fields renders as before", () => {
+    const model = buildMission(fixture("document"), "en")
+    expect(model.openDecisions).toBe(2)
+    expect(model.decision?.id).toBe("D-01")
+    expect(model.feed.some((l) => "fromChat" in l || "quote" in l)).toBe(false)
+    expect(model.feed.find((l) => l.key === "aD-00")).toEqual({
+      key: "aD-00",
+      from: "owner",
+      to: "controller",
+      text: "D-00: Approve",
+      at: "2026-11-07T09:30:00Z",
+    })
   })
 })

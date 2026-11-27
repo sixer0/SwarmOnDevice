@@ -12,6 +12,7 @@ import type { DiagramSheet, RoutedEdge, StudioDiagramV1 } from "../../../contrac
 import { DIAGRAM_LAYOUTS } from "../../../contract/dispatch";
 import { Sheet, validateSpec } from "../core";
 import { placeDiagram } from "./place";
+import { familyLaysRoutes } from "./family-decor";
 import { crossingHops, routePlaced, type HoppedEdge } from "./route";
 import { buildDiagramSvgWith, routeFor, withCaptionAbove, type DiagramBuildDeps, type DiagramBuildOptions, type DiagramSvgResult } from "./svg";
 
@@ -34,7 +35,8 @@ const DEFAULT_DEPS: DiagramBuildDeps = {
  * dijalankan dulu pada lembar selebar `sheet.widthMm` lalu dikunci kisi.
  */
 export function routeEdges(s: StudioDiagramV1, sheet: DiagramSheet): RoutedEdge[] {
-  if (sheet instanceof Sheet && sheet.nodes.size > 0 && s.family !== "sequence") return routePlaced(s, sheet);
+  // 1.3.8 row 54a (K-27): a spec whose routes come from its layout is placed again, like sequence.
+  if (sheet instanceof Sheet && sheet.nodes.size > 0 && s.family !== "sequence" && !familyLaysRoutes(s)) return routePlaced(s, sheet);
   const placement = placeDiagram(s, new Sheet(sheet.widthMm, undefined, sheet.colMm), DIAGRAM_LAYOUTS);
   return routeFor(s, placement).paths;
 }

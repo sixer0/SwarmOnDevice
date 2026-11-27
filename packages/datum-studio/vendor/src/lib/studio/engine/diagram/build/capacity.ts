@@ -19,10 +19,12 @@ import { FIGURE_BOUNDS } from "../../../contract/schema/figure-bounds";
 import type { StudioDiagramV1 } from "../../../contract";
 import { DiagramDefect, LATTICE_X, validateSpec } from "../core";
 import { STROKE_PRIMARY } from "../core/tokens";
+import { BAND_OVERFLOW_CHECK } from "../core/bands"; // Swarm 1.3.7 row 69 (U5)
 import { GRAPH_EDGE_INSET_MM, footReserveMm } from "../core/sheet";
 import { CAPACITY_SPLIT_TEXT, FIGURE_FULL_WIDTH_MM, FIGURE_TEXT_WIDTH_MM, capacityWidthChoice, flowDirectionOf, flowRankOverload, flowRanks } from "../layout-a/flow";
 import { TIERED_FAMILIES, tierLoad } from "../layout-a/layered";
 import { sldBranchCapacity, sldBranchLoad } from "../layout-c/sld";
+import { gatetreeColumnCapacity } from "../layout-c/gatetree"; // Swarm 1.3.8 row 54d (F11-A 5.2 rule 6)
 import { DiagramOverCapacity, type FigureOverCapacityDetails } from "../../figure-capacity";
 import { lintDiagramGeometry, type DiagramGeomLint } from "../fit/lint";
 import { withDiagramFit, type DiagramFitState } from "../fit/state";
@@ -126,8 +128,24 @@ export function capacityAction(s: StudioDiagramV1, checkId: string): string | nu
       ? `kurangi simpul per peringkat, ${W < FIGURE_FULL_WIDTH_MM ? `pakai width "full" (width_mm ${FIGURE_FULL_WIDTH_MM}), ` : ""}ganti direction, atau ${CAPACITY_SPLIT_TEXT} (lebar ${W} mm)`
       : 'persingkat label keputusan (maks ~40 karakter), pakai direction "TB"/"LR" (menata menurut konektor) atau per_row';
   }
+  // Swarm 1.3.8 row 54d (F11-A 5.2 rule 6, F11-B 6): hint branches of the new kinds. Ranked sld keeps the sld text above
+  // (row 61a makes `sldBranchLoad` count ranked columns); sequence with fragments keeps the existing sequence limits.
+  if (fam === "gatetree") {
+    const full = W < FIGURE_FULL_WIDTH_MM ? `pakai width "full" (maks ${gatetreeColumnCapacity(FIGURE_FULL_WIDTH_MM, LATTICE_X)} kolom), atau ` : "";
+    return `maks ${gatetreeColumnCapacity(W, LATTICE_X)} kolom pohon pada ${W} mm; ${full}pindahkan subpohon ke gambar kedua dengan konektor offpage`;
+  }
+  const f11 = F11_CAPACITY_HINT[fam];
+  if (f11 && (fam !== "rack" || s.units !== undefined)) return `${f11} (lebar ${W} mm)`;
   return `persingkat label atau pecah menjadi 2 diagram (lebar ${W} mm)`;
 }
+
+/** Swarm 1.3.8 row 54d (F11-B 6): capacity hints of the F11-B kinds (rack only in elevation mode, `units` present). */
+const F11_CAPACITY_HINT: Readonly<Record<string, string>> = {
+  rack: "kurangi perangkat 1U berlabel penunjuk, persingkat sub, atau pecah per muka rak",
+  relmatrix: "persingkat label baris/kolom atau pecah matriks per klaster",
+  timeline: "persingkat label peristiwa, sebar ke garis tema lain, atau pecah per fase",
+  scaleplan: "pakai penyebut ISO 5455 lebih besar atau pecah denah per bagian",
+};
 
 /** Row 139: the unit a tier is counted in (row 36's table: a stack tier is a layer). */
 function tierUnit(fam: string): string {
@@ -255,6 +273,10 @@ function swimlaneLoad(s: StudioDiagramV1, widthMm?: number): { lane: string; cou
  */
 export function overCapacityOf(e: unknown, s: StudioDiagramV1, note?: string): DiagramOverCapacity | null {
   if (!(e instanceof StudioEngineError)) return null;
+  // Swarm 1.3.7 row 69 (U5, spec F 2.6): a band refusal (core/bands.ts) is thrown ready-made with its RC-18 details
+  // (band, reason, escape, suggestion); they are kept as given: no message parsing, no node-count suggestion, no split
+  // skeleton (splitting the drawing does not shorten a key, a title or a note).
+  if (e instanceof DiagramOverCapacity && e.details.checkId === BAND_OVERFLOW_CHECK) return e;
   // Row 51: a refusal thrown ready-made (flow.ts `assertRankCapacity`) gains the split skeleton here.
   if (e instanceof DiagramOverCapacity) return withSplitSkeleton(e, s);
   const checkId = checkIdOf(e);

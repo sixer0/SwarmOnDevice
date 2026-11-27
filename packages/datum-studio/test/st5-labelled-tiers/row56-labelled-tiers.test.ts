@@ -14,7 +14,14 @@ import {
   TIER_LABEL_FAMILIES,
   TIER_LABEL_ROLE,
   assertTierLabels,
+  numberedTierLabel,
 } from "@/lib/studio/engine/diagram/layout-a/layered";
+
+/**
+ * 1.3.7 row 116 (row 98 F8, SF 10): the engine prints `<n> · <label>` with n = the tier's 1-based node row from the
+ * top (every fixture tier 0..k has nodes, so n = tier + 1), unless the label already starts with `<n> ·`.
+ */
+const printed = (t: { tier: number; label: string }): string => numberedTierLabel(t.label, t.tier + 1);
 
 useStudioEnv();
 
@@ -153,7 +160,7 @@ describe("row 56: labelled tiers print for layered and topology", () => {
     test(`${name}: each label printed once, letter case as written, in the left band`, () => {
       const svg = svgOf(make());
       const labels = tierLabelBoxes(svg);
-      expect(labels.map((l) => l.text).sort()).toEqual(tiers.map((t) => t.label).sort());
+      expect(labels.map((l) => l.text).sort()).toEqual(tiers.map(printed).sort()); // 1.3.7 row 116 (row 98 F8): numbered
       expect(labels.length).toBe(tiers.length);
       // no upper-casing of the author's text
       for (const t of tiers) if (t.label !== t.label.toUpperCase()) expect(svg.includes(t.label.toUpperCase())).toBe(false);
@@ -188,7 +195,7 @@ describe("row 56: labelled tiers print for layered and topology", () => {
       }
       const labels = tierLabelBoxes(svg);
       for (const t of tiers) {
-        const l = labels.find((x) => x.text === t.label)!;
+        const l = labels.find((x) => x.text === printed(t))!; // 1.3.7 row 116 (row 98 F8): numbered text
         const r = rowOf.get(t.tier)!;
         expect(l.y0).toBeGreaterThanOrEqual(r.y0 - 1e-6);
         expect(l.y1).toBeLessThanOrEqual(r.y1 + 1e-6);
@@ -206,7 +213,7 @@ describe("row 56: labelled tiers print for layered and topology", () => {
 
   test("a tier without a label gets none; only the labelled tiers print", () => {
     const svg = svgOf(layered([{ tier: 1, label: "Tier 2 · Polda" }]));
-    expect(tierLabelBoxes(svg).map((l) => l.text)).toEqual(["Tier 2 · Polda"]);
+    expect(tierLabelBoxes(svg).map((l) => l.text)).toEqual(["2 · Tier 2 · Polda"]); // 1.3.7 row 116 (row 98 F8): tier 1 is node row 2
   });
 
   test("a long label wraps inside the band (at most 3 lines) and still clears the nodes", () => {
@@ -214,7 +221,7 @@ describe("row 56: labelled tiers print for layered and topology", () => {
     const [l] = tierLabelBoxes(svg);
     expect(l.lines.length).toBeGreaterThan(1);
     expect(l.lines.length).toBeLessThanOrEqual(3);
-    expect(l.text).toBe("Kepolisian Resor wilayah hukum");
+    expect(l.text).toBe("3 · Kepolisian Resor wilayah hukum"); // 1.3.7 row 116 (row 98 F8): tier 2 is node row 3
     const minNodeX = Math.min(...otherBoxes(svg).filter((o) => o.what.startsWith("node")).map((o) => o.x0));
     expect(l.x1).toBeLessThan(minNodeX);
   });
@@ -280,14 +287,16 @@ describe("row 56: the band counts toward the figure width (capacity)", () => {
   };
   for (const family of ["layered", "topology"]) {
     test(`${family}: nodes per tier with a band of 2 or 3 columns: 128 mm 3 -> 2, 166 mm 4 -> 3; a 1-column band keeps 3 at 128 mm`, () => {
-      expect(passes(row(family, 128, 3))).toBe(true);
-      expect(passes(row(family, 128, 3, "A"))).toBe(true); // 1-column band (label <= ~5 mm)
-      expect(passes(row(family, 128, 3, "Tier 2"))).toBe(false);
-      expect(passes(row(family, 128, 2, "Tier 2 · Polda"))).toBe(true);
-      expect(passes(row(family, 166, 4))).toBe(true);
-      expect(passes(row(family, 166, 4, "A"))).toBe(false);
-      expect(passes(row(family, 166, 3, "Tier 2 · Polda"))).toBe(true);
-      const e = refusal(row(family, 128, 3, "Tier 2 · Polda"));
+      // Swarm 1.3.7 row 42b (C39, pins moved by delta +1 node): a tier above the 3-column capacity compacts to 2-column
+      // nodes, so every limit is one node higher (128 mm 4, band 3; 166 mm 5, band 4). The band still takes one node.
+      expect(passes(row(family, 128, 4))).toBe(true);
+      expect(passes(row(family, 128, 4, "A"))).toBe(true); // 1-column band (label <= ~5 mm)
+      expect(passes(row(family, 128, 4, "Tier 2"))).toBe(false);
+      expect(passes(row(family, 128, 3, "Tier 2 · Polda"))).toBe(true);
+      expect(passes(row(family, 166, 5))).toBe(true);
+      expect(passes(row(family, 166, 6, "A"))).toBe(false);
+      expect(passes(row(family, 166, 4, "Tier 2 · Polda"))).toBe(true);
+      const e = refusal(row(family, 128, 4, "Tier 2 · Polda"));
       expect(e.checkId ?? e.details?.checkId).toBe("DATUM-37-sheet");
     });
   }

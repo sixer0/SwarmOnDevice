@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Swarm probe S5</title>
+    <!-- RC-1 / C8 Office.js host only. Classic script: it runs before probe.js (a deferred module).
+         When it cannot load (dry run, offline), probe.js records every probe as "unavailable". -->
+    <script src="https://officeapis.public.onecdn.static.microsoft/1/office.js"></script>
+    <script type="module" src="./probe.js"></script>
+    <style>
+      body { font: 12px -apple-system, system-ui, sans-serif; margin: 8px; color: #1b1b1b; background: #fff; }
+      h1 { font-size: 14px; margin: 0 0 4px; }
+      h2 { font-size: 12px; margin: 10px 0 4px; }
+      fieldset { border: 1px solid #ccc; padding: 6px; margin: 0 0 8px; }
+      button { font: inherit; margin: 2px 2px 2px 0; padding: 3px 6px; }
+      .step { background: #fff6dd; border: 1px solid #e0c060; padding: 6px; margin: 6px 0; }
+      textarea { width: 100%; box-sizing: border-box; font: 11px ui-monospace, Menlo, monospace; min-height: 220px; }
+      table { border-collapse: collapse; width: 100%; font-size: 11px; }
+      td { border-top: 1px solid #ddd; padding: 2px 4px; vertical-align: top; word-break: break-word; }
+      #status { font-weight: 600; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <h1>Swarm probe S5 <span id="status">loading...</span></h1>
+    <p id="host-line">host: -</p>
+
+    <fieldset id="word" hidden>
+      <h2>Word (open s5-word-probe.docx first)</h2>
+      <button id="word-run">1. Run Word probes</button>
+      <div class="step" id="word-author-step" hidden>
+        2. Hover the new text "S5-TRACKED-INSERT" at the end of paragraph 1 (or open Review &gt; Reviewing Pane).
+        Whose name does Word show on it?
+        <button id="author-me">My name</button>
+        <button id="author-other">Another name / generic</button>
+        <button id="author-none">No name shown</button>
+      </div>
+      <div class="step" id="word-undo-step" hidden>
+        3. Click once inside the document text, press <b>Cmd+Z once</b>, then press:
+        <button id="word-undo-check">4. Check after Cmd+Z</button>
+      </div>
+    </fieldset>
+
+    <fieldset id="excel" hidden>
+      <h2>Excel (open s5-excel-probe.xlsx first)</h2>
+      <button id="excel-run">1. Run Excel probes</button>
+      <div class="step" id="excel-undo-step" hidden>
+        2. Click once on cell <b>A10</b> in the sheet, press <b>Cmd+Z once</b>, then press:
+        <button id="excel-undo-check">3. Check after Cmd+Z</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <h2>Results</h2>
+      <button id="copy">Copy JSON</button>
+      <button id="select">Select JSON</button>
+      <span id="copy-state"></span>
+      <table id="summary"></table>
+      <textarea id="json" readonly spellcheck="false"></textarea>
+    </fieldset>
+  </body>
+</html>

@@ -170,7 +170,7 @@ export const CHART_DATA_SHAPES = [
 export type ChartPanelSpec = Omit<StudioChartV1, "$schema" | "composite" | "widthMm" | "source" | "title" | "intent"> & { kind: ChartCode };
 
 /** Komposit galeri: panel bernama berisi kode chart (permintaan S02). */
-export interface ChartComposite {
+interface ChartComposite {
   columns: 1 | 2 | 3;
   gapMm?: number;
   panels: Array<{

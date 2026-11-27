@@ -88,3 +88,39 @@ describe("AC-P5a diagram-flow skill: Studio engine, 1.2.8-1.2.9 changes, legacy 
     expect(SKILL).not.toMatch(/\bstudio_(?:asset_put|slot_fill|mission_)/)
   })
 })
+
+// Swarm 1.3.5 row CS-6b (spec 03_comm_spec.md §2, AC-DGM-1/2/4/5; C35, C38). Red at BASE 85648d380c: the four examples
+// carry "labels_verified":true (refused LABELS_VERIFIED_PERSON_ONLY), there is no pointer, no section 9 or 10.
+describe("AC-DGM CS-6b diagram-flow enrichment", () => {
+  test("AC-DGM-1: the file stays at or under 20 000 B", () => {
+    expect(Buffer.byteLength(SKILL)).toBeLessThanOrEqual(20_000)
+  })
+  test("AC-DGM-2: no labels_verified in any example, never true anywhere; section 6 says never send it", () => {
+    for (const f of fences.filter((x) => x.startsWith("```json"))) expect(f).not.toContain("labels_verified")
+    expect(SKILL).not.toMatch(/"?labels_verified"?\s*:\s*true/)
+    has("Never send labels_verified true: Studio refuses it from an agent (LABELS_VERIFIED_PERSON_ONLY).")
+    has("Leave the field out or send false.")
+    has("ask for it through Mission Control, where the person raises the flag.")
+  })
+  test("C8: examples carry no SUMBER prefix in source (the engine prints the label)", () => {
+    for (const f of fences.filter((x) => x.startsWith("```json"))) expect(f).not.toContain('"text":"SUMBER')
+  })
+  test("AC-DGM-4: the pointer names gsp-diagram-standard once, before section 1", () => {
+    expect(SKILL.split("gsp-diagram-standard").length - 1).toBe(1)
+    expect(flat(SKILL).indexOf("gsp-diagram-standard")).toBeLessThan(flat(SKILL).indexOf("## 1. "))
+  })
+  test("AC-DGM-5: sections 9 and 10 follow section 8 and carry U6-U12 and U17-U19, one bullet each", () => {
+    const lines = SKILL.split("\n")
+    const s8 = lines.indexOf("## 8. What 1.2.8 and 1.2.9 changed, and the legacy flow")
+    const s9 = lines.indexOf("## 9. Process rules the preview does not check")
+    const s10 = lines.indexOf("## 10. When the process is too big for one figure")
+    expect(s9).toBeGreaterThan(s8)
+    expect(s10).toBeGreaterThan(s9)
+    const bullets = (from: number, to: number) => flat(lines.slice(from, to).join("\n")).split(" - ")
+    const sec9 = bullets(s9, s10)
+    const sec10 = bullets(s10, lines.length)
+    const one = (sec: string[], marker: string) => expect(sec.filter((b) => b.includes(marker)).length, marker).toBe(1)
+    for (const m of ["aim for at most 18 nodes at 128 mm", "one start per pool", "the condition words of the source", "nested blocks", "step number", "one lane per role", "happy path", "every flow edge has an arrowhead"]) one(sec9, m)
+    for (const m of ["Measure before choosing a form", "the same node positions", "× N"]) one(sec10, m)
+  })
+})

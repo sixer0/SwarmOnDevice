@@ -167,7 +167,7 @@ describe('C20 GF-24: render.rail.reserveColumn (badan 128 mm pada perender frame
       const cx = /<wp:extent cx="(\d+)"/.exec(p)?.[1];
       if (!cx || !/^(Gambar|Figure) \d/.test(textOf(paras[i - 1] ?? ''))) return;
       const apparatus = [paras[i - 1]];
-      for (let j = i + 1; j < paras.length && /^(KUNCI|KEY|SUMBER|SOURCE)/.test(textOf(paras[j])); j++) apparatus.push(paras[j]);
+      for (let j = i + 1; j < paras.length && /^(KETERANGAN|KEY|SUMBER|SOURCE)/.test(textOf(paras[j])); j++) apparatus.push(paras[j]);
       expect(apparatus.length).toBeGreaterThanOrEqual(2);
       const fits = Number(cx) <= 128 * 36000;
       if (fits) narrow += 1;
@@ -322,7 +322,7 @@ describe('C19 GF-21: render.rhythm.snapToBaseline (judul, baris tabel, blok gamb
       expect(apparatusOnGrid(cap), `${textOf(paras[i - 1])} ${JSON.stringify(cap)}`).toBe(true);
       expect(cap.line).toBe(lineOff(paras[i - 1]));
       expect(gridOff(drawingTw(p) + (spacingOf(p).after ?? 0) + (spacingOf(p).before ?? 0)) <= 1, textOf(paras[i - 1])).toBe(true);
-      for (let j = i + 1; j < paras.length && /^(KUNCI|KEY|SUMBER|SOURCE)/.test(textOf(paras[j])); j++) {
+      for (let j = i + 1; j < paras.length && /^(KETERANGAN|KEY|SUMBER|SOURCE)/.test(textOf(paras[j])); j++) {
         const s = spacingOf(paras[j]);
         expect(apparatusOnGrid(s), textOf(paras[j])).toBe(true);
         expect(s.line, textOf(paras[j])).toBe(lineOff(paras[j]));

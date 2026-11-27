@@ -801,9 +801,9 @@ it.instance(
 )
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Row 164 (1.2.2, spec 161 SA-01 to SA-07): the five specialist subagents.
+// Row 164 (1.2.2, spec 161 SA-01 to SA-07): the specialist subagents (1.3.6 row 11: 5 -> 7, + analyst, architect).
 
-const SPECIALISTS = ["coder", "planner", "verifier", "data-collector", "document-writer"] as const
+const SPECIALISTS = ["coder", "planner", "analyst", "architect", "verifier", "data-collector", "document-writer"] as const
 const PROMPT_DIR = path.join(import.meta.dir, "../../src/agent/prompt")
 const LANGUAGE_PREFIX = "Language: reply in the language the person writes in."
 const at = (agent: Agent.Info | undefined, permission: string, pattern: string) =>
@@ -826,7 +826,10 @@ it.instance("specialist descriptions", () =>
   Effect.gen(function* () {
     const expected: Record<string, string> = {
       coder: `Implements code and config changes: a specified build row, a bug fix, a refactor, or tests to write and make pass. Edits files, runs the project's checks, and reports the files changed and the check results. No web tools. Use when the work changes code. Also the role called coder-execution, database-specialist, git-specialist or docker-specialist in workflow texts.`,
-      planner: `Plans and analyses without changing code: states the intent, writes a blueprint or spec, or analyses collected findings and recommends. Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for intent, blueprint, analysis and spec steps. Also the role called request-translator, task-architect, data-analyst, pm-analyst or pm-planner in workflow texts.`,
+      planner: `Plans without changing code: restates a request as intent with a proposed grade and workflow type, or turns the approved analysis into a tracked plan. Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for intent and plan steps. Also the role called request-translator, project-planner or pm-planner in workflow texts.`,
+      // 1.3.6 row 11 (spec B section 5, register 9.1).
+      analyst: `Analyses without changing code: turns collected findings into requirements, findings, options and a recommendation, in the role asked for (data, product, business, system, market, document or PM analysis). Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for analysis steps after collection. Also the role called data-analyst, product-analyst, business-analyst, system-analyst, market-analyst, document-analyst or pm-analyst in workflow texts.`,
+      architect: `Designs without changing code: breaks a request into blueprint rows, chooses a solution and writes the HLD, or writes the LLD, blueprint diagrams and workflow specs. Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for breakdown and design steps. Also the role called task-architect, solution-architect or system-designer in workflow texts.`,
       verifier: `Checks finished work against its criteria and reports pass or fail with evidence: runs tests and checks, reviews a diff, a test report or the security of a change. Never edits code; it may write Markdown files (its report) after asking, and its shell commands still ask. No web tools. Use after implementation and before a gate or a report. Reads images (vision): it can check a rendered page, a figure or a screenshot by eye. Can act as a blind judge: it compares two sides given without project context and without knowing which side is the candidate. Also the role called verifier, senior-code-reviewer, security-review or pm-verifier, and test-expert when tests are run rather than written.`,
       "data-collector": `Reads and digests material the person already has: project files, notes, PDF, DOCX and XLSX documents, earlier reports. Returns facts with their source paths and may write a Markdown collection file. Shell for inspection commands only (read-only shell: ls, head, pdftotext file -, git log ...); no web tools. Use for read-and-summarise jobs, inventories and extractions. Also the role called data-collector or document-reader. For code search use explore; for the public web use researcher.`,
       "document-writer": `Produces finished documents for a reader in the GSP house style: DOCX, PDF, HTML, XLSX and PPTX, through the datum-house-style skill and the datum-studio tools, and runs the house-style checks before it reports. No web tools. Use when the deliverable is a document rather than code. Also the role called document-writer, pm-writer, document-converter or document-translator.`,
@@ -860,10 +863,13 @@ it.instance("verifier description states image input and blind-judge use (S-01)"
 it.instance("specialist prompts", () =>
   Effect.gen(function* () {
     expect((yield* load((svc) => svc.get("coder")))?.prompt).toBeUndefined()
-    for (const name of ["planner", "verifier", "data-collector", "document-writer"]) {
+    for (const name of ["planner", "analyst", "architect", "verifier", "data-collector", "document-writer"]) {
       const file = yield* Effect.promise(() => Bun.file(path.join(PROMPT_DIR, `${name}.txt`)).text())
       expect((yield* load((svc) => svc.get(name)))?.prompt).toBe(file)
-      expect(Buffer.byteLength(file)).toBeLessThanOrEqual(1600)
+      // 1.3.7 row G-14a (U16): data-collector 1600 -> 1700 B for the project-database collection line; others stay 1600.
+      // 1.3.7 row G-14e (U17): analyst 1600 -> 1700 B for the project-database analysis (query-only) line.
+      const cap: Record<string, number> = { "data-collector": 1700, analyst: 1700 }
+      expect(Buffer.byteLength(file)).toBeLessThanOrEqual(cap[name] ?? 1600)
       // Row 182 (L36): at most 2 mission lines; each reports against its row and never marks unverified work done.
       const mission = file.split("\n").filter((line) => line.includes("mission"))
       expect(mission.length).toBeGreaterThanOrEqual(1)
@@ -885,9 +891,41 @@ it.instance("specialist prompts", () =>
       Bun.file(path.join(import.meta.dir, "../../src/session/prompt/gsp-workflow.txt")).text(),
     )
     const paragraph = workflow.split("\n").find((line) => line.startsWith(LANGUAGE_PREFIX))!
-    for (const name of ["planner", "verifier", "data-collector", "document-writer"]) {
+    for (const name of ["planner", "analyst", "architect", "verifier", "data-collector", "document-writer"]) {
       const file = yield* Effect.promise(() => Bun.file(path.join(PROMPT_DIR, `${name}.txt`)).text())
       expect(file.trimEnd().endsWith(paragraph)).toBe(true)
+    }
+  }),
+)
+
+// 1.3.6 row 11 (register 9.1 / 9.8, U4): the new prompts stay within 1500 B and the new agents are never wider than planner.
+// 1.3.7 row G-14e (U17): analyst 1500 -> 1650 B for the project-database analysis (query-only) line; architect stays 1500.
+it.instance("analyst and architect: prompt cap and planner's permissions", () =>
+  Effect.gen(function* () {
+    for (const name of ["analyst", "architect"]) {
+      const file = yield* Effect.promise(() => Bun.file(path.join(PROMPT_DIR, `${name}.txt`)).text())
+      expect(Buffer.byteLength(file)).toBeLessThanOrEqual(name === "analyst" ? 1650 : 1500)
+    }
+    const planner = yield* load((svc) => svc.get("planner"))
+    const probes: [string, string][] = [
+      ["edit", "src/a.ts"],
+      ["edit", "docs/x.md"],
+      ["write", "src/a.ts"],
+      ["bash", "ls"],
+      ["bash", "sudo ls"],
+      ["task", "general"],
+      ["todowrite", "*"],
+      ["webfetch", "*"],
+      ["websearch", "*"],
+      ["swarm-web_fetch", "*"],
+      ["skill", "master-controller"],
+      ["skill", "swarm-workflow"],
+      ["skill", "mission-control"],
+      [Agent.ANSWER_DECISION_TOOL, "*"],
+    ]
+    for (const name of ["analyst", "architect"]) {
+      const agent = yield* load((svc) => svc.get(name))
+      for (const [permission, pattern] of probes) expect(at(agent, permission, pattern)).toBe(at(planner, permission, pattern))
     }
   }),
 )
@@ -901,7 +939,7 @@ it.instance("specialist permissions bind over the baseline", () =>
     expect(at(verifier, "edit", "docs/x.md")).toBe("ask")
     const hidden = Permission.disabled(["edit", "write", "apply_patch", "bash", "read"], verifier!.permission)
     expect([...hidden].sort()).toEqual([])
-    for (const name of ["planner", "data-collector"]) {
+    for (const name of ["planner", "analyst", "architect", "data-collector"]) {
       const agent = yield* get(name)
       expect(at(agent, "edit", "src/a.ts")).toBe("deny")
       expect(at(agent, "edit", "docs/x.md")).toBe("ask")

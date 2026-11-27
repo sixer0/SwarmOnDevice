@@ -5,10 +5,11 @@
  * (`Sheet.snapToLattice`, `HS/datum_diagram.py` build_svg :1124-1136).
  */
 import type { DiagramFamily, DiagramNode, LayoutFn, LayoutResult, StudioDiagramV1 } from "../../../contract";
-import { DiagramDefect, Sheet } from "../core";
+import { DiagramDefect, pyFixed, Sheet } from "../core";
 import { STROKE_PRIMARY } from "../core/tokens";
 import { setRouteRules } from "./lanesroute";
 import { assertTierLabels } from "../layout-a/layered";
+import type { RackElevationGeom } from "../layout-c/rack";
 
 /** Medan lembar tambahan yang dikembalikan layout-b (swimlane/sequence) di atas `LayoutResult`. */
 interface LayoutExtras {
@@ -18,6 +19,12 @@ interface LayoutExtras {
   lifelines?: Array<{ x: number; top: number }>;
   msgY?: number;
   msgStep?: number;
+  /** Swarm 1.3.8 row 67: rack elevation geometry (layout-c/rack.ts), read by build/decor/rack.ts. */
+  rack?: RackElevationGeom;
+  /** Swarm 1.3.8 rows 67, 71: boxes are drawn to scale (rack U, scaleplan metres) and never lattice-snapped. */
+  trueScale?: boolean;
+  /** Lowest drawn element of a true-scale layout (below its boxes: totals line, scale bar), mm. */
+  contentBottomMm?: number;
 }
 
 export interface Placement {
@@ -80,6 +87,14 @@ function pythonInsertionOrder(s: StudioDiagramV1, layout: LayoutResult & LayoutE
       return [...buses, ...nodes.filter((n) => n.shape !== "bus")].map((n) => n.id);
     }
     case "rack": {
+      // Swarm 1.3.8 row 67 (F11-B 3.1.3 rule 8): an elevation (`units`) is ordered by `u` descending, top of rack first.
+      if (layout.rack) {
+        const uOf = (n: DiagramNode) => Number((n as { u?: unknown }).u ?? 0);
+        return nodes
+          .map((n, i) => ({ n, i }))
+          .sort((a, b) => uOf(b.n) - uOf(a.n) || a.i - b.i)
+          .map((x) => x.n.id);
+      }
       const rowOf = (n: DiagramNode) => Math.trunc(Number(classOf(n).row ?? 0));
       return nodes
         .map((n, i) => ({ n, i }))
@@ -140,8 +155,29 @@ export function placeDiagram(s: StudioDiagramV1, sheet: Sheet, layouts: Readonly
   if (sheet.msgY === undefined && typeof layout.msgY === "number") sheet.msgY = layout.msgY;
   if (sheet.msgStep === undefined && typeof layout.msgStep === "number") sheet.msgStep = layout.msgStep;
 
-  sheet.snapToLattice();
+  // Swarm 1.3.8 rows 67 and 71: a true-scale layout (rack elevation, scaleplan) keeps its boxes off the lattice.
+  if (layout.trueScale === true) placeTrueScale(sheet, layout);
+  else sheet.snapToLattice();
   // Swarm 1.2.8 row 56d (C134 G3-07): the router keeps connector runs off the swimlane frame's rules.
   setRouteRules(sheet, (layout as { frame?: Parameters<typeof setRouteRules>[1] }).frame, sheet.lanes, sheet.widthMm, STROKE_PRIMARY / 2);
   return { sheet, layout };
+}
+
+/**
+ * Swarm 1.3.8 rows 67 and 71 (F11-B 3.1.3 rule 1, 3.4): a true-scale layout (rack elevation at 2.85 mm per U, scaleplan
+ * in metres) is not lattice-locked; the layout's boxes stay as placed. The width refusal of `Sheet.snapToLattice` is
+ * kept (same check id and text), and the lowest drawn element (`contentBottomMm`: rack totals line, scale bar) goes into
+ * `msgEnd`, so `Sheet.height()` holds what lies below the boxes. Legacy layouts never set `trueScale`.
+ */
+function placeTrueScale(sheet: Sheet, layout: LayoutResult & LayoutExtras): void {
+  for (const nd of sheet.nodes.values()) {
+    if (nd.x < -1e-6 || nd.x >= sheet.widthMm || nd.w <= 0 || nd.x + nd.w > sheet.widthMm + 1e-6) {
+      throw new DiagramDefect(
+        `DATUM-37-sheet: simpul ${nd.id} keluar lebar lembar (${pyFixed(nd.x, 3)}..${pyFixed(nd.x + nd.w, 3)} dari ${pyFixed(sheet.widthMm, 1)} mm) (P8)`,
+        { checkId: "DATUM-37-sheet" },
+      );
+    }
+  }
+  if (typeof layout.contentBottomMm === "number") sheet.msgEnd = Math.max(sheet.msgEnd ?? 0, layout.contentBottomMm);
+  if (layout.rack) sheet.rackX = layout.rack.rackX;
 }

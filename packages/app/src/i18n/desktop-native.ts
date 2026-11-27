@@ -343,6 +343,7 @@ export const DESKTOP_NATIVE_ENGLISH = {
   "desktop.patch.picker.title": "Choose a Swarm update file",
   "desktop.patch.picker.filter": "Swarm update",
   "desktop.patch.cancel": "Cancel",
+  "desktop.patch.ok": "OK",
   "desktop.patch.invalid.message": "This update file cannot be used",
   "desktop.patch.invalid.detail": "{{error}}\n\nNothing was changed.",
   "desktop.patch.newKey.message": "This update is signed with a different key",

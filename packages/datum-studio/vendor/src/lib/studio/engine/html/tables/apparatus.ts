@@ -5,10 +5,15 @@
  * (`render.caption.separator`) + teks; SUMBER = label kapital (`labelRun`
  * peran `table.source`/`figure.source`) + isi + `PROVENANS` glif bertanda.
  */
-import type { Caption, Inline, NormBlock, ProvenanceMark, RenderContext, RoleKey, RunProps, SourceLine } from "../../../contract";
+import { isPrintedMark, type Caption, type Inline, type NormBlock, type ProvenanceMark, type RenderContext, type RoleKey, type RunProps, type SourceLine } from "../../../contract";
 import { snapApparatusPara } from "../../docx/blocks/rhythm";
 import { apparatusLabelRunText, artifactLabelText, keyLineText, provenanceMarkLabelText, wrapperLangOf } from "../../front/texts";
 import { mapKeyRowText } from "../../diagram/core/sheet";
+import { KEY_ENTRY_GAP_MM, KEY_SAMPLE_GAP_MM, KEY_SAMPLE_MM } from "../../diagram/core/bands";
+import type { KeyEntry, KeySample } from "../../diagram/core/key";
+import { FACES, colourOf } from "../../diagram/core/tokens";
+import { hatchLinesSvg } from "../../diagram/core/svg";
+import { KEY_SAMPLE_H_MM, KEY_SAMPLE_LINE_RISE_MM, keySamplePaint } from "../../diagram/core/key-sample"; // row 123-C (SR-4)
 import { escText } from "./escape";
 import { inlineHtml, inlinePlain, paraHtml } from "./inline";
 import { color, css, fontFamily, hexCss, labels, markColor, markGlyph, pBool, pNum, pStr, role, ruleCss, runCss } from "./style";
@@ -73,14 +78,19 @@ export function sourceParagraphCss(ctx: RenderContext, roleKey: RoleKey): string
   return css(SOURCE_SPAN_CSS, typeof sz === "number" && sz > 0 ? `font-size:${sz / 2}pt` : undefined);
 }
 
-const LABEL_LEAD_RE = /^\s*(sumber|source|kunci|key)\b/i;
+// Swarm 1.3.7 row 31b (for row 142): the ID key label is now KETERANGAN; KUNCI stays for legacy content.
+const LABEL_LEAD_RE = /^\s*(sumber|source|keterangan|kunci|key)\b/i;
 
-/** Daftar tanda provenans ber-glif: `■ TERUKUR · ◈ DITURUNKAN`. */
+/**
+ * Daftar tanda provenans ber-glif: `◇ PEMASOK · ◫ PUSTAKA`. Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3): only the
+ * printed marks (`isPrintedMark`); TERUKUR, DITURUNKAN and ASUMSI are data and print nothing (DOCX twins
+ * tables/render.ts `sourceRuns`, figures/figure.ts `provenanceMarksXml`, figures/derivation.ts `glyphXml`).
+ */
 export function provenanceHtml(marks: readonly ProvenanceMark[], ctx: RenderContext, textRun: RunProps): string {
   const p = ctx.tpl.params;
   const rail = role(ctx, "rail.mark");
   const parts: string[] = [];
-  for (const m of marks) {
+  for (const m of marks.filter(isPrintedMark)) {
     const glyphRun: RunProps = { faceRole: "symbolGlyph", ...(rail.glyphRun?.[m] ?? {}) };
     const glyphStyle = css(
       `font-family:${fontFamily(glyphRun, p) ?? "sans-serif"}`,
@@ -114,7 +124,8 @@ export function sourceInner(source: SourceLine, ctx: RenderContext, roleKey: Rol
     inner += `<span class="st-source-label" style="${escText(runCss(labelRun, p))}">${escText(L.source)}</span>&#160;&#160;`;
   }
   inner += inlineHtml(src.inline, textRun, p, roleKey);
-  const marks = src.provenance ?? [];
+  // PU-2: when no printed mark remains, the PROVENANS key and its spacer are omitted.
+  const marks = (src.provenance ?? []).filter(isPrintedMark);
   if (marks.length > 0 && pBool(p, "source.glyphKey.include", true)) {
     inner +=
       `<span style="display:inline-block;min-width:4mm"></span>` +
@@ -147,8 +158,114 @@ function idKeyLine<T extends Inline | undefined>(x: T, ctx: RenderContext): T {
   return { ...x, runs: x.runs.map((r) => ("t" in r ? { ...r, t: word(r.t) } : r)) } as T;
 }
 
-/** Baris KUNCI figur (peran `figure.keyRow`). */
-export function keyRowHtml(keyRowIn: Parameters<typeof inlineHtml>[0], ctx: RenderContext, base?: number): string {
+// ------------------------------------------------------------------ Swarm 1.3.7 row 84 (spec F 5, F3)
+/** Height (mm) of one key sample box; the width is `KEY_SAMPLE_MM` (spec F 5: 6.0 x 3.0 mm). Row 123-C: core value. */
+export { KEY_SAMPLE_H_MM };
+/** Corpus 12.3: the sample line lies 0.70 mm above the label baseline (row 123-C: core/key-sample.ts value). */
+const KEY_SAMPLE_RISE_MM = KEY_SAMPLE_LINE_RISE_MM;
+/** Corpus 12.3 (row 32 note): gap from the KETERANGAN label to the first entry, about 1.75 mm. */
+const KEY_LABEL_GAP_MM = 1.75;
+/** Distance from the sample's bottom edge down to the baseline, so the line midline sits `KEY_SAMPLE_RISE_MM` above it. */
+const KEY_SAMPLE_DROP_MM = KEY_SAMPLE_H_MM / 2 - KEY_SAMPLE_RISE_MM;
+
+/** One page key entry as compose carries it (`keyEntries`, spec F 5.1, internal block field). */
+/** @internal test seam */
+export type KeyEntryHtml = Pick<KeyEntry, "symbol" | "sample" | "label">;
+
+const f2 = (v: number): string => String(Math.round(v * 100) / 100);
+
+/**
+ * Inner markup (user units = mm, box 0..KEY_SAMPLE_MM x 0..KEY_SAMPLE_H_MM) of one key sample, drawn with the values the
+ * drawing prints (spec F 5: same dash pattern, colour token and weight as the connector; node stroke token and hatch
+ * for a box; the symbol or mark glyph), so DATUM-25 counts no new colour. "" = no sample (`none`, unknown symbol).
+ * Every element lies inside the sample box. Row 123-C (SR-4): the paint (numbers, tokens, the C29 centred dash phase,
+ * hatch, glyph size) is core/key-sample.ts `keySamplePaint`, which the SVG key (build/svg.ts `keySampleSvg`, row 96) and
+ * the DOCX key picture (docx/figures/figure.ts `keySamplePng`, row 85) read too; this function only writes the HTML form.
+ */
+/** @internal test seam */
+export function keySampleMarkup(sample: KeySample): string {
+  try {
+    const p = keySamplePaint(sample);
+    if (!p) return "";
+    const W = p.widthMm;
+    const H = p.heightMm;
+    if (p.kind === "line") {
+      const y = f2(H / 2);
+      const dashAttr = p.dash ? ` stroke-dasharray="${escText(p.dash)}" stroke-dashoffset="${f2(p.dashOffsetMm)}"` : "";
+      return `<line x1="0" y1="${y}" x2="${f2(W)}" y2="${y}" stroke="${colourOf(p.colourToken)}" stroke-width="${f2(p.strokeWidthMm)}"${dashAttr}/>`;
+    }
+    if (p.kind === "box") {
+      const sw = p.strokeWidthMm;
+      const hatch = p.hatchAngle === null ? "" : hatchLinesSvg(sw, sw, W - 2 * sw, H - 2 * sw, p.hatchAngle as 45 | 135);
+      return `${hatch}<rect x="${f2(sw / 2)}" y="${f2(sw / 2)}" width="${f2(W - sw)}" height="${f2(H - sw)}" fill="none" stroke="${colourOf(p.strokeToken as string)}" stroke-width="${f2(sw)}"/>`;
+    }
+    if (p.kind === "mark") {
+      return `<text x="${f2(W / 2)}" y="${f2(H / 2 + p.sizeMm * 0.35)}" font-family="${escText(String(FACES.mono))}" font-size="${f2(p.sizeMm)}" fill="${colourOf(p.fillToken)}" text-anchor="middle">${escText(p.glyph)}</text>`;
+    }
+    const markup = p.markup.replace(/stroke-width="([\d.]+)"/g, (_m, w: string) => `stroke-width="${f2(Number(w) / p.scale)}"`);
+    return `<g transform="translate(${f2((W - H) / 2)} 0) scale(${Math.round(p.scale * 10000) / 10000})">${markup}</g>`;
+  } catch {
+    return ""; // unknown symbol or token: the entry prints text-only, as a `none` sample
+  }
+}
+
+/** Inline `<svg class="st-key-sample">` of one entry (6 x 3 mm), "" when the entry has no sample. */
+/** @internal test seam */
+export function keySampleHtml(entry: KeyEntryHtml): string {
+  const inner = keySampleMarkup(entry.sample);
+  if (!inner) return "";
+  const style = css(`vertical-align:-${f2(KEY_SAMPLE_DROP_MM)}mm`, `margin-right:${f2(KEY_SAMPLE_GAP_MM)}mm`, "overflow:hidden", "flex:none");
+  return (
+    `<svg class="st-key-sample" data-key-sample="${escText(entry.symbol)}" width="${f2(KEY_SAMPLE_MM)}mm" height="${f2(KEY_SAMPLE_H_MM)}mm" ` +
+    `viewBox="0 0 ${f2(KEY_SAMPLE_MM)} ${f2(KEY_SAMPLE_H_MM)}" aria-hidden="true" focusable="false" style="${escText(style)}">${inner}</svg>`
+  );
+}
+
+/** Entries a block carries in `keyEntries` (internal), validated; [] when absent or malformed. */
+export function keyEntriesOf(content: unknown): KeyEntryHtml[] {
+  const raw = content && typeof content === "object" ? (content as { keyEntries?: unknown }).keyEntries : undefined;
+  if (!Array.isArray(raw)) return [];
+  const out: KeyEntryHtml[] = [];
+  for (const e of raw) {
+    if (!e || typeof e !== "object") continue;
+    const { symbol, sample, label } = e as Partial<KeyEntryHtml>;
+    if (typeof label !== "string" || label.trim() === "") continue;
+    const ok = sample && typeof sample === "object" && typeof (sample as { kind?: unknown }).kind === "string";
+    out.push({ symbol: typeof symbol === "string" ? symbol : "", sample: ok ? (sample as KeySample) : { kind: "none" }, label });
+  }
+  return out;
+}
+
+/**
+ * Row 84 (spec F 5, F3): the key row with samples. Label KETERANGAN/KEY, then per entry the sample and its label,
+ * in a flex row that wraps (an entry never breaks inside). Every sample sits inside this paragraph (the key band).
+ * Indonesian documents word each label as the text row does (`keyLineText`).
+ */
+function keyEntriesHtml(entries: readonly KeyEntryHtml[], ctx: RenderContext, base?: number): string {
+  const p = ctx.tpl.params;
+  const rf = role(ctx, "figure.keyRow");
+  const textRun = rf.run ?? {};
+  const labelRun: RunProps = { ...(rf.labelRun ?? textRun), caps: true, b: rf.labelRun?.b ?? true };
+  const lang = wrapperLangOf(ctx.snapshot?.doc?.meta);
+  const word = (t: string): string => (lang === "ID" ? mapKeyRowText(t, (row) => keyLineText(row, lang)) : t);
+  let inner = `<span class="st-key-label" style="${escText(css(runCss(labelRun, p), `margin-right:${f2(KEY_LABEL_GAP_MM - KEY_ENTRY_GAP_MM)}mm`))}">${escText(labels(ctx).key)}</span>`;
+  for (const e of entries) {
+    inner +=
+      `<span class="st-key-entry" data-key-entry="${escText(e.symbol)}" style="white-space:nowrap">` +
+      keySampleHtml(e) +
+      inlineHtml({ text: word(e.label) }, textRun, p, "figure.keyRow") +
+      `</span>`;
+  }
+  const flex = css("display:flex", "flex-wrap:wrap", "align-items:baseline", `column-gap:${f2(KEY_ENTRY_GAP_MM)}mm`);
+  return paraHtml(inner, snapped(rf.para, base), css(base === undefined ? "margin-top:1.6mm" : undefined, flex), "st-key");
+}
+
+/**
+ * Baris KUNCI figur (peran `figure.keyRow`). Row 84: with `entries` (the block's `keyEntries`) the key prints its
+ * samples (`keyEntriesHtml`); without them the text form is printed as before (byte-identical).
+ */
+export function keyRowHtml(keyRowIn: Parameters<typeof inlineHtml>[0], ctx: RenderContext, base?: number, entries?: readonly KeyEntryHtml[]): string {
+  if (entries && entries.length > 0) return keyEntriesHtml(entries, ctx, base);
   const keyRow = idKeyLine(localizedApparatus(keyRowIn, ctx), ctx);
   if (!keyRow) return "";
   const p = ctx.tpl.params;

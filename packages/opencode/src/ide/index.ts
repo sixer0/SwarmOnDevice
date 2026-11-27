@@ -19,6 +19,7 @@ export const InstallFailedError = NamedError.create("InstallFailedError", {
   stderr: Schema.String,
 })
 
+/** @internal test seam */
 export function ide() {
   if (process.env["TERM_PROGRAM"] === "vscode") {
     const v = process.env["GIT_ASKPASS"]

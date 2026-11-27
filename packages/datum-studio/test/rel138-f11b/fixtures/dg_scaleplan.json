@@ -1,0 +1,213 @@
+{
+  "$schema": "studio.diagram/v1",
+  "family": "scaleplan",
+  "id": "9.3",
+  "title": "Denah ruang data 1:100 menempatkan sepuluh rak pada ubin bernama di antara lorong dingin dan panas.",
+  "classification": "BIASA",
+  "width_mm": 166,
+  "labels_verified": true,
+  "sources": [
+    "Data rekaan untuk pengajaran; pola Gambar 9.3 (denah ruang data)"
+  ],
+  "scale_denominator": 100,
+  "extent_m": [
+    12,
+    7.2
+  ],
+  "north_deg": 0,
+  "grid_m": 0.6,
+  "nodes": [
+    {
+      "id": "A1",
+      "label": "A01",
+      "class": {},
+      "at_m": [
+        3.0,
+        4.2
+      ],
+      "size_m": [
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "id": "A2",
+      "label": "A02",
+      "class": {},
+      "at_m": [
+        3.6,
+        4.2
+      ],
+      "size_m": [
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "id": "A3",
+      "label": "A03",
+      "class": {},
+      "at_m": [
+        4.2,
+        4.2
+      ],
+      "size_m": [
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "id": "A4",
+      "label": "A04",
+      "class": {},
+      "at_m": [
+        4.8,
+        4.2
+      ],
+      "size_m": [
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "id": "A5",
+      "label": "A05",
+      "class": {},
+      "at_m": [
+        5.4,
+        4.2
+      ],
+      "size_m": [
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "id": "B1",
+      "label": "B01",
+      "class": {},
+      "at_m": [
+        3.0,
+        1.8
+      ],
+      "size_m": [
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "id": "B2",
+      "label": "B02",
+      "class": {},
+      "at_m": [
+        3.6,
+        1.8
+      ],
+      "size_m": [
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "id": "B3",
+      "label": "B03",
+      "class": {},
+      "at_m": [
+        4.2,
+        1.8
+      ],
+      "size_m": [
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "id": "B4",
+      "label": "B04",
+      "class": {},
+      "at_m": [
+        4.8,
+        1.8
+      ],
+      "size_m": [
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "id": "B5",
+      "label": "B05",
+      "class": {},
+      "at_m": [
+        5.4,
+        1.8
+      ],
+      "size_m": [
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "id": "crac1",
+      "label": "Unit pendingin presisi 1",
+      "class": {},
+      "at_m": [
+        9.0,
+        1.8
+      ],
+      "size_m": [
+        1.2,
+        0.6
+      ]
+    },
+    {
+      "id": "crac2",
+      "label": "Unit pendingin presisi 2",
+      "class": {},
+      "at_m": [
+        9.0,
+        4.8
+      ],
+      "size_m": [
+        1.2,
+        0.6
+      ]
+    }
+  ],
+  "edges": [],
+  "zones": [
+    {
+      "id": "dingin",
+      "label": "Lorong dingin",
+      "members": [],
+      "area_m": [
+        3.0,
+        3.0,
+        3.0,
+        1.2
+      ]
+    },
+    {
+      "id": "panas_u",
+      "label": "Lorong panas utara",
+      "members": [],
+      "area_m": [
+        3.0,
+        5.4,
+        3.0,
+        1.2
+      ]
+    },
+    {
+      "id": "panas_s",
+      "label": "Lorong panas selatan",
+      "members": [],
+      "area_m": [
+        3.0,
+        0.6,
+        3.0,
+        1.2
+      ]
+    }
+  ]
+}

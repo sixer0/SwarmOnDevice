@@ -20,7 +20,7 @@ test("N8-391: RoleShellRefusedError still selects the constant", () => {
 })
 
 test("N8-391: the task grant refusal for a read role asks for the command in the final message", () => {
-  for (const role of ["planner", "data-collector"]) {
+  for (const role of ["planner", "analyst", "architect", "data-collector"]) {
     const text = Task.taskGrantRefusal({ patterns: ["bun test"], role, parent: [], child: [] })
     expect(text).toBe(
       `${Task.TASK_GRANT_ROLE_DENIED} Task not started: the ${role} role may not run "bun test". Ask for it in your final message instead.`,

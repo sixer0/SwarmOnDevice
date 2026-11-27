@@ -4,22 +4,11 @@ import { useLanguage } from "@/context/language"
 import { showToast } from "@/utils/toast"
 import { ButtonV2 } from "@opencode-ai/ui/v2/button-v2"
 import { createMemo, For, Show } from "solid-js"
-import { createStore, reconcile } from "solid-js/store"
-import {
-  commandHead,
-  createCommandController,
-  decisionOptions,
-  emptyCommandState,
-  feedWho,
-  isPlacement,
-  isTidy,
-  tidyLines,
-  type MissionWriter,
-  type Translate,
-} from "./mission-command-model"
-import { FEED_VISIBLE_ROWS, type MissionVM } from "./mission-model"
-import { decisionDocumentIds } from "./mission-deliverables-model"
+import { commandHead, feedWho, type MissionWriter, type Translate } from "./mission-command-model"
+import { activityAgeMs, FEED_VISIBLE_ROWS, FROM_CHAT_KEY, type MissionVM } from "./mission-model"
 import { MissionDeliverableLinksFor } from "./mission-deliverables"
+import { createMissionCommand, MissionDecisionCard, type SharedMissionCommand } from "./mission-decision-card"
+import { formatDuration } from "../map/session-map-model"
 
 // 1.2.7 U-4 (C6, R-5): about FEED_VISIBLE_ROWS feed entries show, the rest scroll. An entry is two text lines (who,
 // text) plus the 0.25rem gap; `lh` is the line height of the list.
@@ -56,35 +45,29 @@ export function MissionCommand(props: {
   toast?: (text: string, variant?: "success" | "error") => void
   /** 1.3.3 row 73: the mission's project folder when it is not the session's (mission-control `deliverablesFolder`) */
   directory?: string
+  /** 1.3.7 row 112 (B8): the session page's controller, shared with the chat card; absent = this view's own */
+  shared?: SharedMissionCommand
 }) {
   const language = useLanguage()
   const t = language.t as Translate
-  const [state, setState] = createStore(emptyCommandState())
-  const command = createCommandController({
-    writer: props.writer,
-    refresh: () => props.refresh(),
-    prompt: (text) => props.prompt(text),
-    t,
-    // 1.2.9 row 24a (AC-C04): the tidy result through the plural lookup (PluralKey N9-043)
-    plural: language.plural,
-    onState: (next) => setState(reconcile(next)),
-    toast: (text, variant = "success") => (props.toast ? props.toast(text, variant) : showToast({ title: text, variant })),
-  })
+  // 1.3.7 row 112 (B8): the session page's shared controller when given (read once at mount), so an answer on the
+  // chat card locks this card too; else this view's own, as in 1.3.6.
+  const shared =
+    props.shared ??
+    createMissionCommand({
+      writer: props.writer,
+      refresh: () => props.refresh(),
+      prompt: (text) => props.prompt(text),
+      t,
+      // 1.2.9 row 24a (AC-C04): the tidy result through the plural lookup (PluralKey N9-043)
+      plural: language.plural,
+      toast: (text, variant = "success") => (props.toast ? props.toast(text, variant) : showToast({ title: text, variant })),
+    })
+  const command = shared.command
+  const state = shared.state
 
-  const options = createMemo(() => (props.model.decision ? decisionOptions(props.model.decision, t, language.plural) : []))
-  const placement = () => !!props.model.decision && isPlacement(props.model.decision)
-  // 1.2.8 row 46b (01d §5): the tidy list renders in the same card; approve waits like join/new.
-  const tidy = () => !!props.model.decision && isTidy(props.model.decision)
-  const lines = createMemo(() => (props.model.decision && tidy() ? tidyLines(props.model.decision, t) : []))
-  const waitIdle = () => (placement() || tidy()) && !!props.sessionBusy?.(props.model.sessions ?? [])
   // 1.2.8 row 46b (C98): an answered placement whose move did not finish, shown when no request is open.
   const unplaced = () => (props.model.decision ? undefined : props.model.unplaced)
-  const answerLocked = () => {
-    state.busy
-    state.answered.length
-    const decision = props.model.decision
-    return !decision || !command.canAnswer(props.model.id, decision.id)
-  }
   const answerLockedFor = (request: string) => {
     state.busy
     state.answered.length
@@ -110,122 +93,20 @@ export function MissionCommand(props: {
   return (
     <div data-mission-command class="contents">
       {/* 1.2.7 row 58g (C101): only an open decision has a card. An answered one leaves the side panel; its answer
-          is the feed entry "<id>: <option>" (mission-model.ts), so nothing lingers to push the feed out. */}
+          is the feed entry "<id>: <option>" (mission-model.ts), so nothing lingers to push the feed out.
+          1.3.7 row 112 (B8): the card body lives in mission-decision-card.tsx, shared with the chat session. */}
       <Show
         when={props.model.decision}
       >
         {(decision) => (
-          <section
-            data-mission-decision
-            class="mb-0.5 flex max-h-full min-w-0 shrink-0 flex-col gap-1.5 overflow-y-auto rounded-[8px] p-2 [box-shadow:inset_0_0_0_1px_var(--v2-border-border-strong)]"
-          >
-            {/* 1.2.7 U-5 (C6, D-11): the question and its context scroll in a bounded body; the options stay outside it.
-                1.2.8 row 51d (L1-R12): the body shrinks no lower than about 3 lines of the question (or its whole
-                content when shorter), so many long options cannot squeeze it to 0 px; the card then scrolls. */}
-            <div data-mission-decision-body class="flex max-h-[min(40vh,240px)] min-h-0 [min-height:calc-size(fit-content,min(size,4lh))]! shrink flex-col gap-1.5 overflow-y-auto overscroll-contain">
-              <div class="flex items-baseline justify-between gap-2">
-                <h2 data-mission-question class="min-w-0 [overflow-wrap:anywhere] text-v2-text-text-base [font-weight:500]">
-                  {placement() ? t("session.mission.placement.title") : tidy() ? t("session.mission.tidy.title") : decision().question}
-                </h2>
-                <span class="shrink-0 text-v2-text-text-faint">{decision().id}</span>
-              </div>
-              <Show when={decision().context}>
-                {(context) => <p data-mission-context class="min-w-0 [overflow-wrap:anywhere] text-v2-text-text-muted">{context()}</p>}
-              </Show>
-              {/* 1.3.3 row 73 (MC-8): the revision under review of the documents this request blocks; nothing without a copy. */}
-              <For each={decisionDocumentIds(props.model)}>
-                {(documentId) => (
-                  <MissionDeliverableLinksFor mission={props.model} documentId={documentId} directory={props.directory} latestOnly />
-                )}
-              </For>
-              {/* 1.2.8 row 46b: the tidy description (N8-160) and one line per listed mission (N8-161 / N8-162). */}
-              <Show when={tidy()}>
-                <p data-mission-tidy-description class="text-v2-text-text-muted">{t("session.mission.tidy.description")}</p>
-                <ul data-mission-tidy-list class="flex min-w-0 flex-col gap-0.5">
-                  <For each={lines()}>
-                    {(line) => (
-                      <li data-mission-tidy-line data-stays={line.stays ? "" : undefined} class="flex min-w-0 flex-wrap items-center gap-1.5 [overflow-wrap:anywhere] text-v2-text-text-base">
-                        {line.text}
-                        <Show when={line.kind}>
-                          {(kind) => (
-                            <span data-mission-group-kind class="rounded-[4px] px-1 text-v2-text-text-muted [font-weight:440]">
-                              {kind()}
-                            </span>
-                          )}
-                        </Show>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </Show>
-            </div>
-            <div data-mission-decision-actions class="flex min-w-0 shrink-0 flex-wrap gap-1.5">
-              <For each={options()}>
-                {(option) => (
-                  <button
-                    type="button"
-                    data-mission-option={option.id}
-                    data-recommended={option.tag ? "" : undefined}
-                    data-mission-moves={option.moves ? "" : undefined}
-                    disabled={answerLocked() || (option.moves === true && (waitIdle() || !props.writer.place))}
-                    class="flex min-w-0 flex-[1_1_8rem] flex-col items-stretch gap-0.5 rounded-[6px] bg-v2-overlay-simple-overlay-hover px-2 py-1.5 text-left disabled:opacity-60"
-                    onClick={() =>
-                      void (option.moves
-                        ? command.place(props.model.id, decision(), option.id)
-                        : command.answer(props.model.id, decision(), option.id))
-                    }
-                  >
-                    <span class="flex min-w-0 flex-wrap items-center gap-1.5 [overflow-wrap:anywhere] text-v2-text-text-base [font-weight:500]">
-                      {option.label}
-                      <Show when={option.kind}>
-                        {(kind) => (
-                          <span data-mission-group-kind class="rounded-[4px] px-1 text-v2-text-text-muted [font-weight:440]">
-                            {kind()}
-                          </span>
-                        )}
-                      </Show>
-                      <Show when={option.tag}>
-                        {(tag) => (
-                          <span data-mission-recommended class="rounded-[4px] px-1 text-v2-state-fg-success [font-weight:440]">
-                            {tag()}
-                          </span>
-                        )}
-                      </Show>
-                    </span>
-                    <Show when={option.consequence}>
-                      <span data-mission-consequence class="min-w-0 [overflow-wrap:anywhere] text-v2-text-text-muted">{option.consequence}</span>
-                    </Show>
-                  </button>
-                )}
-              </For>
-            </div>
-            {/* 1.2.8 row 46 (01d §4): the placement note (N8-155) and, while a linked session works, the wait hint (N8-453). */}
-            <Show when={placement()}>
-              <p data-mission-placement-note class="text-v2-text-text-muted">{t("session.mission.placement.note")}</p>
-            </Show>
-            <Show when={waitIdle()}>
-              <p data-mission-placement-wait class="text-v2-text-text-faint">{t("session.mission.placement.waitIdle")}</p>
-            </Show>
-            <Show when={state.moving}>
-              {(moving) => (
-                <p data-mission-tidy-progress class="text-v2-text-text-muted">
-                  {t("session.mission.tidy.progress", { done: moving().done, total: moving().total })}
-                </p>
-              )}
-            </Show>
-            <Show when={props.model.openDecisions > 1}>
-              <div class="text-v2-text-text-faint">
-                {t("session.mission.decision.more", { count: props.model.openDecisions - 1 })}
-              </div>
-            </Show>
-            <Show when={state.decisionError}>
-              {(error) => (
-                <div role="alert" data-mission-decision-error class="text-v2-state-fg-danger">
-                  {error()}
-                </div>
-              )}
-            </Show>
-          </section>
+          <MissionDecisionCard
+            decision={decision()}
+            model={props.model}
+            writer={props.writer}
+            shared={shared}
+            sessionBusy={props.sessionBusy}
+            directory={props.directory}
+          />
         )}
       </Show>
 
@@ -284,10 +165,28 @@ export function MissionCommand(props: {
             {(line) => (
               <li class="flex min-w-0 flex-col" data-local={line.local ? "" : undefined}>
                 <span class="text-v2-text-text-faint">{feedWho(line, t)}</span>
-                <span class="break-words text-v2-text-text-base">{line.text}</span>
-                {/* 1.2.8 row 46 (SR8-05, N8-462): a by-user answer recorded from a session that was not attested. */}
-                <Show when={line.unattested}>
-                  <span data-mission-unattested class="text-v2-state-fg-warning">{t("session.mission.decision.unattested")}</span>
+                {/* 1.3.7 row 152 (B3, SEC R-11): a reopen from the person's chat words, with the words as plain text
+                    (one text node, never markup). */}
+                <Show when={line.reopened} fallback={<span class="break-words text-v2-text-text-base">{line.text}</span>}>
+                  <span data-mission-reopened class="break-words text-v2-text-text-base">
+                    {t("session.mission.extension.reopenedFromChat", { quote: line.quote ?? "" })}
+                  </span>
+                </Show>
+                {/* 1.2.8 row 46 (SR8-05, N8-462): a by-user answer recorded from a session that was not attested.
+                    1.3.7 row 112 (B8, SEC R-09): an answer from the person's verified chat words reads "Answered in
+                    chat" instead, with the stored quote as plain text (a text node, never markup). */}
+                <Show
+                  when={line.fromChat}
+                  fallback={
+                    <Show when={line.unattested}>
+                      <span data-mission-unattested class="text-v2-state-fg-warning">{t("session.mission.decision.unattested")}</span>
+                    </Show>
+                  }
+                >
+                  <span data-mission-from-chat class="text-v2-text-text-faint">{t(FROM_CHAT_KEY)}</span>
+                  <Show when={line.quote}>
+                    {(quote) => <span data-mission-quote class="break-words text-v2-text-text-muted">{quote()}</span>}
+                  </Show>
                 </Show>
               </li>
             )}
@@ -307,6 +206,17 @@ export function MissionCommand(props: {
                   .filter(Boolean)
                   .join(" · ")}
               </span>
+              {/* 1.3.7 row 95 (SD I-04/I-05): the running row's heartbeat age; the warning tone once the store calls it stuck. */}
+              <Show when={item().activity}>
+                {(activity) => (
+                  <span
+                    data-mission-last-activity
+                    class={activity().stale ? "text-v2-state-fg-warning" : "text-v2-text-text-faint"}
+                  >
+                    {t("session.mission.row.lastActivity", { age: formatDuration(activityAgeMs(activity(), Date.now())) })}
+                  </span>
+                )}
+              </Show>
               {/* 1.3.3 row 155 (S7): a closed row whose figure labels still need a person's check. */}
               <Show when={item().awaitingCheck}>
                 {(check) => {

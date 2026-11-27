@@ -42,8 +42,8 @@ describe("STUDIO_SUBAGENT_TOOLS", () => {
       expect(list()).not.toContain(PREFIX + write)
   })
 
-  test("planner and document-writer allow exactly the list through the shipped config slot", () => {
-    for (const name of ["planner", "document-writer"]) {
+  test("planner, document-writer, analyst and architect allow exactly the list through the shipped config slot", () => {
+    for (const name of ["planner", "document-writer", "analyst", "architect"]) {
       expect(agentPermission(AGENT_BASELINE, name)).toEqual(EXPECTED_PERMISSION)
       expect(agentPermission(BASELINE_CONFIG.agent, name)).toEqual(EXPECTED_PERMISSION)
     }

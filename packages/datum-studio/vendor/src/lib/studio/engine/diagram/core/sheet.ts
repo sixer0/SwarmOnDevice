@@ -13,12 +13,14 @@
  * seperti atribut Python, lalu mengembalikan `sheet.toLayoutResult()`.
  */
 import type { DiagramBox, DiagramNode, DiagramSheet, LayoutResult, StudioDiagramV1 } from "../../../contract";
+import { diagramLegendTexts } from "../../../contract/types/diagram";
 import { DiagramDefect } from "./defect";
 import { pyFixed, pyNum } from "./pyfmt";
 import { nodeSize as latticeNodeSize, sheetHeight } from "./geometry";
 import { LATTICE_X, LATTICE_Y, pt2mm, role, snap, snapCeil, snapFloor, TRACK } from "./tokens";
 import { measure, wrap } from "../../chart/core/textfit";
-import { symbolLegendName } from "../../symbols/sheet-fit";
+// Row 87: key.ts -> bands.ts -> sheet.ts is a cycle; sheet.ts uses key.ts only inside functions, so it is safe.
+import { type AutoKeyOptions, autoKeyEntries, type KeySample } from "./key";
 
 export interface SheetNode extends DiagramBox {
   id: string;
@@ -74,6 +76,15 @@ export class Sheet implements DiagramSheet {
   msgY?: number;
   msgStep?: number;
   msgEnd?: number | null;
+  /** Swarm 1.3.8 row 63: sequence fragment rows of the layout (absent = uniform `msgY + i * msgStep`). */
+  messageYs?: number[];
+  /**
+   * Swarm 1.3.8 F11-I (row 71 request): boxes drawn to scale (scaleplan metres, rack U); `snapToLattice` keeps them as
+   * placed. `contentBottom` = lowest drawn element below the boxes (scale bar, scale text, rack totals), counted by
+   * `height()`, so the estimate (applyLayout) measures what the build (place.ts) measures.
+   */
+  trueScale?: boolean;
+  contentBottom?: number;
   gutterW?: number;
   rackX?: number;
   rowpack?: { baseline_hits: number; rounds: number; strategy: string; pitch_mm: number };
@@ -113,7 +124,8 @@ export class Sheet implements DiagramSheet {
 
   /** Tinggi lembar (Python `Sheet.height`): kunci kisi + 2 kisi + cadangan kaki. */
   height(): number {
-    const h = sheetHeight({ y: LATTICE_Y, top: this.top }, this.nodes.values(), this.lanes, this.msgEnd, this.foot);
+    const nodes = this.contentBottom === undefined ? this.nodes.values() : [...this.nodes.values(), { y: this.contentBottom, h: 0 }]; // F11-I
+    const h = sheetHeight({ y: LATTICE_Y, top: this.top }, nodes, this.lanes, this.msgEnd, this.foot);
     if (this.routeBottom === undefined) return h;
     // FIG-02b2: rute di bawah simpul terbawah -> kaki turun agar baris kaki tidak ditembus rute.
     const floor = snapCeil(this.routeBottom, LATTICE_Y) + LATTICE_Y;
@@ -168,11 +180,13 @@ export class Sheet implements DiagramSheet {
       this.insetDx = 0;
     }
     for (const nd of this.nodes.values()) {
-      nd.x = snap(nd.x, lx);
-      nd.y = snap(nd.y, LATTICE_Y);
-      nd.w = snap(nd.w, lx);
-      nd.h = snap(nd.h, LATTICE_Y);
-      if (nd.spec.shape !== "bus") {
+      if (!this.trueScale) {
+        nd.x = snap(nd.x, lx);
+        nd.y = snap(nd.y, LATTICE_Y);
+        nd.w = snap(nd.w, lx);
+        nd.h = snap(nd.h, LATTICE_Y);
+      }
+      if (nd.spec.shape !== "bus" && !this.trueScale) {
         const avail = snapFloor(this.widthMm - nd.x, lx);
         if (nd.w > avail) nd.w = avail;
       }
@@ -270,6 +284,7 @@ export class Sheet implements DiagramSheet {
       gutterMm?: number;
       msgY?: number;
       msgStep?: number;
+      messageYs?: number[];
     };
     if (this.nodes.size === 0) {
       const byId = new Map<string, DiagramNode>();
@@ -293,6 +308,10 @@ export class Sheet implements DiagramSheet {
     if (this.gutterW === undefined && typeof r.gutterMm === "number") this.gutterW = r.gutterMm;
     if (this.msgY === undefined && typeof r.msgY === "number") this.msgY = r.msgY;
     if (this.msgStep === undefined && typeof r.msgStep === "number") this.msgStep = r.msgStep;
+    if (this.messageYs === undefined && Array.isArray(r.messageYs)) this.messageYs = [...r.messageYs]; // row 63
+    const ts = r as { trueScale?: unknown; contentBottomMm?: unknown }; // F11-I (row 71): scaleplan, rack elevation
+    if (ts.trueScale === true) this.trueScale = true;
+    if (this.contentBottom === undefined && typeof ts.contentBottomMm === "number") this.contentBottom = ts.contentBottomMm;
   }
 }
 
@@ -333,23 +352,40 @@ export function nodeSymbolId(n: object): string | undefined {
 }
 
 /**
- * Swarm patch (row 124, CP-45): the key rows the figure prints = `spec.legend` plus one row per
- * node symbol that no legend row names yet ("<id> = <nama> (<standar>)"; a GSP house symbol `sec:`
- * reads "<id> = <nama>, bukan simbol standar", SM-03). No symbol on any node = `spec.legend` as is.
+ * Swarm 1.3.7 row 87 (spec F 3.4 last paragraph, F1): the key rows the figure prints = the label texts of the
+ * automatic key (`autoKeyEntries`, core/key.ts, row 70): detected meanings first (lines, boxes, symbols, marks),
+ * each labelled by the author (`{symbol,label}` or a legacy string naming it by word, printed whole) or by its
+ * default label, then unmatched author objects, then unmatched legacy strings in the author's order. A symbol row
+ * reads as in row 124 ("<id> = <nama> (<standar>)", house `sec:` "<id> = <nama>, bukan simbol standar"). An object
+ * legend item prints its `label` (row 31 request: never "[object Object]"). [] when the figure prints no key
+ * (spec F 3.3: one meaning, no legend, no symbol, no printed mark). Thin wrapper, so `keyRowTextOf`, `blockKeyRow`,
+ * `keyLineTexts` and the band reservation keep one source (row 45). `edges` is read for the line meanings.
  */
-export function legendRows(spec: Pick<StudioDiagramV1, "legend"> & { nodes?: readonly object[] }): string[] {
-  const rows = Array.isArray(spec.legend) ? spec.legend.map(String) : [];
-  const seen = new Set<string>();
-  for (const n of spec.nodes ?? []) {
-    const id = nodeSymbolId(n);
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    if (rows.some((r) => r.toLowerCase().includes(id))) continue;
-    const info = symbolLegendName(id);
-    if (!info) continue; // unknown id: refused by the build (canonicalSymbolId), never printed
-    rows.push(info.house ? `${id} = ${info.name}, bukan simbol standar` : `${id} = ${info.name} (${info.standard})`);
-  }
-  return rows;
+export function legendRows(spec: KeyRowSpec, opts?: AutoKeyOptions): string[] {
+  return autoKeyEntries(spec, opts).map((e) => e.label);
+}
+
+/** The spec fields the key reads (row 87): `legend`, `nodes`, and `edges` for the line meanings. */
+type KeyRowSpec = Pick<StudioDiagramV1, "legend"> & { nodes?: readonly object[]; edges?: readonly object[] };
+
+/** Row 87 (spec F 5.1): one key entry as the internal block field `keyEntries` carries it. */
+export interface BlockKeyEntry {
+  symbol: string;
+  sample: KeySample;
+  label: string;
+}
+
+/**
+ * Row 87 (spec F 5.1, seam for compose `services/compose/blocks.ts` `diagram()` and `services/render/figures.ts`): the
+ * key entries with their samples that travel on a diagram block as the internal field `keyEntries` beside `keyRow`
+ * (never agent input). Same entries and order as `legendRows`, so `keyRow` text and the sampled key agree; [] =
+ * no key. The labels are not worded here: the page words them (`keyLineText`) as it words the text row. Pass the
+ * block's authored `keyRow` text as `authored`: when that text is the block key (`blockKeyRow(...).source` is not
+ * `legend`, decision C87-1) there are no entries, so the page prints the authored row and not the defaults.
+ */
+export function blockKeyEntries(spec: KeyRowSpec, opts: AutoKeyOptions & { authored?: string } = {}): BlockKeyEntry[] {
+  if (blockKeyRow(spec, opts.authored).source !== "legend") return [];
+  return autoKeyEntries(spec, opts).map((e) => ({ symbol: e.symbol, sample: e.sample, label: e.label }));
 }
 
 /**
@@ -373,8 +409,13 @@ export const KEY_ROW_SEP = "  ·  ";
  * wrapped only when it does not fit), the page row (HTML `keyRowHtml`, DOCX `keyRowXml`) and the composed
  * block field `keyRow` (`blockKeyRow`). No rows = "".
  */
-export function keyRowTextOf(spec: Pick<StudioDiagramV1, "legend"> & { nodes?: readonly object[] }, rowText?: (row: string) => string): string {
-  const rows = legendRows(spec);
+export function keyRowTextOf(
+  spec: Pick<StudioDiagramV1, "legend"> & { nodes?: readonly object[] },
+  rowText?: (row: string) => string,
+  // Swarm 1.3.7 IP-4 (C49, request IP-3a): the default labels in the document language; absent = ID (unchanged).
+  opts?: AutoKeyOptions,
+): string {
+  const rows = legendRows(spec, opts);
   return (rowText ? rows.map(rowText) : rows).join(KEY_ROW_SEP);
 }
 
@@ -416,12 +457,23 @@ export const KEYROW_SUPERSEDED_MESSAGE =
  * to this text and marks the spec `keyRowOnPage`, so in a document the page prints the row and the SVG
  * does not draw a second one in another form.
  */
-export function blockKeyRow(spec: Pick<StudioDiagramV1, "legend"> & { nodes?: readonly object[] }, authored?: string): BlockKeyRow {
-  const own = keyRowTextOf(spec);
+export function blockKeyRow(spec: KeyRowSpec, authored?: string, opts?: AutoKeyOptions): BlockKeyRow {
   const written = (authored ?? "").trim();
+  // Row 87 (decision C87-1): an authored block keyRow on a figure whose key would be only automatic default line/box
+  // rows (no legend[] text, no symbol, no printed mark) stays the key, as in 1.3.6: the author's sentence already
+  // explains the lines, and the automatic defaults would replace it with generic words.
+  // IP-4 (C49): `opts.lang` words the default labels of the page key text in the document language, as
+  // `blockKeyEntries` does for the samples (EN documents: "data flow", not "aliran data"). Absent = ID.
+  const own = written !== "" && onlyDefaultLineBoxKey(spec) ? "" : keyRowTextOf(spec, undefined, opts);
   if (own !== "") return { text: own, source: "legend", authoredSuperseded: written !== "" && written !== own };
   if (written !== "") return { text: written, source: "authored", authoredSuperseded: false };
   return { text: "", source: "none", authoredSuperseded: false };
+}
+
+/** Row 87: the spec's key would hold only automatic line/box entries (no author legend text, no symbol, no mark). */
+function onlyDefaultLineBoxKey(spec: KeyRowSpec): boolean {
+  if (diagramLegendTexts(spec.legend).some((t) => t.trim() !== "")) return false;
+  return autoKeyEntries(spec).every((e) => e.group === "lines" || e.group === "boxes");
 }
 
 /**

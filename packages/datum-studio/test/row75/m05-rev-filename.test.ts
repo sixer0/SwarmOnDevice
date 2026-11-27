@@ -3,6 +3,8 @@
 // revision after the letter revision, `<Judul> <nomor> Rev<X> rev<N>.<ext>` (e.g. `... RevD rev256.pdf`), so two
 // numeric revisions of one letter revision no longer collide in a download folder (no OUT_EXISTS, E-21 unchanged).
 // DATUM_FILENAME_PATTERN accepts names with and without ` rev<N>` (files delivered before 1.2.6 stay valid).
+// Swarm 1.3.5 row RV-1a (U14, C53, AC-REV-3): new names print the two values as ONE label `Rev <X>.<NNN>`
+// (`... Rev D.256.pdf`); the 1.2.6 names above stay accepted by the pattern; a non-conforming stored letter keeps them.
 import { useStudioEnv } from '../ported/_env'; useStudioEnv();
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -17,21 +19,31 @@ const TITLE = 'Laporan Uji Lapangan';
 const NUM = '012/GSP/KT/XI/2026';
 
 describe('row 75 M-05: datumFileName always adds rev<N> after Rev<X> (N-053, U15)', () => {
-  it('builds `<Judul> <nomor> Rev<X> rev<N>.<ext>`; two numeric revisions give two names', () => {
-    expect(datumFileName(TITLE, NUM, 'D', 'pdf', 255)).toBe('Laporan Uji Lapangan 012-GSP-KT-XI-2026 RevD rev255.pdf');
-    expect(datumFileName(TITLE, NUM, 'D', 'pdf', 256)).toBe('Laporan Uji Lapangan 012-GSP-KT-XI-2026 RevD rev256.pdf');
-    expect(datumFileName(TITLE, NUM, 'RevA', 'docx', 1)).toBe('Laporan Uji Lapangan 012-GSP-KT-XI-2026 RevA rev1.docx');
+  it('builds `<Judul> <nomor> Rev <X>.<NNN>.<ext>` (1.3.5 RV-1a); two numeric revisions give two names', () => {
+    expect(datumFileName(TITLE, NUM, 'D', 'pdf', 255)).toBe('Laporan Uji Lapangan 012-GSP-KT-XI-2026 Rev D.255.pdf');
+    expect(datumFileName(TITLE, NUM, 'D', 'pdf', 256)).toBe('Laporan Uji Lapangan 012-GSP-KT-XI-2026 Rev D.256.pdf');
+    expect(datumFileName(TITLE, NUM, 'RevA', 'docx', 1)).toBe('Laporan Uji Lapangan 012-GSP-KT-XI-2026 Rev A.001.docx');
+  });
+
+  it('a stored letter outside ^[A-Z]{1,2}$ keeps the 1.3.4 form, which the pattern accepts (RV-1a legacy fallback)', () => {
+    for (const [rev, want] of [['d', 'Revd rev256'], ['A1', 'RevA1 rev256'], ['ABC', 'RevABC rev256']]) {
+      const name = datumFileName(TITLE, NUM, rev, 'pdf', 256);
+      expect(name).toBe(`Laporan Uji Lapangan 012-GSP-KT-XI-2026 ${want}.pdf`);
+      expect({ name, ok: DATUM.test(name) }).toEqual({ name, ok: true });
+    }
   });
 
   it('datumFileNameByForm passes the numeric revision through (default form); the date form is unchanged', () => {
     const i = { title: TITLE, docNumber: NUM, rev: 'D', issueDate: '2026-11-12', revisionNo: 256 };
-    expect(datumFileNameByForm(undefined, i, 'pdf')).toBe('Laporan Uji Lapangan 012-GSP-KT-XI-2026 RevD rev256.pdf');
+    expect(datumFileNameByForm(undefined, i, 'pdf')).toBe('Laporan Uji Lapangan 012-GSP-KT-XI-2026 Rev D.256.pdf');
     expect(datumFileNameByForm('judulTanggalIso', i, 'pdf')).toBe('Laporan Uji Lapangan 2026-11-12.pdf');
   });
 
-  it('a long title is clipped, never the number or either revision', () => {
+  it('a long title is clipped, never the number or the label', () => {
     const name = datumFileName('Panjang '.repeat(40), NUM, 'D', 'pdf', 256);
-    expect(name.endsWith(' 012-GSP-KT-XI-2026 RevD rev256.pdf')).toBe(true);
+    expect(name.endsWith(' 012-GSP-KT-XI-2026 Rev D.256.pdf')).toBe(true);
+    // RV-1a: the suffix is 28 characters (was 30), so the title gets room 120 - 28 - 1 = 91 (was 89).
+    expect(name).toBe(`${'Panjang '.repeat(11)}Pan 012-GSP-KT-XI-2026 Rev D.256.pdf`);
     expect(name.length - '.pdf'.length).toBeLessThanOrEqual(120);
     expect(DATUM.test(name)).toBe(true);
   });
@@ -96,8 +108,8 @@ describe('row 75 M-05: downloading rev255 then rev256 of one letter revision nev
       saved.push(r.data.savedTo);
     }
     expect(saved).toEqual([
-      path.join(dir, 'Laporan Uji Lapangan 012-GSP-KT-XI-2026 RevD rev255.html'),
-      path.join(dir, 'Laporan Uji Lapangan 012-GSP-KT-XI-2026 RevD rev256.html'),
+      path.join(dir, 'Laporan Uji Lapangan 012-GSP-KT-XI-2026 Rev D.255.html'),
+      path.join(dir, 'Laporan Uji Lapangan 012-GSP-KT-XI-2026 Rev D.256.html'),
     ]);
   });
 });

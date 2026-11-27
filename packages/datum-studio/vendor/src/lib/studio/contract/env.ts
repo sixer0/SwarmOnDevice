@@ -198,9 +198,13 @@ export const FINAL_FILENAME_PATTERN =
  * LRM/RLM U+200E/F, LS/PS U+2028/2029, WJ U+2060 and BOM U+FEFF (same set as DATUM_NAME_UNSAFE_CHARS).
  * Swarm 1.2.6 row 75 (M-05, U15, N-054): `Rev<X>` may be followed by the numeric revision ` rev<N>` (same range as
  * C51), e.g. `<Judul> 012-GSP-KT-XI-2026 RevD rev256.pdf`; names without it (delivered before 1.2.6) stay valid.
+ * Swarm 1.3.5 row RV-1a (U14, C53; contract/revision-label.ts): new names carry ONE label `Rev <X>.<NNN>`
+ * (`<Judul> 012-GSP-KT-XI-2026 Rev D.256.pdf`; letter `^[A-Z]{1,2}$`, NNN exactly 3 digits or 4-6 digits without a
+ * leading zero, or `Rev <X>` without a number). Every older form above stays valid; only canonical new forms match
+ * (`Rev C.12`, `Rev C.0012`, `Rev c.012` do not).
  */
 export const DATUM_FILENAME_PATTERN =
-  "^(?=[^\\u0000-\\u001f]{1,255}$)(?![ .])(?:(?:[^\\u0000-\\u001f\\u007f<>:\"/\\\\|?*_\\u0080-\\u009f\\u061c\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]+ )?(?:[0-9A-Za-z][0-9A-Za-z.-]* Rev[0-9A-Za-z]{1,8}(?: rev(?:0|[1-9][0-9]{0,5}))?|[0-9]{4}-[0-9]{2}-[0-9]{2})|(?:Gambar|Figure) [0-9A-Za-z]+(?:\\.[0-9A-Za-z]+)* [^\\u0000-\\u001f\\u007f<>:\"/\\\\|?*_\\u0080-\\u009f\\u061c\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]+)(?: (?:[0-9a-f]{8}|[0-9a-f]{16}|[0-9a-f]{64}))?\\.(docx|pdf|html|svg|png)$";
+  "^(?=[^\\u0000-\\u001f]{1,255}$)(?![ .])(?:(?:[^\\u0000-\\u001f\\u007f<>:\"/\\\\|?*_\\u0080-\\u009f\\u061c\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]+ )?(?:[0-9A-Za-z][0-9A-Za-z.-]* (?:Rev [A-Z]{1,2}(?:\\.(?:[0-9]{3}|[1-9][0-9]{3,5}))?|Rev[0-9A-Za-z]{1,8}(?: rev(?:0|[1-9][0-9]{0,5}))?)|[0-9]{4}-[0-9]{2}-[0-9]{2})|(?:Gambar|Figure) [0-9A-Za-z]+(?:\\.[0-9A-Za-z]+)* [^\\u0000-\\u001f\\u007f<>:\"/\\\\|?*_\\u0080-\\u009f\\u061c\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]+)(?: (?:[0-9a-f]{8}|[0-9a-f]{16}|[0-9a-f]{64}))?\\.(docx|pdf|html|svg|png)$";
 /**
  * Row 165I (C196, verification/24 L1/L2): characters a delivered or saved file name must never carry: C0/DEL/C1
  * controls, bidi embeddings/overrides/isolates and marks (U+202A-202E, U+2066-2069, U+200E/F, U+061C), zero-width

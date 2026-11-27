@@ -41,6 +41,25 @@ export const DIAGRAM_VISIO_FIELDS: Readonly<Record<"spec" | "node" | "class" | "
 };
 const VISIO_FIELD_SET: ReadonlySet<string> = new Set(Object.values(DIAGRAM_VISIO_FIELDS).flat());
 
+/**
+ * Swarm 1.3.8 row 54b (H138-04 F11; F11-A 6, F11-B 8.1, reconciliation K-24): MCP resource with one line per diagram
+ * kind and its fields (text and registration by row 75a, DS/src/mcp-host).
+ */
+export const DIAGRAM_KINDS_GUIDE_URI = "studio://skema/diagram-kinds";
+/**
+ * Swarm 1.3.8 row 54b (K-24 per-object catalogue): the F11 contract fields of the seven kinds, per object, in schema
+ * order. The main guide leaves them out (they are in DIAGRAM_KINDS_GUIDE_URI) and an object-type refusal lists them
+ * after the older fields. Per object, so a kind field never hides a same-named field of another object (sheet `size`,
+ * table `cells`, chart interval `start`/`end`). Every name is a schema field of that object.
+ */
+export const DIAGRAM_KIND_FIELDS: Readonly<Record<"spec" | "node" | "class" | "edge" | "zone", readonly string[]>> = {
+  spec: ["interlocks", "number_messages", "fragments", "units", "rack_face", "u_height_mm", "rack_width_mm", "cells", "time_axis", "status_at", "scale_denominator", "extent_m", "view", "north_deg", "north_ref", "crs", "grid_m"],
+  node: ["gate_type", "prob", "size", "half_depth", "kw", "kg", "matrix_axis", "at", "start", "end", "uncertain", "at_m", "size_m"],
+  class: [],
+  edge: [],
+  zone: ["area_m"],
+};
+
 type S = Record<string, unknown>;
 const isObj = (x: unknown): x is S => typeof x === "object" && x !== null && !Array.isArray(x);
 
@@ -81,8 +100,8 @@ export const DIAGRAM_ALIASES: Readonly<Record<string, Readonly<Record<string, st
   node: { type: "shape", kind: "shape", name: "label", text: "label", title: "label" },
   // Swarm 1.2.6 row 48 (T-11, N-110, 01e §3.2): `direction` is a spec field (row 45), so it leaves this list; the
   // reading-direction aliases (incl. Indonesian `arah`) name it. `layout` still means the family.
+  // Swarm 1.3.7 row 31 (SF 6.1): `title` is a DiagramSpecV2 field now, so it leaves this list; `name` still means the caption.
   spec: {
-    title: "caption",
     name: "caption",
     dir: "direction",
     rankdir: "direction",
@@ -145,6 +164,7 @@ function rootOf(schemaPath: string): S | undefined {
 }
 
 /** Agent-settable property names of an object schema (`not: {}` = internal, never listed). */
+/** @internal test seam */
 export function propertyNames(node: S | null): string[] {
   if (node === null || !isObj(node.properties)) return [];
   return Object.entries(node.properties as S)
@@ -205,7 +225,8 @@ export function additionalPropertyHint(schemaPath: string, field: string): strin
   }
   const alias = kind !== null ? DIAGRAM_ALIASES[kind]?.[field] : undefined;
   if (alias !== undefined) {
-    if (alias === "caption") parts.push(`"${field}" is not a diagram field: the title is the block's caption`);
+    // Swarm 1.3.7 row 31 (SF 6.1): the short name is the caption; the conclusion sentence is the spec field `title`.
+    if (alias === "caption") parts.push(`"${field}" is not a diagram field: the short figure name is the block's caption, the one-sentence conclusion goes in "title"`);
     else parts.push(`for "${field}" use "${alias}"${enumText(resolve((node?.properties as S)[alias], root))}`);
     if (alias === "direction") parts.push(DIRECTION_ALIAS_CLAUSE);
     if (field === "orientation" && allowed.includes("lane_orientation")) parts.push(LANE_ORIENTATION_CLAUSE);
@@ -218,10 +239,14 @@ export function additionalPropertyHint(schemaPath: string, field: string): strin
  * (DIAGRAM_VISIO_FIELDS) of a diagram object follow the braces, so the older field set reads as before.
  */
 export function objectTypeHint(schemaPath: string): string {
-  const node = schemaAtPath(schemaPath.replace(/\/type$/, ""));
+  const objPath = schemaPath.replace(/\/type$/, "");
+  const node = schemaAtPath(objPath);
   const names = propertyNames(node);
   if (names.length === 0) return "";
-  const visio = (n: string) => isDiagramPath(schemaPath) && VISIO_FIELD_SET.has(n);
+  // Swarm 1.3.8 row 54b (K-24): the F11 kind fields of this object follow the braces too (per object, not by name).
+  const kind = objectKind(objPath);
+  const kindFields: readonly string[] = kind !== null && kind !== "block" ? DIAGRAM_KIND_FIELDS[kind] : [];
+  const visio = (n: string) => isDiagramPath(schemaPath) && (VISIO_FIELD_SET.has(n) || kindFields.includes(n));
   const base = names.filter((n) => !visio(n));
   const added = names.filter(visio);
   return `{${base.join(", ")}}${added.length > 0 ? ` + ${added.join(", ")}` : ""}`;

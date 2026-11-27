@@ -15,6 +15,7 @@
  */
 import type { DocMeta, ResolvedTemplate } from "../../../contract";
 import { classificationMarkText, registerWordsText } from "../../front/texts";
+import { faceRevisionCodeOf } from "../../front/revision-face";
 import { classificationCode, list, P, registerDate, str } from "./params";
 
 /**
@@ -163,6 +164,16 @@ export function registerCellParts(tpl: ResolvedTemplate, language?: DocMeta["lan
     if (last < c.length) parts.push({ text: literal(c.slice(last)) });
     return parts;
   });
+}
+
+/**
+ * 1.3.5 RV-1b (spec 04 §1.3): the meta the register furniture prints from. With a stored revision number `rev` is the
+ * face code (`C.012`, the register cell prints `REV C.012`, as the DOCX footer); without one the same object (letter,
+ * byte-identical to 1.3.4). Only for the page furniture: machine fields (`studio:revision`) keep `meta.rev`.
+ */
+export function registerFaceMeta(meta: DocMeta, revisionNo?: number): DocMeta {
+  const code = faceRevisionCodeOf(meta.rev, revisionNo);
+  return code ? { ...meta, rev: code } : meta;
 }
 
 /** Nilai medan register yang tidak bergantung halaman (`tpl` untuk `{org}` = `org.shortName`, bawaan "GSP"). */

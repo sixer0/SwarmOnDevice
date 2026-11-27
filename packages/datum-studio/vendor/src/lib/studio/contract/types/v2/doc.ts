@@ -9,7 +9,7 @@
  */
 import type { ChartCode, ChartIntentOrientation, ChartIntentSort, DiagramFamily, DiagramJumps, DiagramLaneOrientation, ParagraphRoleV2, ProvenanceMark, SymbolDialect, TableBlockType } from "../../enums";
 import type { ChartLabelShort, ChartVegaOptions, VegaChartKind } from "../chart";
-import type { DiagramContainer, DiagramEdge, DiagramNode, DiagramTierLabel, DiagramZone } from "../diagram";
+import type { DiagramContainer, DiagramEdge, DiagramFramedSheet, DiagramLegendItem, DiagramNode, DiagramTierLabel, DiagramZone } from "../diagram";
 import type { DocMeta, RegisterEntry, StudioMissionRef } from "../doc";
 import type {
   AssetInputV2,
@@ -57,7 +57,7 @@ export interface MonoBlockV2 extends BlockBaseV2 {
 }
 
 /** T2-17 — `asmId` pola P5-63. */
-export type AssumptionInlineV2 = BlockBaseV2 & InlineV2 & { type: "assumptionInline"; asmId: string; impact: string };
+type AssumptionInlineV2 = BlockBaseV2 & InlineV2 & { type: "assumptionInline"; asmId: string; impact: string };
 
 /** T2-19 — tanpa lebar/perataan (KC-6, D-166): lebar dari profil `preset` tabel templat (R-52). */
 export interface ColumnV2 {
@@ -114,10 +114,15 @@ export interface DiagramSpecV2 {
   nodes: DiagramNode[];
   edges?: DiagramEdge[];
   zones?: DiagramZone[];
-  legend?: string[];
+  /** Swarm 1.3.7 row 31b (SF 4): plain strings or `{ symbol, label }`; printed text via `diagramLegendText(s)`. */
+  legend?: DiagramLegendItem[];
   notes?: string[];
   /** Swarm 1.3.3 row 26 (ST-5): tier labels, layered and topology only (engine, row 56). */
   tiers?: DiagramTierLabel[];
+  /** Swarm 1.3.7 row 31b (SF 6.1, F4): the figure title, one conclusion sentence; the block caption stays the short entry. */
+  title?: string;
+  /** Swarm 1.3.7 row 31b (SF 11, F9): framed A3/A1 sheet, standalone export only. */
+  sheet?: DiagramFramedSheet;
   per_row?: number;
   /** Swarm 1.2.6 row 45 (T-11, N-109): ranked flow direction, family flow only; absent = legacy list layout. */
   direction?: "TB" | "LR";

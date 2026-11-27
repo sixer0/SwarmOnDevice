@@ -418,7 +418,7 @@
    "12": "pending"
   },
   "code": "STATUS_TRANSITION",
-  "expect": "fields"
+  "expect": "corrected"
  },
  {
   "kind": "row already in the status",

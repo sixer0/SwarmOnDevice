@@ -133,7 +133,7 @@ describe("row 145: the reversal ledger is written only after the whole reverse s
     // Either outcome is allowed; a ledger entry with the indexes still present is not.
     const db = open("explain")
     try {
-      applyMigrations(db, { release: "1.3.3", now: clock })
+      applyMigrations(db, { release: "1.3.3", now: clock }, MIGRATIONS.filter((m) => m.seq <= 11)) // 1.3.7 row 33: 0011 must be the newest step to revert (moved in row 116)
       expect(db.all("EXPLAIN QUERY PLAN SELECT id FROM doc_block WHERE chapter_id = ?", ["x"]).length).toBeGreaterThan(0)
       const before = state(db)
       const outcome = attempt(() => revertMigration(db, { release: "1.3.3", now: clock, id: MIGRATION_0011_ID }))

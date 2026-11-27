@@ -25,6 +25,14 @@ export interface FigureSvgSheet {
   svg: string;
   widthMm: number;
   heightMm: number;
+  /**
+   * Swarm 1.3.7 row 71 (spec F section 7, F5): the stand-alone figure (apparatus "figure": title band, notes, key,
+   * SUMBER) drawn for the EXPORTED figure files only; HTML/DOCX keep `svg` (apparatus "page"). Absent = the exported
+   * file is `svg` (charts, symbol sheets, or no figure files requested).
+   */
+  exportSvg?: { svg: string; widthMm: number; heightMm: number };
+  /** Row 71: the stand-alone figure was refused (reason already a job error); no figure file is written for it. */
+  exportRefused?: string;
 }
 
 export interface FigureStoreEntry {
@@ -34,6 +42,12 @@ export interface FigureStoreEntry {
   heightMm: number;
   /** T-15: ada = figur gagal disiapkan; svg/png tidak ada. */
   failed?: FigurePrepareFailure;
+  /** Row 71 (F5): stand-alone SVG of the exported figure file (preferred over `svg` by `collectFigureFiles`). */
+  exportSvg?: string;
+  /** Row 71 (F5): `exportSvg` rasterised at the same 300 dpi (preferred over `png` for the exported PNG file). */
+  exportPng?: Uint8Array;
+  /** Row 71 (F5): the stand-alone figure was refused; no figure file is written for this entry. */
+  exportRefused?: string;
 }
 
 export interface PrepareFigureStoreOptions {
@@ -59,6 +73,8 @@ export interface PrepareFigureStoreOptions {
   fixedDate?: string;
   /** Jenis blok yang dirasterisasi. Default chart, diagram, symbolSheet. */
   types?: readonly string[];
+  /** Row 71 (F5): false = `exportSvg` is kept but not rasterised (only SVG figure files requested). Default true. */
+  exportPng?: boolean;
 }
 
 export interface PreparedFigureStore extends FigureStore {
@@ -75,6 +91,16 @@ export function figureStoreFromMap(map: ReadonlyMap<string, FigureStoreEntry>): 
     get: (label) => frozen.get(label),
     entries: () => [...frozen.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   };
+}
+
+/**
+ * Swarm 1.3.7 row WS-2 (request WS-1, C64): a framed A3/A1 sheet (services/render/standalone.ts `framedSheetSvg`) carries
+ * `data-sheet-size` on its ROOT `<svg>`. Only the root tag is read; the nested figure body never decides.
+ */
+/** @internal test seam */
+export function isFramedSheetSvg(svg: string): boolean {
+  const open = /<svg\b[^>]*>/.exec(svg);
+  return open !== null && /\sdata-sheet-size="/.test(open[0]);
 }
 
 function widthOf(block: NormBlock): number | undefined {
@@ -115,7 +141,20 @@ export async function prepareFigureStore(snapshot: NormDocSnapshot, opts: Prepar
         const widthMm = placedW ?? s.widthMm;
         const heightMm = (s.heightMm * widthMm) / s.widthMm;
         const png = await rasterize(s.svg, { widthMm, heightMm, dpi: 300, ...(opts.tpl ? { tpl: opts.tpl } : {}) });
-        map.set(sheetKey(key, i + 1), { svg: s.svg, png, widthMm, heightMm });
+        const entry: FigureStoreEntry = { svg: s.svg, png, widthMm, heightMm };
+        // Row 71 (F5): the exported file's stand-alone SVG, rasterised at the same 300 dpi and placed width.
+        if (s.exportSvg) {
+          entry.exportSvg = s.exportSvg.svg;
+          if (opts.exportPng !== false) {
+            // Row WS-2: a framed sheet is a paper drawing (A3 420 x 297, A1 841 x 594 mm) and is rasterised at its paper
+            // size, so the 2.5 / 3.5 mm sheet text floor holds in the PNG; any other figure keeps the placed page width.
+            const ew = isFramedSheetSvg(s.exportSvg.svg) ? s.exportSvg.widthMm : (placedW ?? s.exportSvg.widthMm);
+            const eh = (s.exportSvg.heightMm * ew) / s.exportSvg.widthMm;
+            entry.exportPng = await rasterize(s.exportSvg.svg, { widthMm: ew, heightMm: eh, dpi: 300, ...(opts.tpl ? { tpl: opts.tpl } : {}) });
+          }
+        }
+        if (s.exportRefused !== undefined) entry.exportRefused = s.exportRefused;
+        map.set(sheetKey(key, i + 1), entry);
         sheetsSet = i + 1;
       }
     } catch (e) {

@@ -20,7 +20,7 @@ import { applyChartIntent, orientationTarget } from "@/lib/studio/engine/chart/c
 import { figureGrid } from "@/lib/studio/engine/chart/core/guards";
 import type { ChartLang } from "@/lib/studio/engine/chart/core/lang";
 import { buildDiagramSvgAuto } from "@/lib/studio/engine/diagram/elk";
-import { placeDiagram, type DiagramBuildOptions, type DiagramBuildReport } from "@/lib/studio/engine/diagram/build";
+import { placeDiagram, type DiagramBuildReport } from "@/lib/studio/engine/diagram/build";
 import { routeLattice, viaFamily, type RouteLattice } from "@/lib/studio/engine/diagram/build/route";
 import { isCapacityReject } from "@/lib/studio/engine/diagram/build/capacity";
 import { reorderPlaced } from "@/lib/studio/engine/diagram/build/order";
@@ -28,13 +28,16 @@ import { diagramFitActive, withDiagramFit, type DiagramFitState } from "@/lib/st
 import { Sheet } from "@/lib/studio/engine/diagram/core";
 import { resolveDiagramGrid } from "@/lib/studio/engine/diagram/core/grid";
 import { DIAGRAM_LAYOUTS } from "@/lib/studio/contract/dispatch";
-import { APPARATUS_TEXT, provenanceMarkLabelText } from "@/lib/studio/engine/front/texts";
 import { glyphSet, mapBlock, storedComposeContext, type ComposeWarning } from "@/lib/studio/services/compose";
 import { templateForDoc } from "@/lib/studio/services/render/common";
-import { ArtifactSpecReader, LABELS_UNCHECKED_TEXT, LABELS_VERIFIED_CHECK, LABELS_VERIFIED_HUMAN_CHECK, chartSvg, diagramApparatusOptions, diagramLabelsUnchecked, diagramSpecForBlock } from "@/lib/studio/services/render/figures";
+import { ArtifactSpecReader, LABELS_UNCHECKED_TEXT, LABELS_VERIFIED_CHECK, LABELS_VERIFIED_HUMAN_CHECK, chartSvg, diagramApparatusOptions, diagramCaptionOption, diagramLabelsUnchecked, diagramSpecForBlock, templateOrgShortName } from "@/lib/studio/services/render/figures";
 import { capacityMessage, figureBytesIssues, figureCapacityIssuesFor, type CapacityIssue } from "@/lib/studio/services/render/figure-limits";
 import { renderVegaFigure, vegaCodeOf } from "@/lib/studio/services/render/vega-figure";
-import { figureFileName, inlineText } from "@/lib/studio/services/render/naming";
+import { figureFileName } from "@/lib/studio/services/render/naming";
+import { documentSheetNotice, figureNumberFromLabel as figureNumberOf, framedSheetSvg, standaloneDiagramSpec, standaloneProvenance } from "@/lib/studio/services/render/standalone";
+import { SHEET_IN_DOCUMENT } from "@/lib/studio/engine/diagram/sheet/frame";
+import { SHEET_FIELD_MISSING } from "@/lib/studio/engine/diagram/sheet/title-block";
+import { sheetTitleInput } from "@/lib/studio/engine/diagram/sheet/title-input";
 import { rasterizeSvg } from "@/lib/studio/engine/browser";
 import { previewLintParity, type PreviewNotRun } from "./figure-preview-parity";
 
@@ -114,6 +117,17 @@ export const PREVIEW_ISSUE_CLASS: Readonly<Record<string, "notice" | "defect">> 
   // Swarm 1.3.3 row 141 (E5 of row 36): the fit re-routed rack connectors on lanes right of the rack body ("saran: tidak
   // ada"); an adaptation like EDGE_LANES. A crossing or overlap the re-route leaves is its own GEOM_* line (a defect).
   RACK_ROUTE: "notice",
+  // Swarm 1.3.7 row 71 (spec F section 7 item 6; owner Q3 "notices"): the key used columns or wrap (U5 band escape
+  // order), a meaning without an author key label (DATUM-40, F1) and a title that is not a conclusion (DATUM-41, F4)
+  // are reported, never blocking the machine gate; the enterprise-mission figure gate enforces DATUM-40/41 absent.
+  KEY_LAYOUT: "notice",
+  "DATUM-40": "notice",
+  "DATUM-41": "notice",
+  // Swarm 1.3.7 row WS-2 (request WS-1, C64): a sheet asked for inside a document (ignored there) and a title-block field
+  // filled by fallback or left empty are reported, not layout defects. A FAIL (P10-12 field at TERBIT/SERAH) stays a
+  // defect by the FAIL rule of previewIssueClass, as the export lint row is FAIL.
+  [SHEET_IN_DOCUMENT]: "notice",
+  [SHEET_FIELD_MISSING]: "notice",
   CAPTION_WRAP: "defect",
   CAPTION_TRUNCATED: "defect",
   LABEL_DROPPED: "defect",
@@ -399,55 +413,25 @@ function renderedSummary(spec: StudioChartV1, tpl: ResolvedTemplate, svg: string
   return { code, orientation: orientationOf(code), ...d };
 }
 
-/** Row 165C (F56-3): figure number of a block label (`Gambar 4.1` / `Figure 4.1` -> `4.1`), null when it has none. */
-export function figureNumberOf(label: string | null | undefined): string | null {
-  const m = typeof label === "string" ? /(\d+(?:\.\d+)+)\s*$/.exec(label.trim()) : null;
-  return m ? m[1] : null;
-}
-
-/**
- * Swarm patch (row 165C, F56-3; decision C189): the stand-alone figure of the original Studio (case 04:
- * `studio.diagram/v1` with `apparatus: "figure"`, render_cli). A document diagram block is drawn with apparatus
- * "page" (its page prints caption, KUNCI and SUMBER); stand-alone, the SVG carries them itself (engine figure branch,
- * build/svg.ts): `apparatus: "figure"`, `id` = the figure number (the engine adds the GAMBAR/FIGURE word), `title` =
- * the block caption, the key drawn in the SVG (`keyRowOnPage` dropped). The v2 block schema still forbids
- * `apparatus`/`id`/`title` in a block (forbidden.ts DF-37): they are derived here, never sent by the agent.
- */
-export function standaloneDiagramSpec(spec: StudioDiagramV1, block: NormBlock & { pid?: string }): StudioDiagramV1 {
-  const c = isRec(block.content) ? block.content : {};
-  const id = figureNumberOf(block.artifactLabel) ?? figureNumberOf(typeof spec.id === "string" ? spec.id : null);
-  if (id === null) fail("SCHEMA_INVALID", "Gambar mandiri butuh nomor gambar (blok tanpa label Gambar n.m)", [{ pointer: "/standalone", keyword: "required", message: "figure number" }]);
-  const cap = inlineText(c.caption as Parameters<typeof inlineText>[0]).trim();
-  const title = cap || (typeof spec.title === "string" ? spec.title.trim() : "");
-  const out: StudioDiagramV1 & { keyRowOnPage?: boolean } = { ...spec, apparatus: "figure", id: id as string, title: /[.!?]$/.test(title) ? title : `${title}.` };
-  delete out.keyRowOnPage;
-  return out;
-}
-
-const PROVENANCE_MARK_ORDER = ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI"] as const
-
-/**
- * Swarm row 165P (C205, CP-28/48; research/14 CP-48 "SOURCE with provenance, node marks rendered with glyph and label"):
- * the marks of the stand-alone figure's PROVENANS part. The block's own SUMBER marks (`source.provenance`, what the page
- * apparatus prints, html/tables/apparatus.ts `sourceInner`) when it has any, else the marks its nodes carry, in the
- * Table 7.1 order. Labels in the document language (`provenanceMarkLabelText`); none = undefined (SUMBER as before).
- */
-export function standaloneProvenance(spec: StudioDiagramV1, block: NormBlock, lang: ChartLang | undefined): DiagramBuildOptions["provenance"] {
-  const c = isRec(block.content) ? block.content : {}
-  const src = isRec(c.source) && Array.isArray(c.source.provenance) ? c.source.provenance : []
-  const nodeMarks = (Array.isArray(spec.nodes) ? spec.nodes : []).map((n) => (isRec(n) ? n.mark : undefined))
-  const given = (src.length > 0 ? src : nodeMarks).filter((m): m is (typeof PROVENANCE_MARK_ORDER)[number] => PROVENANCE_MARK_ORDER.includes(m as never))
-  const marks = PROVENANCE_MARK_ORDER.filter((m) => given.includes(m))
-  if (marks.length === 0) return undefined
-  const wl = lang === "EN" ? "EN" : "ID"
-  return { label: APPARATUS_TEXT.provenance[wl].toUpperCase(), marks: marks.map((mark) => ({ mark, text: provenanceMarkLabelText(mark, wl) })) }
-}
+// Swarm 1.3.7 row 71 (spec F section 7, F5): `figureNumberOf`, `standaloneDiagramSpec` and `standaloneProvenance`
+// moved to the vendor (services/render/standalone.ts) so the figure preview and the exported figure files of a document
+// render use ONE stand-alone builder. Re-exported here for the existing importers of this route.
+export { figureNumberOf, standaloneDiagramSpec, standaloneProvenance };
 
 /** Render figur terselesaikan (sinkron, CPU); galat mesin (StudioEngineError) diteruskan ke pemanggil. */
 export async function renderResolved(
   f: ResolvedFigure,
   tpl: ResolvedTemplate,
-  o: { inline: boolean; withSvg: boolean; lang?: ChartLang; standalone?: boolean; png?: boolean; document?: AnyNormSnapshot },
+  o: {
+    inline: boolean;
+    withSvg: boolean;
+    lang?: ChartLang;
+    standalone?: boolean;
+    png?: boolean;
+    document?: AnyNormSnapshot;
+    /** @internal Row WS-2: test seam for the stand-alone PNG raster (default: the render bridge `rasterizeSvg`). */
+    rasterize?: typeof rasterizeSvg;
+  },
 ): Promise<FigurePreview> {
   // Row 165C (F56-3): stand-alone apparatus is a diagram mode (charts print their own apparatus already).
   if (o.standalone === true && f.type !== "diagram") fail("BLOCK_TYPE_NOT_ADMITTED", `Gambar mandiri hanya untuk diagram; blok ini ${f.type}`, { type: f.type });
@@ -474,9 +458,36 @@ export async function renderResolved(
     // I-2 (C74): the in-SVG key in the document language (ID: KUNCI, PENUH / PUTUS-PUTUS / ...), as buildFigures does.
     // Swarm row 165P (C205, CP-28/48): a stand-alone figure prints SUMBER with its PROVENANS part, as the page does.
     const provenance = solo ? standaloneProvenance(solo, f.block, o.lang) : undefined;
-    r = await buildDiagramSvgAuto(solo ?? f.spec, { release: false, grid: figureGrid(tpl.params), ...(o.lang ? diagramApparatusOptions(o.lang) : {}), ...(provenance ? { provenance } : {}) });
+    // Swarm 1.3.7 IP-4 (C49, request row 97 line 74): the page figure gets the block caption, as buildFigures, so DATUM-41
+    // runs in the engine report; the stand-alone figure prints a derived title and gets none.
+    const caption = solo ? {} : diagramCaptionOption(isRec(block.content) ? block.content : {});
+    r = await buildDiagramSvgAuto(solo ?? f.spec, { release: false, grid: figureGrid(tpl.params), ...(o.lang ? diagramApparatusOptions(o.lang) : {}), ...(provenance ? { provenance } : {}), ...caption });
     code = typeof f.spec.family === "string" ? f.spec.family : null;
     lattice = figureLattice(solo ?? f.spec, tpl, r);
+  }
+  // Swarm 1.3.7 row WS-2 (request WS-1, C64): a stand-alone diagram whose spec asks for an A3/A1 sheet is shown as the
+  // framed sheet, built by the same `framedSheetSvg` as the exported figure file (services/render/figures.ts), with the
+  // same title-block fallbacks (figure number; document rev, issueDate, classification; document tier). The lint parity
+  // and the engine report still judge the figure itself (`r`); the reply's svg, size and PNG are the sheet. A sheet
+  // refusal (judul > 25, text under the sheet floor, register overflow) is thrown to the caller as an engine error.
+  const sheetLint: PreviewIssue[] = [];
+  let shown: { svg: string; widthMm: number; heightMm: number } = r;
+  if (solo !== null && solo.sheet !== undefined) {
+    const doc = o.document ?? DOCUMENT_OF.get(block);
+    // Row 123-D (SR-10): the export's title-block helper; no render tier here, so the document tier (else NOTA), which
+    // is the tier a render of this document gets unless it is given another one explicitly.
+    // Row FX-9 (FX-6 request): the template's org.shortName as the export passes it (WS-2 byte identity).
+    // 1.3.8 F11-I (K-44): family passed as the export does, so the preview reports SCALE_RATIO_DROPPED too.
+    const framed = framedSheetSvg(solo.sheet, r, { ...sheetTitleInput(solo.id, (doc as { doc?: { meta?: unknown } } | undefined)?.doc?.meta, undefined, templateOrgShortName(tpl)), family: String(solo.family) });
+    shown = framed;
+    for (const n of framed.notices) {
+      const failing = n.level === "fail";
+      sheetLint.push({ checkId: n.code, status: failing ? "FAIL" : "REPORT", detail: n.message.slice(0, DETAIL_MAX), suggest: null, suggestSource: null, info: !failing });
+    }
+  } else if (f.type === "diagram" && solo === null) {
+    // Row WS-2: parity with buildFigures: a page figure ignores `sheet` and reports SHEET_IN_DOCUMENT (REPORT, notice).
+    const inDocument = documentSheetNotice(f.spec);
+    if (inDocument) sheetLint.push({ checkId: inDocument.code, status: "REPORT", detail: inDocument.message.slice(0, DETAIL_MAX), suggest: null, suggestSource: null, info: true });
   }
   // Row 65 (ST-7): the render's lint rules for this figure, on the stored block and the SVG just built (width in use).
   // A lint FAIL is a defect, any other row a notice (the render does not refuse on it). Independent of `lattice`.
@@ -484,10 +495,14 @@ export async function renderResolved(
   const lint: PreviewIssue[] = parity.issues.map((i) => ({ checkId: i.checkId, status: i.status, detail: i.detail !== undefined ? i.detail.slice(0, DETAIL_MAX) : null, suggest: null, suggestSource: null, info: i.status !== "FAIL" }));
   // Row 156 (request 87): compose warnings of an inline block (KEYROW_SUPERSEDED) are notices, as at render (REPORT).
   for (const w of INLINE_WARNINGS.get(block) ?? []) lint.push({ checkId: w.code, status: "REPORT", detail: w.message.slice(0, DETAIL_MAX), suggest: null, suggestSource: null, info: true });
+  lint.push(...sheetLint); // Row WS-2: SHEET_IN_DOCUMENT / SHEET_FIELD_MISSING (notice unless FAIL)
   const own = issuesOf(r);
   const engine = splitPreviewIssues(own);
-  const issues = [...own, ...lint];
-  const split = { notices: [...engine.notices, ...lint.filter((i) => i.info)], defects: [...engine.defects, ...lint.filter((i) => !i.info)] };
+  // IP-4 (C49): DATUM-41 from the engine (with its suggest text) and from the lint parity judge the same title and
+  // caption; the reply names it once, the engine's.
+  const rest = own.some((i) => i.checkId === "DATUM-41") ? lint.filter((i) => i.checkId !== "DATUM-41") : lint;
+  const issues = [...own, ...rest];
+  const split = { notices: [...engine.notices, ...rest.filter((i) => i.info)], defects: [...engine.defects, ...rest.filter((i) => !i.info)] };
   return {
     type: block.type as FigurePreview["type"],
     code,
@@ -495,7 +510,7 @@ export async function renderResolved(
     address: block.address,
     label: block.artifactLabel ?? null,
     inline: o.inline,
-    size: { widthMm: r.widthMm, heightMm: r.heightMm, svgBytes: Buffer.byteLength(r.svg, "utf8") },
+    size: { widthMm: shown.widthMm, heightMm: shown.heightMm, svgBytes: Buffer.byteLength(shown.svg, "utf8") },
     issues: issues.slice(0, PREVIEW_ISSUE_CAP),
     notices: split.notices.slice(0, PREVIEW_ISSUE_CAP),
     defects: split.defects.slice(0, PREVIEW_ISSUE_CAP),
@@ -507,11 +522,12 @@ export async function renderResolved(
     notRun: parity.notRun,
     data,
     rendered,
-    ...(o.withSvg ? { svg: r.svg } : {}),
+    ...(o.withSvg ? { svg: shown.svg } : {}),
     // Swarm 1.2.7 row 36b (T-12, N7-068): the engine's furniture report (N7-138) travels with the stand-alone info.
     ...(solo !== null ? { standalone: standaloneInfo(solo, block.artifactLabel ?? null, (r.report as Partial<DiagramBuildReport>).furniture) } : {}),
     // Row 165C (F56-3): PNG through the render bridge (same raster as the document figures: 300 dpi).
-    ...(solo !== null && o.png === true ? { png: Buffer.from(await rasterizeSvg(r.svg, { widthMm: r.widthMm, heightMm: r.heightMm, dpi: 300, tpl })).toString("base64") } : {}),
+    // Row WS-2: a framed sheet is rasterised at its paper size (A3 420 x 297, A1 841 x 594 mm), as the exported PNG.
+    ...(solo !== null && o.png === true ? { png: Buffer.from(await (o.rasterize ?? rasterizeSvg)(shown.svg, { widthMm: shown.widthMm, heightMm: shown.heightMm, dpi: 300, tpl })).toString("base64") } : {}),
     ...(lattice ? { lattice } : {}),
   };
 }

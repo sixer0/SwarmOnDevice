@@ -4,7 +4,8 @@
  * Port tanpa browser dari metrik harness FIG-01 (`measure.mjs`) untuk SVG diagram Garis A.
  * Kotak teks ditaksir dengan `textfit` (tabel glif IBM Plex terkalibrasi Chromium, mono 0,6 em),
  * tinggi = em box Plex (ascent 1,025 / descent 0,275) disusutkan 12 % tinggi kotak di atas/bawah,
- * seperti `getBBox` + susut harness. Teks diagram tidak pernah diputar, jadi kotaknya sejajar sumbu.
+ * seperti `getBBox` + susut harness. Teks diagram sejajar sumbu; satu-satunya teks berputar (kepala kolom relmatrix,
+ * `rotate(-90 cx cy)`, 1.3.8 F11-I) diputar seperempat putaran, jadi kotaknya tetap sejajar sumbu (`rotatedTextBox`).
  *
  * Sembilan jenis cacat (nama = harness):
  * - `textOverlap`: irisan dua kotak teks > 0,2 mm² dan > 8 % kotak terkecil (per pasangan elemen);
@@ -68,7 +69,8 @@ export type DiagramDefectKind =
   | "edgeEndOffNode"
   | "edgeAlongOutline"
   | "edgeOverHeader"
-  | "edgeDoublesBack";
+  | "edgeDoublesBack"
+  | "edgeSharedRun";
 
 export const DIAGRAM_DEFECT_KINDS: readonly DiagramDefectKind[] = [
   "textOverlap",
@@ -89,6 +91,7 @@ export const DIAGRAM_DEFECT_KINDS: readonly DiagramDefectKind[] = [
   "edgeAlongOutline",
   "edgeOverHeader",
   "edgeDoublesBack",
+  "edgeSharedRun",
 ];
 
 /**
@@ -175,6 +178,8 @@ const T03_KINDS: ReadonlySet<DiagramDefectKind> = new Set([
   "edgeOverHeader",
   // Swarm 1.2.9 row 33 (AC-A10b): same reason.
   "edgeDoublesBack",
+  // Swarm 1.3.7 FX-4 (C75, F119-1): same reason; the router avoids it (build/route.ts `tierFacingSides`).
+  "edgeSharedRun",
 ]);
 export const STUB_SEGMENT_MIN_MM = 2.0;
 /** Row 53 (H-TAG): tolerance of the tag-inside-outline check (0.01 mm output grid plus float noise). */
@@ -269,6 +274,22 @@ export function textBlockBox(
   if (!any) return null;
   const sh = (bot - top) * INK_SHRINK;
   return [x0, top + sh, x1, bot - sh];
+}
+
+/**
+ * Swarm 1.3.8 F11-I (row 69b request): the box of a text drawn with `transform="rotate(a cx cy)"`, a = -90 or 90 (the
+ * relmatrix column heads, `data-rotate="-90"`): the axis-aligned box turned a quarter about (cx, cy), so it stays axis
+ * aligned. Any other transform (or none) returns the box unchanged, as before.
+ */
+/** @internal test seam */
+export function rotatedTextBox(b: Box, tr: string | undefined): Box {
+  const m = tr && /^\s*rotate\(\s*(-?90)\s*[\s,]\s*([-+]?[\d.]+)\s*[\s,]\s*([-+]?[\d.]+)\s*\)\s*$/.exec(tr);
+  if (!m) return b;
+  const [cx, cy] = [Number(m[2]), Number(m[3])];
+  const [x0, y0, x1, y1] = b;
+  return m[1] === "-90"
+    ? [cx + (y0 - cy), cy - (x1 - cx), cx + (y1 - cy), cy - (x0 - cx)]
+    : [cx - (y1 - cy), cy + (x0 - cx), cx - (y0 - cy), cy + (x1 - cx)];
 }
 
 /**
@@ -404,8 +425,9 @@ function scan(svg: string): Scan {
           lines.push({ x: sa.x !== undefined ? Number(sa.x) + ox : x0, y: sa.y !== undefined ? Number(sa.y) + oy : cy, s: unesc(sp[2]) });
         }
       } else lines.push({ x: x0, y: y0, s: unesc(body.replace(/<[^>]+>/g, "")) });
-      const box = textBlockBox(lines, sizeMm, anchor, face, bold, track);
-      if (!box) continue;
+      const flat = textBlockBox(lines, sizeMm, anchor, face, bold, track);
+      if (!flat) continue;
+      const box = rotatedTextBox(flat, a.transform); // 1.3.8 F11-I: relmatrix column heads, rotate(-90 cx cy)
       // Row 53 (H-TAG): the tag (role table_header: weight 600, tracked) is the only bold tracked text a node draws.
       const tagLike = bold && track > 0 && (anchor === "start" || anchor === "middle") && lines.length === 1;
       texts.push({
@@ -1291,6 +1313,73 @@ function edgesDoublingBack(links: ReadonlyArray<ReadonlyArray<Pt>>): Array<{ lin
   return out;
 }
 
+/**
+ * Swarm 1.3.7 FX-4 (C75, F119-1; kind `edgeSharedRun`, check id GEOM_EDGE_SHARED). Two different connectors whose
+ * straight axis-parallel pieces lie on one line (centre lines within `SHARED_RUN_AXIS_MM`) and meet end to end or
+ * overlap by at most `SHARED_RUN_OVERLAP_MM` (a longer overlap is `edgeCollinear`), with a gap of at most
+ * `SHARED_RUN_GAP_MM`, read as ONE line: 12.3 at 166 mm drew `core -> nvr` down x 101.33 to y 147.64 and `vms -> ops`
+ * on from there, so the picture said VMS -> Rekam and Inti -> Konsol. Each piece is at least `SHARED_RUN_PIECE_MM`.
+ * Exempt: a bundle (the two connectors start at the same node or end at the same node: the joined line still names
+ * the right ends) and a meeting point on a node (inside its box grown by `SHARED_RUN_NODE_MM`: `edgeEntryCollision`
+ * owns ends that meet on a border). `ends` = start and end node key per connector (undefined = unknown, never a
+ * bundle); `onNode` = meeting-point test (absent = none). One entry per connector pair: the meeting point and the
+ * length of the line the reader sees (both pieces). Shared by the lint and the router (build/route.ts).
+ */
+/** @internal test seam */
+export const SHARED_RUN_AXIS_MM = 0.15;
+/** @internal test seam */
+export const SHARED_RUN_GAP_MM = 0.6;
+/** @internal test seam */
+export const SHARED_RUN_OVERLAP_MM = 1.0;
+/** @internal test seam */
+export const SHARED_RUN_PIECE_MM = 1.0;
+const SHARED_RUN_NODE_MM = 1.2;
+
+export function sharedRuns(
+  links: ReadonlyArray<ReadonlyArray<Pt>>,
+  ends?: ReadonlyArray<readonly [string | undefined, string | undefined] | undefined>,
+  onNode?: (p: Pt) => boolean,
+): Array<{ a: number; b: number; at: Pt; length: number }> {
+  type Piece = { vertical: boolean; c: number; lo: number; hi: number };
+  const pieces = links.map((pl) => {
+    const P = straightPieces(pl);
+    const out: Piece[] = [];
+    for (let k = 0; k + 1 < P.length; k++) {
+      const dx = Math.abs(P[k + 1][0] - P[k][0]);
+      const dy = Math.abs(P[k + 1][1] - P[k][1]);
+      const vertical = dx <= SHARED_RUN_AXIS_MM && dy >= SHARED_RUN_PIECE_MM;
+      if (!vertical && !(dy <= SHARED_RUN_AXIS_MM && dx >= SHARED_RUN_PIECE_MM)) continue;
+      const ax = vertical ? 1 : 0;
+      out.push({ vertical, c: (P[k][1 - ax] + P[k + 1][1 - ax]) / 2, lo: Math.min(P[k][ax], P[k + 1][ax]), hi: Math.max(P[k][ax], P[k + 1][ax]) });
+    }
+    return out;
+  });
+  const out: Array<{ a: number; b: number; at: Pt; length: number }> = [];
+  for (let i = 0; i < links.length; i++) {
+    for (let j = i + 1; j < links.length; j++) {
+      const ei = ends?.[i];
+      const ej = ends?.[j];
+      if (ei && ej && ((ei[0] !== undefined && ei[0] === ej[0]) || (ei[1] !== undefined && ei[1] === ej[1]))) continue;
+      let hit: { at: Pt; length: number } | undefined;
+      for (const p of pieces[i]) {
+        for (const q of pieces[j]) {
+          if (p.vertical !== q.vertical || Math.abs(p.c - q.c) > SHARED_RUN_AXIS_MM) continue;
+          const gap = Math.max(p.lo, q.lo) - Math.min(p.hi, q.hi); // < 0: overlap
+          if (gap > SHARED_RUN_GAP_MM || -gap > SHARED_RUN_OVERLAP_MM) continue;
+          const m = (Math.max(p.lo, q.lo) + Math.min(p.hi, q.hi)) / 2;
+          const at: Pt = p.vertical ? [p.c, m] : [m, p.c];
+          if (onNode?.(at)) continue;
+          hit = { at, length: Math.max(p.hi, q.hi) - Math.min(p.lo, q.lo) };
+          break;
+        }
+        if (hit) break;
+      }
+      if (hit) out.push({ a: i, b: j, at: [Number(hit.at[0].toFixed(2)), Number(hit.at[1].toFixed(2))], length: hit.length });
+    }
+  }
+  return out;
+}
+
 function emptyCounts(): Record<DiagramDefectKind, number> {
   return {
     textOverlap: 0,
@@ -1311,6 +1400,7 @@ function emptyCounts(): Record<DiagramDefectKind, number> {
     edgeAlongOutline: 0,
     edgeOverHeader: 0,
     edgeDoublesBack: 0,
+    edgeSharedRun: 0,
   };
 }
 
@@ -1466,7 +1556,46 @@ export function lintDiagramGeometry(svg: string): DiagramGeomLint {
   for (const r of edgesDoublingBack(links)) {
     defects.push({ kind: "edgeDoublesBack", text: `konektor ${r.link}`, other: `x ${r.at[0].toFixed(2)}, y ${r.at[1].toFixed(2)}`, amount: Number(r.length.toFixed(2)) });
   }
+  // Swarm 1.3.7 FX-4 (C75, F119-1): two different connectors drawn as one line (collinear pieces that meet or barely
+  // overlap). A connector's start and end node is the first node whose box (grown 1.2 mm) holds that end.
+  {
+    const keyed = nodes.map((n, ni) => ({ n, key: n.id ?? `#${ni}` })).filter((x) => x.n.id !== null && !x.n.hidden);
+    const inBox = (p: Pt, b: Box, g: number) => p[0] >= b[0] - g && p[0] <= b[2] + g && p[1] >= b[1] - g && p[1] <= b[3] + g;
+    const endKey = (p: Pt | undefined) => (p ? keyed.find((x) => inBox(p, x.n.box, SHARED_RUN_NODE_MM))?.key : undefined);
+    const ends = links.map((pl, li) => (linkCurved[li] ? undefined : ([endKey(pl[0]), endKey(pl[pl.length - 1])] as const)));
+    const straight = links.map((pl, li) => (linkCurved[li] ? [] : pl));
+    for (const r of sharedRuns(straight, ends, (p) => keyed.some((x) => inBox(p, x.n.box, SHARED_RUN_NODE_MM)))) {
+      defects.push({ kind: "edgeSharedRun", text: `konektor ${r.a}`, other: `konektor ${r.b} @ x ${r.at[0].toFixed(2)}, y ${r.at[1].toFixed(2)}`, amount: Number(r.length.toFixed(2)) });
+    }
+  }
   const counts = emptyCounts();
   for (const d of defects) counts[d.kind]++;
   return { widthMm: W, heightMm: H, counts, defects, score: defects.filter((d) => !T03_KINDS.has(d.kind)).length };
+}
+
+/**
+ * Swarm 1.3.8 row 130h (F126-1): the sequence message ends, read against the spec. The SVG lint above sees a message
+ * that ends on the WRONG lifeline as a valid end (1.3.7 drew `k3 -> k3` as an arrow onto the next lifeline, lint 0), so
+ * this check pairs each routed message with its spec edge (same order, `edges[]`): the start must lie on the sender's
+ * lifeline x and the end on the target's (a self-message on its own), within `EDGE_END_ON_NODE_MM`. Each miss is an
+ * `edgeEndOffNode` naming the message and the lifeline it should end on; build/svg.ts refuses the figure (GEOM_EDGE_END).
+ */
+export function sequenceMessageEndDefects(
+  edges: ReadonlyArray<{ from: string; to: string }>,
+  lifelines: ReadonlyArray<{ id: string; x: number }>,
+  paths: ReadonlyArray<{ points: ReadonlyArray<readonly [number, number]> }>,
+): DiagramGeomDefect[] {
+  const xOf = new Map(lifelines.map((l) => [l.id, l.x]));
+  return paths.flatMap((p, i): DiagramGeomDefect[] => {
+    const e = edges[i];
+    const a = p.points[0];
+    const b = p.points[p.points.length - 1];
+    if (!e || !a || !b) return [];
+    const off = (pt: readonly [number, number], id: string) => {
+      const x = xOf.get(id);
+      return x === undefined || Math.abs(pt[0] - x) > EDGE_END_ON_NODE_MM;
+    };
+    if (!off(a, e.from) && !off(b, e.to)) return [];
+    return [{ kind: "edgeEndOffNode", text: `pesan ${i + 1} (${e.from} -> ${e.to})`, other: `ujung ${b[0].toFixed(2)}, ${b[1].toFixed(2)} bukan pada garis kehidupan ${e.to}` }];
+  });
 }

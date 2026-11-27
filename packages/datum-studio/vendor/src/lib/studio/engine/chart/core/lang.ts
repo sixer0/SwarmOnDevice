@@ -6,13 +6,14 @@
  * render (`pureChartSvg(spec, tpl, lang)`), bukan lewat spec (U3: tanpa medan payload baru).
  *
  * Pola sama dengan `fit.ts`: status di variabel modul (render chart sinkron), `withChartLang`
- * selalu memulihkan status sebelumnya (try/finally). Tanpa bahasa / ID = "KUNCI", byte-identik
- * dengan perilaku sebelumnya.
+ * selalu memulihkan status sebelumnya (try/finally). Tanpa bahasa / ID = "KETERANGAN" (1.3.7 row 142;
+ * sebelumnya "KUNCI").
  */
 
 export type ChartLang = "ID" | "EN";
 
-const KEY_LABEL_TEXT: Readonly<Record<ChartLang, string>> = { ID: "KUNCI", EN: "KEY" };
+// Swarm 1.3.7 row 142 (RC-19, OQ-1/U7): ID label KETERANGAN (was "KUNCI"), the same word as diagrams (APPARATUS_TEXT.key).
+const KEY_LABEL_TEXT: Readonly<Record<ChartLang, string>> = { ID: "KETERANGAN", EN: "KEY" };
 
 let current: ChartLang = "ID";
 

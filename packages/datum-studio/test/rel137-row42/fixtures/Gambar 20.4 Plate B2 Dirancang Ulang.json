@@ -1,0 +1,177 @@
+{
+ "family": "layered",
+ "id": "20.4",
+ "title": "Data turun dari topik Kafka ke raw/, lalu lewat empat mesin ke store layan, dengan tiga cabang tata kelola dari raw/.",
+ "source": "Plate B2 ADINT GRAPH (13 November 2026), relasi 1 sampai 9 dibaca dari plate, arah disamakan dengan arah aliran",
+ "provenance": "node dan relasi [DITURUNKAN dari plate B2] · geo/ dan audit/ tanpa relasi dikeluarkan",
+ "nodes": [
+  {
+   "id": "kaf",
+   "label": "Kafka",
+   "sub": "plate B0",
+   "col": 0,
+   "tier": "sum"
+  },
+  {
+   "id": "raw",
+   "label": "raw/",
+   "sub": "WORM",
+   "col": 0,
+   "tier": "dan"
+  },
+  {
+   "id": "q",
+   "label": "quarantine/",
+   "sub": "mingguan",
+   "col": 1,
+   "tier": "cab"
+  },
+  {
+   "id": "c",
+   "label": "consumer/",
+   "sub": "terkunci",
+   "col": 3,
+   "tier": "dan"
+  },
+  {
+   "id": "v",
+   "label": "View",
+   "sub": "lifecycle",
+   "col": 3,
+   "tier": "cab"
+  },
+  {
+   "id": "l3",
+   "label": "L3",
+   "sub": "normalisasi",
+   "col": 0,
+   "tier": "mes"
+  },
+  {
+   "id": "l4",
+   "label": "L4",
+   "sub": "geo-temporal",
+   "col": 1,
+   "tier": "mes"
+  },
+  {
+   "id": "l5",
+   "label": "L5",
+   "sub": "resolusi",
+   "col": 2,
+   "tier": "mes"
+  },
+  {
+   "id": "l6",
+   "label": "L6",
+   "sub": "graf",
+   "col": 3,
+   "tier": "mes"
+  },
+  {
+   "id": "srv",
+   "label": "Store Layan",
+   "sub": "lembar lain",
+   "col": 3,
+   "accent": true,
+   "tier": "lay"
+  }
+ ],
+ "edges": [
+  {
+   "from": "kaf",
+   "to": "raw",
+   "label": "landing",
+   "kind": "data"
+  },
+  {
+   "from": "raw",
+   "to": "l3",
+   "label": "15 menit",
+   "kind": "data"
+  },
+  {
+   "from": "l3",
+   "to": "l4",
+   "label": "Terima",
+   "kind": "data"
+  },
+  {
+   "from": "l4",
+   "to": "l5",
+   "label": "sel r9",
+   "kind": "data"
+  },
+  {
+   "from": "l5",
+   "to": "l6",
+   "label": "edge",
+   "kind": "data"
+  },
+  {
+   "from": "l6",
+   "to": "srv",
+   "label": "proyeksi",
+   "kind": "accent"
+  },
+  {
+   "from": "raw",
+   "to": "c",
+   "label": "gerbang L10",
+   "kind": "control"
+  },
+  {
+   "from": "raw",
+   "to": "q",
+   "label": "skema gagal",
+   "kind": "control"
+  },
+  {
+   "from": "raw",
+   "to": "v",
+   "label": "lifecycle",
+   "kind": "sync"
+  }
+ ],
+ "legend": [
+  {
+   "symbol": "data",
+   "label": "aliran utama"
+  },
+  {
+   "symbol": "control",
+   "label": "cabang tata kelola"
+  },
+  {
+   "symbol": "sync",
+   "label": "provenans"
+  }
+ ],
+ "lang": "id",
+ "width_mm": 166,
+ "apparatus": "figure",
+ "tiers": [
+  {
+   "id": "sum",
+   "label": "SUMBER"
+  },
+  {
+   "id": "dan",
+   "label": "DANAU",
+   "note": "prefiks danau"
+  },
+  {
+   "id": "cab",
+   "label": "CABANG RAW/",
+   "note": "tata kelola"
+  },
+  {
+   "id": "mes",
+   "label": "MESIN"
+  },
+  {
+   "id": "lay",
+   "label": "LAYAN"
+  }
+ ]
+}

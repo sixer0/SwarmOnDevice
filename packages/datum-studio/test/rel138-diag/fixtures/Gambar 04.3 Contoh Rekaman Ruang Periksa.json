@@ -1,0 +1,138 @@
+{
+  "family": "layered",
+  "id": "4.3",
+  "title": "Rekaman ketiga ruang pemeriksaan berkumpul di NVR Polres, lalu direplikasi ke server bukti Polda setiap malam.",
+  "question": "Ke mana rekaman ruang pemeriksaan mengalir dan di mana rekaman itu disimpan?",
+  "reader": "Panitia teknis Polres dan engineer GSP",
+  "diagram_type": "D-SC-09",
+  "classification": "BIASA",
+  "lang": "id",
+  "width_mm": 166,
+  "apparatus": "figure",
+  "sources": [
+    "Contoh ilustrasi GSP, data rekaan untuk pengajaran (paragraf kebutuhan §4.8)"
+  ],
+  "source": "Contoh ilustrasi GSP, data rekaan untuk pengajaran (paragraf kebutuhan §4.8)",
+  "provenance": "topologi [DITURUNKAN dari paragraf kebutuhan] · retensi [ASUMSI]",
+  "labels_verified": true,
+  "tiers": [
+    {
+      "id": "periksa",
+      "label": "RUANG PEMERIKSAAN",
+      "note": "3 ruang"
+    },
+    {
+      "id": "server",
+      "label": "RUANG SERVER POLRES"
+    },
+    {
+      "id": "guna",
+      "label": "PENGGUNA DAN POLDA"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "rpa",
+      "label": "Ruang Periksa A",
+      "sub": "2 kamera · 1 mik",
+      "tier": "periksa",
+      "tag": "RP-A"
+    },
+    {
+      "id": "rpb",
+      "label": "Ruang Periksa B",
+      "sub": "2 kamera · 1 mik",
+      "tier": "periksa",
+      "tag": "RP-B"
+    },
+    {
+      "id": "rpc",
+      "label": "Ruang Periksa C",
+      "sub": "2 kamera · 1 mik",
+      "tier": "periksa",
+      "tag": "RP-C"
+    },
+    {
+      "id": "sw",
+      "label": "Switch PoE",
+      "sub": "8 port",
+      "tier": "server",
+      "tag": "SW-01"
+    },
+    {
+      "id": "nvr",
+      "label": "NVR Polres",
+      "sub": "retensi 90 hari",
+      "tier": "server",
+      "tag": "NVR-01",
+      "accent": true
+    },
+    {
+      "id": "ws",
+      "label": "Workstation Penyidik",
+      "sub": "putar ulang",
+      "tier": "guna",
+      "tag": "WS-01"
+    },
+    {
+      "id": "sb",
+      "label": "Server Bukti Polda",
+      "sub": "salinan malam",
+      "tier": "guna",
+      "tag": "SB-01",
+      "shape": "box"
+    }
+  ],
+  "edges": [
+    {
+      "from": "rpa",
+      "to": "sw",
+      "label": "RTSP · PoE",
+      "kind": "data"
+    },
+    {
+      "from": "rpb",
+      "to": "sw",
+      "label": "RTSP · PoE",
+      "kind": "data"
+    },
+    {
+      "from": "rpc",
+      "to": "sw",
+      "label": "RTSP · PoE",
+      "kind": "data"
+    },
+    {
+      "from": "sw",
+      "to": "nvr",
+      "label": "H.265",
+      "kind": "data"
+    },
+    {
+      "from": "nvr",
+      "to": "ws",
+      "label": "putar ulang",
+      "kind": "data"
+    },
+    {
+      "from": "nvr",
+      "to": "sb",
+      "label": "replikasi 01.00",
+      "kind": "accent"
+    }
+  ],
+  "legend": [
+    {
+      "symbol": "data",
+      "label": "video dan audio"
+    },
+    {
+      "symbol": "accent",
+      "label": "salinan bukti"
+    }
+  ],
+  "notes": [
+    "Diturunkan dari paragraf kebutuhan di §4.8 lewat Tabel 4.6 dan 4.7.",
+    "Server NTP sengaja tidak digambar karena tidak menjawab pertanyaan gambar ini."
+  ]
+}

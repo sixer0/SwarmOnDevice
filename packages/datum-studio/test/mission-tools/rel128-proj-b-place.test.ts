@@ -40,7 +40,7 @@ async function call(name: string, args: S): Promise<S & { text: string }> {
   const r = await tools.find((t) => t.name === name)!.call(args, session)
   return { ...((r.structuredContent ?? {}) as S), text: (r.content as Array<{ text?: string }>).map((c) => c.text ?? "").join("\n") }
 }
-const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass" })
 const dirOf = (id: string) => store.missions.get(id)!.mission.project.dir as string
 const mission = (i: number) => MANIFEST.missions[i]!
 
@@ -221,8 +221,11 @@ describe("N8-363 PROJ-b: studio_mission_place and setProjectDir", () => {
 
   test("OP20-7: no trigger guards mission.project_dir (only the absolute CHECK of 0003)", async () => {
     const triggers = await store.transaction(async (tx) => tx.all<{ name: string; sql: string }>("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'mission'"))
-    expect(triggers.map((t) => t.name)).toEqual(["mission_type_change"])
+    // 1.3.7 row 33 (moved in row 116): 0012 adds mission_parent_exists, a BEFORE INSERT check on parent_id; it does not touch project_dir
+    expect(triggers.map((t) => t.name)).toEqual(["mission_type_change", "mission_parent_exists"])
     expect(triggers[0]!.sql).toContain("UPDATE OF type_id, type_version")
+    expect(triggers[1]!.sql).toContain("BEFORE INSERT ON mission WHEN NEW.parent_id IS NOT NULL")
+    expect(triggers.some((t) => t.sql.includes("project_dir"))).toBe(false)
   })
 
   test("PERSON_ONLY_MCP_TOOLS (N8-456): opencode never lists studio_mission_place to an agent", async () => {

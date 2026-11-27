@@ -16,6 +16,7 @@
 import { CHART_INTENT_LIMITS } from "../../contract/enums";
 import { StudioEngineError } from "../../contract/errors";
 import { FIGURE_BOUNDS } from "../../contract/schema/figure-bounds";
+import { diagramLegendText } from "../../contract/types/diagram";
 
 export const FIGURE_LIMITS = { ...FIGURE_BOUNDS, labelShort: CHART_INTENT_LIMITS.labelShortItemsMax, depth: 32 } as const;
 
@@ -141,7 +142,8 @@ function diagramTextInto(c: Counter, spec: Rec, at: string): void {
   });
   list(spec.edges).forEach((e, i) => c.check(`${at}/edges/${i}/label`, isRec(e) ? strLen(e.label) : 0, T.label, "panjang label tepi", "maxLength"));
   list(spec.zones).forEach((z, i) => c.check(`${at}/zones/${i}/label`, isRec(z) ? strLen(z.label) : 0, T.label, "panjang label zona", "maxLength"));
-  list(spec.legend).forEach((s, i) => c.check(`${at}/legend/${i}`, strLen(s), T.item, "panjang butir legenda", "maxLength"));
+  // Swarm 1.3.7 row 31b (SF 4): an object item `{ symbol, label }` is measured by its printed label (it counted 0 before).
+  list(spec.legend).forEach((s, i) => c.check(`${at}/legend/${i}`, strLen(diagramLegendText(s)), T.item, "panjang butir legenda", "maxLength"));
   list(spec.notes).forEach((s, i) => c.check(`${at}/notes/${i}`, strLen(s), T.item, "panjang butir catatan", "maxLength"));
 }
 

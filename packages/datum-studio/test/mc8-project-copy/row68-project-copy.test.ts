@@ -30,18 +30,20 @@ function input(projectDir: string, over: Partial<ProjectCopyInput> = {}, tag = "
 describe("row 68: file name and folder (register section 5)", () => {
   test("name = number, revision letter, Studio revision number, extension; no title, timestamp or hash", () => {
     expect(PROJECT_DELIVERABLES_DIR).toBe("deliverables")
-    expect(projectFileName({ docNumber: "012-GSP-KT-XI-2026", docRev: "D", revisionNo: 256 }, "PDF")).toBe("012-GSP-KT-XI-2026 RevD rev256.pdf")
-    expect(projectFileName({ docNumber: "012/GSP/KT/XI/2026", docRev: "A", revisionNo: 3 }, "DOCX")).toBe("012-GSP-KT-XI-2026 RevA rev3.docx")
+    expect(projectFileName({ docNumber: "012-GSP-KT-XI-2026", docRev: "D", revisionNo: 256 }, "PDF")).toBe("012-GSP-KT-XI-2026 Rev D.256.pdf")
+    expect(projectFileName({ docNumber: "012/GSP/KT/XI/2026", docRev: "A", revisionNo: 3 }, "DOCX")).toBe("012-GSP-KT-XI-2026 Rev A.003.docx")
     expect(new RegExp(DATUM_FILENAME_PATTERN).test(projectFileName({ docNumber: "012-GSP-KT-XI-2026", docRev: "D", revisionNo: 256 }, "HTML"))).toBe(true)
   })
 
-  test("the three files land in <project>/deliverables/<mission>/ with the store's sha256", () => {
+  // 1.3.7 row 62 (B9): the folder is <project>/docs/<mission>/11_deliverables/ (was deliverables/<mission>/).
+  test("the three files land in <project>/docs/<mission>/11_deliverables/ with the store's sha256", () => {
     const dir = project()
     const r = copyToProject(input(dir))
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.dir).toBe(path.join(dir, "deliverables", M))
-    expect(r.files.map((f) => f.path).sort()).toEqual(["docx", "html", "pdf"].map((e) => `deliverables/${M}/012-GSP-KT-XI-2026 RevD rev256.${e}`))
+    expect(r.dir).toBe(path.join(dir, "docs", M, "11_deliverables"))
+    expect(r.files.map((f) => f.path).sort()).toEqual(["docx", "html", "pdf"].map((e) => `docs/${M}/11_deliverables/012-GSP-KT-XI-2026 Rev D.256.${e}`))
+    expect(existsSync(path.join(dir, "deliverables"))).toBe(false)
     for (const f of r.files) {
       expect(sha(readFileSync(path.join(dir, f.path)))).toBe(f.sha256)
       expect(f).toMatchObject({ docRev: "D", revisionNo: 256, latest: true, documentId: "d".repeat(24) })
@@ -62,7 +64,7 @@ describe("row 68: file name and folder (register section 5)", () => {
     const one = input(dir)
     const r = copyToProject({ ...one, outputs: one.outputs.filter((o) => o.format === "PDF") })
     expect(r.ok && r.files.map((f) => f.format)).toEqual(["PDF"])
-    expect(readdirSync(path.join(dir, "deliverables", M))).toEqual(["012-GSP-KT-XI-2026 RevD rev256.pdf"])
+    expect(readdirSync(path.join(dir, "docs", M, "11_deliverables"))).toEqual(["012-GSP-KT-XI-2026 Rev D.256.pdf"])
   })
 })
 
@@ -70,7 +72,7 @@ describe("row 68: refusals", () => {
   test("a file of the same name with other content is never overwritten (OUTPUT_EXISTS)", () => {
     const dir = project()
     expect(copyToProject(input(dir)).ok).toBe(true)
-    const target = path.join(dir, "deliverables", M, "012-GSP-KT-XI-2026 RevD rev256.pdf")
+    const target = path.join(dir, "docs", M, "11_deliverables", "012-GSP-KT-XI-2026 Rev D.256.pdf")
     const before = readFileSync(target)
     const r = copyToProject(input(dir, {}, "other"))
     expect(r).toMatchObject({ ok: false, code: "OUTPUT_EXISTS" })
@@ -82,7 +84,7 @@ describe("row 68: refusals", () => {
     const good = input(dir)
     const r = copyToProject({ ...good, outputs: good.outputs.map((o, i) => (i === 1 ? { ...o, sha256: "0".repeat(64) } : o)) })
     expect(r).toMatchObject({ ok: false, code: "INTEGRITY_MISMATCH" })
-    expect(existsSync(path.join(dir, "deliverables"))).toBe(false)
+    expect(existsSync(path.join(dir, "docs"))).toBe(false)
   })
 
   test("missing bytes of a listed output are an error, not a silent skip", () => {
@@ -103,21 +105,21 @@ describe("row 68: refusals", () => {
       const r = copyToProject(input(dir, { document }))
       expect(r).toMatchObject({ ok: false, code: "PATH_OUTSIDE_ROOT" })
     }
-    expect(existsSync(path.join(dir, "deliverables"))).toBe(false)
+    expect(existsSync(path.join(dir, "docs"))).toBe(false)
     expect(readdirSync(WORK).filter((x) => x.includes("evil"))).toEqual([])
   })
 
   test("a mission id that is not a mission id is refused", () => {
     const dir = project()
     for (const mission of ["../outside", "2026-11-17_x/../../y", "", "2026-11-17_UPPER"]) expect(copyToProject(input(dir, { mission }))).toMatchObject({ ok: false, code: "PATH_OUTSIDE_ROOT" })
-    expect(existsSync(path.join(dir, "deliverables"))).toBe(false)
+    expect(existsSync(path.join(dir, "docs"))).toBe(false)
   })
 
-  test("a deliverables folder that is a symlink out of the project is refused, nothing lands outside", () => {
+  test("a docs folder that is a symlink out of the project is refused, nothing lands outside", () => {
     const dir = project()
     const outside = path.join(WORK, `outside-${n}`)
     mkdirSync(outside)
-    symlinkSync(outside, path.join(dir, "deliverables"))
+    symlinkSync(outside, path.join(dir, "docs"))
     const r = copyToProject(input(dir))
     expect(r).toMatchObject({ ok: false, code: "PATH_OUTSIDE_ROOT" })
     expect(readdirSync(outside)).toEqual([])
@@ -127,19 +129,19 @@ describe("row 68: refusals", () => {
     const dir = project()
     const outside = path.join(WORK, `outside-m-${n}`)
     mkdirSync(outside)
-    mkdirSync(path.join(dir, "deliverables"))
-    symlinkSync(outside, path.join(dir, "deliverables", M))
+    mkdirSync(path.join(dir, "docs"))
+    symlinkSync(outside, path.join(dir, "docs", M))
     expect(copyToProject(input(dir))).toMatchObject({ ok: false, code: "PATH_OUTSIDE_ROOT" })
     expect(readdirSync(outside)).toEqual([])
   })
 
   test("a target name that is a symlink is refused, the link target is untouched", () => {
     const dir = project()
-    const dest = path.join(dir, "deliverables", M)
+    const dest = path.join(dir, "docs", M, "11_deliverables")
     mkdirSync(dest, { recursive: true })
     const victim = path.join(WORK, `victim-${n}.txt`)
     writeFileSync(victim, "keep")
-    symlinkSync(victim, path.join(dest, "012-GSP-KT-XI-2026 RevD rev256.pdf"))
+    symlinkSync(victim, path.join(dest, "012-GSP-KT-XI-2026 Rev D.256.pdf"))
     expect(copyToProject(input(dir))).toMatchObject({ ok: false, code: "PATH_OUTSIDE_ROOT" })
     expect(readFileSync(victim, "utf8")).toBe("keep")
   })
@@ -220,7 +222,7 @@ describe("row 68: reply lines (safe tokens only)", () => {
     expect(ok.ok).toBe(true)
     if (!ok.ok) return
     const lines = projectCopyLines({ ok: true, dir: ok.dir, files: ok.files, row: "4", recorded: true })
-    expect(lines[0]).toBe(`project copy: OK 3 files in deliverables/${M}/ (row 4 deliverables updated)`)
+    expect(lines[0]).toBe(`project copy: OK 3 files in docs/${M}/11_deliverables/ (row 4 deliverables updated)`)
     expect(lines.filter((l) => l.includes("sha256="))).toHaveLength(3)
     expect(projectCopyLines({ ok: false, skipped: true, reason: "no-mission", message: "the document belongs to no mission" })[0]).toBe("project copy: none (no-mission: the document belongs to no mission)")
     const bad = projectCopyLines({ ok: false, code: "PROJECT_UNWRITABLE", dir: "/tmp/p <x>", message: "EACCES: <b>" })

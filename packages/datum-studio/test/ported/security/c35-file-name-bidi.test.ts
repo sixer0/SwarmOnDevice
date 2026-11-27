@@ -18,12 +18,12 @@ describe('C35 L-02 datumClean: kontrol bidi dibuang', () => {
   it('nama berkas dari judul dengan RLO tidak memuat kontrol bidi', () => {
     const t = 'Laporan \u202Excod.exe\u202C Akhir';
     expect(datumDateFileName(t, '2026-11-05', 'docx')).toBe('Laporan xcod.exe Akhir 2026-11-05.docx');
-    expect(datumFileName(t, '001/GSP/KT/XI/2026', 'A', 'pdf')).toBe('Laporan xcod.exe Akhir 001-GSP-KT-XI-2026 RevA.pdf');
+    expect(datumFileName(t, '001/GSP/KT/XI/2026', 'A', 'pdf')).toBe('Laporan xcod.exe Akhir 001-GSP-KT-XI-2026 Rev A.pdf'); // Swarm 1.3.5 RV-1a label
     expect(datumDateFileName(`\u2067${t}\u2069`, '2026-11-05', 'md')).not.toMatch(BIDI_RE);
   });
 
   it('nama tanpa kontrol bidi tetap sama persis (huruf non-Latin, aksen, ZWJ tidak disentuh)', () => {
-    expect(datumFileName('Manual Komprehensif DATUM GSP', '000/GSP/STD/X/2026', 'A', 'docx')).toBe('Manual Komprehensif DATUM GSP 000-GSP-STD-X-2026 RevA.docx');
+    expect(datumFileName('Manual Komprehensif DATUM GSP', '000/GSP/STD/X/2026', 'A', 'docx')).toBe('Manual Komprehensif DATUM GSP 000-GSP-STD-X-2026 Rev A.docx'); // Swarm 1.3.5 RV-1a label
     expect(datumDateFileName('Nota Rencana Uji', '2026-11-02', 'md')).toBe('Nota Rencana Uji 2026-11-02.md');
     expect(datumClean('Rapat Ü é — العربية עברית')).toBe('Rapat Ü é — العربية עברית');
     expect(datumClean('a\u200Db')).toBe('a\u200Db');

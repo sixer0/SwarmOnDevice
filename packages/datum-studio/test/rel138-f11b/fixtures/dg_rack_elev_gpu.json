@@ -1,0 +1,128 @@
+{
+  "$schema": "studio.diagram/v1",
+  "family": "rack",
+  "id": "9.1",
+  "title": "Rak AJ05 memuat empat server GPU di bagian bawah dan leaf ganda di atas, dengan beban rencana 21,4 kW dan muatan tercatat 310 kg.",
+  "classification": "BIASA",
+  "width_mm": 166,
+  "apparatus": "figure",
+  "labels_verified": true,
+  "sources": [
+    "Contoh ilustrasi GSP, data rekaan untuk pengajaran. Penomoran U dari bawah per EIA/ECA-310, 1U = 44,45 mm. Muka depan, muka belakang di Tabel 9.6."
+  ],
+  "units": 42,
+  "u_height_mm": 2.85,
+  "rack_width_mm": 62,
+  "nodes": [
+    {
+      "id": "pp",
+      "label": "Panel fiber AJ05-42",
+      "sub": "kaset MPO-12 ke LC · OM4",
+      "u": 42,
+      "size": 1,
+      "class": {}
+    },
+    {
+      "id": "mgmt",
+      "label": "Switch manajemen MGT01",
+      "sub": "48× 1G · 0,2 kW",
+      "u": 41,
+      "size": 1,
+      "kw": 0.2,
+      "class": {}
+    },
+    {
+      "id": "leafa",
+      "label": "Leaf A LEAF01",
+      "sub": "32× 400G · 0,7 kW",
+      "u": 40,
+      "size": 1,
+      "kw": 0.7,
+      "class": {}
+    },
+    {
+      "id": "leafb",
+      "label": "Leaf B LEAF02",
+      "sub": "32× 400G · 0,7 kW",
+      "u": 39,
+      "size": 1,
+      "kw": 0.7,
+      "class": {}
+    },
+    {
+      "id": "cm",
+      "label": "Pengatur kabel horizontal",
+      "sub": "1U",
+      "u": 38,
+      "size": 1,
+      "class": {}
+    },
+    {
+      "id": "blank1",
+      "label": "Panel penutup",
+      "sub": "U21–U37 · cadangan",
+      "u": 21,
+      "size": 17,
+      "class": {}
+    },
+    {
+      "id": "sto",
+      "label": "Node penyimpanan STO01",
+      "sub": "2U · 0,6 kW · 30 kg",
+      "u": 19,
+      "size": 2,
+      "kw": 0.6,
+      "kg": 30,
+      "class": {}
+    },
+    {
+      "id": "gpu4",
+      "label": "Server GPU GPU04",
+      "sub": "4U · 8 GPU · 4,8 kW · 70 kg",
+      "u": 15,
+      "size": 4,
+      "kw": 4.8,
+      "kg": 70,
+      "class": {}
+    },
+    {
+      "id": "gpu3",
+      "label": "Server GPU GPU03",
+      "sub": "4U · 8 GPU · 4,8 kW · 70 kg",
+      "u": 11,
+      "size": 4,
+      "kw": 4.8,
+      "kg": 70,
+      "class": {}
+    },
+    {
+      "id": "gpu2",
+      "label": "Server GPU GPU02",
+      "sub": "4U · 8 GPU · 4,8 kW · 70 kg",
+      "u": 7,
+      "size": 4,
+      "kw": 4.8,
+      "kg": 70,
+      "class": {}
+    },
+    {
+      "id": "gpu1",
+      "label": "Server GPU GPU01",
+      "sub": "4U · 8 GPU · 4,8 kW · 70 kg",
+      "u": 3,
+      "size": 4,
+      "kw": 4.8,
+      "kg": 70,
+      "class": {}
+    },
+    {
+      "id": "blank0",
+      "label": "Panel penutup",
+      "sub": "U1–U2",
+      "u": 1,
+      "size": 2,
+      "class": {}
+    }
+  ],
+  "edges": []
+}

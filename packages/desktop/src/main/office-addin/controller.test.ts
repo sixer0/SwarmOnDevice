@@ -349,6 +349,36 @@ describe("enable (SD §5.4)", () => {
     await controller.shutdown()
   })
 
+  // 1.3.5 BK-B2 (CS-2, 05c risk): a desktop-launched sidecar refuses every pane result without the desktop nonce, and L2
+  // (serve mode, no nonce) cannot see a missing hand-off. So the start command itself must carry the nonce main holds.
+  test("BK-B2 CS-2: the start command carries the sidecar's desktop nonce; it is never logged or put in env", async () => {
+    const NONCE = "Dn0nce_" + "x".repeat(29) + "-" + "y".repeat(6)
+    const h = harness({ dir })
+    await h.setup()
+    const controller = createOfficeAddinController({
+      ...h.deps,
+      server: async () => ({ url: "http://127.0.0.1:4096", username: "opencode", password: PASSWORD, desktopNonce: NONCE }),
+    })
+    expect(await controller.enable()).toEqual({ ok: true, install: "installed", refused: [] })
+    const fork = h.forks[0]!
+    const start = fork.sent[0]!
+    if (start.type !== "start") throw new Error("unreachable")
+    expect(start.desktopNonce).toBe(NONCE)
+    expect(JSON.stringify(fork.env)).not.toContain(NONCE)
+    expect(JSON.stringify(h.logs)).not.toContain(NONCE)
+    await controller.shutdown()
+  })
+
+  test("BK-B2 CS-2: without a nonce from the sidecar (v2 CLI / serve) the start command has no nonce key", async () => {
+    const h = harness({ dir })
+    await h.setup()
+    const controller = createOfficeAddinController(h.deps)
+    expect((await controller.enable()).ok).toBe(true)
+    const start = h.forks[0]!.sent[0]!
+    expect(start.type === "start" && "desktopNonce" in start).toBe(false)
+    await controller.shutdown()
+  })
+
   test("trust refused: rolls back the new CA (keychain by SHA-1, files, office-addin/), setting stays false", async () => {
     const h = harness({ dir, trust: false })
     await h.setup()

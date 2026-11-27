@@ -369,7 +369,9 @@ export function spotClear(points: ReadonlyArray<Pt>, heads: EdgeLabelInput["head
  * Swarm 1.3.3 row 42: a `strict` rule (zone frame) crosses wherever it meets the band. Exported so the first-render
  * position (build/svg.ts `labelPos`) can apply the same test to `zoneFrameRules` (build/fitlabels.ts).
  */
-function ruleCrosses(r: ContainerRule, b: Box, edges: readonly EdgeLabelInput[]): boolean {
+// Swarm 1.3.9 row 146 (K1-T): exported, `edges` widened to what it reads (`points`), so the first-render timeline
+// label spot uses this same test.
+export function ruleCrosses(r: ContainerRule, b: Box, edges: ReadonlyArray<{ points: ReadonlyArray<Pt> }>): boolean {
   const t = clipSeg(r.a, r.b, [b[0] - r.half, b[1] - r.half, b[2] + r.half, b[3] + r.half]);
   if (!t) return false;
   if (r.strict) return true; // row 42: a zone frame stays visible also under a connector that follows it

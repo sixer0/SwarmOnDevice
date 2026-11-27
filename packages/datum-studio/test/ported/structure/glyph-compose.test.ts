@@ -65,7 +65,7 @@ describe('mapRun: penanda makna + pemecahan glif', () => {
 describe('label aparatus dibangkitkan dari jenis medan (D-145)', () => {
   it('source -> run label "SUMBER  " + isi; keyRow -> "KUNCI  "; teks agen tidak dipindai', () => {
     expect(apparatusInline({ text: 'Pengukuran' }, 'source', ctx)).toEqual({ runs: [{ t: 'SUMBER  ' }, { t: 'Pengukuran' }] });
-    expect(apparatusInline({ runs: [{ t: 'Batang ■' }] }, 'key', ctx)).toEqual({ runs: [{ t: 'KUNCI  ' }, { t: 'Batang ' }, { t: '■', faceRole: 'symbolGlyph' }] });
+    expect(apparatusInline({ runs: [{ t: 'Batang ■' }] }, 'key', ctx)).toEqual({ runs: [{ t: 'KETERANGAN  ' }, { t: 'Batang ' }, { t: '■', faceRole: 'symbolGlyph' }] });
   });
 });
 

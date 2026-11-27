@@ -32,8 +32,6 @@ export interface ReconstructionGuardContext {
   origin: string;
 }
 
-const recompose = composeRecomposer();
-
 function blockMismatches(stored: NormDocSnapshotV2, rows: StructureRows): string[] {
   const out: string[] = [];
   const byPid = new Map(stored.blocks.map((b) => [b.pid ?? b.blockId, b]));
@@ -47,6 +45,35 @@ function blockMismatches(stored: NormDocSnapshotV2, rows: StructureRows): string
   return out;
 }
 
+/** Swarm 1.3.5 row 26 (T-14): at most this many differing blocks are reported. */
+const DIFFERING_BLOCKS_MAX = 20;
+
+interface DifferingBlock {
+  pid: string;
+  address: string | null;
+  type: string;
+  slotKey: string | null;
+}
+
+/**
+ * Swarm 1.3.5 row 26 (T-14): blocks (front blocks included) whose `contentSha256` differs between the snapshot being
+ * stored and the recomposed one, or that exist on one side only, in snapshot order then rebuilt-only ones. Names
+ * only (pid, address, type, slotKey): no content, so the list is safe in a response body and a log line.
+ */
+function differingBlocks(stored: NormDocSnapshotV2, rebuilt: NormDocSnapshotV2): DifferingBlock[] {
+  const key = (b: NormDocSnapshotV2["blocks"][number]) => b.pid ?? b.blockId;
+  const named = (b: NormDocSnapshotV2["blocks"][number]): DifferingBlock => ({ pid: key(b), address: b.address, type: b.type, slotKey: b.slotKey ?? null });
+  const after = new Map(rebuilt.blocks.map((b) => [key(b), b]));
+  const out: DifferingBlock[] = [];
+  for (const b of stored.blocks) {
+    const r = after.get(key(b));
+    if (!r || r.contentSha256 !== b.contentSha256) out.push(named(b));
+    after.delete(key(b));
+  }
+  for (const r of after.values()) out.push(named(r));
+  return out.slice(0, DIFFERING_BLOCKS_MAX);
+}
+
 /** Lempar `StructureIntegrityError` bila revisi yang baru ditulis tidak terekonstruksi persis dari barisnya. */
 export async function assertRevisionReconstructs(db: StructureDb, input: ReconstructionGuardInput, ctx: ReconstructionGuardContext): Promise<void> {
   const rows = await readRows(input.revisionId, db);
@@ -54,11 +81,15 @@ export async function assertRevisionReconstructs(db: StructureDb, input: Reconst
   const emptySections = envelope.sections !== undefined ? "object" : "omit";
   delete (envelope as { sections?: unknown }).sections;
   const source = rebuildSource(envelope, rows, { emptySections });
-  const rebuilt = await recompose({ revisionId: input.revisionId, source, stored: input.snapshot, rows });
+  // Row 26: resolved per call (cheap: builds a closure) so a recomposer wrapped after first import reaches the guard.
+  const rebuilt = await composeRecomposer()({ revisionId: input.revisionId, source, stored: input.snapshot, rows });
   const actualSha256 = canonicalSha256(rebuilt);
   const mismatches = blockMismatches(input.snapshot, rows);
   if (actualSha256 === input.snapshotSha256 && mismatches.length === 0) return;
-  throw new StructureIntegrityError("new revision does not reconstruct from its structure rows; write refused (D-258)", {
+  const differing = differingBlocks(input.snapshot, rebuilt);
+  const first = differing[0];
+  const named = first ? `: block ${first.address} (${first.type}) differs` : "";
+  throw new StructureIntegrityError(`new revision does not reconstruct from its structure rows; write refused (D-258)${named}`, {
     origin: ctx.origin,
     documentId: ctx.documentId,
     revisionId: input.revisionId,
@@ -66,6 +97,7 @@ export async function assertRevisionReconstructs(db: StructureDb, input: Reconst
     expectedSha256: input.snapshotSha256,
     actualSha256,
     blockMismatches: mismatches.slice(0, 20),
+    differingBlocks: differing,
     correlationId: ctx.correlationId,
   });
 }

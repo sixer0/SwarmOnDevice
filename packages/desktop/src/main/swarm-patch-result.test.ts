@@ -90,7 +90,7 @@ function reader(opts: {
   }
 }
 
-const failedOnly = { type: "error", message: "desktop.patch.result.failed.message", buttons: ["desktop.patch.cancel"], defaultId: 0, cancelId: 0, noLink: true }
+const failedOnly = { type: "error", message: "desktop.patch.result.failed.message", buttons: ["desktop.patch.ok"], defaultId: 0, cancelId: 0, noLink: true }
 
 // ---- UM-18 / UM-22 mapping ------------------------------------------------------------------------------------------
 
@@ -105,7 +105,7 @@ describe("UM-18 mapping", () => {
         type: "info",
         title: "desktop.menu.updateFromFile",
         message: tMock("desktop.patch.result.updated.message", { release: "1.1.3" }),
-        buttons: ["desktop.patch.cancel"],
+        buttons: ["desktop.patch.ok"],
         defaultId: 0,
         cancelId: 0,
         noLink: true,
@@ -553,5 +553,30 @@ describe("F-LOG result block in the log", () => {
     expect(existsSync(FILE)).toBe(false)
     expect(r.logs.some((l) => l.message === "update result file")).toBe(false)
     expect(JSON.stringify(r.logs)).not.toContain("handoff_format")
+  })
+})
+
+// ---- H138-18 (row 112, U28 q7): one-button patch notices say OK, two-button questions keep Cancel ------------------
+
+describe("H138-18 OK on one-button notices", () => {
+  test("success notices have exactly one button, desktop.patch.ok, which reads OK", async () => {
+    writeFileSync(FILE, header({ action: "rollback" }) + "result=rolled_back\nrelease=1.1.2\n")
+    const r = reader({ installed: "1.1.2" })
+    await r.read()
+    expect(r.dialogs[0]!.buttons).toEqual(["desktop.patch.ok"])
+    expect(nativeT("desktop.patch.ok")).toBe("OK")
+  })
+
+  test("every buttons list in the three patch modules: one button -> ok, two buttons -> ends with cancel", () => {
+    for (const name of ["swarm-patch-result.ts", "patch-update-flow.ts", "patch-undo.ts"]) {
+      const lists = [...readFileSync(join(import.meta.dir, name), "utf8").matchAll(/buttons: \[([^\]]*)\]/g)].map((m) =>
+        [...m[1]!.matchAll(/"(desktop\.patch\.[^"]+)"/g)].map((k) => k[1]),
+      )
+      expect(lists.length).toBeGreaterThan(0)
+      for (const keys of lists) {
+        if (keys.length === 1) expect(keys).toEqual(["desktop.patch.ok"])
+        else expect(keys.at(-1)).toBe("desktop.patch.cancel")
+      }
+    }
   })
 })

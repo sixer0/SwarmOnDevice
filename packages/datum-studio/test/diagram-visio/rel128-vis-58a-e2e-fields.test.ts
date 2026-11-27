@@ -100,7 +100,8 @@ function diagrams(content: unknown): J[] {
 
 const v1Spec = (spec: J): J => ({ $schema: "studio.diagram/v1", id: "Gambar 1.1", title: "Uji.", classification: "TERBATAS", width_mm: 128, sources: ["Sumber sintetis uji."], ...clone(spec) })
 /** What the adapter makes of v1Spec(spec): the v2 spec plus the v1 artefact's classification and sources. */
-const asV2 = (spec: J): J => ({ ...clone(spec), classification: "TERBATAS", sources: ["Sumber sintetis uji."] })
+// 1.3.7 row 31b (C13): adapt-v1 carries the v1 title into the official v2 `title` field.
+const asV2 = (spec: J): J => ({ ...clone(spec), classification: "TERBATAS", sources: ["Sumber sintetis uji."], title: "Uji." })
 const block = (fx: Fx): J => ({ type: "diagram", spec: clone(fx.spec), caption: { text: fx.caption }, source: { text: fx.source } })
 /** A studio.doc/v1 client document (template datum-nota) whose one diagram block carries a studio.diagram/v1 spec. */
 function v1Document(fx: Fx, title = "Nota uji diagram v1"): J {
@@ -270,8 +271,9 @@ describe("adapter v1 -> v2: adaptDiagramSpec keeps every 1.2.8 field", () => {
       expect([...fieldsOf(out)].sort()).toEqual([...fieldsOf(fx.spec)].sort())
       const stripped = r.finish().stripped as Record<string, number>
       for (const f of NEW_FIELDS.spec) expect(stripped[f], `stripped ${f}`).toBeUndefined()
-      // what the v1 artefact has and v2 does not (id, title, width_mm) is still accounted for
-      expect(Object.keys(stripped).sort()).toEqual(["id", "title", "width_mm"])
+      // what the v1 artefact has and v2 does not (id, width_mm) is still accounted for;
+      // 1.3.7 row 31b (C13): `title` is carried into the v2 title field, no longer stripped.
+      expect(Object.keys(stripped).sort()).toEqual(["id", "width_mm"])
     })
     test(`${name}: adaptV1 of a studio.doc/v1 document keeps the fields (report strips none of them)`, () => {
       const r = (adapt as J).adaptV1({ document: v1Document(fx) }, "strip", false)
@@ -284,7 +286,7 @@ describe("adapter v1 -> v2: adaptDiagramSpec keeps every 1.2.8 field", () => {
   test("a spec without the 1.2.8 fields adapts byte-identical (same keys in the same order as before row 58a)", () => {
     const legacy = { family: "flow", labels_verified: true, direction: "TB", nodes: [{ id: "a", label: "A", class: { col: 0, row: 0 } }, { id: "b", label: "B", class: { col: 0, row: 1 } }], edges: [{ from: "a", to: "b", kind: "data", label: "" }], notes: ["n"] }
     const out = A.adaptDiagramSpec(v1Spec(legacy), "/s", rec())
-    expect(JSON.stringify(out)).toBe(JSON.stringify({ family: "flow", nodes: legacy.nodes, classification: "TERBATAS", labels_verified: true, sources: ["Sumber sintetis uji."], edges: legacy.edges, notes: ["n"], direction: "TB" }))
+    expect(JSON.stringify(out)).toBe(JSON.stringify({ family: "flow", nodes: legacy.nodes, classification: "TERBATAS", labels_verified: true, sources: ["Sumber sintetis uji."], edges: legacy.edges, notes: ["n"], title: "Uji.", direction: "TB" })) // 1.3.7 row 31b (C13): v1 title carried as v2 `title`
     for (const f of NEW_FIELDS.spec) expect(Object.prototype.hasOwnProperty.call(out, f), f).toBe(false)
   })
   test("node, edge and zone fields (node tag too) ride with nodes/edges/zones unchanged", () => {

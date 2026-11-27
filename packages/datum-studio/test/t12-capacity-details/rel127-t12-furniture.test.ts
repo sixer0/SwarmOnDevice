@@ -52,7 +52,7 @@ describe("T-12 route: standalone.furniture from DiagramBuildReport.furniture (N7
     const r = await fig.renderFigure(composed(), TPL, { inline: false, withSvg: true, lang: "ID", standalone: true } as any)
     const t = textsOf(r.svg)
     // the fixture really draws the key and wraps SUMBER
-    expect(t.some((x) => x.startsWith("KUNCI"))).toBe(true)
+    expect(t.some((x) => x.startsWith("KETERANGAN"))).toBe(true)
     expect(t.some((x) => x.startsWith("SUMBER"))).toBe(true)
     expect(r.standalone).toBeDefined()
     expect(r.standalone.id).toBe("1.1")

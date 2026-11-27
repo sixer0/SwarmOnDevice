@@ -6,7 +6,62 @@
 // On stop, or on a failure after step 1: server.close(), then closeHostStore (which releases the lock).
 // Every failure is posted to main as {type:"error", error:{code,...}}; main persists it (logging.ts write).
 
-import { errorPayload, isHostCommand, type HostMessage, type HostServer, type HostStartCommand, type HostStoreHandle, type StudioHostModule } from "./protocol"
+import {
+  errorPayload,
+  isHostCommand,
+  isQueryRunRequest,
+  type HostMessage,
+  type HostServer,
+  type HostStartCommand,
+  type HostStoreHandle,
+  type QueryBroker,
+  type QueryResultPayload,
+  type StudioHostModule,
+} from "./protocol"
+
+/**
+ * G-6b2 (delta Q 3.5): the host side of the query channel. `run` posts `query-run` to main and resolves when main's
+ * `query-result` with the same id arrives; a result with an unknown id is dropped and logged (id only). The host-side
+ * deadline (timeoutMs + QUERY_GRACE_MS) belongs to G-6b1's client; main always answers by its own 5 s timer.
+ */
+function createParentPortQueryBroker(port: ParentPortLike, log: (level: "warn", source: string, message: string, context?: Record<string, unknown>) => void) {
+  const pending = new Map<string, (result: QueryResultPayload) => void>()
+  const broker: QueryBroker = {
+    run(request) {
+      const id = typeof (request as { id?: unknown })?.id === "string" ? request.id : ""
+      if (!isQueryRunRequest(request)) return Promise.resolve({ id, ok: false, code: "DATA_QUERY_INVALID", message: "malformed query request" })
+      if (pending.has(request.id)) return Promise.resolve({ id, ok: false, code: "DATA_QUERY_INVALID", message: "a query with this id is already pending" })
+      return new Promise<QueryResultPayload>((resolve) => {
+        pending.set(request.id, resolve)
+        try {
+          port.postMessage({ type: "query-run", ...request })
+        } catch {
+          pending.delete(request.id)
+          resolve({ id, ok: false, code: "DATA_QUERY_UNAVAILABLE", message: "the query channel is closed", details: { reason: "stopped" } })
+        }
+      })
+    },
+  }
+  return {
+    broker,
+    /** Routes main's `query-result`; returns false for an unknown id (dropped). */
+    deliver(result: QueryResultPayload) {
+      const resolve = pending.get(result.id)
+      if (!resolve) {
+        log("warn", "datum-query.client", "query-result with an unknown id dropped", { id: result.id })
+        return false
+      }
+      pending.delete(result.id)
+      resolve(result)
+      return true
+    },
+    /** Host stop: everything still pending answers DATA_QUERY_UNAVAILABLE `stopped`. */
+    close() {
+      for (const [id, resolve] of pending) resolve({ id, ok: false, code: "DATA_QUERY_UNAVAILABLE", message: "the query channel is closed", details: { reason: "stopped" } })
+      pending.clear()
+    },
+  }
+}
 
 export type ParentPortLike = {
   postMessage(message: HostMessage): void
@@ -33,6 +88,7 @@ export function runStudioHost(port: ParentPortLike, load: () => Promise<StudioHo
 
   const log = (level: "info" | "warn" | "error", source: string, message: string, context?: Record<string, unknown>) =>
     port.postMessage({ type: "log", level, source, message, ...(context ? { context } : {}) })
+  const queries = createParentPortQueryBroker(port, log)
 
   async function start(command: HostStartCommand) {
     let mod: StudioHostModule | undefined
@@ -55,6 +111,10 @@ export function runStudioHost(port: ParentPortLike, load: () => Promise<StudioHo
         hostname: command.hostname,
         port: 0,
         ...(command.missionControlKey ? { missionControlKey: command.missionControlKey } : {}),
+        // 1.3.8 row 88 (R-16): the per-launch caller key goes to the server only (proof check: DS row 90).
+        ...(command.callerKey ? { callerKey: command.callerKey } : {}),
+        // G-6b2: the query transport over this parent port (G-6b1's client wraps it with the host-side deadline).
+        queryBroker: queries.broker,
         log,
       })
       state = { phase: "running", store, server, mod }
@@ -77,6 +137,7 @@ export function runStudioHost(port: ParentPortLike, load: () => Promise<StudioHo
   }
 
   async function stop() {
+    queries.close()
     if (state.phase === "starting") await state.done
     if (state.phase === "stopping") return state.done
     if (state.phase === "running") {
@@ -94,6 +155,11 @@ export function runStudioHost(port: ParentPortLike, load: () => Promise<StudioHo
     const command = event.data
     if (!isHostCommand(command)) {
       port.postMessage({ type: "error", error: { code: "HOST_BAD_COMMAND", message: "unrecognised command" } })
+      return
+    }
+    if (command.type === "query-result") {
+      const { type: _type, ...result } = command
+      queries.deliver(result)
       return
     }
     if (command.type === "stop") {

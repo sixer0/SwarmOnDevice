@@ -216,7 +216,7 @@ describe('D-221 (RQ-10): run label aparatus SUMBER/KUNCI dikupas, konten tidak',
     expect(r.report.stripped['source.labelRun']).toBe(1);
   });
   it('varian "SUMBER:" dan "KUNCI" di keyRow', () => {
-    const r = run(srcRuns('SUMBER:', 'Data'), { runs: [{ t: 'KUNCI  ' }, { t: 'Batang = jam' }] });
+    const r = run(srcRuns('SUMBER:', 'Data'), { runs: [{ t: 'KETERANGAN  ' }, { t: 'Batang = jam' }] });
     expect(blocksOf(r)[0].source).toEqual({ runs: [{ t: 'Data' }] });
     expect(blocksOf(r)[0].keyRow).toEqual({ runs: [{ t: 'Batang = jam' }] });
     expect(r.report.stripped['keyRow.labelRun']).toBe(1);
@@ -227,7 +227,7 @@ describe('D-221 (RQ-10): run label aparatus SUMBER/KUNCI dikupas, konten tidak',
     ['kata label di tengah kalimat tidak disentuh', srcRuns('Data SUMBER lain'), { runs: [{ t: 'Data SUMBER lain' }] }],
     ['PROVENANS tidak dibuang', srcRuns('PROVENANS ', 'Data'), { runs: [{ t: 'PROVENANS ' }, { t: 'Data' }] }],
     ['label tanpa konten tersisa tidak dibuang', srcRuns('SUMBER  '), { runs: [{ t: 'SUMBER  ' }] }],
-    ['KUNCI di medan source tidak dibuang', srcRuns('KUNCI  ', 'Data'), { runs: [{ t: 'KUNCI  ' }, { t: 'Data' }] }],
+    ['KUNCI di medan source tidak dibuang', srcRuns('KETERANGAN  ', 'Data'), { runs: [{ t: 'KETERANGAN  ' }, { t: 'Data' }] }],
   ])('%s', (_n, source, expected) => {
     const r = run(source);
     expect(blocksOf(r)[0].source).toEqual(expected);

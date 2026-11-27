@@ -48,6 +48,8 @@ export type DatumStudioDeps = {
   startBridge?: (opts: RenderBridgeOptions) => Promise<RenderBridge>
   /** Test seam (default startStudioHost). */
   startHost?: (opts: StudioHostStartOptions) => Promise<StudioHostHandle>
+  /** 1.3.8 row 88 (R-16, N-19): this launch's caller key; every host start of the launch passes the same value (RC-5). */
+  callerKey?: string
 }
 
 async function electronFork(): Promise<ForkHost> {
@@ -127,6 +129,7 @@ export function createDatumStudio(deps: DatumStudioDeps) {
         resourcesPath: deps.resourcesPath,
         baseEnv: deps.env,
         renderEnv: bridge?.env,
+        callerKey: deps.callerKey,
         libraryRoot: studioLibraryRoot(deps),
         skillRoots: studioSkillRoots(deps),
         log: deps.log,

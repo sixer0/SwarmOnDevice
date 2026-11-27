@@ -70,6 +70,7 @@ export interface AuditOptions {
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024 // 5 MiB per §6.6
 const DEFAULT_MAX_ROTATIONS = 5 // five kept files per §6.6
 
+/** @internal test seam */
 export function auditLogPath(opts: AuditOptions = {}): string {
   const fromEnv = process.env[ENV_NAMES.AUDIT_LOG]
   return opts.path ?? expandTilde(fromEnv && fromEnv.length > 0 ? fromEnv : PATHS.WEB_AUDIT_LOG)

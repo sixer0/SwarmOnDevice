@@ -19,7 +19,7 @@ const rows: string[] = []
 let product: Product
 let recorded = 0
 
-const keyWord = () => (product.lang === "EN" ? "KEY" : "KUNCI")
+const keyWord = () => (product.lang === "EN" ? "KEY" : "KETERANGAN")
 
 function cell(x: PathResult, spec: J): string {
   if (x.refusal || !x.svg) return `REFUSED ${x.refusal?.code ?? "NO_SVG"}${x.refusal?.checkId ? ` (${x.refusal.checkId})` : ""}: ${(x.refusal?.message ?? "no svg").replace(/\|/g, "/").replace(/\n/g, " ")}`

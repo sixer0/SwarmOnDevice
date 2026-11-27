@@ -23,7 +23,7 @@ changes are written into the spec, never into the SVG (ID p.62).
 
 | Key | Mandatory content |
 |---|---|
-| `family` | one of the nine families (§2) |
+| `family` | one of the thirteen families (§2) |
 | `id`, `title` | chapter-prefixed number and a one-line caption without the label token (§7) |
 | `classification` | per the recipient's scheme (Chapter 3; `references/01`) |
 | `nodes[]` | id, label, class, `sub` quantity, provenance `mark`, requirement `tag` |
@@ -75,7 +75,7 @@ In Swarm the SVG and PNG come from Studio [D-C]. The v1.7 command lines for
 `datum_diagram.py` and `datum_render.py` are not the route; the engine's own schema
 (`datum_diagram.py --schema`) remains a reference for key names [v1.7].
 
-**Nine families (10.7, Figure 10.6, ID p.68-69 / EN p.70).** Every spec names one. `graph` is the
+**Thirteen families: nine from 10.7 (Figure 10.6, ID p.68-69 / EN p.70), four added by Studio in Swarm 1.3.8.** Every spec names one. `graph` is the
 escape hatch: an unusual drawing still uses the house style. On a catalogue sheet, one accent per
 panel and lint 26 counted per panel (ID p.69).
 
@@ -87,9 +87,15 @@ panel and lint 26 counted per panel (ID p.69).
 | `flow` | ordered procedure with decision gates; happy path first |
 | `swimlane` | a procedure where who acts is the point; one lane per role, every handover labelled (Figure 10.3, ID p.65) |
 | `sequence` | message order over time; time is the vertical axis and nothing else |
-| `sld` | power or signal chain on a bus, drawn top to bottom (E-17); the busbar is the only heavy stroke |
-| `rack` | rack elevation; the U numbers must be right (1U = 44,45 mm, EIA-310) |
+| `sld` | power or signal chain on a bus, drawn top to bottom (E-17); the busbar is the only heavy stroke; sources above the rail, `interlocks` for interlocked breakers [1.3.8] |
+| `rack` | rack elevation; the U numbers must be right (1U = 44,45 mm, EIA-310); with `units` Studio numbers U from the bottom and prints the totals [1.3.8] |
 | `graph` | anything else; give every node a `col`/`row` |
+| `gatetree` | attack or fault tree, root on top, AND/OR gates [1.3.8] |
+| `relmatrix` | dense relations (edges per node > 2) as matrix cells: DSM, N², cause and effect [1.3.8] |
+| `timeline` | events or schedule on one time axis: theme lines, milestones, status line; a plain Gantt from a data table stays chart W-07 [1.3.8] |
+| `scaleplan` | true-scale plan or simple map (ISO 5455 scale, scale bar, north arrow); no curves, no underlay [1.3.8] |
+
+The kind-specific fields of sld, sequence, gatetree, rack, relmatrix, timeline and scaleplan are listed in the Studio resource `studio://skema/diagram-kinds`.
 
 ---
 

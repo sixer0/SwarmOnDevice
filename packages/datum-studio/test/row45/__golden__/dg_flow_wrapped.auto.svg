@@ -7,6 +7,7 @@
 <marker id="head-verify" markerUnits="userSpaceOnUse" markerWidth="5.2" markerHeight="4.85" refX="4.58" refY="2.42" orient="auto"><path d="M1.0,1.0 L4.2,2.42 L1.0,3.85" fill="none" stroke="#2F6F6B" stroke-width="0.45"/></marker>
 </defs>
 <rect x="0" y="0" width="166.0" height="71.437" fill="#FCFCFB"/>
+<g data-band="drawing">
 <path d="M 53.33 16.67 L 64.0 16.67" fill="none" stroke="#101418" stroke-width="0.45" marker-end="url(#head-data)" data-mark="link" data-series="data" data-index="0"/>
 <path d="M 106.67 14.29 L 117.33 14.29" fill="none" stroke="#101418" stroke-width="0.45" marker-end="url(#head-data)" data-mark="link" data-series="data" data-index="1"/>
 <path d="M 117.33 19.05 L 117.33 33.34 L 53.33 33.34 L 53.33 38.1" fill="none" stroke="#101418" stroke-width="0.45" marker-end="url(#head-data)" data-mark="link" data-series="data" data-index="2"/>
@@ -38,6 +39,11 @@
 <text x="138.67" y="40.48" font-family="IBM Plex Sans Condensed" font-size="2.681" font-weight="400" fill="#101418" text-anchor="middle">Gudang</text>
 <text x="0.0" y="52.39" font-family="IBM Plex Mono" font-size="2.081" font-weight="400" fill="#2F6F6B" text-anchor="start">1</text>
 <text x="2.45" y="52.39" font-family="IBM Plex Mono" font-size="2.081" font-weight="400" fill="#2F6F6B" text-anchor="start">uji terima</text>
+</g>
+<g data-band="notes">
 <text data-st-note="1" x="0" y="57.15" font-family="IBM Plex Sans Condensed" font-size="2.328" font-weight="400" fill="#6B7783" text-anchor="start">CATATAN  per_row membungkus rantai (E-30).</text>
-<text x="0" y="61.91" font-family="IBM Plex Sans Condensed" font-size="2.399" font-weight="600" fill="#6B7783" text-anchor="start" letter-spacing="0.216">KEY  solid data  ·  dash-dot uji terima</text>
+</g>
+<g data-band="key">
+<text x="0" y="61.91" font-family="IBM Plex Sans Condensed" font-size="2.399" font-weight="600" fill="#6B7783" text-anchor="start" letter-spacing="0.216">KEY</text><g data-key-sample="data"><line x1="6.23" y1="61.21" x2="12.23" y2="61.21" fill="none" stroke="#101418" stroke-width="0.45"/></g><text x="13.43" y="61.91" font-family="IBM Plex Sans Condensed" font-size="2.399" font-weight="600" fill="#6B7783" text-anchor="start" letter-spacing="0.216">solid data</text><g data-key-sample="verify"><line x1="31.78" y1="61.21" x2="37.78" y2="61.21" fill="none" stroke="#2F6F6B" stroke-width="0.45" stroke-dasharray="7.1,1.6,0.2,1.6" stroke-dashoffset="5.8"/></g><text x="38.98" y="61.91" font-family="IBM Plex Sans Condensed" font-size="2.399" font-weight="600" fill="#6B7783" text-anchor="start" letter-spacing="0.216">dash-dot uji terima</text>
+</g>
 </svg>

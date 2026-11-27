@@ -21,7 +21,7 @@ describe('C18 datumFileNameByForm (storage/paths)', () => {
 
   it('absen, bawaan, atau nilai lain = bentuk hari ini, sama persis dengan datumFileName', () => {
     const today = datumFileName(NOTA.title, NOTA.docNumber, NOTA.rev, 'pdf');
-    expect(today).toBe('Nota Rencana Uji 001-GSP-KT-XI-2026 RevA.pdf');
+    expect(today).toBe('Nota Rencana Uji 001-GSP-KT-XI-2026 Rev A.pdf'); // Swarm 1.3.5 RV-1a: label `Rev <X>` (U14)
     expect(datumFileNameByForm(undefined, NOTA, 'pdf')).toBe(today);
     expect(datumFileNameByForm('judulNomorRevisi', NOTA, 'pdf')).toBe(today);
     expect(datumFileNameByForm('lain', NOTA, 'pdf')).toBe(today);

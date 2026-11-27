@@ -1,54 +1,16 @@
-// Composer region (FS §9.1 items 3, 3b, 4; FR-22, FR-43b, FR-58, FR-61; design §5): the
-// first-run disclosure, the two-option context control with its permanent notice, and the
-// prompt field with Send / Stop.
-import { For, Show } from "solid-js"
-import { OFFICE_CONTEXT_SELECTION, OFFICE_CONTEXT_WHOLE } from "../constants"
-import { useI18n, type MessageKey } from "../i18n"
-import type { ContextScope } from "../state/prompt"
+// Composer region (FS §9.1 items 3, 3b, 4; FR-43b, FR-58, FR-61; design §5): the first-run
+// disclosure, the context tag with its permanent notice, and the prompt field with Send / Stop.
+// 1.3.5 S-UI-1: the selection | whole toggle is gone; context is always the whole file plus
+// the selection, so the tag is plain text (K01), not a control.
+import { Show } from "solid-js"
+import { useI18n } from "../i18n"
 import { FirstRunNotice } from "./disclosure"
 import { StopIcon } from "./icons"
 
 const HELPER_ID = "swarm-office-prompt-helper"
 
-function ContextControl(props: { scope: ContextScope; excel: boolean; onChange: (scope: ContextScope) => void }) {
-  const { t } = useI18n()
-  const options = (): { scope: ContextScope; key: MessageKey }[] => [
-    { scope: OFFICE_CONTEXT_SELECTION, key: "office.context.selection" },
-    { scope: OFFICE_CONTEXT_WHOLE, key: props.excel ? "office.context.usedRange" : "office.context.whole" },
-  ]
-  // One tab stop; arrow keys move between the two options (design §9.1).
-  const move = (event: KeyboardEvent) => {
-    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return
-    event.preventDefault()
-    const next = props.scope === OFFICE_CONTEXT_SELECTION ? OFFICE_CONTEXT_WHOLE : OFFICE_CONTEXT_SELECTION
-    props.onChange(next)
-    const group = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
-    group?.querySelector<HTMLElement>(`[data-scope="${next}"]`)?.focus()
-  }
-  return (
-    <div class="chip" role="radiogroup" aria-label={t("office.context.label")} data-control="context" onKeyDown={move}>
-      <For each={options()}>
-        {(option) => (
-          <button
-            type="button"
-            role="radio"
-            data-scope={option.scope}
-            aria-checked={props.scope === option.scope ? "true" : "false"}
-            tabindex={props.scope === option.scope ? 0 : -1}
-            onClick={() => props.onChange(option.scope)}
-          >
-            {t(option.key)}
-          </button>
-        )}
-      </For>
-    </div>
-  )
-}
-
 export function Composer(props: {
-  excel: boolean
   acknowledged: boolean
-  scope: ContextScope
   draft: string
   busy: boolean
   canSend: boolean
@@ -56,7 +18,6 @@ export function Composer(props: {
   // still reaches the controller, which shows office.error.tooLarge and sends nothing.
   tooLarge?: boolean
   onAcknowledge: () => void
-  onScope: (scope: ContextScope) => void
   onDraft: (text: string) => void
   onSend: () => void
   onStop: () => void
@@ -70,8 +31,11 @@ export function Composer(props: {
       <Show when={!props.acknowledged}>
         <FirstRunNotice onAcknowledge={props.onAcknowledge} />
       </Show>
-      <ContextControl scope={props.scope} excel={props.excel} onChange={props.onScope} />
-      <p class="notice">{t("office.context.notice")}</p>
+      <p class="notice">
+        <span data-part="context">{t("office.context.tagFile")}</span>
+        {" · "}
+        {t("office.context.notice")}
+      </p>
       <div class="ta">
         <textarea
           rows="2"

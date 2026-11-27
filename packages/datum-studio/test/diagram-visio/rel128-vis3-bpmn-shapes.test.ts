@@ -37,6 +37,15 @@ const T = textMod as J
 function build(fig: string, width: number): J {
   return (buildMod as J).buildDiagramSvg({ ...clone(FX[fig]), width_mm: width }, O)
 }
+/**
+ * Swarm 1.3.7 row FX-9 (C75/C78, F119-2): the spec with its accent node classed secondary. An accent node is an
+ * outline with no hatch since FX-5, so the hatch-clip checks use the secondary class (135 hatch, same clip path).
+ */
+function accentAsSecondary(spec: J): J {
+  const s = clone(spec)
+  for (const n of (s.nodes ?? []) as J[]) if (n.class?.accent) { delete n.class.accent; n.class.secondary = true }
+  return s
+}
 async function buildAuto(fig: string, width: number): Promise<J> {
   return (elkMod as J).buildDiagramSvgAuto({ ...clone(FX[fig]), width_mm: width }, O, {}, () => {})
 }
@@ -242,7 +251,10 @@ describe("events", () => {
         expect(tag.box[3]).toBeLessThanOrEqual(label.box[1] + 1e-6)
         if (n.sub) expect(texts.find((t) => t.s === n.sub)!.box[1]).toBeGreaterThanOrEqual(label.box[3] - 1e-6)
       }
-      const clip = /<clipPath id="datum-hatch-clip-[^"]+">(<[^>]+>)<\/clipPath>/.exec(svg)
+      // FX-9: as authored the accent event is outline-only (no hatch, no clip); the clip is checked on it classed secondary
+      expect(svg).not.toContain("datum-hatch-clip")
+      const sec = (buildMod as J).buildDiagramSvg({ ...accentAsSecondary(FX.events_tagged), width_mm: W }, O).svg as string
+      const clip = /<clipPath id="datum-hatch-clip-[^"]+">(<[^>]+>)<\/clipPath>/.exec(sec)
       expect(clip).not.toBeNull()
       expect(clip![1].startsWith("<circle")).toBe(true)
       expect(num(clip![1], "r")).toBeCloseTo(4.0, 2)
@@ -252,7 +264,8 @@ describe("events", () => {
       for (const fig of FIGS) {
         for (const r of [build(fig, W), await buildAuto(fig, W)]) {
           expect((lintMod as J).lintDiagramGeometry(r.svg).defects, fig).toEqual([])
-          expect(((r.report.geometry ?? []) as J[]).map((i) => i.checkId), fig).toEqual([])
+          // 1.3.7 row 116 (row 86, C28): DATUM-40/41 notices travel in report.geometry; only geometry checks asserted empty
+          expect(((r.report.geometry ?? []) as J[]).map((i) => i.checkId).filter((id) => id !== "DATUM-40" && id !== "DATUM-41"), fig).toEqual([])
           expect(((r.report.issues ?? []) as J[]).filter((i) => i.status === "FAIL"), fig).toEqual([])
         }
       }
@@ -505,7 +518,10 @@ describe("gallery", () => {
         expect(tag.box[3]).toBeLessThanOrEqual(label.box[1] + 1e-6)
         if (n.sub) expect(texts.find((t) => t.s === n.sub)!.box[1]).toBeGreaterThanOrEqual(label.box[3] - 1e-6)
       }
-      const clip = /<clipPath id="datum-hatch-clip-[^"]+">(<[^>]+>)<\/clipPath>/.exec(svg)
+      // FX-9: as authored the accent gateway is outline-only; the clip is checked on it classed secondary
+      expect(svg).not.toContain("datum-hatch-clip")
+      const sec = (buildMod as J).buildDiagramSvg({ ...accentAsSecondary(GX.gateways_tagged), width_mm: W }, O).svg as string
+      const clip = /<clipPath id="datum-hatch-clip-[^"]+">(<[^>]+>)<\/clipPath>/.exec(sec)
       expect(clip![1].startsWith("<polygon")).toBe(true)
       for (const n of nodesOf("gateways_tagged", (s) => s === "task")) {
         const el = nodeEls(svg, n.id)[0]

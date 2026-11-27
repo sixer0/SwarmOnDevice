@@ -208,10 +208,11 @@ function familyCounts(db: SqliteDb) {
 describe("row 82: migration 0010", () => {
   test("0010 follows 0009 (0011, row 144, follows it), has a reverse step, adds one table and three triggers, keeps revision_immutable", async () => {
     // 1.3.3 row 144: 0011 landed after 0010, so the "last migration" pin moved by one
-    expect([MIGRATIONS.at(-2)!.seq, MIGRATIONS.at(-2)!.id]).toEqual([10, MIGRATION_0010_ID])
+    // 1.3.7 row 33 (moved in row 116): 0012 landed after 0011, the pin moved by one more
+    expect([MIGRATIONS.at(-3)!.seq, MIGRATIONS.at(-3)!.id]).toEqual([10, MIGRATION_0010_ID])
     expect(MIGRATION_0010_ID > MIGRATION_0009_ID).toBe(true)
-    expect(MIGRATIONS.at(-2)!.down).toBe(MIGRATION_0010_DOWN_SQL)
-    expect(MIGRATIONS.at(-2)!.downLossSql).toBe(undefined)
+    expect(MIGRATIONS.at(-3)!.down).toBe(MIGRATION_0010_DOWN_SQL)
+    expect(MIGRATIONS.at(-3)!.downLossSql).toBe(undefined)
     const s = await openStore("schema")
     await closeStore(s)
     const db = rawDb("schema")
@@ -236,7 +237,7 @@ describe("row 82: migration 0010", () => {
       applyMigrations(fresh, { release: RELEASE, now: clock }, MIGRATIONS.filter((m) => m.seq <= 9))
       const revs = revCount(db)
       const out = revertMigrations(db, { release: RELEASE, now: clock }, MIGRATION_0009_ID)
-      expect(out.map((o) => [o.id, o.schemaVersion, o.dataLossRows])).toEqual([["20261117180000_datum_purge_fk_indexes", MIGRATION_0010_ID, 0], [MIGRATION_0010_ID, MIGRATION_0009_ID, 0]]) // 1.3.3 row 144: 0011 is reverted first
+      expect(out.map((o) => [o.id, o.schemaVersion, o.dataLossRows])).toEqual([["20261123000000_datum_mission_integrity", "20261117180000_datum_purge_fk_indexes", 0], ["20261117180000_datum_purge_fk_indexes", MIGRATION_0010_ID, 0], [MIGRATION_0010_ID, MIGRATION_0009_ID, 0]]) // 1.3.3 row 144: 0011 is reverted first; 1.3.7 row 33: 0012 before it (moved in row 116)
       expect(schemaDump(db)).toBe(schemaDump(fresh))
       expect(revCount(db)).toBe(revs)
       expect(db.all<{ id: string }>("SELECT id FROM migration").map((r) => r.id)).not.toContain(MIGRATION_0010_ID)
@@ -276,7 +277,7 @@ describe("row 82: migration 0010", () => {
     await closeStore(s)
     const after = rawDb("shape132")
     try {
-      expect(after.all<{ id: string }>("SELECT id FROM migration ORDER BY id").map((r) => r.id).slice(-3)).toEqual([MIGRATION_0009_ID, MIGRATION_0010_ID, "20261117180000_datum_purge_fk_indexes"]) // 1.3.3 row 144: + 0011
+      expect(after.all<{ id: string }>("SELECT id FROM migration ORDER BY id").map((r) => r.id).slice(-4)).toEqual([MIGRATION_0009_ID, MIGRATION_0010_ID, "20261117180000_datum_purge_fk_indexes", "20261123000000_datum_mission_integrity"]) // 1.3.3 row 144: + 0011; 1.3.7 row 33: + 0012 (moved in row 116)
       expect(familyCounts(after).revision_prune).toBe(0)
     } finally {
       after.close()
@@ -461,9 +462,12 @@ describe("row 82: mark, purge, restore (the proof test)", () => {
   })
 })
 
-describe("row 82: operator-only", () => {
-  test("no caller outside src/store/ under src/ or vendor/scripts/; no VACUUM, no timer in the retention module", () => {
-    const names = /\b(markRevisionsForRetention|purgeMarkedRevisions|restorePurgedRevisions|restoreRevisionBackup|markRevisions)\s*\(/
+describe("row 82: operator-only (1.3.7 row 40: one mark caller, no purge caller)", () => {
+  // 1.3.7 row 40 (C4 40a, spec C 5.3, SEC ruling d / R-15, owner consent OQ-3): the pin moved from "no caller outside
+  // src/store/" to exactly ONE call outside it: render-wrapper.ts calls markRevisionsForRetention once. purge,
+  // restore and markRevisions still have no caller outside src/store/ (40b, the automatic purge, is not built).
+  test("rel137_retention_no_purge_caller: the only call outside src/store/ is render-wrapper.ts -> markRevisionsForRetention, once; no VACUUM, no timer in the retention module", () => {
+    const names = /\b(markRevisionsForRetention|purgeMarkedRevisions|restorePurgedRevisions|restoreRevisionBackup|markRevisions)\s*\(/g
     const hits: string[] = []
     const walk = (dir: string) => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -475,16 +479,180 @@ describe("row 82: operator-only", () => {
         if (!/\.(ts|tsx|js|mjs)$/.test(e.name) || /\.test\.ts$/.test(e.name)) continue
         const rel = relative(PKG, p)
         if (rel.startsWith(join("src", "store") + "/")) continue
-        if (names.test(readFileSync(p, "utf8"))) hits.push(rel)
+        for (const m of readFileSync(p, "utf8").matchAll(names)) hits.push(`${rel}|${m[1]}`)
       }
     }
     walk(join(PKG, "src"))
     walk(join(PKG, "vendor", "scripts"))
-    expect(hits).toEqual([])
+    expect(hits).toEqual([`${join("src", "mcp-host", "verify", "render-wrapper.ts")}|markRevisionsForRetention`])
     const code = readFileSync(join(HERE, "revision-retention.ts"), "utf8")
       .split("\n")
       .filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l))
       .join("\n")
     expect(/VACUUM|setInterval|setTimeout/.test(code)).toBe(false)
+  })
+})
+
+// ── 1.3.7 row 40 (C4 40a, spec C 5.3; SEC 3.14 / ruling d; OQ-3 consent: soft marking only) ───────────────────────
+// The render wrapper marks after a verified whole-document render; rule version 2 also reads three 0012 prose
+// columns. The wrapper imports vendored code with extensionless paths, so these tests run under bun only.
+const W = isBun ? await import("../mcp-host/verify/render-wrapper.ts") : null
+const bunOnly = isBun ? describe : (describe as unknown as { skip: typeof describe }).skip ?? (() => undefined)
+
+/** A store of one document with 25 revisions: renders (output rows) at 5 and 25, a row deliverable at 12, an event naming 8. */
+async function store25(name: string) {
+  const store = await openStore(name)
+  const tv = (await store.transaction((tx) => store.pinBuiltinVersion(tx, BUILTIN))).id as string
+  const M = `2026-11-23_${name}`
+  const D = await makeDoc(store, tv, 25)
+  await store.transaction(async (tx) => {
+    tx.run("INSERT INTO mission (id, title, type_id, type_version, owner, project_dir, time_created, time_updated) VALUES (?, 't', 'feature-release', 1, 'master-controller', '/p', 1, 1)", [M])
+    tx.run("INSERT INTO mission_row (mission_id, row_id, phase_id, kind, title, agent, model_tier, size, output, verification, ord, time_created, time_updated) VALUES (?, '1', 'implementation', 'implementation', 'Row', 'coder-execution', 'thinker', 'S', 'o', 'v', 1, 1, 1)", [M])
+    tx.run("UPDATE mission_row SET deliverables = ? WHERE mission_id = ? AND row_id = '1'", [JSON.stringify([{ path: `docs/${M}/11_deliverables/d.pdf`, format: "PDF", docRev: "A", revisionNo: 12, sha256: "d".repeat(64), latest: true, documentId: D }]), M])
+    tx.run("INSERT INTO mission_event (mission_id, row_id, actor, verb, detail, time_created) VALUES (?, '1', 'a', 'report', ?, 1)", [M, JSON.stringify({ documentId: D, revisionNo: 8 })])
+    for (const n of [5, 25]) {
+      const rid = tx.get<{ id: string }>("SELECT id FROM revision WHERE document_id = ? AND revision_no = ?", [D, n])!.id
+      const out = newId()
+      tx.run("INSERT INTO output_file (id, kind, document_id, revision_id, format, role, rel_path, file_name, bytes, sha256, mime, time_created) VALUES (?, 'document', ?, ?, 'PDF', 'PRIMARY', ?, 'd.pdf', 1, ?, 'application/pdf', 1)", [out, D, rid, `outputs/${out}/d.pdf`, "e".repeat(64)])
+      tx.run("INSERT INTO output_verification (output_file_id, output_sha256, revision_id, state, checks_version, fail_count, unknown_count, report, report_sha256, verified_by, time_verified) VALUES (?, ?, ?, 'verified', 1, 0, 0, '{}', ?, 'host', 1)", [out, "e".repeat(64), rid, "f".repeat(64)])
+    }
+  })
+  return { store, M, D }
+}
+const markedNos = async (s: SqliteStudioStore, doc: string) => (await s.listMarkedRevisions()).filter((m) => m.documentId === doc).map((m) => m.revisionNo).sort((a, b) => a - b)
+const retentionLogs: Array<{ level: string; source: string; message: string; context?: Record<string, unknown> }> = []
+const rlog = (level: "info" | "warn" | "error", source: string, message: string, context?: Record<string, unknown>) => void retentionLogs.push({ level, source, message, context })
+
+bunOnly("1.3.7 row 40: mark after a verified render (C4 40a), rule version 2", () => {
+  test("1. after a verified render the unrendered, unreferenced revisions are marked; rendered (5, 25), deliverable (12), event (8) and the newest 10 are not", async () => {
+    const f = await store25("r40-one")
+    const mark = W!.retentionMarker(f.store, rlog, () => 1_000)
+    const line = await mark()
+    expect(await markedNos(f.store, f.D)).toEqual([1, 2, 3, 4, 6, 7, 9, 10, 11, 13, 14, 15])
+    expect(line).toBe("retention: 12 revision(s) marked, 0 unmarked; nothing deleted (purge only by an operator, after 14 days)")
+    // soft only: every revision is still in the store and readable
+    for (let n = 1; n <= 25; n++) expect(await f.store.getRevision(f.D, n)).not.toBeNull()
+    expect((await f.store.listMarkedRevisions()).every((m) => m.ruleVersion === 2)).toBe(true)
+    await closeStore(f.store)
+  })
+
+  test("2/3. a chapter render and an unverified whole-document render mark nothing (the store is never asked)", async () => {
+    let calls = 0
+    const narrow = {
+      rootDir: "/rel137-r40-store",
+      transaction: async <R,>(fn: (tx: never) => Promise<R>) => fn({ get: () => undefined, run: () => undefined, all: () => [] } as never),
+      getOutput: async () => null,
+      readOutputVerified: async () => new Uint8Array(),
+      getDocument: async () => null,
+      getRevision: async () => null,
+      getTemplateVersion: async () => null,
+      putOutputVerification: async () => undefined,
+      revisionVerification: async () => ({ outputs: [] }),
+      markRevisionsForRetention: async () => {
+        calls++
+        throw new Error("must not be called")
+      },
+    }
+    const w = W!.renderVerifyWrapper(narrow as never, { log: rlog, retentionClock: () => 1_000 })
+    const reply = () => ({ content: [{ type: "text" as const, text: "ok" }], structuredContent: { outputs: [{ id: "out-1", format: "PDF", role: "PRIMARY", sha256: "a".repeat(64) }] } })
+    const next = Object.assign(async () => reply(), { basis: { get: () => null, restore: () => undefined } })
+    const session = { sessionId: "s", agentId: "swarm", fileRoot: "/rel137-r40" }
+    for (const args of [{ documentId: "d1" }, { documentId: "d1", scope: "chapter", chapterKey: "bab-1" }]) {
+      const r = await w.call(args, session as never, next as never)
+      expect(((r.structuredContent as Record<string, unknown>).verification as { overall: string }).overall).toBe("unverified")
+      expect((r.content ?? []).some((c) => c.type === "text" && c.text.startsWith("retention:"))).toBe(false)
+    }
+    expect(calls).toBe(0)
+  })
+
+  test("4. a second verified render within RETENTION_MARK_MIN_INTERVAL_MS does not run the mark; after it, it does", async () => {
+    expect(W!.RETENTION_MARK_MIN_INTERVAL_MS).toBe(600_000)
+    const f = await store25("r40-throttle")
+    let t = 5_000
+    let runs = 0
+    const counted = new Proxy(f.store, {
+      get(target, key, recv) {
+        if (key === "markRevisionsForRetention") return (...a: []) => (runs++, target.markRevisionsForRetention(...a))
+        const v = Reflect.get(target, key, recv)
+        return typeof v === "function" ? v.bind(target) : v
+      },
+    })
+    const mark = W!.retentionMarker(counted, rlog, () => t)
+    expect(await mark()).not.toBeNull()
+    t += W!.RETENTION_MARK_MIN_INTERVAL_MS - 1
+    expect(await mark()).toBeNull()
+    expect(runs).toBe(1)
+    t += 1
+    expect(await mark()).toBe("retention: 0 revision(s) marked, 0 unmarked; nothing deleted (purge only by an operator, after 14 days)")
+    expect(runs).toBe(2)
+    await closeStore(f.store)
+  })
+
+  test("5. c4_mark_failure_does_not_roll_back_render_records: a mark that throws leaves the render records, writes no mark, adds no reply line, is logged", async () => {
+    const f = await store25("r40-fail")
+    const db0 = rawDb("r40-fail")
+    const before = familyCounts(db0)
+    db0.close()
+    // the store's mark transaction runs the real mark and then fails: the transaction rolls back the marks only
+    const failing = Object.assign(Object.create(f.store) as SqliteStudioStore, {
+      markRevisionsForRetention: () =>
+        f.store.transaction(async (tx) => {
+          tx.run("INSERT INTO revision_prune (revision_id, document_id, revision_no, rule_version, time_marked) SELECT id, document_id, revision_no, 2, 1 FROM revision WHERE document_id = ? AND revision_no = 1", [f.D])
+          throw new Error("disk full (row 40 test)")
+        }),
+    })
+    const n0 = retentionLogs.length
+    const line = await W!.retentionMarker(failing, rlog, () => 1_000)()
+    expect(line).toBeNull()
+    const db1 = rawDb("r40-fail")
+    const after = familyCounts(db1)
+    db1.close()
+    expect(after).toEqual(before)
+    expect([after.output_file, after.output_verification, after.revision_prune]).toEqual([2, 2, 0])
+    expect(retentionLogs.slice(n0).map((l) => [l.level, l.source, l.context?.message])).toEqual([["error", "studio_render.retention", "disk full (row 40 test)"]])
+    expect(typeof retentionLogs.at(-1)!.context?.stack_trace).toBe("string")
+    await closeStore(f.store)
+  })
+
+  test("6. rule version 2: a revision named only in mission_row_child.output, mission_open_item.text or mission_extension.reason is kept", async () => {
+    const f = await store25("r40-rule2")
+    await f.store.transaction(async (tx) => {
+      tx.run("UPDATE document SET mission_folder = ? WHERE id = ?", [f.M, f.D])
+      tx.run("INSERT INTO mission_row_child (mission_id, row_id, child_id, output, time_created, time_updated) VALUES (?, '1', 'c1', 'hasil di rev 9', 1, 1)", [f.M])
+      tx.run("INSERT INTO mission_open_item (mission_id, item_id, text, owner_party, source_row, time_created) VALUES (?, 'I-1', 'cek revisi 3 lagi', 'row', '1', 1)", [f.M])
+      tx.run("INSERT INTO mission_decision (mission_id, decision_id, by, date, text, time_created) VALUES (?, 'C1', 'controller', '2026-11-23', 'extend', 1)", [f.M])
+      tx.run("INSERT INTO mission_extension (mission_id, seq, kind, decision_id, reason, prev_approval_decision_id, prev_time_approved, prev_time_closed, time_opened) VALUES (?, 1, 'revise', 'C1', 'perbaiki rev 14', 'C0', 1, 1, 1)", [f.M])
+    })
+    const r = await f.store.markRevisionsForRetention()
+    expect(r.ruleVersion).toBe(2)
+    expect(await markedNos(f.store, f.D)).toEqual([1, 2, 4, 6, 7, 10, 11, 13, 15])
+    const keep = revisionKeepSet(reader(f.store))
+    const clausesOf = (n: number) => [...keep.values()].find((k) => k.documentId === f.D && k.revisionNo === n)?.clauses
+    for (const n of [3, 9, 14]) expect(clausesOf(n)).toEqual(["mission-text"])
+    await closeStore(f.store)
+  })
+
+  test("7. the 0010 guard still refuses a direct delete of a kept revision after the mark (rendered, deliverable, newest)", async () => {
+    const f = await store25("r40-guard")
+    await W!.retentionMarker(f.store, rlog, () => 1_000)()
+    for (const n of [5, 12, 25]) await refused(f.store.transaction(async (tx) => tx.run("DELETE FROM revision WHERE document_id = ? AND revision_no = ?", [f.D, n])), "REVISION_IMMUTABLE")
+    expect(await markedNos(f.store, f.D)).not.toContain(5)
+    expect(await markedNos(f.store, f.D)).not.toContain(12)
+    await closeStore(f.store)
+  })
+
+  test("marking deletes nothing: revision count and family rows are unchanged; a store without the method is skipped silently", async () => {
+    const f = await store25("r40-soft")
+    const db0 = rawDb("r40-soft")
+    const before = familyCounts(db0)
+    db0.close()
+    await W!.retentionMarker(f.store, rlog, () => 1_000)()
+    const db1 = rawDb("r40-soft")
+    const after = familyCounts(db1)
+    db1.close()
+    expect({ ...after, revision_prune: 0 }).toEqual({ ...before, revision_prune: 0 })
+    expect(after.revision_prune).toBe(12)
+    expect(await W!.retentionMarker({ rootDir: "/narrow" } as never, rlog, () => 1_000)()).toBeNull()
+    await closeStore(f.store)
   })
 })

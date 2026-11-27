@@ -45,6 +45,14 @@ export const RehomePayload = Schema.Struct({
   }),
 }).annotate({ identifier: "ProjectRehomeInput" })
 
+// 1.3.7 row G-P1 (delta placement P-8, register G 12): what happened to docs/00_register/; absent when R has none.
+const RehomeRegister = Schema.optional(Schema.Literals(["carried", "skipped", "none"])).annotate({
+  description: "docs/00_register/ of the Default Project: copied to the group (origin kept), or skipped",
+})
+const RehomeRegisterReason = Schema.optional(
+  Schema.Literals(["target_exists", "same_origin", "link", "special_file", "too_large"]),
+).annotate({ description: "why the register copy was skipped" })
+
 const RehomeMoved = Schema.Struct({
   journalId: Schema.String,
   moved: Schema.Struct({
@@ -55,6 +63,8 @@ const RehomeMoved = Schema.Struct({
     renamed: Schema.optional(Schema.Record(Schema.String, Schema.String)).annotate({
       description: "old note id -> new id, only when ids collided",
     }),
+    register: RehomeRegister,
+    registerReason: RehomeRegisterReason,
   }),
   replayed: Schema.optional(Schema.Boolean),
 }).annotate({ identifier: "ProjectRehomeMoved" })
@@ -65,6 +75,8 @@ const RehomePlanned = Schema.Struct({
     notes: Schema.Number,
     sessions: Schema.Number,
     createsGroup: Schema.Boolean,
+    register: RehomeRegister,
+    registerReason: RehomeRegisterReason,
   }),
 }).annotate({ identifier: "ProjectRehomePlanned" })
 

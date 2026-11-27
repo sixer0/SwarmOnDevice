@@ -77,11 +77,52 @@ export interface Options {
   readonly forSubagent?: { readonly agent: string }
 }
 
+// 1.3.7 row 39 (C3a, spec C 4.3 step 1; security review 3.12): the same strict answer, read a little more tolerantly. The
+// decision is still exactly one of the three words; a long reason is cut instead of failing, and extra keys are ignored
+// (nothing reads them). Prose around the object, two objects, or a missing or unknown decision stay unreadable.
 const Answer = Schema.Struct({
   decision: Schema.Literals(["allow", "reject", "needs_person"]),
-  reason: Schema.String.check(Schema.isMaxLength(MAX_REASON)),
+  reason: Schema.String,
 })
 const decodeAnswer = Schema.decodeUnknownOption(Schema.fromJsonString(Answer))
+// A reply that is one fenced block, as some models write JSON: its first line is the fence (```` ``` ```` or
+// ```` ```json ````), its last line closes it, and nothing between is another fence.
+const FENCE_OPEN = /^```(?:json)?[ \t]*\r?\n/
+const FENCE_CLOSE = /\r?\n```$/
+
+/** The decider's answer from a model's reply, or none. Exported for the row 39 tests. */
+function readAnswer(reply: string) {
+  if (reply.length > MAX_ANSWER) return Option.none()
+  const trimmed = reply.trim()
+  const open = FENCE_OPEN.exec(trimmed)
+  const close = FENCE_CLOSE.exec(trimmed)
+  const inner =
+    open && close && close.index >= open[0].length ? trimmed.slice(open[0].length, close.index) : undefined
+  const body = inner !== undefined && !inner.includes("```") ? inner : trimmed
+  return Option.map(decodeAnswer(body), (answer) => ({
+    decision: answer.decision,
+    reason: answer.reason.slice(0, MAX_REASON).toWellFormed(),
+  }))
+}
+
+/**
+ * What the log may say about a reply that could not be read: its shape, never its text (it can quote a repository's
+ * content, or a secret the model was shown). Closes H-C3: the next `invalid_output` says what kind of reply it was.
+ */
+function replyShape(reply: string) {
+  const trimmed = reply.trim()
+  return {
+    length: reply.length,
+    empty: trimmed === "",
+    fenced: trimmed.startsWith("```"),
+    startsWithBrace: trimmed.startsWith("{"),
+    hasDecisionWord: reply.includes("decision"),
+  }
+}
+type ReplyShape = ReturnType<typeof replyShape>
+
+/** 1.3.7 row 39: the one corrective retry's addition to the same data message. Fixed text: the reply is never echoed. */
+const RETRY_SUFFIX = "\n\nYour previous reply could not be read. Answer with only the JSON object."
 
 type HoldReason =
   | "no_model"
@@ -182,7 +223,7 @@ export const layer = Layer.effect(
       category: string | undefined,
       script: ScriptScreen.Summary | undefined,
       state: RootState,
-      hold: (reason: HoldReason, attempts?: number) => Effect.Effect<Decided>,
+      hold: (reason: HoldReason, attempts?: number, shape?: ReplyShape) => Effect.Effect<Decided>,
       forSubagent: Options["forSubagent"],
     ) {
       const limits = yield* Limits
@@ -233,13 +274,17 @@ export const layer = Layer.effect(
       // Each try gets the whole deadline from when it starts, not from when the request joined the queue, and is a call
       // like any other against the count and the budget. A request that uses them all up is one failure for the circuit,
       // or three timeouts of a single request would open it.
-      const call = Effect.suspend(() => {
-        state.calls++
-        state.spentUsd += guess
-        return callModel(model.value, text, forSubagent ? SYSTEM_FOR_SUBAGENT : SYSTEM).pipe(Effect.timeoutOption(limits.deadlineMs), Effect.exit)
-      })
+      const call = (prompt: string) =>
+        Effect.suspend(() => {
+          state.calls++
+          state.spentUsd += guess
+          return callModel(model.value, prompt, forSubagent ? SYSTEM_FOR_SUBAGENT : SYSTEM).pipe(
+            Effect.timeoutOption(limits.deadlineMs),
+            Effect.exit,
+          )
+        })
       let attempts = 1
-      let called = yield* call
+      let called = yield* call(text)
       while (
         Exit.isSuccess(called) &&
         Option.isNone(called.value) &&
@@ -247,47 +292,68 @@ export const layer = Layer.effect(
         !(yield* overLimit())
       ) {
         attempts++
-        called = yield* call
+        called = yield* call(text)
       }
-      if (Exit.isFailure(called)) {
-        // The name only: a provider's message can quote what it was sent.
-        const error = Cause.squash(called.cause)
-        yield* Effect.logError("decider call failed", {
-          root,
-          model: by,
-          error: error instanceof Error ? error.name : "unknown",
-          attempts,
-        })
-        yield* failed(root, state)
-        return yield* hold("model_error", attempts)
-      }
-      if (Option.isNone(called.value)) {
-        yield* failed(root, state)
-        return yield* hold("timeout", attempts)
-      }
+      // What the calls that came back cost; every other attempt is charged the guess.
+      let answeredCost = 0
+      let answeredCalls = 0
+      // A call that failed or ran out of time ends the request here; one that came back gives its reply.
+      const replyOf = Effect.fnUntraced(function* (exit: typeof called) {
+        if (Exit.isFailure(exit)) {
+          // The name only: a provider's message can quote what it was sent.
+          const error = Cause.squash(exit.cause)
+          yield* Effect.logError("decider call failed", {
+            root,
+            model: by,
+            error: error instanceof Error ? error.name : "unknown",
+            attempts,
+          })
+          yield* failed(root, state)
+          return { held: yield* hold("model_error", attempts) }
+        }
+        if (Option.isNone(exit.value)) {
+          yield* failed(root, state)
+          return { held: yield* hold("timeout", attempts) }
+        }
+        const usage = exit.value.value.usage
+        const cost =
+          !paid || usage.inputTokens === undefined || usage.outputTokens === undefined
+            ? guess
+            : Session.getUsage({
+                model: model.value,
+                usage: new Usage({
+                  inputTokens: usage.inputTokens,
+                  outputTokens: usage.outputTokens,
+                  reasoningTokens: usage.outputTokenDetails?.reasoningTokens,
+                  cacheReadInputTokens: usage.inputTokenDetails?.cacheReadTokens,
+                  cacheWriteInputTokens: usage.inputTokenDetails?.cacheWriteTokens,
+                }),
+              }).cost
+        state.spentUsd += cost - guess
+        answeredCost += cost
+        answeredCalls++
+        return { reply: exit.value.value.text }
+      })
 
-      const usage = called.value.value.usage
-      const costUsd =
-        !paid || usage.inputTokens === undefined || usage.outputTokens === undefined
-          ? guess
-          : Session.getUsage({
-              model: model.value,
-              usage: new Usage({
-                inputTokens: usage.inputTokens,
-                outputTokens: usage.outputTokens,
-                reasoningTokens: usage.outputTokenDetails?.reasoningTokens,
-                cacheReadInputTokens: usage.inputTokenDetails?.cacheReadTokens,
-                cacheWriteInputTokens: usage.inputTokenDetails?.cacheWriteTokens,
-              }),
-            }).cost
-      state.spentUsd += costUsd - guess
-
-      const reply = called.value.value.text
-      const answer = reply.length > MAX_ANSWER ? Option.none() : decodeAnswer(reply, STRICT)
+      let got = yield* replyOf(called)
+      if (got.held) return got.held
+      let reply = got.reply!
+      let answer = readAnswer(reply)
+      // 1.3.7 row 39 (C3a, spec C 4.3 step 2): one corrective try when the reply cannot be read and the request has tries
+      // left. Same system text, the same data message and one fixed sentence: the reply is never sent back to the model.
+      // It is a call like a timeout retry against the count, the budget and the attempts.
+      if (Option.isNone(answer) && attempts <= DECIDER_TIMEOUT_RETRIES && !(yield* overLimit())) {
+        attempts++
+        got = yield* replyOf(yield* call(text + RETRY_SUFFIX))
+        if (got.held) return got.held
+        reply = got.reply!
+        answer = readAnswer(reply)
+      }
       if (Option.isNone(answer)) {
         yield* failed(root, state)
-        return yield* hold("invalid_output", attempts)
+        return yield* hold("invalid_output", attempts, replyShape(reply))
       }
+      const costUsd = answeredCost + guess * (attempts - answeredCalls)
 
       // Only an answer that came back whole closes it again, and a half-open one that fails reopens with its own marker.
       state.failures = 0
@@ -303,8 +369,8 @@ export const layer = Layer.effect(
         decidedBy: by,
         reason: answer.value.reason,
         latencyMs: (yield* Clock.currentTimeMillis) - started,
-        // The tries that ran out of time are part of what this request cost.
-        costUsd: paid ? costUsd + guess * (attempts - 1) : undefined,
+        // The tries that ran out of time, and an unreadable reply that was asked again, are part of what it cost.
+        costUsd: paid ? costUsd : undefined,
         attempts,
       } satisfies Decided
     })
@@ -317,9 +383,10 @@ export const layer = Layer.effect(
         roots.set(root, state)
 
         // 1.1.1 (S1.34): for a subagent nothing is held. The main agent could not decide, so the call is refused.
-        const hold = (reason: HoldReason, attempts?: number) =>
+        // 1.3.7 row 39: `shape` only for an unreadable reply, and only its shape (`replyShape`), never its text.
+        const hold = (reason: HoldReason, attempts?: number, shape?: ReplyShape) =>
           forSubagent
-            ? Effect.logWarning("main agent could not decide a subagent's request", { root, reason, attempts }).pipe(
+            ? Effect.logWarning("main agent could not decide a subagent's request", { root, reason, attempts, shape }).pipe(
                 Effect.as({
                   decision: "reject",
                   decidedBy: "system:main_agent_unavailable",
@@ -327,7 +394,7 @@ export const layer = Layer.effect(
                   attempts,
                 } satisfies Decided),
               )
-            : Effect.logWarning("decider held a request", { root, reason, attempts }).pipe(
+            : Effect.logWarning("decider held a request", { root, reason, attempts, shape }).pipe(
                 Effect.as({
                   decision: "defer",
                   decidedBy: "system:decider_unavailable",
@@ -348,8 +415,6 @@ export const layer = Layer.effect(
     })
   }),
 )
-
-const STRICT = { onExcessProperty: "error" } as const
 
 interface RootState {
   readonly lock: Semaphore.Semaphore

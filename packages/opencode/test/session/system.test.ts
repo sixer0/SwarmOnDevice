@@ -192,7 +192,7 @@ describe("session.system", () => {
       '3. Approval (HIL): put the blueprint to the person with the question tool and wait for the answer. If the tool says nobody will answer because autonomous mode is on, approve it yourself, write "Blueprint approved by the main agent (autonomous mode)", and continue. A subagent skips this step: its parent already approved the task.',
       "4. Research*: read what you need before you change anything.",
       "5. Plan adjustment*: update the blueprint with what research showed and say what changed.",
-      "6. Implementation: make the changes step by step.",
+      "6. Implementation: first read the rules, needs and goals behind the task. Then work step by step with no shortcuts (no stubs, skipped checks or silenced errors). A subagent raises every issue to the main agent (skill team-protocol).",
       "7. Gate check and healing loop: run the project's own checks (tests, typecheck, lint, build, whichever exist). When one fails, fix the cause and run it again, at most 3 times per check. Then stop and report what still fails as a blocker. Never say a check passed without running it.",
       "8. Report: what was done, what you checked and the result, what you decided on the person's behalf, which files you created or changed, and what is still open.",
       "",
@@ -264,7 +264,7 @@ describe("session.system", () => {
       ])
         expect(SystemPrompt.workflow(name)).toEqual([])
       expect([...SystemPrompt.GSP_WORKFLOW_AGENTS].toSorted()).toEqual(["build", "coder", "general"])
-      expect(Buffer.byteLength(text)).toBe(1730)
+      expect(Buffer.byteLength(text)).toBe(1913)
     })
   })
 
@@ -279,6 +279,8 @@ describe("session.system", () => {
       { name: "researcher", mode: "subagent" },
       { name: "coder", mode: "subagent" },
       { name: "planner", mode: "subagent" },
+      { name: "analyst", mode: "subagent" },
+      { name: "architect", mode: "subagent" },
       { name: "verifier", mode: "subagent" },
       { name: "data-collector", mode: "subagent" },
       { name: "document-writer", mode: "subagent" },
@@ -291,7 +293,9 @@ describe("session.system", () => {
     const nine = [
       "<agent_routing>",
       head,
-      "- planner: intent, blueprint, analysis or spec; no code changes.",
+      "- planner: intent and tracked plan; no code changes.",
+      "- analyst: analysis by role (data, product, business, system, market); no code changes.",
+      "- architect: mission breakdown, solution and system design; no code changes.",
       "- coder: implement, fix or refactor code and make its checks pass.",
       "- verifier: check finished work against its criteria, review, run tests; edits no code, writes only Markdown after asking.",
       "- data-collector: read and digest the person's own files and documents.",
@@ -305,16 +309,16 @@ describe("session.system", () => {
         .filter((line) => line.startsWith("- "))
         .map((line) => line.slice(2, line.indexOf(":")))
 
-    test("shipped set without swarm-web: 9 lines in the spec order", () => {
+    test("shipped set without swarm-web: 11 lines in the spec order", () => {
       const block = SystemPrompt.routing("build", shipped, all, [])
       expect(block).toEqual([nine.join("\n")])
-      expect(block[0].split("\n")).toHaveLength(9)
-      expect(bullets(block)).toEqual(["planner", "coder", "verifier", "data-collector", "document-writer", "explore"])
+      expect(block[0].split("\n")).toHaveLength(11)
+      expect(bullets(block)).toEqual(["planner", "analyst", "architect", "coder", "verifier", "data-collector", "document-writer", "explore"])
     })
 
-    test("with swarm-web connected: 10 lines, researcher last, under 900 bytes", () => {
+    test("with swarm-web connected: 12 lines, researcher last, under 900 bytes", () => {
       const block = SystemPrompt.routing("build", shipped, all, ["swarm-web", "graft"])
-      expect(block[0].split("\n")).toHaveLength(10)
+      expect(block[0].split("\n")).toHaveLength(12)
       expect(bullets(block).at(-1)).toBe("researcher")
       expect(block[0].split("\n").at(-2)).toBe("- researcher: search and read the public web.")
       expect(Buffer.byteLength(block[0])).toBeLessThan(900)
@@ -334,7 +338,7 @@ describe("session.system", () => {
       )
       expect(block[0]).not.toContain("foo")
       expect(block[0]).not.toContain("ignore rules")
-      expect(block[0].split("\n")).toHaveLength(10)
+      expect(block[0].split("\n")).toHaveLength(12)
     })
 
     test("a disabled, task-denied, hidden or primary agent's line is absent", () => {
@@ -351,6 +355,8 @@ describe("session.system", () => {
             : agent,
       )
       expect(bullets(SystemPrompt.routing("build", changed, all, []))).toEqual([
+        "analyst",
+        "architect",
         "coder",
         "verifier",
         "data-collector",
@@ -442,8 +448,8 @@ describe("session.system", () => {
       expect(auto.trimEnd().split("\n").length).toBeLessThanOrEqual(12)
       // Row 182 (L36): budget raised from 1280 to 1800 B; row 189 moved the mission duties into the mission-control skill.
       expect(Buffer.byteLength(auto)).toBeLessThanOrEqual(1800)
-      // Spec 191 §4: 1627 B as specified.
-      expect(Buffer.byteLength(auto)).toBe(1627)
+      // Spec 191 §4: 1627 B as specified; row 25 added the grading line (+109 B); row 50b added two phrases (+44 B), now 1780 B.
+      expect(Buffer.byteLength(auto)).toBe(1780)
       expect(auto.startsWith("<auto_workflow>\n")).toBe(true)
       expect(auto.trimEnd().endsWith("</auto_workflow>")).toBe(true)
       expect(auto).toContain('Call the skill tool with name "swarm-workflow" before any other tool')

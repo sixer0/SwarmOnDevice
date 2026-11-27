@@ -60,7 +60,8 @@ const EXPECTED: Record<string, { checkId: string; stage: 'spec' | 'build' | 'acc
   'title tanpa titik akhir': { checkId: 'P1-title', stage: 'spec' },
   'DATUM-24 konektor tanpa label': { checkId: 'DATUM-24', stage: 'spec' },
   'DATUM-26 dua subjek beraksen': { checkId: 'DATUM-26', stage: 'spec' },
-  'DATUM-34 glif rumah tanpa baris kunci': { checkId: 'DATUM-34', stage: 'spec' },
+  // 1.3.7 row 89 (spec F 3.5, INTENT): accepted; the automatic key prints the PEMASOK glyph, so DATUM-34 passes.
+  'DATUM-34 glif rumah tanpa baris kunci': { checkId: 'DATUM-34', stage: 'accepted' },
   'DATUM-35 dua dialek simbol dalam satu gambar': { checkId: 'DATUM-35', stage: 'spec' },
   'E-17 keluarga sld tanpa rel bus': { checkId: 'E-17', stage: 'build' },
   'keluarga tidak dikenal': { checkId: 'P1-family', stage: 'spec' },
@@ -112,7 +113,10 @@ describe('bad_cases Garis A: koreksi tinggi D-242', () => {
 // 1.3.3 row 57 (ST-6, C23, INTENT): accepted again (DATUM-25 budget: inks one colour, marks not counted; DATUM-25L limit
 // 6), so it leaves the refused loops once more and is checked by the A7 test below.
 const R124_ACCEPTED = 'DATUM-25 enam nilai warna dalam satu gambar';
-const REFUSED = CASES.filter((c) => c.name !== R124_ACCEPTED);
+// 1.3.7 row 89 (spec F 3.5, INTENT): a printed mark without an author key row is printed by the automatic key, so the
+// DATUM-34 case is accepted and leaves the refused loops; it is checked by the row 89 test below.
+const R89_ACCEPTED = 'DATUM-34 glif rumah tanpa baris kunci';
+const REFUSED = CASES.filter((c) => c.name !== R124_ACCEPTED && c.name !== R89_ACCEPTED);
 
 describe('bad_cases Garis A: buildDiagramSvg(release=true) menolak setiap kasus', () => {
   it('row42 A7: kasus DATUM-25 kini terbangun dengan <= 5 nilai hex di luar latar (Rev A Tabel 9.4)', () => {
@@ -130,6 +134,14 @@ describe('bad_cases Garis A: buildDiagramSvg(release=true) menolak setiap kasus'
     const full = buildDiagramSvg(clone(c.spec) as unknown as StudioDiagramV1, { release: true });
     expect(full.report.checksRun).toContain('DATUM-25');
     expect(validateSpec(clone(c.spec) as unknown as StudioDiagramV1, { release: true }).filter((i) => i.status === 'FAIL')).toEqual([]);
+  });
+  it('1.3.7 row 89: kasus DATUM-34 kini terbangun; DATUM-34 PASS, tanpa FAIL di validateSpec', () => {
+    const c = CASES.find((x) => x.name === R89_ACCEPTED)!;
+    const issues = validateSpec(clone(c.spec) as unknown as StudioDiagramV1, { release: true });
+    expect(issues.filter((i) => i.status === 'FAIL')).toEqual([]);
+    expect(issues.filter((i) => i.checkId === 'DATUM-34').map((i) => i.status)).toEqual(['PASS']);
+    const r = buildDiagramSvg(clone(c.spec) as unknown as StudioDiagramV1, { release: true });
+    expect(r.report.checksRun).toContain('DATUM-34');
   });
   for (const c of REFUSED) {
     it(`${c.name} -> memuat "${c.expect}"`, () => {
@@ -178,7 +190,8 @@ describe('bad_cases Garis A: tahap validasi spek (validateSpec / assertValidSpec
   it('12 kasus tahap spek, 4 kasus tahap build (1.3.3 row 57: kasus DATUM-25 diterima)', () => {
     // 1.2.8 row 35c (INTENT): the DATUM-25 colour case moved to spec stage (DATUM-25L).
     // 1.3.3 row 57 (ST-6, C23, INTENT): that case is accepted again, so the spec stage holds 12 cases.
-    expect(specCases).toHaveLength(12);
+    // 1.3.7 row 89 (spec F 3.5, INTENT): the DATUM-34 case is accepted (auto key prints the mark): 12 -> 11.
+    expect(specCases).toHaveLength(11);
     expect(buildCases).toHaveLength(4);
   });
 

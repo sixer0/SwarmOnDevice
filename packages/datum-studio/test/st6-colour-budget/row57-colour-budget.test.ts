@@ -79,12 +79,28 @@ describe("row 57 ST-6: six line kinds and one accent pass DATUM-25", () => {
     expect(out[0].detail).toContain("maks 4 nilai warna");
   });
 
+  // Swarm 1.3.5 row F-19 (C74; U12, U16, spec 04 §2.3 S4-13): the ASUMSI glyph is internal and no longer drawn, so
+  // its alert value leaves the print. The printed marks (PEMASOK ◇, PUSTAKA ◫) draw in ink400, which the figure's own
+  // furniture also prints, so a built figure no longer has a mark-only value; the exclusion rule is kept and proven on
+  // a hand-written SVG whose only alert value is a mark glyph.
   test("a value printed only by a value-origin mark is not counted (ASUMSI glyph in the alert colour)", () => {
     const s = lines(["data", "control", "sync", "accent"], { legend: ["ASUMSI"] }, { mark: "ASUMSI" });
     expect(fails(s)).toEqual([]);
     const r = build(s);
-    expect(svgColourValues(r.svg)).toContain("#9B1C1C");
-    const b = svgColourBudget(r.svg);
+    expect(r.svg).not.toContain("△");
+    expect(svgColourValues(r.svg)).not.toContain("#9B1C1C");
+    const unmarked = svgColourBudget(build(lines(["data", "control", "sync", "accent"])).svg);
+    expect(svgColourBudget(r.svg)).toEqual(unmarked);
+    for (const mark of ["PEMASOK", "PUSTAKA"]) {
+      const p = build(lines(["data", "control", "sync", "accent"], { legend: [mark] }, { mark }));
+      expect(p.svg).toContain(mark === "PEMASOK" ? "◇" : "◫");
+      expect(svgColourBudget(p.svg)).toEqual(unmarked); // a printed mark adds no counted colour
+    }
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20"><rect x="0" y="0" width="40" height="20" fill="#FCFCFB"/>` +
+      `<rect x="2" y="2" width="20" height="10" fill="none" stroke="#101418" stroke-width="0.45"/><text x="21" y="5" fill="#9B1C1C">◇</text></svg>`;
+    expect(svgColourValues(svg)).toContain("#9B1C1C");
+    const b = svgColourBudget(svg);
     expect(b.marksOnly).toEqual(["#9B1C1C"]);
     expect(b.counted).not.toContain("#9B1C1C");
   });

@@ -290,6 +290,7 @@ const UNTRANSLATED_KEY_PRESENCE_EXEMPTION: readonly string[] = [
   "desktop.patch.picker.title",
   "desktop.patch.picker.filter",
   "desktop.patch.cancel",
+  "desktop.patch.ok", // 1.3.8 row 53 (H138-18, N-54): one-button patch notice, en + id only
   "desktop.patch.invalid.message",
   "desktop.patch.invalid.detail",
   "desktop.patch.newKey.message",
@@ -350,6 +351,17 @@ const UNTRANSLATED_KEY_PRESENCE_EXEMPTION: readonly string[] = [
   "session.mission.decision.more",
   "session.mission.decision.failed",
   "session.mission.dock.decisions",
+  "session.mission.head.finalFile",
+  "session.mission.status.waitingForYou",
+  "session.mission.row.lastActivity",
+  "notification.mission.done.title",
+  "notification.mission.done.description",
+  "notification.mission.waiting.title",
+  "notification.mission.waiting.description",
+  "notification.mission.reopened.title",
+  "notification.mission.reopened.description",
+  "session.mission.decision.fromChat",
+  "session.mission.extension.reopenedFromChat",
   "session.mission.dock.files",
   "session.mission.command",
   "session.mission.command.onTrack",
@@ -373,6 +385,8 @@ const UNTRANSLATED_KEY_PRESENCE_EXEMPTION: readonly string[] = [
   "session.mission.deliverable.final",
   "session.mission.deliverable.verified",
   "session.mission.deliverable.unverified",
+  "session.mission.deliverable.changed", // 1.3.8 row 53 (H138-14, N-52): per-copy badge, en + id only
+  "session.mission.deliverable.notChecked", // 1.3.8 row 53 (H138-14, N-53): per-copy badge, en + id only
   "session.mission.deliverable.notInProject",
   "session.mission.deliverable.open",
   "session.mission.prompt.answer",
@@ -389,6 +403,7 @@ const UNTRANSLATED_KEY_PRESENCE_EXEMPTION: readonly string[] = [
   "session.mission.line.approvedNotStarted",
   "session.mission.approval.autonomous",
   "session.mission.line.drift",
+  "session.mission.line.data", // 1.3.7 G-10c (C91): Mission Control data line, en + id only
   "session.autonomy.checkpoint.title",
   "session.autonomy.checkpoint.revert",
   "session.autonomy.checkpoint.confirm",

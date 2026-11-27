@@ -79,17 +79,17 @@ describe("U-UI-01 control inventory per state (FS §8.1, §9.1)", () => {
   test("connected: first run, idle with a reply, streaming; no tabs, settings, locale, agent or model picker", async () => {
     const first = await track({ token: true })
     expect(first.controller.conn().name).toBe("connected")
-    expect(first.controls()).toEqual(["chat-select", "new-chat", "disclosure-ack", "context", "prompt", "send"])
+    expect(first.controls()).toEqual(["chat-select", "new-chat", "disclosure-ack", "prompt", "send"])
     expect(first.q("[data-control=send]")!.getAttribute("aria-disabled")).toBe("true")
 
     const pane = await track(connected)
-    expect(pane.controls()).toEqual(["chat-select", "new-chat", "context", "prompt", "send"])
+    expect(pane.controls()).toEqual(["chat-select", "new-chat", "prompt", "send"])
     await send(pane, "Summarise")
-    expect(pane.controls()).toEqual(["chat-select", "new-chat", "context", "prompt", "stop"])
+    expect(pane.controls()).toEqual(["chat-select", "new-chat", "prompt", "stop"])
     reply(pane, "Done.")
     pane.bridge.push(frames.idle(SES))
     await settle()
-    expect(pane.controls()).toEqual(["chat-select", "new-chat", "insert", "replace", "copy", "context", "prompt", "send"])
+    expect(pane.controls()).toEqual(["chat-select", "new-chat", "insert", "replace", "copy", "prompt", "send"])
     expect(pane.qa("[role=tab], [role=tablist], dialog, [role=dialog]").length).toBe(0)
     expect(pane.qa("select").length).toBe(1)
   })
@@ -287,7 +287,7 @@ describe("U-UI-25 accessibility (design §9)", () => {
     await pane.controller.send()
     await settle()
     for (const button of pane.qa("button.ib")) expect(button.getAttribute("aria-label")).toBeTruthy()
-    expect(pane.controls()).toEqual(["toast-dismiss", "chat-select", "new-chat", "context", "prompt", "send"])
+    expect(pane.controls()).toEqual(["toast-dismiss", "chat-select", "new-chat", "prompt", "send"])
   })
 
   test("under reduced motion no animation class is applied", async () => {
@@ -331,7 +331,7 @@ describe("composer (FR-26, FR-43b, FR-61, FR-64, AC-15)", () => {
     await pane.bridge.streamOpened
     pane.bridge.push(frames.connected)
     await settle()
-    expect(pane.q("[data-part=user-turn] .tag")!.textContent).toBe("Selection · 14 characters")
+    expect(pane.q("[data-part=user-turn] .tag")!.textContent).toBe("Whole file · selection “Selected text”")
   })
 
   test("Send is blocked until the disclosure is acknowledged (SC-50)", async () => {
@@ -387,14 +387,15 @@ describe("composer (FR-26, FR-43b, FR-61, FR-64, AC-15)", () => {
     expect(pane.word.doc.calls).toEqual([])
   })
 
-  test("Excel: whole option reads Used range; the sent tag names the cells (FR-58)", async () => {
+  test("Excel: the sent tag is the whole file plus the selected cells (FR-58, 1.3.5 AC-FI1-2)", async () => {
     const pane = await track({
       ...connected,
       host: "Excel",
       excel: { cells: { B2: "a", C2: 1 }, selection: { rowIndex: 1, columnIndex: 1, rowCount: 1, columnCount: 2 } },
     })
-    expect(pane.q("[data-scope=whole]")!.textContent).toBe("Used range")
+    expect(pane.q("[data-scope]")).toBeNull()
     await send(pane, "x")
-    expect(pane.q("[data-part=user-turn] .tag")!.textContent).toBe("Selection · B2:C2 · 1 x 2 cells")
+    expect(pane.q("[data-part=user-turn] .tag")!.textContent).toBe("Whole file · selection B2:C2")
+    expect(pane.outlines).toEqual(["Excel"])
   })
 })

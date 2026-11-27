@@ -77,8 +77,14 @@ describe("row 98: render (W-09, M-01, M-05, T-15)", () => {
 
   test("file names always carry rev<N> (datumFileName)", async () => {
     const { datumFileName } = await import("../../vendor/src/lib/studio/services/storage/paths")
-    expect(datumFileName("Judul Uji", "001/UJI/2026", "B", "pdf", 12)).toMatch(/ RevB rev12\.pdf$/)
-    expect(R).toContain("`<Judul> <nomor> Rev<X> rev<N>.<ext>`")
+    expect(datumFileName("Judul Uji", "001/UJI/2026", "B", "pdf", 12)).toMatch(/ Rev B\.012\.pdf$/)
+    expect(R).toContain("`<Judul> <nomor> Rev <X>.<NNN>.<ext>`")
+    // 1.3.5 (U14, spec 04 §1.4): stored names of the old form stay valid and the guide says so; the
+    // issue letter is the person's (U17): the guide names the refusal and the proposal line.
+    expect(datumFileName("Judul Uji", "001/UJI/2026", "ABC", "pdf", 12)).toMatch(/ RevABC rev12\.pdf$/)
+    expect(R).toContain("Nama lama `Rev<X> rev<N>` tetap diterima")
+    expect(R).toContain("`DOC_REV_PERSON_ONLY`")
+    expect(R).toContain("`doc_rev_issue document=<id> from=<huruf> to=<huruf berikut>`")
   })
 
   test("a failing figure gives a placeholder and an unverified output (T-15 codes from the code)", async () => {

@@ -95,7 +95,10 @@ describe("AC-A04: first render passes the dash pattern to spotClear (dg_layered_
   for (const release of [true, false]) {
     it(`@${release ? "rel" : "draft"}: every label is paired with its own connector and leaves no dash fragment under its band`, () => {
       const r = buildDiagramSvg(spec(), { release });
-      expect(r.report.geometry ?? []).toEqual([]);
+      // 1.3.7 row 116 (row 87 F1 + row 69 KEY_LAYOUT): dg_layered_good's key gains default rows and wraps to 2 lines,
+      // which the KEY_LAYOUT notice reports; no geometry defect
+      expect((r.report.geometry ?? []).map((g) => [g.checkId, g.status])).toEqual([["KEY_LAYOUT", "REPORT"]]);
+      expect((r.report.geometry ?? [])[0].detail).toStartWith("kunci dicetak 2 baris");
       const rows = ownLinkLabelCheck(r.svg);
       expect(rows.length).toBe(3);
       expect(rows.filter((r) => !r.paired).map((r) => r.text)).toEqual([]);

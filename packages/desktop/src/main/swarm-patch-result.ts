@@ -41,7 +41,7 @@ const UPDATE_TITLE = "desktop.menu.updateFromFile" as const
 export type PatchResultKey =
   | "desktop.menu.updateFromFile"
   | "desktop.menu.undoLastUpdate"
-  | "desktop.patch.cancel"
+  | "desktop.patch.ok"
   | "desktop.patch.result.updated.message"
   | "desktop.patch.result.undone.message"
   | "desktop.patch.result.failed.message"
@@ -372,7 +372,7 @@ export function createPatchResultReader(input: {
         title: input.t(dialog.title),
         message: t(dialog.message),
         ...(dialog.detail ? { detail: t(dialog.detail) } : {}),
-        buttons: [input.t("desktop.patch.cancel")],
+        buttons: [input.t("desktop.patch.ok")],
         defaultId: 0,
         cancelId: 0,
         noLink: true,

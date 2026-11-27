@@ -100,7 +100,7 @@ describe("row 16: a mission from id, title, type and step titles", () => {
 describe("row 16: explicit values", () => {
   test("a full mission is stored as sent and the reply names no default", async () => {
     const ID = "2026-11-17_row16-full"
-    const row = { id: "3", phase: "verification", kind: "test", title: "Full row", agent: "verifier", model: { tier: "worker", reason: "mechanical run" }, deps: [], size: "M", status: "pending", output: "07_test/01_test_report.md", verification: "suite green" }
+    const row = { id: "3", phase: "verification", kind: "test", title: "Full row", agent: "verifier", model: { tier: "thinker", reason: "verification row (1.3.7 PV-08: no lowered tier)" }, deps: [], size: "M", status: "pending", output: "07_test/01_test_report.md", verification: "suite green" }
     const r = await call("studio_mission_create", { mission: { id: ID, title: "Full", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [row] } })
     expect(r.isError).toBe(false)
     expect(r.text).not.toContain("defaults filled")
@@ -122,7 +122,7 @@ describe("row 16: the bundled skill's create example", () => {
     const example = JSON.parse(readFileSync(SKILL, "utf8").match(/### datum-studio_studio_mission_create\n```json\n([\s\S]*?)```/)![1]) as S
     expect(example.dryRun).toBe(true)
     expect(Object.keys(example.mission).sort()).toEqual(["id", "rows", "title", "type"])
-    expect(example.mission.rows[0]).toEqual({ title: "Write the spec" })
+    expect(example.mission.rows[0]).toEqual({ title: "Write the spec", phase: "identification", kind: "spec" }) // 1.3.5 row 21 (T-02)
     const dry = await call("studio_mission_create", example)
     expect(dry.isError).toBe(false)
     const real = await call("studio_mission_create", { mission: example.mission })

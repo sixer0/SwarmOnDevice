@@ -19,16 +19,17 @@ import { TOOLS } from "../../../vendor/scripts/studio/mcp/tools"
 import { withStudioTx } from "../../store-bridge/index.ts"
 import { StoreError, type StoreTx } from "../../store/index.ts"
 import type { MissionDoc, MissionRow, ReportStatus } from "../../store/mission/types.ts"
+// 1.3.9 row 139 (PV09 B4, register E2): one report key pattern, defined beside ROW_DELIVERABLE_KEY.
+import { ROW_REPORT_KEY_RE } from "../../store/mission/output-gate.ts"
 import type { HostToolExtension, HostToolNext, HostToolSession } from "../tool-table.ts"
 import type { MissionHostStore } from "./mission-tools.ts"
-import { actorOf, sessionOf } from "./mission-tools.ts"
+import { writeOptions } from "./mission-tools.ts"
 import { readReportSource, reportFacts, type ReportFacts } from "./report-facts.ts"
 import { REPORT_EXTRA_PROPERTIES, ROW_ID_PATTERN } from "./schemas.ts"
 import { errorResult, MissionToolError, refusal, type MissionLog } from "./tool-result.ts"
 
 const WORK_REPORT = "agentWorkReport"
 const ROW_RE = new RegExp(ROW_ID_PATTERN)
-const DOCKEY_ROW_RE = /^row-([1-9][0-9]{0,3}[a-z]?)$/
 
 /**
  * H-N16 (1.2.8 row 34b): every DOC_KEY_MISMATCH message ends with one example payload: a studio_report_submit
@@ -90,7 +91,7 @@ export function resolveTarget(facts: Pick<ReportFacts, "mission" | "docKey">, ro
   }
   const docKey = facts.docKey ?? (row !== null ? `row-${row}` : null)
   if (docKey === "delegation") return { mission: facts.mission, kind: "delegation", docKey }
-  const m = docKey !== null ? DOCKEY_ROW_RE.exec(docKey) : null
+  const m = docKey !== null ? ROW_REPORT_KEY_RE.exec(docKey) : null
   if (!m) throw new MissionToolError("DOC_KEY_MISMATCH", `a mission work report has docKey row-<row> or delegation${docKeyExample(facts.mission, row)}`, { mission: facts.mission, docKey })
   return { mission: facts.mission, kind: "row", row: m[1], docKey: docKey as string }
 }
@@ -294,8 +295,9 @@ export function reportWrappers(store: MissionHostStore, opts: { log: MissionLog 
     "mission: argumen atau baris (MISSION_REQUIRED); tabel maks 20 kolom, 20 sel per baris; ditolak = tak ada yang tersimpan.",
     async (a, s, next) => {
       const row = checkRowArg("studio_report_submit", a.row)
-      const session = sessionOf(a, s)
-      const actor = actorOf(a, s)
+      // 1.3.8 row 130a (security M-1, C41): the call's identity and caller proof, exactly as writeOptions builds them for
+      // every mission write, so the lease applies to report writes too (never lease rule 1 "trusted code").
+      const wopts = writeOptions(a, s)
       const vend = strip(a, ["row", "session"])
       const src = readReportSource(a, s.fileRoot)
       const facts: ReportFacts = src !== null ? reportFacts(src, { mission: argStr(a, "mission"), docKey: argStr(a, "docKey") }) : { format: "md", mission: argStr(a, "mission"), docKey: argStr(a, "docKey"), taskRef: null, status: null, owner: null, basisDocumentId: null }
@@ -319,7 +321,7 @@ export function reportWrappers(store: MissionHostStore, opts: { log: MissionLog 
         const effect = guarded(next, doc.id, saved, () => M.recordReport(
           tx,
           { documentId: doc.id, revisionNo: Number(doc.current_revision_no), mission: t.mission, kind: t.kind, ...(t.row ? { row: t.row } : {}), docKey: t.docKey, status },
-          { ...(actor ? { actor } : {}), ...(session ? { session } : {}) },
+          wopts,
         ))
         const missionStatus = M.get(t.mission, tx)?.mission.status
         const info = { id: t.mission, kind: t.kind, ...(t.row ? { row: t.row } : {}), docKey: t.docKey, revisionNo: Number(doc.current_revision_no), reportStatus: status, ...(effect.rowStatus ? { rowStatus: effect.rowStatus } : {}), missionStatus }
@@ -334,8 +336,7 @@ export function reportWrappers(store: MissionHostStore, opts: { log: MissionLog 
     "Perbarui laporan kerja",
     "misi dari tautan mission_report dokumen (tanpa tautan -> REPORT_NOT_IN_MISSION); misi done/cancelled -> MISSION_CLOSED; efek baris sama dengan submit, satu job antrean tulis.",
     async (a, s, next) => {
-      const session = sessionOf(a, s)
-      const actor = actorOf(a, s)
+      const wopts = writeOptions(a, s) // row 130a (M-1): lease applies, as in submit
       const vend = strip(a, ["session"])
       const documentId = argStr(a, "documentId")
       if (documentId === null) return next(vend) // the vendored schema refuses it
@@ -361,7 +362,7 @@ export function reportWrappers(store: MissionHostStore, opts: { log: MissionLog 
           abortAfter(next, documentId, saved, refusal("studio_report_update", "DOC_KEY_MISMATCH", `TaskRef must equal the row id of the report${docKeyExample(t.mission, t.row)}`, { mission: t.mission, row: t.row, taskRef: after.contract_task_ref }))
         }
         const status = (REPORT_STATUSES.includes(after.contract_status ?? "") ? after.contract_status : "draft") as ReportStatus
-        const effect = guarded(next, documentId, saved, () => M.applyReport(tx, { documentId, revisionNo: Number(after.current_revision_no), status }, { ...(actor ? { actor } : {}), ...(session ? { session } : {}) }))
+        const effect = guarded(next, documentId, saved, () => M.applyReport(tx, { documentId, revisionNo: Number(after.current_revision_no), status }, wopts))
         const missionStatus = M.get(t.mission, tx)?.mission.status
         const info = { id: t.mission, kind: t.kind, ...(t.row ? { row: t.row } : {}), revisionNo: Number(after.current_revision_no), reportStatus: status, ...(effect.rowStatus ? { rowStatus: effect.rowStatus } : {}), missionStatus, changed: true }
         return withMission(out, info, `misi ${t.mission}: rev ${after.current_revision_no} (${status})${effect.rowStatus ? ` -> baris ${effect.rowStatus}` : ""}; misi ${missionStatus}`)

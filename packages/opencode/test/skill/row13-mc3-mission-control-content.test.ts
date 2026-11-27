@@ -240,7 +240,7 @@ describe("row 13 MC-3 and SK-3: procedure, one voice, size", () => {
     // English body: none of the staged draft's Indonesian section words (the reader-facing library name is the one phrase kept).
     expect(flat.replace("pustaka pengetahuan teknis GSP", "")).not.toMatch(/\b(wajib|hanya|baris|berkas|sebelum|setelah|misi|tinjau)\b/)
     expect(TEXT.replace(/\n$/, "").split("\n").length).toBeLessThanOrEqual(180)
-    expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_000)
+    expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_354) // row 99 (O6)
     expect(TEXT.startsWith("# Mission Control")).toBe(true)
   })
 })

@@ -20,12 +20,12 @@ export const Parameters = Schema.Struct({
   refs: Schema.optional(Schema.Array(ProjectMemory.MemoryRef)).annotate({
     description: `Files ({path, line?}) or graft symbols ({symbol, path?}) the note points at, at most ${Memory.MAX_REFS}. Linked, never copied: checked at recall. Only with text`,
   }),
-  kind: Schema.optional(Schema.Literal("index")).annotate({
+  kind: Schema.optional(Schema.Literals(["index", "init"])).annotate({
     description:
-      'Only "index": the one mission index entry written after a mission\'s final report. Needs missionId and text in the index line format',
+      '"index": the one mission index entry written after a mission\'s final report; needs missionId and text in the index line format. "init": only when the person ran /init; text "[swarm-init <key>] ..."',
   }),
   missionId: Schema.optional(Schema.String).annotate({
-    description: "With kind index: the mission id, equal to the id in the line. Ignored without kind",
+    description: "With kind index: the mission id, equal to the id in the line. Ignored otherwise",
   }),
   forget: Schema.optional(Schema.String).annotate({ description: "The id of a note to remove" }),
   recall: Schema.optional(Schema.String).annotate({
@@ -49,6 +49,15 @@ export const REFUSED = {
   index_full:
     "Not saved: the mission index is full and older entries cannot be rolled up without cutting them. Ask the person to remove or consolidate old entries in the memory view.",
 } satisfies Record<Exclude<ProjectMemory.Refusal, "full" | "classified" | "not_device_only" | "archived">, string>
+
+// 1.3.5 (spec 05 §2.4, SI-5): the store reuses these refusals for kind "init"; the tool words them for /init.
+const INIT_REFUSED = {
+  index_format:
+    'Not saved: an init note line reads "[swarm-init <key>] <text>", key L1 or L2-<group> (2 to 12 lowercase letters). Use kind "init" only when the person ran /init.',
+  long: `Not saved: an init note line is at most ${ProjectMemory.INIT_LIMITS.text} characters. Shorten it; put the pointer lines in body (up to ${ProjectMemory.INIT_LIMITS.body} characters).`,
+  body_long: `Not saved: an init note body is over ${ProjectMemory.INIT_LIMITS.body} characters. Keep pointers only (paths, section titles with line numbers, trigger words) and spread the domains over the L2 notes.`,
+  full: `Not saved: there are already ${ProjectMemory.INIT_LIMITS.entries} init notes. Write to an existing key to replace its note, or forget an init note that /init no longer writes.`,
+} satisfies Partial<Record<ProjectMemory.Refusal, string>>
 
 export const RememberTool = Tool.define<typeof Parameters, Metadata, Memory.Service>(
   "remember",
@@ -85,7 +94,14 @@ export const RememberTool = Tool.define<typeof Parameters, Metadata, Memory.Serv
 
           // A note taken while talking to an on-device model stays with on-device models until the user says otherwise.
           // 1.2.8 MEM-d (01e §2.4): kind without text or without missionId is a malformed index entry.
-          if (params.kind !== undefined && (!params.text?.trim() || !params.missionId))
+          // 1.3.5: kind init needs only its line (missionId is ignored); the store checks the line.
+          if (params.kind === "init" && !params.text?.trim())
+            return {
+              title: "Not saved",
+              output: INIT_REFUSED.index_format,
+              metadata: { refused: "index_format" },
+            }
+          if (params.kind === "index" && (!params.text?.trim() || !params.missionId))
             return {
               title: "Not saved",
               output: REFUSED.index_format,
@@ -105,7 +121,8 @@ export const RememberTool = Tool.define<typeof Parameters, Metadata, Memory.Serv
             sessionID: ctx.sessionID,
             body: params.body,
             refs: params.refs,
-            ...(params.kind !== undefined ? { kind: params.kind, missionId: params.missionId } : {}),
+            ...(params.kind === "index" ? { kind: params.kind, missionId: params.missionId } : {}),
+            ...(params.kind === "init" ? { kind: params.kind } : {}),
             untrusted: readUntrustedInput(
               ctx.messages,
               {
@@ -118,8 +135,16 @@ export const RememberTool = Tool.define<typeof Parameters, Metadata, Memory.Serv
           if (result.refused)
             return {
               title: "Not saved",
-              output: result.refused === "full" ? "Not saved." : REFUSED[result.refused as keyof typeof REFUSED],
+              output:
+                (params.kind === "init" ? INIT_REFUSED[result.refused as keyof typeof INIT_REFUSED] : undefined) ??
+                (result.refused === "full" ? "Not saved." : REFUSED[result.refused as keyof typeof REFUSED]),
               metadata: { refused: result.refused },
+            }
+          if (result.kept)
+            return {
+              title: "Kept",
+              output: `kept: the person edited this note (${result.item?.id}); it was not changed. Propose changes to them instead.`,
+              metadata: { id: result.item?.id, deviceOnly: result.item?.deviceOnly, untrusted: result.item?.untrusted },
             }
           return {
             // Display only: the stored line is never cut.
@@ -150,6 +175,8 @@ const LOCAL_TOOLS = new Set([
   "skill",
   // 1.2.8 row 47 (C54): a draft is written from the session's own text and brings nothing in from outside.
   "skill_draft",
+  // 1.3.5 IN-5: the /init check reads the project's instruction file and this project's memory only.
+  "init_check",
   "apply_patch",
   "lsp",
   "plan_exit",

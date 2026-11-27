@@ -77,7 +77,12 @@ import { registerJobLog, unregisterJobLog, type JobLogEntry } from "../joblog";
 import { lintAfterRender } from "../lint";
 import { pairOffpageConnectors } from "../offpage-pairs";
 import { draftFileName, draftScopeSuffix, FORMAT_EXT, FORMAT_MIME, figureFileName, inlineText, normalizeFormats, type DraftScopeLayout } from "../naming";
-import { printHtmlToPdf } from "../pdf";
+import { printHtmlToPdf, type HtmlPdfResult } from "../pdf";
+import { notePageFill, pdfPageFills } from "../pdf-page-fill";
+import { applyPageReflow, planPageReflow, type PageReflowBlock } from "../page-reflow";
+import { logPageReflowed, pageNearEmptyNotices, pageReflowedNotices, type PageFill, type PageReflowedMove } from "../../../engine/docx/figures/page-fill";
+import { LATTICE_Y } from "../../../engine/diagram/core/tokens";
+import { wrapperLangOf } from "../../../engine/front/texts";
 import { isCompositeChart } from "./chart";
 import { createDetachedJob, InlineSpecReader, type InlineArtifactSpec } from "./job";
 import { applyRenderScope, snapshotAssetShas } from "./scope";
@@ -114,7 +119,7 @@ export interface PureRenderOptions {
   readiness?: RenderEnvReadiness | (() => Promise<RenderEnvReadiness>);
   /**
    * Penamaan DATUM (bawaan dari `doc.meta`: title, docNumber, rev). Row 75 (M-05, U15): `revisionNo` = the stored
-   * numeric revision; the service always passes it so the delivered name carries ` rev<N>`.
+   * numeric revision; the service always passes it so the delivered name carries it (1.3.5 RV-1a: as `Rev <X>.<NNN>`).
    */
   naming?: { title?: string; docNumber?: string; rev?: string; revisionNo?: number };
   /** Ukur tata letak HTML untuk lint render (bawaan true; butuh Chromium). */
@@ -376,7 +381,8 @@ async function runPure(
     for (const f of fmts) failed.add(f);
   } else {
     try {
-      figures = await buildFigures({ snapshot, tpl, tier, job, reader: offpage.reader });
+      // Row 71 (F5): requested figure files get the stand-alone figure (title, notes, key, SUMBER) of each diagram.
+      figures = await buildFigures({ snapshot, tpl, tier, job, reader: offpage.reader, figureFiles: { svg: want.has("SVG"), png: want.has("PNG") } });
     } catch (err) {
       job.addError(errorCodeOf(err, "RENDER_FAILED"), `figure assembly failed: ${errorMessageOf(err)}`, undefined, err);
       for (const f of fmts) failed.add(f);
@@ -396,13 +402,15 @@ async function runPure(
     scope: run.scope,
     draft: run.draft,
     ...(opts.slots ? { slots: opts.slots } : {}),
+    // RV-1b (spec 04 §1.3): the face prints `REV <letter>.<NNN>` from the stored number; absent = letter only.
+    ...(opts.naming?.revisionNo !== undefined ? { revisionNo: opts.naming.revisionNo } : {}),
   };
   const ctx = opts.extendContext ? opts.extendContext(base) : base;
 
   const nameFor = (f: StudioOutputFormat): string => {
     const n = opts.naming ?? {};
     try {
-      // C18 / TR-07: bentuk dari data templat (R-78 `naming.file.form`); absen = `<Judul> <nomor> Rev<X>`.
+      // C18 / TR-07: bentuk dari data templat (R-78 `naming.file.form`); absen = `<Judul> <nomor> Rev <X>.<NNN>` (RV-1a).
       const name = datumFileNameByForm(
         tpl.params[PARAM_NAMING_FILE_FORM],
         { title: n.title ?? meta.title, docNumber: n.docNumber ?? meta.docNumber ?? "", rev: n.rev ?? meta.rev, issueDate: meta.issueDate, revisionNo: n.revisionNo },
@@ -457,9 +465,34 @@ async function runPure(
     job.checkAborted("pdf");
     try {
       const [widthMm, heightMm] = pageSizeOf(tpl);
-      const r = await printHtmlToPdf(html, { jobId: job.id, widthMm, heightMm });
+      const print = (h: string) => printHtmlToPdf(h, { jobId: job.id, widthMm, heightMm });
+      let r = await print(html);
       job.log.info("pdf printed from html via render bridge", { code: "PDF_PRINTED", context: { bytes: r.pdf.length, pages: r.pageCount, durationMs: r.durationMs } });
+      // Swarm 1.3.8 row 77b (H138-07, U7): near-empty page reflow before the pair is pushed. The kept pair is either the
+      // reflowed one (the second print passed) or the first print unchanged; notePageFill below checks the kept pair.
+      const flow = await reflowNearEmptyPages({ html, r }, snapshot, {
+        print,
+        measure: opts.measureLayout === false ? undefined : (h) => measureLayout(h),
+        assemble: (s) => assembleHtml({ ...ctx, snapshot: s }, { preview: false }),
+      }, job.log);
+      ({ html, r } = flow);
+      let docxReflowed = false;
+      if (flow.reflowed && figures && needDocx && !failed.has("DOCX")) {
+        // DOCX parity: the same content order as the kept PDF/HTML (spec DIAG 5.2). A failure keeps the first DOCX.
+        try {
+          const docx = (await assembleDocx({ ...ctx, snapshot: flow.reflowed })).bytes;
+          const at = files.findIndex((f) => f.format === "DOCX" && f.role === "PRIMARY");
+          if (at >= 0) files[at] = { ...files[at], data: docx, bytes: docx.length };
+          docxReflowed = at >= 0;
+        } catch (err) {
+          job.log.warn(`page reflow: docx re-assembly failed, the DOCX keeps the stored order: ${errorMessageOf(err)}`);
+        }
+      }
       push("PDF", r.pdf);
+      // Swarm 1.3.7 row 43b (C36, OQ-2/U7): PAGE_NEAR_EMPTY from the printed pages; a notice in the render log, never a
+      // refusal. 1.3.8 row 77b: it reads the kept pair, so a kept reflow no longer reports its page. Never throws.
+      notePageFill(ctx, r.pdf, html, wrapperLangOf(meta));
+      if (flow.moves.length > 0) logPageReflowed(ctx, pageReflowedNotices(flow.moves, wrapperLangOf(meta), docxReflowed));
       await noteChromium(job);
     } catch (err) {
       job.addError(errorCodeOf(err, "PDF_CONVERT_FAILED"), `pdf print failed: ${errorMessageOf(err)}`, "PDF", err);
@@ -496,8 +529,104 @@ async function runPure(
   if (figures && (want.has("SVG") || want.has("PNG"))) collectFigureFiles(job, snapshot, figures, want, files);
 }
 
-/** Figur per blok (urutan dokumen) -> berkas SVG/PNG ber-nama DATUM. */
-function collectFigureFiles(
+/** Row 77b: what `reflowNearEmptyPages` needs from the render (Chromium print and measure, HTML assembly). */
+interface PageReflowDeps {
+  print: (html: string) => Promise<HtmlPdfResult>;
+  /** Absent (or failing) = no measured heights; the textfit-free estimate below is used for every paragraph. */
+  measure?: (html: string) => Promise<Pick<LayoutMetrics, "elements">>;
+  assemble: (snapshot: NormDocSnapshot) => Promise<string>;
+}
+
+/** Text width for the height estimate: the narrow 128 mm column, so the estimate errs tall (fewer paragraphs fit). */
+const REFLOW_ESTIMATE_WIDTH_MM = 128;
+/** Average body glyph advance at 9.5 pt (about 0.5 em). */
+const REFLOW_ESTIMATE_GLYPH_MM = 1.7;
+
+/**
+ * Height estimate of a paragraph that measureLayout does not list (text only inside inline runs; row 77a caveat):
+ * its lines at the body baseline plus one baseline of paragraph spacing. Accept or revert checks the real print.
+ */
+function estimateParagraphMm(b: PageReflowBlock): number | undefined {
+  const text = (b as { textPlain?: unknown }).textPlain;
+  if (typeof text !== "string" || text.trim() === "") return undefined;
+  const lines = Math.ceil((text.trim().length * REFLOW_ESTIMATE_GLYPH_MM) / REFLOW_ESTIMATE_WIDTH_MM);
+  return (lines + 1) * LATTICE_Y;
+}
+
+/** Figure labels compare case- and space-insensitively (captions may print in capitals). */
+const figKey = (s: string) => s.replace(/\s+/g, " ").trim().toUpperCase();
+const nearEmptyFigures = (fills: readonly PageFill[]): Set<string> => new Set(pageNearEmptyNotices(fills).map((n) => figKey(n.figure)));
+
+/**
+ * Swarm 1.3.8 row 77b (H138-07, U7 OQ-2; spec DIAG 5.2 limits 4-5): one reflow pass over the first print. When the
+ * first print has a near-empty page before a figure and the planner (../page-reflow.ts) finds a move, the reordered
+ * copy of the snapshot is assembled and printed once more, and the new pair is KEPT only if
+ *  (a+c) no planned figure and no new figure is reported near-empty in the new print (the near-empty figures of the new
+ *        print are a subset of the first print's, minus the planned ones), and
+ *  (b)   the page count does not rise.
+ * Otherwise, or on any failure, the first pair is returned unchanged (REVERT; an info line says why). Never throws.
+ * The flow layout of the HTML is measured in screen media, so heights are an estimate: this check is what decides.
+ * The stored document is never touched; `reflowed` is the reordered copy (for the DOCX of the same render).
+ * @internal test seam (row 77b test)
+ */
+export async function reflowNearEmptyPages(
+  first: { html: string; r: HtmlPdfResult },
+  snapshot: NormDocSnapshot,
+  deps: PageReflowDeps,
+  log: RenderJobHandle["log"],
+): Promise<{ html: string; r: HtmlPdfResult; reflowed?: NormDocSnapshot; moves: PageReflowedMove[] }> {
+  const keep = { ...first, moves: [] as PageReflowedMove[] };
+  try {
+    const fills = pdfPageFills(first.r.pdf, first.html);
+    if (!fills || pageNearEmptyNotices(fills).length === 0) return keep;
+    let layout: Pick<LayoutMetrics, "elements"> | null = null;
+    if (deps.measure) {
+      try {
+        layout = await deps.measure(first.html);
+      } catch (err) {
+        log.info(`page reflow: layout not measured, paragraph heights estimated: ${errorMessageOf(err)}`);
+      }
+    }
+    const plan = planPageReflow(fills, layout, snapshot.blocks, { estimateMm: estimateParagraphMm });
+    if (plan.length === 0) return keep;
+    const reflowed = applyPageReflow(snapshot, plan);
+    const html = await deps.assemble(reflowed);
+    const r = await deps.print(html);
+    const after = pdfPageFills(r.pdf, html);
+    const why =
+      after === null
+        ? "the second print could not be measured"
+        : r.pageCount > first.r.pageCount
+          ? `the page count rose from ${first.r.pageCount} to ${r.pageCount}`
+          : undefined;
+    const before = nearEmptyFigures(fills);
+    for (const s of plan) before.delete(figKey(s.figure));
+    const left = after ? [...nearEmptyFigures(after)].filter((f) => !before.has(f)) : [];
+    const reason = why ?? (left.length > 0 ? `still or newly near-empty before ${left.join(", ")}` : undefined);
+    if (reason !== undefined || !after) {
+      log.info(`page reflow reverted: ${reason}; the first print is kept`, { context: { planned: plan.length } });
+      return keep;
+    }
+    const moves = plan.map((s): PageReflowedMove => {
+      const at = after.find((p) => p.nextFigure && figKey(p.nextFigure.label) === figKey(s.figure)) ?? after.find((p) => p.page === s.page);
+      return { page: at?.page ?? s.page, fill: at?.fill ?? s.predictedFill, figure: s.figure, address: s.figureAddress, k: s.k };
+    });
+    log.info(`page reflow kept: ${moves.length} figure(s) moved`, { context: { pages: moves.map((m) => m.page) } });
+    return { html, r, reflowed, moves };
+  } catch (err) {
+    log.info(`page reflow reverted: ${errorMessageOf(err)}; the first print is kept`);
+    return keep;
+  }
+}
+
+/**
+ * Figur per blok (urutan dokumen) -> berkas SVG/PNG ber-nama DATUM.
+ * Swarm 1.3.7 row 71 (spec F section 7 item 3, F5): a diagram's stand-alone figure (`exportSvg`/`exportPng`) is the
+ * file when present; a refused stand-alone figure (`exportRefused`, already a job error) writes no file. Charts, images
+ * and symbol sheets are unchanged. The bytes are the ones written, so the file sha256 stays consistent.
+ * @internal test seam (exported for the row 71 test)
+ */
+export function collectFigureFiles(
   job: RenderJobHandle,
   snapshot: NormDocSnapshot,
   figures: FigureBuild,
@@ -505,6 +634,8 @@ function collectFigureFiles(
   files: PureRenderFile[],
 ): void {
   let count = 0;
+  // Row 71: the prepared entries carry the export fields (the contract `FigureStore.get` type does not).
+  const entries = new Map(figures.store.entries());
   for (const block of snapshot.blocks) {
     if (!FIGURE_BLOCK_TYPES.has(block.type)) continue;
     const key = figureStoreKeys(block, snapshot.numbering)[0];
@@ -513,14 +644,17 @@ function collectFigureFiles(
     const caption = isRecord(c.caption) ? c.caption : {};
     const title = inlineText(caption.inline as Inline | undefined);
     for (let n = 1; ; n++) {
-      const e = figures.store.get(sheetKey(key, n));
+      const e = entries.get(sheetKey(key, n));
       if (!e) break;
       count++;
-      if (want.has("SVG") && e.svg) {
-        files.push({ format: "SVG", role: "FIGURE", fileName: figureFileName(key, title, n, "svg"), mime: FORMAT_MIME.SVG, data: e.svg, bytes: byteLength(e.svg), figureLabel: key, sheet: n });
+      if (e.exportRefused !== undefined) continue;
+      const svg = e.exportSvg ?? e.svg;
+      const png = e.exportSvg !== undefined ? e.exportPng : e.png;
+      if (want.has("SVG") && svg) {
+        files.push({ format: "SVG", role: "FIGURE", fileName: figureFileName(key, title, n, "svg"), mime: FORMAT_MIME.SVG, data: svg, bytes: byteLength(svg), figureLabel: key, sheet: n });
       }
-      if (want.has("PNG") && e.png && e.png.length > 0) {
-        files.push({ format: "PNG", role: "FIGURE", fileName: figureFileName(key, title, n, "png"), mime: FORMAT_MIME.PNG, data: e.png, bytes: e.png.length, figureLabel: key, sheet: n });
+      if (want.has("PNG") && png && png.length > 0) {
+        files.push({ format: "PNG", role: "FIGURE", fileName: figureFileName(key, title, n, "png"), mime: FORMAT_MIME.PNG, data: png, bytes: png.length, figureLabel: key, sheet: n });
       }
     }
   }

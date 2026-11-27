@@ -2,16 +2,12 @@
 // when a partition key is defined. Pure over an injected Web Storage subset; the
 // caller passes `localStorage` and `Office.context.partitionKey`.
 import {
-  OFFICE_CONTEXT_SELECTION,
-  OFFICE_CONTEXT_WHOLE,
-  OFFICE_CONTEXT_SCOPE_KEY,
   OFFICE_DISCLOSURE_ACK_KEY,
   OFFICE_SESSION_STORAGE_PREFIX,
   OFFICE_TOKEN_LENGTH,
   OFFICE_TOKEN_PREFIX,
   OFFICE_TOKEN_STORAGE_KEY,
 } from "../constants"
-import type { ContextScope } from "./prompt"
 
 export type KeyValueStore = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">
 
@@ -57,16 +53,8 @@ export function deleteAllSessions(store: PaneStore) {
   return keys.length
 }
 
-// FR-22 / SC-51: default `selection`; only an explicitly stored `whole` changes it.
-export function readScope(store: PaneStore): ContextScope {
-  return store.storage.getItem(storageKey(store, OFFICE_CONTEXT_SCOPE_KEY)) === OFFICE_CONTEXT_WHOLE
-    ? OFFICE_CONTEXT_WHOLE
-    : OFFICE_CONTEXT_SELECTION
-}
-
-export function writeScope(store: PaneStore, scope: ContextScope) {
-  store.storage.setItem(storageKey(store, OFFICE_CONTEXT_SCOPE_KEY), scope)
-}
+// FR-22 / SC-51 scope storage removed in 1.3.5 (S-UI-1, register §9.2): context is automatic,
+// and a `swarm.office.contextScope` value left in pane storage is ignored.
 
 // SC-50 / REG §5: acknowledgement flag, value "1", per host through the prefix rule.
 // No prompt_async may be sent while this returns false.

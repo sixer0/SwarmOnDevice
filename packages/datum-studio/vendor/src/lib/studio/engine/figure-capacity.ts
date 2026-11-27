@@ -19,6 +19,7 @@
 import { StudioEngineError } from "../contract/errors";
 import { DiagramDefect } from "./diagram/core/defect";
 
+/** @internal test seam */
 export const FIGURE_OVER_CAPACITY = "FIGURE_OVER_CAPACITY" as const;
 
 export interface FigureOverCapacityDetails {

@@ -28,6 +28,8 @@ type SpawnLocalServerOptions = {
   renderEnv?: RenderEnv
   /** This launch's desktop nonce (row 38b, SEC-06): sent only in the sidecar's start message, never in its env. */
   desktopNonce?: string
+  /** 1.3.8 row 88 (R-16, N-19): this launch's caller key: sent only in the start message, never in the sidecar env. */
+  callerKey?: string
   onStdout?: (message: string) => void
   onStderr?: (message: string) => void
   onExit?: (code: number) => void
@@ -142,6 +144,7 @@ export async function spawnLocalServer(
         password,
         userDataPath: options.userDataPath,
         desktopNonce: options.desktopNonce,
+        callerKey: options.callerKey,
       }),
     )
   }).catch((error) => {

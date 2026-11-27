@@ -13,7 +13,7 @@
 // Prints one line `READY <json>` with {url, token, project, store, missions, mutation} and stays up until SIGTERM.
 // globalThis.fetch is a trap for the host: the host makes no outbound call (no model call). The MCP client of this
 // generator gets the real fetch explicitly.
-import { mkdirSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
@@ -114,7 +114,9 @@ async function asPerson(name: string, args: Record<string, unknown>): Promise<S>
 }
 
 type RowSpec = { id: string; phase: string; kind: string; title: string; agent: string }
-const rowDoc = (r: RowSpec) => ({ ...r, model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${r.id}.md`, verification: "tests pass", review: "gate" })
+/** 1.3.7 PV-09 (TM-1b): a row output is a checkable project path; walk() writes it (after the row's start) before the row closes. */
+const rowOutput = (mission: string, id: string) => `docs/${mission}/05_implementation/${id}.md`
+const rowDoc = (mission: string, r: RowSpec) => ({ ...r, model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: rowOutput(mission, r.id), verification: "tests pass", review: "gate" })
 
 async function patch(mission: string, rows: Array<Record<string, unknown>>) {
   for (const r of rows) await call("studio_mission_update_row", { mission, rows: [r] })
@@ -126,6 +128,9 @@ async function walk(mission: string, id: string, to: string, extra: Record<strin
   await patch(mission, [{ id, status: "running" }])
   if (to === "running") return extra.checkpoint ? patch(mission, [{ id, checkpoint: extra.checkpoint }]) : undefined
   if (to === "blocked") return patch(mission, [{ id, status: "blocked", note: String(extra.note ?? "blocked") }])
+  const out = path.join(PROJECT, rowOutput(mission, id))
+  mkdirSync(path.dirname(out), { recursive: true })
+  writeFileSync(out, `# Row ${id}\n\nFixture output written after the row started.\n`)
   await patch(mission, [{ id, status: "needs-review" }])
   if (to === "needs-review") return
   await patch(mission, [{ id, status: "done" }])
@@ -294,7 +299,7 @@ for (const f of FIXTURES) {
       type: f.type,
       owner: "master-controller",
       project: { dir: PROJECT },
-      rows: f.rows.map(({ to: _to, note: _note, checkpoint: _cp, ...r }) => rowDoc(r)),
+      rows: f.rows.map(({ to: _to, note: _note, checkpoint: _cp, ...r }) => rowDoc(f.id, r)),
       decisions: [{ id: "U1", by: "user", date: "2026-11-07", text: "go" }],
     },
   })

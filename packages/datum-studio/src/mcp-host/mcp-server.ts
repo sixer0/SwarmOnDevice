@@ -15,12 +15,13 @@ import { McpToolError, REAL_NODE_FS, redactSecret, type NodeFs } from "../../ven
 import { createStudioMcpServer } from "../../vendor/scripts/studio/mcp/server"
 import { executeTool, McpSession, newCallId, TOOLS, type ToolDef } from "../../vendor/scripts/studio/mcp/tools"
 import { MISSION_GUIDE_NAME, MISSION_GUIDE_URI, missionGuideText } from "./mission/mission-guide.ts"
+import { DATA_GUIDE_NAME, DATA_GUIDE_TOOL, DATA_GUIDE_URI, dataGuideText } from "./data/data-guide.ts"
 import { DIAGRAM_CAPACITY_NAME, DIAGRAM_CAPACITY_URI, capacityGuideText } from "./capacity-guide.ts"
-import { DIAGRAM_GUIDE_NAME, DIAGRAM_GUIDE_URI, DIAGRAM_VISIO_GUIDE_NAME, DIAGRAM_VISIO_GUIDE_URI, diagramGuideText, diagramVisioGuideText } from "./diagram-guide.ts"
+import { DIAGRAM_GUIDE_NAME, DIAGRAM_GUIDE_URI, DIAGRAM_KINDS_GUIDE_NAME, DIAGRAM_KINDS_GUIDE_URI, DIAGRAM_VISIO_GUIDE_NAME, DIAGRAM_VISIO_GUIDE_URI, diagramGuideText, diagramKindsGuideText, diagramVisioGuideText } from "./diagram-guide.ts"
 import { ASSET_TOOL_NAME, assetHostExtension } from "./asset-tool.ts"
 import { FIGURE_LOCK_TOOL, FIGURE_LOCKED, FIGURE_LOCKS, withFigureLock, type FigureLockRegistry } from "./figure-lock.ts"
 import { requestCarriesMissionControlKey } from "./http-server.ts"
-import { HOST_DROPPED_TOOLS, HOST_EXTRA_TOOLSETS, HOST_KEPT_TOOLS, sessionForCall, sessionLogRef, type HostRememberedBasis, type HostToolExtension, type HostToolNext, type HostToolSession } from "./tool-table.ts"
+import { HOST_DROPPED_TOOLS, HOST_EXTRA_TOOLSETS, HOST_KEPT_TOOLS, sessionForCall, sessionLogRef, type CallerProofReason, type HostRememberedBasis, type HostToolExtension, type HostToolNext, type HostToolSession } from "./tool-table.ts"
 
 /** Row 50b (S9-01): the figure-lock holder label of an attested session (its id is never logged). */
 const ATTESTED_HOLDER = "attested-session"
@@ -52,6 +53,8 @@ export interface HostServerDeps {
   figureLocks?: FigureLockRegistry
   /** Row 69/77 (MC-8): project folder of the mission owning a document or rendered file (relative `downloadDir`). */
   projectDirOf?: (ref: { documentId?: string; fileId?: string }) => string | null | Promise<string | null>
+  /** 1.3.8 row 90 (R-16): the per-launch caller key bytes (start.ts); absent = no call is proven. Never logged. */
+  callerKey?: Buffer
 }
 
 export interface ListedTool {
@@ -114,7 +117,9 @@ export function createHostMcpServer(deps: HostServerDeps): Server {
   // Row 178: the diagram block guide, listed and readable while a figure tool (studio_figure_preview) is active.
   const missionOn = active.extensions.some((e) => e.name === "studio_mission_create")
   const figureOn = active.vendored.some((t) => t.name === "studio_figure_preview")
-  if (missionOn || figureOn) {
+  // 1.3.7 G-9b: the data guide, listed and readable while studio_data_open is active (register G rev 2 section 1).
+  const dataOn = active.extensions.some((e) => e.name === DATA_GUIDE_TOOL)
+  if (missionOn || figureOn || dataOn) {
     type Handler = (req: unknown, extra: unknown) => Promise<Record<string, unknown>>
     const handlers = (server as unknown as { _requestHandlers?: Map<string, Handler> })._requestHandlers
     const vendoredList = handlers?.get("resources/list")
@@ -125,8 +130,11 @@ export function createHostMcpServer(deps: HostServerDeps): Server {
     if (figureOn) guides.push({ uri: DIAGRAM_GUIDE_URI, name: DIAGRAM_GUIDE_NAME, title: "Diagram block fields", description: "Block, spec, node, class, edge and zone fields; family, shape, mark and edge kind enums; a minimal valid diagram block. How many nodes a family holds per width: " + DIAGRAM_CAPACITY_URI + ".", mimeType: "text/markdown", text: diagramGuideText })
     // Swarm 1.2.8 row 52 (VIS-0b, N8-474, C12 OP-18-1): the 1.2.8 diagram contract fields, beside the diagram guide.
     if (figureOn) guides.push({ uri: DIAGRAM_VISIO_GUIDE_URI, name: DIAGRAM_VISIO_GUIDE_NAME, title: "Diagram Visio fields", description: "Basic Flowchart, Cross-Functional and BPMN Basic shape sets; lanes, phases, pools; connector route, glue, via, arrowheads, dash, weight, label_at, jumps.", mimeType: "text/markdown", text: diagramVisioGuideText })
+    // Swarm 1.3.8 row 75a (F11-A 6, U28 Q9): the fields of the seven F11 kinds, flow direction and tiers, beside the diagram guide.
+    if (figureOn) guides.push({ uri: DIAGRAM_KINDS_GUIDE_URI, name: DIAGRAM_KINDS_GUIDE_NAME, title: "Diagram kind fields", description: "Fields and rules of sld, sequence, gatetree, rack, relmatrix, timeline and scaleplan; flow direction and rank limits; tiers.", mimeType: "text/markdown", text: diagramKindsGuideText })
     // Swarm 1.3.3 row 37 (ST-1 item 5, C13): the capacity table per family and width, beside the diagram guide.
     if (figureOn) guides.push({ uri: DIAGRAM_CAPACITY_URI, name: DIAGRAM_CAPACITY_NAME, title: "Diagram capacity", description: "How many nodes, tiers, ranks or rows each diagram family holds at 128 mm (text) and 166 mm (full), and the refusal above the limit.", mimeType: "text/markdown", text: capacityGuideText })
+    if (dataOn) guides.push({ uri: DATA_GUIDE_URI, name: DATA_GUIDE_NAME, title: "Project database tools", description: "Call order of the studio_data_* tools, migration step fields, evidence tokens to cite, and one fix line per DATA_ refusal and check finding.", mimeType: "text/markdown", text: dataGuideText })
     server.setRequestHandler(ListResourcesRequestSchema, async (req, extra) => {
       const base = await vendoredList(req, extra)
       return { ...base, resources: [...((base.resources as unknown[]) ?? []), ...guides.map(({ text: _t, ...r }) => r)] }
@@ -150,11 +158,21 @@ export function createHostMcpServer(deps: HostServerDeps): Server {
     ],
   }))
 
+  // 1.3.8 row 90 (SEC 5.5 Log, N-13): one CALLER_PROOF_INVALID line per reason per MCP session; never a MAC, key or meta value.
+  const proofReasonsLogged = new Set<CallerProofReason>()
+  const onInvalid = (tool: string) => (reason: CallerProofReason) => {
+    if (proofReasonsLogged.has(reason)) return
+    proofReasonsLogged.add(reason)
+    emit({ level: "warn", event: "CALLER_PROOF_INVALID", code: "CALLER_PROOF_INVALID", reason, tool })
+  }
+
   server.setRequestHandler(CallToolRequestSchema, async (req, extra): Promise<CallToolResult> => {
     const name = req.params.name
     const args = (req.params.arguments ?? {}) as Record<string, unknown>
     // Row 50b (S9-01): attested only when this request carried the Mission Control key; row 188: the caller's session.
-    const callSession = { ...attestedForRequest(sessionForCall(deps.session, req.params._meta), extra?.requestInfo !== undefined, requestCarriesMissionControlKey()), ...opened }
+    // Row 90 (R-16): callerProven per call from `studio/callerProof`, bound to this tool name and the host's caller key.
+    const proofCheck = { toolName: name, ...(deps.callerKey ? { callerKey: deps.callerKey } : {}), ...(deps.now ? { now: deps.now() } : {}), onInvalid: onInvalid(name) }
+    const callSession = { ...attestedForRequest(sessionForCall(deps.session, req.params._meta, proofCheck), extra?.requestInfo !== undefined, requestCarriesMissionControlKey()), ...opened }
     // Row 50b: a call on an attested session that ran unattested is marked on its tool_call line (no id, no key).
     const keyLine = deps.session.attested === true && callSession.attested !== true ? { requestAttested: false } : {}
     const ext = active.extensions.find((e) => e.name === name)

@@ -9,12 +9,16 @@
  *   gate uses. The app shows these values and does not derive them.
  * - 1.3.3 row 71 (MC-8 items 4-6): a deliverable that has project copies (the row's stored `deliverables`, written by
  *   row 68 after a verified render) also carries `hasProjectCopy: true` and `projectFiles`. One item per copied file,
- *   older revisions stay listed. `present` is an existence check (regular file) made on every read; the sha256 is NOT
- *   re-hashed on read (slow; the stored `sha256` is the one recorded at the copy, the done gate re-hashes). A deliverable
+ *   older revisions stay listed. `present` is an existence check (regular file) made on every read. The stored `sha256`
+ *   is the one recorded at the copy. 1.3.7 row 123-D (C67 SEC-4): a present copy is re-hashed on every read (bounded:
+ *   at most PROJECT_COPY_REHASH_MAX_BYTES per file, cached by size, mtime, ctime and inode); differing bytes mark it
+ *   `changed: true` (a shell overwrite after the gate), a copy not re-hashed is `unchecked: true`, and either one on
+ *   a latest copy makes the deliverable not `verified`. A changed copy is never a final file. A deliverable
  *   without a copy has `hasProjectCopy: false` and no `projectFiles` key.
  *   1.3.3 row 147 (S9): presence and `absolutePath` follow the store's ONE containment rule (deliverable-path.ts):
- *   a path outside `deliverables/<mission>/`, or a symbolic link at any segment below the project folder, has no
- *   `absolutePath` and is never present, as the done gate and the copier judge it.
+ *   a path outside `docs/<mission>/11_deliverables/` (1.3.7 row 67: the place of new copies; the older
+ *   `deliverables/<mission>/` of 1.3.6 stays valid for reading), or a symbolic link at any segment below the project
+ *   folder, has no `absolutePath` and is never present, as the done gate and the copier judge it.
  * - G2 `activityAt`: per listed mission, the newest of mission.time_updated, its documents' time_updated, their outputs'
  *   time_created and the G4 verification time (ISO).
  * - G3 messages tail: the newest N messages of a mission in ascending seq (the store's `listMessages` returns the oldest).
@@ -25,6 +29,8 @@
  *   newest linked revision (not the owner's current one), `linked: true` and `ownerMission`. Owned documents keep
  *   their current revision and come first; G2 counts the newest link time.
  */
+import { createHash } from "node:crypto"
+import { readFileSync, statSync } from "node:fs"
 import { DATUM_FILENAME_PATTERN } from "../../../vendor/src/lib/studio/contract/env"
 import { finalFileNameOfRow } from "../../../vendor/src/lib/studio/services/storage/files"
 import { outputFileOf } from "../../store-bridge/rows.ts"
@@ -32,8 +38,12 @@ import { deliverablePath, parseRowDeliverables } from "../../store/mission/deliv
 import { WORK_REPORT_CONTRACT_KIND, type MissionReader, type MissionStore } from "../../store/mission/index.ts"
 import { revisionOutputState, ROW_DELIVERABLE_KEY } from "../../store/mission/output-gate.ts"
 import { nativeProjectDir } from "../../store/mission/mission-store.ts"
+import { SAFE_REL_PATH } from "../safe-path.ts"
 import type { MissionMessage, RowDeliverable } from "../../store/mission/types.ts"
 import type { StoreTx } from "../../store/types.ts"
+// Row 123-D (SR-9): the done gate's merge check, the one update_row runs. mission-tools.ts imports this module too; the
+// cycle is safe because neither module uses the other's bindings at load time (functions only, called later).
+import { mergeCheckRefusals } from "./merge-refusals.ts"
 
 /** G4 state of one output (C127 ruling 1: any state other than verified shows Unverified). */
 export type OutputVerificationState = "verified" | "unverified"
@@ -87,19 +97,47 @@ export type DeliverableOutputWire = {
 
 /** 1.3.3 row 71: one project copy of a deliverable (row 68's stored item plus the absolute path and a presence flag). */
 export type ProjectFileWire = {
-  /** Project-relative, `/` separators, starts with `deliverables/<mission id>/` (as stored). */
+  /** Project-relative, `/` separators, starts with `docs/<mission id>/11_deliverables/` (1.3.7) or the older `deliverables/<mission id>/` (as stored). */
   path: string
   /** `<mission project folder>/<path>` as a disk path, for the "open" action; absent when the stored path would leave the folder. */
   absolutePath?: string
   format: RowDeliverable["format"]
   docRev?: string
   revisionNo?: number
-  /** Recorded at the copy; not re-hashed on read. */
+  /** Recorded at the copy (row 123-D: the present file is re-hashed against it on every read). */
   sha256: string
   /** True on the items of the highest Studio revision listed for the document. */
   latest: boolean
-  /** The file exists in the project folder right now (existence only, no hash). */
+  /** The file exists in the project folder right now. */
   present: boolean
+  /** Row 123-D (SEC-4): present, re-hashed on this read, and its bytes are not the ones Studio copied (changed by hand). */
+  changed?: true
+  /** Row 123-D (SEC-4): present but not re-hashed (over PROJECT_COPY_REHASH_MAX_BYTES, or unreadable): not proven intact. */
+  unchecked?: true
+}
+
+/** Row 123-D (SEC-4): the largest project copy the listing re-hashes; a larger one is `unchecked` (never shown Verified). */
+/** @internal test seam */
+export const PROJECT_COPY_REHASH_MAX_BYTES = 64 * 1024 * 1024
+const REHASH_CACHE_MAX = 1024
+/** abs path -> sha256 of the bytes seen at (size, mtime, ctime, inode); any write changes the key, so it is re-hashed. */
+const rehashCache = new Map<string, { key: string; sha256: string }>()
+
+/** Row 123-D (SEC-4): sha256 of a project copy now, or null when it is not a regular file, too large or unreadable. */
+function projectCopySha(abs: string): string | null {
+  try {
+    const st = statSync(abs)
+    if (!st.isFile() || st.size > PROJECT_COPY_REHASH_MAX_BYTES) return null
+    const key = `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`
+    const hit = rehashCache.get(abs)
+    if (hit?.key === key) return hit.sha256
+    const sha256 = createHash("sha256").update(readFileSync(abs)).digest("hex")
+    if (rehashCache.size >= REHASH_CACHE_MAX) rehashCache.delete(rehashCache.keys().next().value!)
+    rehashCache.set(abs, { key, sha256 })
+    return sha256
+  } catch {
+    return null
+  }
 }
 
 export type DeliverableWire = {
@@ -161,6 +199,9 @@ export function readProjectCopies(q: MissionReader, mission: string, exists?: (p
       const at = deliverablePath(dir, mission, it.path)
       // Outside the folder or through a link: no path to open and never present, whatever `exists` says.
       const abs = at.ok || at.reason === "not-file" ? at.abs : undefined
+      const present = abs !== undefined && (exists ? exists(abs) : at.ok && at.present)
+      // Row 123-D (SEC-4): a present copy is compared with the bytes Studio copied, on every read.
+      const now = present && abs ? projectCopySha(abs) : undefined
       const file: ProjectFileWire = {
         path: it.path,
         ...(abs ? { absolutePath: abs } : {}),
@@ -169,7 +210,8 @@ export function readProjectCopies(q: MissionReader, mission: string, exists?: (p
         ...(typeof it.revisionNo === "number" ? { revisionNo: it.revisionNo } : {}),
         sha256: it.sha256,
         latest: it.latest === true,
-        present: abs !== undefined && (exists ? exists(abs) : at.ok && at.present),
+        present,
+        ...(now === null ? { unchecked: true as const } : now !== undefined && now !== it.sha256 ? { changed: true as const } : {}),
       }
       const l = out.get(it.documentId)
       if (l) l.push(file)
@@ -181,10 +223,60 @@ export function readProjectCopies(q: MissionReader, mission: string, exists?: (p
 }
 
 /**
+ * 1.3.7 row 66 (B9 / D1, spec D SD-9, 3.7): one final file of a mission. `absolutePath` is always set (an item without
+ * one is not a final file); `path` is the stored project-relative path (new `docs/<m>/11_deliverables/` or legacy).
+ */
+export type FinalFileWire = {
+  documentId: string
+  docNumber: string
+  format: "PDF" | "DOCX" | "HTML"
+  docRev: string
+  revisionNo: number
+  path: string
+  absolutePath: string
+  /**
+   * 1.3.7 FX-7 (row 120 L-4): the Studio output the copy was made from (render `outputs[].id`), the `fileId`
+   * studio_file_verify takes; present when the copy is of the current revision and its sha256 matches that output.
+   */
+  fileId?: string
+}
+
+const FINAL_FORMATS: ReadonlyArray<FinalFileWire["format"]> = ["PDF", "DOCX", "HTML"]
+
+/**
+ * 1.3.7 row 66 (spec D 3.7): the final files of a deliverables list, in its document order: the copies with
+ * `latest === true`, `present === true` and an `absolutePath`; one per (documentId, format); PDF, DOCX, HTML. Older
+ * revisions are never named. A copy without its own docRev / revisionNo (never written by the copier) takes the
+ * document's current ones.
+ */
+export function finalFilesOf(list: readonly DeliverableWire[]): FinalFileWire[] {
+  return list.flatMap((d) =>
+    FINAL_FORMATS.flatMap((format): FinalFileWire[] => {
+      // Row 123-D (SEC-4): a copy changed by hand is not Studio's final file.
+      const f = (d.projectFiles ?? []).find((p) => p.format === format && p.latest && p.present && p.changed !== true && typeof p.absolutePath === "string")
+      if (!f?.absolutePath) return []
+      const revisionNo = f.revisionNo ?? d.revisionNo
+      const out = revisionNo === d.revisionNo ? d.outputs.find((o) => o.role === "PRIMARY" && o.format === format && o.sha256 === f.sha256) : undefined
+      return [{ documentId: d.documentId, docNumber: d.docNumber, format, docRev: f.docRev ?? d.docRev, revisionNo, path: f.path, absolutePath: f.absolutePath, ...(out ? { fileId: out.fileId } : {}) }]
+    }),
+  )
+}
+
+/** 1.3.7 row 66 (spec D 3.7): `finalFilesOf` over `readDeliverables` (no row link and no done verdict are needed here). */
+export function readFinalFiles(q: MissionReader, mission: string): FinalFileWire[] {
+  return finalFilesOf(readDeliverables(q, mission, new Set(), { closeRefusal: () => null }))
+}
+
+/** 1.3.7 row 66 (spec D 3.9): one `final file: <absolute path>` text line per final file with a safe path. */
+export function finalFileLines(files: readonly FinalFileWire[]): string[] {
+  return files.filter((f) => SAFE_REL_PATH.test(f.absolutePath)).map((f) => `  final file: ${f.absolutePath}`)
+}
+
+/**
  * G1: deliverables of one mission (rowIds = the mission's row ids, for the row link). Synchronous over the reader:
  * the output set and every verified/final value come from `revisionOutputState` (row 136b).
  */
-export function readDeliverables(q: MissionReader, mission: string, rowIds: ReadonlySet<string>, close: Pick<MissionStore, "closeRefusal">): DeliverableWire[] {
+export function readDeliverables(q: MissionReader, mission: string, rowIds: ReadonlySet<string>, close: Pick<MissionStore, "closeRefusal"> & Partial<MissionStore>): DeliverableWire[] {
   const owned = q.all<R>(
     `SELECT d.id, d.doc_number, d.title, d.mission_doc_key, d.time_updated, r.id AS revision_id, r.revision_no, r.doc_rev
        FROM document d JOIN revision r ON r.document_id = d.id AND r.revision_no = d.current_revision_no
@@ -206,9 +298,14 @@ export function readDeliverables(q: MissionReader, mission: string, rowIds: Read
   )
   const copies = readProjectCopies(q, mission)
   // Row 147 (S6): one read-only run of the store's done gate per bound row.
+  // Row 123-D (C68 SR-9): plus the merge check update_row runs before the store (mission-tools.ts mergeCheckRefusals,
+  // row 146), so mayClose is never true for a row update_row would refuse CHAPTER_INCOMPLETE. It needs the whole store
+  // (`get`); a caller that passes only `closeRefusal` (readFinalFiles) does not read mayClose.
+  const mergeRefuses = (rowId: string): boolean =>
+    typeof close.get === "function" && mergeCheckRefusals(q as StoreTx, close as MissionStore, mission, [{ id: rowId, status: "done" }]).size > 0
   const closeVerdicts = new Map<string, boolean>()
   const mayClose = (rowId: string): boolean => {
-    const v = closeVerdicts.get(rowId) ?? close.closeRefusal(mission, rowId, q) === null
+    const v = closeVerdicts.get(rowId) ?? (close.closeRefusal(mission, rowId, q) === null && !mergeRefuses(rowId))
     closeVerdicts.set(rowId, v)
     return v
   }
@@ -251,7 +348,8 @@ export function readDeliverables(q: MissionReader, mission: string, rowIds: Read
       revisionNo: Number(d.revision_no),
       docRev: String(d.doc_rev),
       updatedAt: iso(d.time_updated),
-      verified: state.verified,
+      // Row 123-D (SEC-4): a latest project copy changed by hand (or too large to re-hash) is not shown Verified.
+      verified: state.verified && !(projectFiles ?? []).some((f) => f.latest && f.present && (f.changed === true || f.unchecked === true)),
       final: state.final,
       ...(m && rowId && docKey && ROW_DELIVERABLE_KEY.exec(docKey)?.[1] === rowId ? { mayClose: mayClose(rowId) } : {}),
       outputs,

@@ -42,6 +42,8 @@ type Mod = typeof import("../../src/mcp-host/index.ts")
 let mod: Mod
 let store: Awaited<ReturnType<Mod["openHostStore"]>>
 let host: Awaited<ReturnType<Mod["startStudioHostServer"]>>
+// 1.3.8 row 90 (R-16): the host gets a caller key and Swarm's calls are signed (userQuote/autonomous need a proof).
+let proof: typeof import("../_rel138-caller-proof.ts")
 let swarm: Client
 let claude: Client
 
@@ -51,10 +53,10 @@ async function client(url: string, agent: string): Promise<Client> {
   return c
 }
 async function call(name: string, args: S, opts: { c?: Client; meta?: S } = {}): Promise<S & { text: string }> {
-  const r = await (opts.c ?? swarm).callTool({ name, arguments: args, ...(opts.meta ? { _meta: opts.meta } : {}) })
+  const r = await (opts.c ?? swarm).callTool({ name, arguments: args, ...(opts.meta ? { _meta: proof.signCallerMeta(opts.meta, name) } : {}) })
   return { ...(r.structuredContent as S), text: (r.content as Array<{ text: string }>).map((c) => c.text).join("\n") }
 }
-const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass" })
 const mission = (id: string, over: S = {}) => ({ id, title: "Row 197", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [row("1")], ...over })
 const selfDecision = (id: string) => ({ id, by: "controller", autonomous: true, date: "2026-11-08", text: "blueprint self-approved" })
 
@@ -73,7 +75,8 @@ beforeAll(async () => {
   const log = () => undefined
   store = await mod.openHostStore(STORE, { release: "1.2.3", logFile: LOG, missionGuard: true })
   mod.configureTemplateSource({ templatesDir: TEMPLATES, assetRepoRoot: VENDOR, release: "1.2.3" })
-  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: PERSON_KEY, hostname: "127.0.0.1", port: 0, log, facts: FACTS, extensions: mod.missionHostExtension(store, { log, exporter: null }) })
+  proof = await import("../_rel138-caller-proof.ts")
+  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: PERSON_KEY, callerKey: proof.TEST_CALLER_KEY.toString("hex"), hostname: "127.0.0.1", port: 0, log, facts: FACTS, extensions: mod.missionHostExtension(store, { log, exporter: null }) })
   swarm = await client(host.url, "swarm")
   claude = await client(host.url, "claude")
 })

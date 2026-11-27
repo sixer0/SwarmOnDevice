@@ -111,6 +111,20 @@ describe("allow-list", () => {
     })
     expect("rows" in tc[4].arguments).toBe(false)
   })
+
+  // 1.3.7 IP-4 (C50, request row 80b): the host's finalFiles (row 66) reach the renderer; absent stays absent.
+  test("get passes the host's finalFiles through, and adds no key when the host sends none", async () => {
+    const finalFiles = [{ deliverable: "lap", format: "PDF", rev: "A.002", absolutePath: "/Users/x/proj/docs/m/lap Rev A.002.pdf" }]
+    const withFinal = fakeHost(() => ({ ok: true, mission: { id: MISSION }, derived: {}, requests: [], messages: [], deliverables: [], finalFiles }))
+    const r = await client(withFinal.fetch).get({ mission: MISSION })
+    expect(r.ok && (r.data as { finalFiles?: unknown }).finalFiles).toEqual(finalFiles)
+    const without = fakeHost(() => ({ ok: true, mission: { id: MISSION }, derived: {}, deliverables: [] }))
+    const r2 = await client(without.fetch).get({ mission: MISSION })
+    expect(r2.ok && "finalFiles" in r2.data).toBe(false)
+    const junk = fakeHost(() => ({ ok: true, mission: { id: MISSION }, derived: {}, deliverables: [], finalFiles: "x" }))
+    const r3 = await client(junk.fetch).get({ mission: MISSION })
+    expect(r3.ok && "finalFiles" in r3.data).toBe(false)
+  })
 })
 
 describe("argument checks (spec §3.3): BAD_ARGUMENT, no host call", () => {

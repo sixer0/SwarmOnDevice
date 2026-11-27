@@ -21,7 +21,7 @@ import { TaskTool, subagentStoppedMessage, type TaskPromptOps } from "../../src/
 import { Truncate } from "@/tool/truncate"
 import { ToolRegistry } from "@/tool/registry"
 import { RuntimeFlags } from "@/effect/runtime-flags"
-import { disposeAllInstances } from "../fixture/fixture"
+import { disposeAllInstances, TestInstance } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { ModelV2 } from "@opencode-ai/core/model"
@@ -70,9 +70,19 @@ function defer<T>() {
   return { promise, resolve }
 }
 
-const seed = Effect.fn("TaskToolTest.seed")(function* (title = "Pinned", parent = ref) {
+// 1.3.7 C1b (row 36, REC 1.1): the line every task call puts after the role prefix and before the caller's prompt.
+const briefLine = Effect.fn("TaskToolTest.briefLine")(function* () {
+  const test = yield* TestInstance
+  return `Project folder: ${test.directory}. Relative paths in this brief start here.\n\n`
+})
+
+const seed = Effect.fn("TaskToolTest.seed")(function* (
+  title = "Pinned",
+  parent = ref,
+  metadata?: Record<string, unknown>,
+) {
   const session = yield* Session.Service
-  const chat = yield* session.create({ title })
+  const chat = yield* session.create({ title, ...(metadata ? { metadata } : {}) })
   const user = yield* session.updateMessage({
     id: MessageID.ascending(),
     role: "user",
@@ -933,8 +943,9 @@ describe("tool.task", () => {
       expect(result.output).toContain("Background task updated")
       first.resolve()
       expect((yield* jobs.get(started.metadata.sessionId))?.status).toBe("running")
+      // 1.3.7 C1b (row 36): text pin moved by delta, the resume brief carries the folder line again.
       expect((yield* Effect.promise(() => updated.promise)).parts).toEqual([
-        { type: "text", text: "also inspect cancellation" },
+        { type: "text", text: `${yield* briefLine()}also inspect cancellation` },
       ])
 
       second.resolve()
@@ -1281,6 +1292,8 @@ describe("tool.task", () => {
     const specialists = {
       coder: { mode: "subagent" as const, description: "Implements code." },
       planner: { mode: "subagent" as const, description: "Plans." },
+      analyst: { mode: "subagent" as const, description: "Analyses." },
+      architect: { mode: "subagent" as const, description: "Designs." },
       verifier: { mode: "subagent" as const, description: "Checks." },
       "data-collector": { mode: "subagent" as const, description: "Reads." },
       "document-writer": { mode: "subagent" as const, description: "Writes documents." },
@@ -1337,10 +1350,10 @@ describe("tool.task", () => {
             expect([name, seen?.agent]).toEqual([name, expected])
           }
           expect((yield* call("Explore")).seen?.agent).toBe("explore")
-          expect((yield* call("TASK-ARCHITECT")).seen?.agent).toBe("planner")
+          expect((yield* call("TASK-ARCHITECT")).seen?.agent).toBe("architect")
           const session = yield* Session.Service
           const child = (yield* call("task-architect")).seen!
-          expect((yield* session.get(child.sessionID)).title).toBe("inspect bug (@planner subagent)")
+          expect((yield* session.get(child.sessionID)).title).toBe("inspect bug (@architect subagent)")
         }),
       withAgents,
     )
@@ -1355,6 +1368,14 @@ describe("tool.task", () => {
           "pm-analyst",
           "pm-planner",
           "image-prompt-specialist",
+          // 1.3.6 register 9.2: 29 -> 36 keys.
+          "project-planner",
+          "product-analyst",
+          "business-analyst",
+          "system-analyst",
+          "market-analyst",
+          "solution-architect",
+          "system-designer",
           "explore",
           "data-collector",
           "document-reader",
@@ -1410,7 +1431,8 @@ describe("tool.task", () => {
         Effect.gen(function* () {
           const { seen } = yield* call("task-architect")
           expect(seen?.agent).toBe("task-architect")
-          expect(firstText(seen)).toBe("look")
+          // 1.3.7 C1b (row 36): text pin moved by delta, no role prefix but the folder line.
+          expect(firstText(seen)).toBe(`${yield* briefLine()}look`)
         }),
       { config: { agent: { ...specialists, "task-architect": { mode: "subagent", description: "Mine." } } } },
     )
@@ -1422,7 +1444,7 @@ describe("tool.task", () => {
           Effect.sync(() => {
             process.env[ModelsDev.BUNDLED_ENV] = JSON.stringify({
               provider: { id: "shipped-ai", name: "Shipped", env: [], models: {} },
-              subagents: { general: "worker", explore: "worker-fast", coder: "worker", planner: "thinker" },
+              subagents: { general: "worker", explore: "worker-fast", coder: "worker", planner: "thinker", architect: "thinker" },
             })
           }),
           () =>
@@ -1524,14 +1546,16 @@ describe("tool.task", () => {
       "requested role prefix",
       () =>
         Effect.gen(function* () {
+          // 1.3.7 C1b (row 36): text pins moved by delta, the folder line sits between the role block and the prompt.
+          const folder = yield* briefLine()
           const architect = firstText((yield* call("task-architect")).seen)
           expect(
             architect.startsWith(
-              `<requested_role name="task-architect" agent="planner">\n${RoleAlias.ROLE_LINES["task-architect"]}\n</requested_role>\n\nlook`,
+              `<requested_role name="task-architect" agent="architect">\n${RoleAlias.ROLE_LINES["task-architect"]}\n</requested_role>\n\n${folder}look`,
             ),
           ).toBe(true)
           for (const exact of ["planner", "explore", "Explore", "general-purpose"])
-            expect([exact, firstText((yield* call(exact)).seen)]).toEqual([exact, "look"])
+            expect([exact, firstText((yield* call(exact)).seen)]).toEqual([exact, `${folder}look`])
           // S163-04: the fallback prefix never carries an unsafe requested name.
           for (const raw of ['"><x', "y".repeat(60), "a b"]) {
             const text = firstText((yield* call(raw)).seen)
@@ -1547,6 +1571,78 @@ describe("tool.task", () => {
           expect(extraKey.seen?.agent).toBe("coder")
         }),
       withAgents,
+    )
+  })
+
+  // 1.3.7 C1b (row 36, REC 1.1): every task-tool brief names the project folder; an Office session never gets a path.
+  describe("project folder brief line", () => {
+    const run = (metadata?: Record<string, unknown>) =>
+      Effect.gen(function* () {
+        const { chat, assistant } = yield* seed("Pinned", ref, metadata)
+        const tool = yield* TaskTool
+        const def = yield* tool.init()
+        const seen: SessionPrompt.PromptInput[] = []
+        const context = {
+          sessionID: chat.id,
+          messageID: assistant.id,
+          agent: "build",
+          abort: new AbortController().signal,
+          extra: { promptOps: stubOps({ onPrompt: (input) => seen.push(input) }) },
+          messages: [],
+          metadata: () => Effect.void,
+          ask: () => Effect.void,
+        }
+        const execute = (input: { prompt?: string; subagent_type?: string; task_id?: string }) =>
+          def.execute(
+            { description: "inspect bug", prompt: "look", subagent_type: "general", ...input } as never,
+            context,
+          )
+        return { execute, seen }
+      })
+    const textOf = (input?: SessionPrompt.PromptInput) => {
+      const part = input?.parts[0]
+      return part?.type === "text" ? part.text : ""
+    }
+
+    it.instance("plain agent: the brief is the folder line then the prompt", () =>
+      Effect.gen(function* () {
+        const test = yield* TestInstance
+        const { execute, seen } = yield* run()
+        yield* execute({})
+        expect(textOf(seen[0])).toBe(
+          `Project folder: ${test.directory}. Relative paths in this brief start here.\n\nlook`,
+        )
+      }),
+    )
+
+    it.instance("alias or fallback: the requested_role block stays first, then the folder line", () =>
+      Effect.gen(function* () {
+        const { execute, seen } = yield* run()
+        yield* execute({ subagent_type: "foo-bar" })
+        const text = textOf(seen[0])
+        expect(text.startsWith('<requested_role name="foo-bar" agent="general">')).toBe(true)
+        expect(text.endsWith(`</requested_role>\n\n${yield* briefLine()}look`)).toBe(true)
+      }),
+    )
+
+    it.instance("resume with task_id: the line is present again", () =>
+      Effect.gen(function* () {
+        const { execute, seen } = yield* run()
+        const first = yield* execute({})
+        yield* execute({ prompt: "and the cancel path", task_id: first.metadata.sessionId })
+        expect(seen).toHaveLength(2)
+        expect(seen[1]?.sessionID).toBe(first.metadata.sessionId)
+        expect(textOf(seen[1])).toBe(`${yield* briefLine()}and the cancel path`)
+      }),
+    )
+
+    it.instance("Office parent session: no folder line", () =>
+      Effect.gen(function* () {
+        const { execute, seen } = yield* run({ "swarm.origin": "office-addin", "swarm.office.host": "Word" })
+        yield* execute({})
+        expect(textOf(seen[0])).toBe("look")
+        expect(textOf(seen[0])).not.toContain("Project folder:")
+      }),
     )
   })
 })

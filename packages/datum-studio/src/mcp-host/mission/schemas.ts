@@ -7,8 +7,13 @@
  * `studio.mission/v1#/$defs/...` (row 119a, src/store/mission/validate.ts), whose issues come back as
  * `SCHEMA_INVALID {def, issues}`; the C57 records are checked in code by the store (row 119a D2).
  */
+import { CHILD_ID_RE, MISSION_ROW_CHILDREN_MAX } from "../../store/mission/plan-rules.ts"
+import { CHILD_STATUSES } from "../../store/mission/row-children.ts"
 
-export const MISSION_ID_PATTERN = "^\\d{4}-\\d{2}-\\d{2}[_-][a-z0-9][a-z0-9_-]{0,80}$"
+import { MISSION_ID_PATTERN } from "../../data-store/constants.ts"
+
+// The single definition lives in data-store/constants.ts (the store layer must not import mcp-host); re-exported here.
+export { MISSION_ID_PATTERN }
 export const ROW_ID_PATTERN = "^[1-9][0-9]{0,3}[a-z]?$"
 export const ACTOR_PATTERN = "^[a-z0-9][a-z0-9._-]{0,63}$"
 const DECISION_ID_PATTERN = "^[UC][1-9][0-9]{0,3}$"
@@ -40,10 +45,11 @@ function obj(properties: Record<string, Schema>, required: string[] = []): Schem
   return { type: "object", additionalProperties: false, properties, ...(required.length > 0 ? { required } : {}) }
 }
 
-// Row 126 (spec mission control §8 G1): + "deliverables".
-const GET_INCLUDE = ["rows", "decisions", "findings", "locks", "reports", "events", "snapshots", "requests", "checkpoints", "messages", "deliverables"] as const
+// Row 126 (spec mission control §8 G1): + "deliverables". 1.3.7 row 104 (spec B1 7): + "children" (fan-out rows).
+const GET_INCLUDE = ["rows", "decisions", "findings", "locks", "reports", "events", "snapshots", "requests", "checkpoints", "messages", "deliverables", "children"] as const
 export type GetInclude = (typeof GET_INCLUDE)[number]
-export const EXPORT_FILES = ["blueprint", "status", "decisions", "delegation"] as const
+// 1.3.7 row 66 (spec D X-04): + "readme" (README.md with the final files by absolute path).
+export const EXPORT_FILES = ["blueprint", "status", "decisions", "delegation", "readme"] as const
 export type ExportFile = (typeof EXPORT_FILES)[number]
 
 const checkpoint: Schema = {
@@ -54,6 +60,29 @@ const checkpoint: Schema = {
   description: "C57 (b): row checkpoint n of m (the agent bar), separate from mission progress (rows done / total).",
 }
 
+/**
+ * 1.3.7 row 104 (spec B1 7 as amended by RC-5): the tracked children of a fan-out row. Shape and the per-call cap are
+ * checked here; the per-row cap (40 over existing + new), moves, NOCASE ids and the evidence check stay in the store
+ * (row-children.ts), which refuses them SCHEMA_INVALID at /children or with its own codes.
+ */
+const children: Schema = {
+  type: "array",
+  maxItems: MISSION_ROW_CHILDREN_MAX,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    required: ["id"],
+    properties: {
+      id: { type: "string", pattern: CHILD_ID_RE.source },
+      label: { type: "string", minLength: 1, maxLength: 300 },
+      status: { type: "string", enum: [...CHILD_STATUSES] },
+      output: { type: "string", minLength: 1, maxLength: 4000 },
+      note: { type: "string", minLength: 1, maxLength: 4000 },
+    },
+  },
+  description: `Fan-out children of this row {id, label?, status?, output?, note?}, at most ${MISSION_ROW_CHILDREN_MAX} per row; applied after the row patch. The row closes done only when every child is done or dropped (CHILDREN_OPEN).`,
+}
+
 const rowPatch: Schema = {
   type: "object",
   additionalProperties: false,
@@ -61,6 +90,8 @@ const rowPatch: Schema = {
   properties: {
     id: rowId,
     add: { type: "object", description: "A new row (studio.mission/v1#/$defs/Row). After approval it needs `decision`." },
+    // 1.3.7 row 101 (B5, spec B1 6): re-plan by retire plus add; the store checks it names a row of this mission (row 92).
+    replaces: { ...rowId, description: "With add: the row this new row replaces (re-plan after approval; drop the old one)." },
     set: { type: "object", description: "Row fields to change. Structural fields after approval need `decision` (§4.4)." },
     status: { type: "string", enum: ["pending", "running", "needs-review", "blocked", "done", "dropped"] },
     note: { type: "string", maxLength: 4000 },
@@ -77,6 +108,7 @@ const rowPatch: Schema = {
       description: "Document ids linked to this row (docKey row-<id>-<name>) that it no longer delivers, e.g. an abandoned draft; archived, so the done gate and Deliverables judge only the current ones. Needs note; one live deliverable must stay.",
     },
     checkpoint,
+    children,
     // Row 81 (1.2.6, MC-03): a per-patch decision, so one call can add several rows each with its own decision.
     decision: { type: "string", pattern: DECISION_ID_PATTERN, description: "This patch's decision; overrides the call-level decision for this patch only." },
   },
@@ -95,6 +127,37 @@ const message: Schema = {
   },
   description:
     "C57 (c) message log entry. An owner instruction (C57 d) is {from: owner, to: controller, kind: instruction}: stored as a message, never executed by the store.",
+}
+
+/** 1.3.7 row 106 (spec B2 3.1-3.2; store checks: mission-extend.ts assertExtendArgs, row 56). */
+const extend: Schema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["kind", "reason"],
+  properties: {
+    kind: { type: "string", enum: ["revise", "extend", "heal"] },
+    reason: { type: "string", minLength: 1, maxLength: 1000 },
+    targetRev: { type: "string", pattern: "^[B-Z]$" },
+    findings: { type: "array", minItems: 1, maxItems: 40, uniqueItems: true, items: { type: "string", minLength: 1, maxLength: 64 }, description: "heal only: the finding ids this heal fixes." },
+  },
+  description: "Reopen a done mission to draft (with to: draft): revise, extend or heal; targetRev sets the target letter.",
+}
+
+/** 1.3.7 row 106 (spec B1 5.3): open `{text, owner, row?, finding?}` or close `{id, status: closed, note, decision?}`. */
+const openItem: Schema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    text: { type: "string", minLength: 1, maxLength: 1000 },
+    owner: { type: "string", enum: ["row", "owner"] },
+    row: rowId,
+    finding: { type: "string", minLength: 1, maxLength: 64 },
+    id: { type: "string", pattern: "^I-[1-9][0-9]{0,4}$" },
+    status: { type: "string", enum: ["closed"] },
+    note: { type: "string", minLength: 1, maxLength: 4000 },
+    decision: { type: "string", pattern: DECISION_ID_PATTERN },
+  },
+  description: "B4 open item instead of finding: open {text, owner: row|owner, row?, finding?} or close {id, status: closed, note, decision?}. An owner item is closed by the person.",
 }
 
 export const MISSION_TOOL_SCHEMAS: Record<string, Schema> = {
@@ -131,10 +194,13 @@ export const MISSION_TOOL_SCHEMAS: Record<string, Schema> = {
   studio_mission_set_status: obj(
     {
       mission: missionId,
-      to: { type: "string", enum: ["running", "paused", "done", "cancelled"] },
+      // 1.3.7 row 106 (spec B2 3.2, RC-8): `draft` only with `extend` (reopen a done mission); the pairing is checked in code.
+      to: { type: "string", enum: ["running", "paused", "done", "cancelled", "draft"] },
       decision: { type: "string", pattern: DECISION_ID_PATTERN, description: "Required for cancelled." },
       supersededBy: missionId,
       note: { type: "string", maxLength: 4000 },
+      extend,
+      quote: { type: "string", minLength: 1, maxLength: 500, description: "With extend: the person's exact chat words that ask for the reopen (at least 12 characters)." },
       ...writeCommon,
     },
     ["mission", "to"],
@@ -159,11 +225,18 @@ export const MISSION_TOOL_SCHEMAS: Record<string, Schema> = {
     "mission",
     "decision",
   ]),
-  studio_mission_record_finding: obj({ mission: missionId, finding: { type: "object", description: "studio.mission/v1#/$defs/Finding; upsert by id." }, ...writeCommon }, ["mission", "finding"]),
+  // 1.3.7 row 106 (spec B1 5.3): exactly one of `finding` (unchanged) or `item` (B4 open item); the shape is checked in code.
+  studio_mission_record_finding: {
+    ...obj({ mission: missionId, finding: { type: "object", description: "studio.mission/v1#/$defs/Finding; upsert by id." }, item: openItem, ...writeCommon }, ["mission"]),
+    oneOf: [
+      { properties: { finding: { type: "object" } }, required: ["finding"] },
+      { properties: { item: { type: "object" } }, required: ["item"] },
+    ],
+  },
   studio_mission_export: obj(
     {
       mission: missionId,
-      files: { type: "array", uniqueItems: true, minItems: 1, items: { type: "string", enum: [...EXPORT_FILES] }, description: "Default: all four (§9)." },
+      files: { type: "array", uniqueItems: true, minItems: 1, items: { type: "string", enum: [...EXPORT_FILES] }, description: "Default: all five (§9; readme = README.md linking the final files)." },
       write: { type: "boolean", default: false, description: "Write under <session root>/docs/<mission>/ (studio spec §9.4)." },
       overwrite: { type: "boolean", default: false, description: "Replace existing files (a .bak copy is made first)." },
     },
@@ -174,7 +247,21 @@ export const MISSION_TOOL_SCHEMAS: Record<string, Schema> = {
       mission: missionId,
       request: {
         type: "object",
-        description: "C57 (a): {id D-<n>, question, context? (one line), options[2-8]{id, label, consequence}, recommended?, blockingRows?[], topic?, proposal?}. Blocking rows cannot start while it is open.",
+        description: "C57 (a): {id D-<n>, question, context? (one line), options[2-8]{id, label, consequence}, recommended?, blockingRows?[], topic?, proposal?, supersedes?[D-<n>]} or {docRevIssue: {letter, document?}} alone. Blocking rows cannot start while it is open.",
+        // 1.3.7 row 107 (spec B2 2.4): the two new fields are shaped here; every other field is checked by the store.
+        properties: {
+          supersedes: { type: "array", minItems: 1, maxItems: 8, uniqueItems: true, items: { type: "string", pattern: REQUEST_ID_PATTERN }, description: "Open requests this one replaces (withdrawn in the same call)." },
+          docRevIssue: {
+            type: "object",
+            additionalProperties: false,
+            required: ["letter"],
+            properties: {
+              letter: { type: "string", pattern: "^[B-Z]$", description: "The issue letter the person asked for." },
+              document: { type: "string", pattern: "^[A-Za-z0-9_-]{1,64}$", description: "Document id; omit when the mission has one document." },
+            },
+            description: "B10 shorthand: Studio builds the issue-letter request (A -> B) and raises the mission's target letter.",
+          },
+        },
       },
       ...writeCommon,
     },
@@ -190,6 +277,10 @@ export const MISSION_TOOL_SCHEMAS: Record<string, Schema> = {
       date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
       text: { type: "string", maxLength: 8000 },
       withdraw: { type: "boolean", default: false, description: "Withdraw the open request instead of answering it." },
+      // 1.3.7 row 107 (spec B2 2.3-2.4): a person's chat answer linked by the root agent, and a withdraw reason.
+      via: { type: "string", enum: ["chat"], description: "chat: the person answered in chat; with by user and quote, no decisionId." },
+      quote: { type: "string", minLength: 1, maxLength: 500, description: "The person's exact words from their message (via chat only)." },
+      reason: { type: "string", minLength: 1, maxLength: 300, description: "One line: why the request is withdrawn (withdraw only)." },
       ...writeCommon,
     },
     ["mission", "request"],

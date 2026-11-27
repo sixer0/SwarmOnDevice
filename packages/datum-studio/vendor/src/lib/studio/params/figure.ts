@@ -345,7 +345,7 @@ const P9_DASH_PATTERNS: readonly ParamDef[] = DASH_PATTERNS.map((p, i) =>
 
 const P9: readonly ParamDef[] = [
   d("P9-01", "diagram.family", "Keluarga diagram", "enum", null, "K", "DT-35", "L2106, L2138-2163, DD125-135", {
-    enum: ["layered", "topology", "stack", "flow", "swimlane", "sequence", "sld", "rack", "graph"],
+    enum: ["layered", "topology", "stack", "flow", "swimlane", "sequence", "sld", "rack", "graph", "gatetree", "relmatrix", "timeline", "scaleplan"], // 1.3.8 row 54a (P-8)
     classNote: "K (pemilik); dipilih PRISMA, tidak pernah DATUM; tanpa default",
   }),
   // R01 (F-023): kosong = belum diberi nomor (default ""), selain itu <bab>.<urut>.
@@ -634,10 +634,17 @@ const P10: readonly ParamDef[] = [
     "sheet.titleBlock.fields",
     "Isi blok judul lembar gambar",
     "list",
+    // Swarm 1.3.7 W3F-2 (C51): the default list is folded into resolvedParams and so into every built-in template's
+    // paramsSha256 (row 213 version lock). title-block.ts reads only the first word of each entry, so the C26 / OQ-6
+    // wording (IP-3b) lives in `classNote` below, not in the default; the default keeps its 1.2.x text and hash.
     ["judul satu kalimat", "nomor gambar", "revisi", "tanggal", "skala atau tanpa skala", "pembuat", "pemeriksa", "klasifikasi"],
     "K",
     "SM-08",
     "L2639-2640",
+    {
+      classNote:
+        "entri dibaca menurut kata pertama; judul = frasa benda maks. 25 karakter, bukan kalimat (manual hlm. 102, ISO 7200; TITLE_JUDUL_MAX)",
+    },
   ),
   d("P10-13", "sheet.legend.style", "Gaya legenda lembar gambar", "enum", "keyRow", "K", "Tabel 10.7", "L2642-2643", {
     enum: ["keyRow"],

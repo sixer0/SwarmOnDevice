@@ -8,14 +8,14 @@ import { describe, it, expect } from '../_vitest';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { readJson } from './_helpers';
-import { CLEAN_SVG_MANIFEST, type CleanSvgManifest, parityRenders, sha256 } from './_svgManifest';
+import { CLEAN_SVG_MANIFEST, type CleanSvgManifest, manifestRenders, sha256 } from './_svgManifest';
 
 const NOTE =
   'ENG-FIX #3: sha256 render fixture paritas (chart datum/gallery, diagram rel/draf). renders = lint-bersih (wajib byte-identik); fitted = render fit (terkunci). ' +
   'Dibuat ulang hanya dengan UPDATE_CLEAN_SVG_MANIFEST=1; setiap sha yang berubah wajib dijelaskan di laporan baris.';
 
 describe('penjaga byte-identik render bersih (manifest sha256)', () => {
-  const renders = parityRenders();
+  const renders = manifestRenders(); // 1.3.8 row 123a (P-9): parity renders + F11 kind fixtures
   const clean = renders.filter((r) => r.clean);
 
   if (process.env.UPDATE_CLEAN_SVG_MANIFEST === '1') {

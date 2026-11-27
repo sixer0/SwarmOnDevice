@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { Agent } from "@/agent/agent"
 import type { Config } from "@/config/config"
 import { KNOWLEDGE_LIBRARY_SKILL_NAME, Skill } from "@/skill"
@@ -9,19 +10,22 @@ import { Provider } from "@/provider/provider"
 import { ProviderTransform } from "@/provider/transform"
 import { MCP } from "@/mcp"
 import { McpCatalog } from "@/mcp/catalog"
+import { CallerKey } from "@/server/caller-key"
 import { DatumStudioMcp } from "@/mcp/datum-studio"
 import { Permission } from "@/permission"
 import { Autonomy } from "@/permission/autonomy"
 import { Tool } from "@/tool/tool"
 import { ToolJsonSchema } from "@/tool/json-schema"
 import { ToolRegistry } from "@/tool/registry"
+import { OfficeTool } from "@/tool/office"
 import { Truncate } from "@/tool/truncate"
 
 import { Plugin } from "@/plugin"
 import type { TaskPromptOps } from "@/tool/task"
 import { type Tool as AITool, tool, jsonSchema, type ToolExecutionOptions, asSchema } from "ai"
-import { Cause, Effect, Option } from "effect"
+import { Cause, Context, Effect, Option } from "effect"
 import { MessageV2 } from "./message-v2"
+import { PersonPart } from "./person-part"
 import { Session } from "./session"
 import { SessionProcessor } from "./processor"
 import { PartID, type SessionID } from "./schema"
@@ -37,6 +41,11 @@ import { missionTypeSuggestion } from "./system"
 import { Memory } from "@/memory/memory"
 import { VaultMirror } from "@/memory/vault-mirror"
 import { MissionBinding } from "./mission-binding"
+import { isBackfillAskLine } from "./mission-facts"
+import { TurnFacts } from "./turn-facts"
+import { Database } from "@opencode-ai/core/database/database"
+import { MessageTable } from "@opencode-ai/core/session/sql"
+import { and, eq, inArray } from "drizzle-orm"
 
 const MCP_RESOURCE_TOOLS = {
   list: "list_mcp_resources",
@@ -86,6 +95,165 @@ function vaultInboxRefusal(args: Record<string, unknown>): string | undefined {
     vaultClassificationWord(name) ?? vaultClassificationWord(slugify(name)) ?? vaultClassificationWord(content)
   return word === undefined ? undefined : VAULT_CLASSIFIED_TEXT(word)
 }
+/**
+ * 1.3.7 row 139 (B8 109b): a copy of DS `normaliseQuote` (datum-studio store/mission/decision-sync.ts): NFC, every
+ * whitespace run to one space, trimmed, case kept. test/session/rel137-b8-chat-quote.test.ts pins the two equal.
+ * @internal test seam
+ */
+export function normaliseQuote(s: string): string {
+  return s.normalize("NFC").replace(/\s+/gu, " ").trim()
+}
+
+/** The `studio/userQuote` value: the person message the quote comes from, and the hash of the normalised quote. */
+interface ChatQuoteProof {
+  messageID: string
+  time: number
+  sha256: string
+}
+
+/** The DS host's well-formed rule for `userQuote.messageID` (tool-table.ts `userQuoteOf`). */
+const QUOTE_MESSAGE_ID = /^[A-Za-z0-9_]{1,128}$/
+
+const quoteOrigin = (value: unknown): { messageID: string; time: number } | undefined => {
+  if (!isRecord(value)) return undefined
+  const { messageID, time } = value
+  if (typeof messageID !== "string" || !QUOTE_MESSAGE_ID.test(messageID)) return undefined
+  return typeof time === "number" && Number.isSafeInteger(time) && time > 0 ? { messageID, time } : undefined
+}
+
+/**
+ * The person's own words in one message, with the message they were first written in, or undefined when the message
+ * holds none. Only a user message's text parts that are not synthetic (turn facts, file reads, auto-continue) and not
+ * ignored count; tool output, files and assistant text never do. A compaction replay (SEC R-07) counts only through
+ * the parts that carry `CHAT_QUOTE_REPLAY_OF`, as the original's id and time; a replay whose marks are malformed or
+ * disagree is skipped. A message that starts with the app's answer prompt is app-authored and skipped.
+ */
+function personWords(
+  msg: SessionV1.WithParts,
+  storedTime?: ReadonlyMap<string, number>,
+): { text: string; messageID: string; time: number } | undefined {
+  if (msg.info.role !== "user") return undefined
+  // 1.3.8 row 86a (SEC 5.2-5.3): only parts the person typed in the Swarm window (the route's typed mark) count.
+  const own = msg.parts.filter((part) => PersonPart.personPart(part, { requireTyped: true }))
+  const marked = own.filter((part) => part.metadata !== undefined && McpCatalog.CHAT_QUOTE_REPLAY_OF in part.metadata)
+  // 1.3.8 row 130b (SEC L-3, C17 follow-up 1): with `storedTime`, a direct message's time is its stored `time_created`
+  // column (no upsert changes it), never the `data` json the view builds `info` from; no stored row, no origin.
+  const time = storedTime ? storedTime.get(msg.info.id) : msg.info.time.created
+  let origin = quoteOrigin({ messageID: msg.info.id, time })
+  let parts = own
+  if (marked.length > 0) {
+    const origins = marked.map((part) => quoteOrigin(part.metadata?.[McpCatalog.CHAT_QUOTE_REPLAY_OF]))
+    const first = origins[0]
+    if (!first || origins.some((o) => o?.messageID !== first.messageID || o?.time !== first.time)) return undefined
+    origin = first
+    parts = marked
+  }
+  if (!origin || parts.length === 0) return undefined
+  const text = normaliseQuote(parts.map((part) => part.text).join("\n"))
+  if (text === "" || McpCatalog.MC_ANSWER_PROMPT_PREFIXES.some((prefix) => text.startsWith(prefix))) return undefined
+  return { text, ...origin }
+}
+
+/**
+ * 1.3.7 row 139 (B8 109b, spec SB2 2.3, SEC R-05..R-08): the proof for a quote, or undefined. `messages` is one session's
+ * newest messages, oldest first. Only the latest real person message is matched: the newest user message with person
+ * words (above). A replay made before 1.3.7 carries no mark; it is the user message right after a compaction summary
+ * whose words equal an earlier person message's, and it is skipped, so the original (older id and time) is matched.
+ * A quote of `CHAT_QUOTE_MIN_CHARS`..`CHAT_QUOTE_MAX_CHARS` normalised characters must equal the whole message when it
+ * is shorter than `CHAT_QUOTE_SHORT_CHARS`, else be a part of it. Case is kept.
+ * @internal test seam
+ */
+export function chatQuoteProof(
+  messages: readonly SessionV1.WithParts[],
+  quote: string,
+  storedTime?: ReadonlyMap<string, number>,
+): ChatQuoteProof | undefined {
+  const q = normaliseQuote(quote)
+  const length = Array.from(q).length
+  if (length < McpCatalog.CHAT_QUOTE_MIN_CHARS || length > McpCatalog.CHAT_QUOTE_MAX_CHARS) return undefined
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const words = personWords(messages[i]!, storedTime)
+    if (!words) continue
+    const before = messages[i - 1]?.info
+    const unmarkedReplay =
+      words.messageID === messages[i]!.info.id &&
+      before?.role === "assistant" &&
+      before.summary === true &&
+      messages.slice(0, i - 1).some((m) => personWords(m, storedTime)?.text === words.text)
+    if (unmarkedReplay) continue
+    const match = length < McpCatalog.CHAT_QUOTE_SHORT_CHARS ? words.text === q : words.text.includes(q)
+    if (!match) return undefined
+    return {
+      messageID: words.messageID,
+      time: words.time,
+      sha256: createHash("sha256").update(q, "utf8").digest("hex"),
+    }
+  }
+  return undefined
+}
+
+/**
+ * The stored `time_created` of this session's user messages in `messages`, by id (1.3.8 row 130b, SEC L-3). A message
+ * with no row in this session gives no direct origin. `chatQuoteMeta` passes it to `chatQuoteProof` and the backfill
+ * anchor (row 109f); its tests drive `chatQuoteMeta` itself (row 109o, 107R R4).
+ */
+const storedTimes = (sessionID: string, messages: readonly SessionV1.WithParts[]) =>
+  Effect.gen(function* () {
+    const { db } = yield* Database.Service
+    const ids = messages.filter((m) => m.info.role === "user").map((m) => m.info.id)
+    const rows =
+      ids.length === 0
+        ? []
+        : yield* db
+            .select({ id: MessageTable.id, time_created: MessageTable.time_created })
+            .from(MessageTable)
+            .where(and(eq(MessageTable.session_id, sessionID as never), inArray(MessageTable.id, ids as never[])))
+            .all()
+            .pipe(Effect.orDie)
+    return new Map(rows.map((r) => [r.id as string, r.time_created])) as ReadonlyMap<string, number>
+  })
+
+/**
+ * 1.3.9 row 72 (CONSENT B4.2, 04a R1, reconciliation C-16): why a backfill answer's quote proof is withheld, or
+ * undefined when it may be sent. The anchor is the NEWEST `turnFacts.backfill` emission in the window: a synthetic text
+ * part on a user message (as prompt.ts writes it; the route strips `turnFacts`, row 137), newest message first. It
+ * must be the ask line (`isBackfillAskLine`); `null` (gone) or a pending line give `backfill-not-asking`. The quoted
+ * message must be strictly later than the message carrying it, both times from `times` (the stored-time map); no
+ * emission, or a time missing from the map, gives `backfill-ask-not-before-quote`. A restated ask line (after
+ * compaction or a gone period) moves the anchor forward, so the message that carries it can never be the answer.
+ * @internal test seam
+ */
+export function backfillQuoteRefusal(
+  messages: readonly SessionV1.WithParts[],
+  proof: { messageID: string },
+  times: ReadonlyMap<string, number>,
+): "backfill-ask-not-before-quote" | "backfill-not-asking" | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i]!
+    if (msg.info.role !== "user") continue
+    const emitted = msg.parts
+      .map((part) => (part.type === "text" && part.synthetic === true ? part.metadata?.[TurnFacts.METADATA_KEY] : undefined))
+      .filter((value): value is Record<string, unknown> => isRecord(value) && "backfill" in value)
+      .at(-1)
+    if (!emitted) continue
+    if (!isBackfillAskLine(emitted.backfill)) return "backfill-not-asking"
+    const anchor = times.get(msg.info.id)
+    const quoted = times.get(proof.messageID)
+    return anchor !== undefined && quoted !== undefined && quoted > anchor ? undefined : "backfill-ask-not-before-quote"
+  }
+  return "backfill-ask-not-before-quote"
+}
+
+/**
+ * 1.3.8 row 130b (SEC L-3, controller ruling): an explicit seam for unit-test layers that stub Session with no database.
+ * Only with it does the quote proof take the message view's time; production never provides it, and without the
+ * database and without this seam the proof is withheld (fail closed).
+ * @internal test seam
+ */
+export class ViewTimeForUnitTests extends Context.Service<ViewTimeForUnitTests, true>()(
+  "@opencode/session/tools/ViewTimeForUnitTests",
+) {}
+
 const SUPPORTED_MCP_RESOURCE_ATTACHMENT_MIMES = new Set([
   "application/pdf",
   "image/gif",
@@ -164,6 +332,10 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   // Row 197 (S194-01): optional, as in tool.ts, so a resolve without them (unit tests) reads the mode as off.
   const autonomy = Option.getOrUndefined(yield* Effect.serviceOption(Autonomy.Service))
   const sessions = Option.getOrUndefined(yield* Effect.serviceOption(Session.Service))
+  // 1.3.8 row 130b (SEC L-3): the quote proof's stored-time read. prompt.ts provides the database to this resolve; if
+  // it is missing, no proof is given unless a unit-test layer set the explicit `ViewTimeForUnitTests` seam.
+  const database = Option.getOrUndefined(yield* Effect.serviceOption(Database.Service))
+  const viewTimeForUnitTests = Option.isSome(yield* Effect.serviceOption(ViewTimeForUnitTests))
   // SK-g (N8-048): optional too; without it no mission-type line is added.
   const skills = Option.getOrUndefined(yield* Effect.serviceOption(Skill.Service))
   // 1.2.8 row 40h (SK-e, C82): the Skill service's folder list (skills.paths, URL-cache folders) is recorded now, so the
@@ -235,11 +407,15 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     },
   })
 
+  // 1.3.5 row F-2 (register 4, SEC-7, SEC-8 a, SEC-12): the registry gates the Office tools on this session's own
+  // metadata, ruleset and parent; a session that passes gets the eight Office tools and nothing else, MCP included.
+  const officeSession = OfficeTool.officeGate(input.session)
   for (const item of yield* registry.tools({
     modelID: ModelV2.ID.make(input.model.api.id),
     providerID: input.model.providerID,
     agent: input.agent,
     permission: input.session.permission,
+    session: input.session,
   })) {
     const schema = ProviderTransform.schema(input.model, ToolJsonSchema.fromTool(item))
     tools[item.id] = tool({
@@ -279,9 +455,9 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     })
   }
 
-  const hasMcpResourceServer = Object.values(yield* mcp.clients()).some(
-    (client) => !!client.getServerCapabilities()?.resources,
-  )
+  const hasMcpResourceServer =
+    !officeSession &&
+    Object.values(yield* mcp.clients()).some((client) => !!client.getServerCapabilities()?.resources)
   if (hasMcpResourceServer) {
     tools[MCP_RESOURCE_TOOLS.list] = tool({
       description:
@@ -576,6 +752,52 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     )
   }
 
+  // 1.3.7 row 139 (B8 109b, spec SB2 2.3): on a chat answer (`studio_mission_answer_decision {via: "chat", quote}`) or a
+  // reopen (`studio_mission_set_status {extend, quote}`) from a root session, the proof that the quote is the person's
+  // own words in their latest real message (`chatQuoteProof`). A subagent session gets none (DS refuses `subagent` from
+  // studio/callerParent). Read from the session store, never from the arguments; the model cannot set `_meta`. No
+  // match or a failed read gives no key (DS refuses quote-not-verified); the log names ids only, never the quote.
+  // 1.3.9 row 72 (CONSENT B4, R1): the backfill answer too, kept only when the quote is newer than the newest ask line.
+  // 1.3.9 row 109f (107 ISSUE 15): one time map for every scoped tool, computed once here: the stored column, or the
+  // view's time under the unit-test seam, or none (withheld, fail closed). It serves the proof and the backfill anchor.
+  const chatQuoteMeta = (name: string, args: Record<string, unknown>): Effect.Effect<Record<string, unknown>> => {
+    const backfill = name === "studio_data_backfill" && args.action === "answer"
+    const scoped =
+      (name === "studio_mission_answer_decision" && args.via === "chat") ||
+      (name === "studio_mission_set_status" && isRecord(args.extend)) ||
+      backfill
+    const quote = args.quote
+    if (!scoped || typeof quote !== "string" || input.session.parentID || !sessions) return Effect.succeed({})
+    const log = { source: "SessionTools.chatQuoteMeta", sessionID: input.session.id, tool: name }
+    return sessions.messages({ sessionID: input.session.id, limit: McpCatalog.CHAT_QUOTE_SCAN_MESSAGES }).pipe(
+      Effect.flatMap((messages) => {
+        const timesOf: Effect.Effect<ReadonlyMap<string, number> | undefined> = database
+          ? storedTimes(input.session.id, messages).pipe(Effect.provideService(Database.Service, database))
+          : Effect.succeed(
+              viewTimeForUnitTests ? new Map(messages.map((m) => [m.info.id as string, m.info.time.created])) : undefined,
+            )
+        return timesOf.pipe(
+          Effect.flatMap((times) => {
+            if (!times) return Effect.logWarning("chat quote proof withheld: no database", log).pipe(Effect.as(undefined))
+            const proof = chatQuoteProof(messages, quote, times)
+            const reason = backfill && proof ? backfillQuoteRefusal(messages, proof, times) : undefined
+            if (!reason) return Effect.succeed(proof)
+            return Effect.logWarning("chat quote proof withheld", { ...log, reason }).pipe(Effect.as(undefined))
+          }),
+        )
+      }),
+      Effect.map((proof): Record<string, unknown> => (proof ? { [McpCatalog.USER_QUOTE_META]: proof } : {})),
+      Effect.catchCause((cause) =>
+        Effect.logError("chat quote lookup failed", {
+          source: "SessionTools.chatQuoteMeta",
+          sessionID: input.session.id,
+          tool: name,
+          cause: Cause.pretty(cause),
+        }).pipe(Effect.as({})),
+      ),
+    )
+  }
+
   // N8-437: whether the closed mission has an index entry in this project's memory, so the close nudge can name its
   // vault notes. Memory off, a disabled store or a failed lookup give the nudge without links (logged).
   // N10-070 (C18 D-9): only an entry the mirror copies counts (`mirrorExclusion`), so the nudge never links notes that
@@ -601,18 +823,25 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
       ),
     )
 
-  for (const [key, entry] of Object.entries(yield* mcp.tools())) {
+  for (const [key, entry] of Object.entries(officeSession ? {} : yield* mcp.tools())) {
     // L51: the built-in datum-studio server (global origin only, never a project's look-alike entry) gets the calling
     // session in _meta, so a mission it writes links to this session without the agent inventing an id.
     // Row 197 (S194-01): and, read at each call, whether Swarm's autonomous mode setting is on for this session's root
     // (the person turns it on). Only then may the agent self-approve a mission; the model cannot set `_meta`.
     const studio: McpCatalog.CallMeta | undefined =
       entry.source?.server === DatumStudioMcp.DATUM_STUDIO_MCP && entry.source.origin === "global"
-        ? async (args) => ({
-            ...McpCatalog.callerSessionMeta(input.session.id),
-            ...((await run.promise(autonomousOn)) ? { [McpCatalog.AUTONOMOUS_META]: true } : {}),
-            ...(await run.promise(memoryIndexMeta(entry.def.name, args))),
-          })
+        ? async (args) =>
+            // 1.3.8 row 89 (R-16, RC-3): studio/callerProof is added here only, last, over every key above, with the
+            // per-launch caller key (server/caller-key.ts). No key (not started by the desktop app): no proof key.
+            CallerKey.withProof(entry.def.name, {
+              ...McpCatalog.callerSessionMeta(input.session.id),
+              // 1.3.7 row 134 (CP): a child session names its parent, so the host can refuse a subagent approve (R0).
+              ...(input.session.parentID ? { [McpCatalog.CALLER_PARENT_META]: input.session.parentID } : {}),
+              ...((await run.promise(autonomousOn)) ? { [McpCatalog.AUTONOMOUS_META]: true } : {}),
+              ...(await run.promise(memoryIndexMeta(entry.def.name, args))),
+              // 1.3.7 row 139 (B8): studio/userQuote, the person's words proved from the session store.
+              ...(await run.promise(chatQuoteMeta(entry.def.name, args))),
+            })
         : undefined
     const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout, studio)
     const execute = item.execute

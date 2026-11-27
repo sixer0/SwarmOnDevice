@@ -207,35 +207,19 @@ describe("U-UI-06 Stop and session.error (AC-16, FR-39, FR-42)", () => {
   })
 })
 
-describe("U-UI-09 / U-UI-15 context control (FR-22, AC-24, AC-50)", () => {
-  test("radiogroup, labels per host, arrow keys, one tab stop, notice, persisted across a remount", async () => {
+describe("U-UI-09 / U-UI-15 1.3.5 context tag, no scope control (S-UI-1, AC-CTX-5)", () => {
+  test("no context control or radiogroup; a plain K01 tag with the notice; a stored scope value is ignored", async () => {
     const storage = memoryStore()
+    storage.setItem("swarm.office.contextScope", "whole")
     const pane = await track({ ...connected, storage })
-    const group = pane.q("[data-control=context]")!
-    expect(group.getAttribute("role")).toBe("radiogroup")
-    expect(group.getAttribute("aria-label")).toBe("Context to send")
-    expect(pane.qa("[role=radio]").map((el) => el.textContent)).toEqual(["Selection", "Whole document"])
-    expect(pane.qa("[role=radio]").map((el) => el.getAttribute("tabindex"))).toEqual(["0", "-1"])
-    expect(text(pane, ".notice")).toBe("Sent to Swarm and to its model provider.")
-
-    key(pane.q("[data-scope=selection]")!, { key: "ArrowRight" })
-    await settle()
-    expect(pane.q("[data-scope=whole]")!.getAttribute("aria-checked")).toBe("true")
-    expect(pane.qa("[role=radio]").map((el) => el.getAttribute("tabindex"))).toEqual(["-1", "0"])
-    expect(document.activeElement).toBe(pane.q("[data-scope=whole]"))
+    expect(pane.q("[data-control=context]")).toBeNull()
+    expect(pane.qa("[role=radiogroup], [role=radio]").length).toBe(0)
+    expect(text(pane, "[data-part=context]")).toBe("Whole file")
+    expect(pane.q("[data-part=context]")!.closest("button, [tabindex]")).toBeNull()
+    expect(text(pane, ".notice")).toBe("Whole file · Sent to Swarm and to its model provider.")
+    await send(pane, "x")
+    expect(pane.reads).toEqual(["selection"])
     expect(storage.getItem("swarm.office.contextScope")).toBe("whole")
-
-    pane.unmount()
-    open.splice(open.indexOf(pane), 1)
-    const again = await track({ ...connected, storage })
-    expect(again.q("[data-scope=whole]")!.getAttribute("aria-checked")).toBe("true")
-    expect(text(again, ".notice")).toBe("Sent to Swarm and to its model provider.")
-    key(again.q("[data-scope=whole]")!, { key: "ArrowLeft" })
-    await settle()
-    expect(storage.getItem("swarm.office.contextScope")).toBe("selection")
-
-    const excel = await track({ ...connected, host: "Excel" })
-    expect(excel.qa("[role=radio]").map((el) => el.textContent)).toEqual(["Selection", "Used range"])
   })
 })
 
@@ -347,19 +331,28 @@ describe("U-UI-14 Copy (FR-57, AC-49)", () => {
             ? {
                 status: 200,
                 body: [
-                  { info: { id: "a0", role: "assistant", sessionID: "ses_e" }, parts: [] },
+                  { info: { id: "a0", role: "assistant", sessionID: "ses_e" }, parts: [{ type: "text", text: "" }] },
                   { info: { id: "a1", role: "assistant", sessionID: "ses_e" }, parts: [{ type: "text", text: "Hi" }] },
                 ],
               }
             : undefined,
       },
     })
-    const [empty, full] = pane.qa("[data-control=copy]")
-    expect(empty!.getAttribute("aria-disabled")).toBe("true")
+    // 1.3.5 BK-E (C25a): a completed reply whose only text part is empty is "no answer", not a
+    // bubble, so the restored a0 shows no Copy. The empty-bubble half of this test now runs on a
+    // live reply that ends with an empty text part (not completed: the bubble stays, Copy off).
+    const [full, ...rest] = pane.qa("[data-control=copy]")
+    expect(rest).toHaveLength(0)
     full!.click()
     await settle()
     expect(full!.textContent).toBe("Copy")
     expect(pane.errors).toContain("copy")
+    await send(pane, "again")
+    reply(pane, { session: "ses_e", id: "a2", text: "" })
+    await settle()
+    const copies = pane.qa("[data-control=copy]")
+    expect(copies).toHaveLength(2)
+    expect(copies[1]!.getAttribute("aria-disabled")).toBe("true")
   })
 
   test("navigator.clipboard.writeText rejects: execCommand('copy') on a hidden textarea is used", async () => {
@@ -392,26 +385,93 @@ describe("U-UI-16 sent-turn tag (FR-58, AC-51, U12 Q1)", () => {
     pane.word.doc.selection = "Third, final selection\r"
     await settle()
     expect(pane.reads).toEqual([])
-    expect(pane.q("[data-control=context]")!.textContent).not.toMatch(/\d/)
+    expect(pane.outlines).toEqual([])
+    expect(text(pane, "[data-part=context]")).toBe("Whole file")
 
     await send(pane, "x")
     const sent = prompts(pane).at(-1)!.body as { parts: { text: string }[] }
-    const context = sent.parts[0]!.text.replace(/^\[Office context: Word selection\]\n/, "")
-    expect(context).toBe("Third, final selection\n")
-    expect(text(pane, "[data-part=user-turn] .tag")).toBe(`Selection · ${context.length} characters`)
+    const selection = /kind="selection" n="([0-9a-f]{16})">\n([\s\S]*?)\n<\/swarm-office-data n="\1">/.exec(sent.parts[0]!.text)
+    expect(selection?.[2]).toBe("Third, final selection\n")
+    expect(text(pane, "[data-part=user-turn] .tag")).toBe("Whole file · selection “Third, final selection”")
     expect(pane.reads).toEqual(["selection"])
+    expect(pane.outlines).toEqual(["Word"])
   })
 
-  test("whole document and an empty selection", async () => {
+  test("FI-1 (AC-FI1-1, AC-FI1-2): an empty selection sends the whole-file context and tags K01; a selection adds K02", async () => {
     const pane = await track({ ...connected, word: { selection: "", body: "Body text" } })
     await send(pane, "x")
-    expect(text(pane, "[data-part=user-turn] .tag")).toBe("No context")
-    expect((prompts(pane).at(-1)!.body as { parts: unknown[] }).parts.length).toBe(1)
+    expect(text(pane, "[data-part=user-turn] .tag")).toBe("Whole file")
+    const first = (prompts(pane).at(-1)!.body as { parts: { text: string }[] }).parts
+    expect(first.length).toBe(2)
+    expect(first[0]!.text.startsWith("[Office context: Word document]\n")).toBe(true)
+    expect(first[0]!.text).toContain('kind="outline"')
+    expect(first[0]!.text).toMatch(/kind="read" n="[0-9a-f]{16}">\nBody text\n/)
+    expect(first[0]!.text).not.toContain('kind="selection"')
     reply(pane, { text: "ok" })
     await settle()
-    pane.q("[data-scope=whole]")!.click()
+    pane.word.doc.selection = "Body\r"
     await send(pane, "y", false)
-    expect(pane.qa("[data-part=user-turn] .tag").at(-1)!.textContent).toBe("Whole document · 9 characters")
+    expect(pane.qa("[data-part=user-turn] .tag").at(-1)!.textContent).toBe("Whole file · selection “Body”")
+  })
+
+  test("an outline the pane cannot read still sends the tag line, the code and the selection", async () => {
+    const pane = await track({ ...connected, outline: async () => ({ ok: false, code: "OFFICE_API_ERROR" }) })
+    await send(pane, "x")
+    const part = (prompts(pane).at(-1)!.body as { parts: { text: string }[] }).parts[0]!.text
+    expect(part.startsWith("[Office context: Word document]\n[Outline unavailable: OFFICE_API_ERROR]\n")).toBe(true)
+    expect(part).toContain('kind="selection"')
+    expect(pane.errors).toContain("outline")
+  })
+})
+
+describe("1.3.5 AC-CTX-4 history restore of new and legacy context tags", () => {
+  const envelope = (source: string, kind: string, content: string) =>
+    `<swarm-office-data source="${source}" kind="${kind}" n="0123456789abcdef">\n${content}\n</swarm-office-data n="0123456789abcdef">`
+  const user = (id: string, parts: string[]) => ({
+    info: { id, role: "user", sessionID: "ses_h" },
+    parts: parts.map((text) => ({ type: "text", text })),
+  })
+  const turns = [
+    user("u1", ["No context question"]),
+    user("u2", ["[Office context: Word selection]\nAlpha.\n", "Legacy selection"]),
+    user("u3", ["[Office context: Word whole]\nAll of it", "Legacy whole"]),
+    // A legacy Excel tag carries no size; this Word pane names the scope with the Word label.
+    user("u4", ["[Office context: Excel whole]\nh\t1", "Legacy Excel"]),
+    user("u5", ["[Office context: Word document]\n" + envelope("word", "outline", "{}"), "New, no selection"]),
+    user(
+      "u6",
+      ["[Office context: Word document]\n" + envelope("word", "outline", "{}") + "\n" + envelope("word", "selection", "Chosen words\n"), "New Word"],
+    ),
+    user(
+      "u7",
+      ["[Office context: Excel workbook]\n" + envelope("excel", "outline", "{}") + "\n" + envelope("excel", "selection", "'My Sheet'!B2:C3\na\tb"), "New Excel"],
+    ),
+  ]
+
+  test("new tags restore K01 / K02, legacy tags restore as before, a turn without a context part has no tag", async () => {
+    const storage = memoryStore()
+    await storedSession(storage, "ses_h")
+    const handler = (r: Recorded): Route | undefined => {
+      if (r.method === "GET" && r.path === "/swarm/session") return { status: 200, body: [summary("ses_h", "History", 5)] }
+      if (r.method === "GET" && r.path === "/swarm/session/ses_h/message") return { status: 200, body: turns }
+      if (r.method === "GET" && r.path === "/swarm/session/ses_h") return { status: 200, body: summary("ses_h", "History", 5) }
+      return undefined
+    }
+    const pane = await track({ ...connected, storage, bridge: { handler } })
+    const rows = pane.qa("[data-part=user-turn]").map((el) => ({
+      text: el.textContent ?? "",
+      tag: el.querySelector(".tag")?.textContent ?? null,
+    }))
+    expect(rows.map((row) => row.tag)).toEqual([
+      null,
+      "Selection · 7 characters",
+      "Whole document · 9 characters",
+      "Whole document",
+      "Whole file",
+      "Whole file · selection “Chosen words”",
+      "Whole file · selection B2:C3",
+    ])
+    expect(rows.map((row) => row.text.endsWith("No context question") || row.tag !== null)).toEqual(Array(7).fill(true))
   })
 })
 

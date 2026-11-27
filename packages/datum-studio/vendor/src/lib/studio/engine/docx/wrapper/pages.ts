@@ -64,6 +64,7 @@ import {
   tocKickerText,
   type ControlSheetBlockKind,
 } from "../../front/texts";
+import { faceRevisionCode } from "../../front/revision-face";
 import { railK2ReserveOf } from "../blocks/rail";
 import { paraOf, pStr, roleFormat, type WrapperRole } from "./formats";
 import {
@@ -176,9 +177,7 @@ function chapterLabel(b: WrapperBuilder, ch: Chapter, key: string, appendix: boo
  */
 export function autoControlBlock(b: WrapperBuilder): ControlBlock | undefined {
   const doc = b.ctx.snapshot.doc;
-  const cs = doc.front?.controlSheet?.data as ControlSheetData | undefined;
-  const verification = verificationSummaryText(cs?.verificationChain);
-  const rows = controlBlockRowsText(doc.meta, b.params, b.lang, { sheets: CONTROL_FIELD_SHEETS_FIELD, ...(verification ? { verification } : {}) });
+  const rows = controlBlockRowsText(doc.meta, b.params, b.lang, controlExtras(b));
   const cell = (t: string): Inline => (t === CONTROL_FIELD_SHEETS_FIELD ? { runs: [{ field: "NUMPAGES" }] } : textInline(t));
   return rows ? { type: "controlBlock", rows: rows.map((r) => [cell(r[0]), cell(r[1]), cell(r[2]), cell(r[3])]) } : undefined;
 }
@@ -194,7 +193,9 @@ function withClassificationLine(b: WrapperBuilder, cb: ControlBlock): ControlBlo
 function controlExtras(b: WrapperBuilder): ControlFieldExtras {
   const cs = b.ctx.snapshot.doc.front?.controlSheet?.data as ControlSheetData | undefined;
   const verification = verificationSummaryText(cs?.verificationChain);
-  return { sheets: CONTROL_FIELD_SHEETS_FIELD, ...(verification ? { verification } : {}) };
+  // 1.3.5 RV-1b (spec 04 §1.3): REVISI prints the face code `C.012` when the render carries the stored number.
+  const revisionCode = faceRevisionCode(b.ctx);
+  return { sheets: CONTROL_FIELD_SHEETS_FIELD, ...(verification ? { verification } : {}), ...(revisionCode ? { revisionCode } : {}) };
 }
 
 /** Row 122 (CP-14): kolofon yang kanannya cap terbit diturunkan ulang dari meta (pemisah U+2014, huruf klasifikasi). */

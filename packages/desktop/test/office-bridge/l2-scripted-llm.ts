@@ -8,7 +8,9 @@
 // No network, no real model. Every request body is recorded in memory (it carries the sidecar's system prompt), never
 // logged. The reply is set per test through `reply`.
 
-export const L2_LLM_PORT = 55318
+// 1.3.5 row 46: the port comes from the harness, which reads SWARM_OFFICE_IT_LLM_PORT (default 55318).
+import { L2_LLM_PORT } from "./l2-harness"
+export { L2_LLM_PORT }
 
 export type ScriptedReply = {
   /** Text chunks streamed one by one. */

@@ -53,8 +53,9 @@ import {
 import { compareChapterKeys, expectedChapterKeys as expectedChapterKeysOf, slotStateOf } from "../completeness";
 import { plainText } from "../ingest/util";
 import { derivationTitleId, inlineText } from "../../engine/bind";
+import { wrapperLangOf } from "../../engine/front/texts";
 import { mapBlock, type BlockCtx } from "./blocks";
-import { composeContextOf, type ComposedSnapshotV2 } from "./context";
+import { composeContextOf, slotRendersUnit, type ComposedSnapshotV2 } from "./context";
 import { projectContractRecord, resolveContractKind } from "./contract-record";
 import { composeFail } from "./errors";
 import { coverFront, controlSheetFront, signatureBlock, tocSpec, uncheckedFigureCount } from "./front";
@@ -273,10 +274,8 @@ export function composeV2(input: ComposeInput): ComposeResult {
   const sigSlot = layout.ordered.find((s) => s.sectionType === "signatureBlock");
   const sigPayload = sigSlot ? (src.sections?.[sigSlot.slotKey] as SignaturePayloadV2 | undefined) : undefined;
   const sigPlacement = sigSlot ? paramsOf(sigSlot.slotKey)["slot.placement"] ?? "inControlSheet" : undefined;
-  const willHaveUnit = (s: TemplateSlotDef): boolean => {
-    const p = src.sections?.[s.slotKey];
-    return p !== undefined || s.contentMode !== "INPUT";
-  };
+  // BK-G1 (N-3): one predicate with the stored compose context (context.ts), which counts rendered control sheets.
+  const willHaveUnit = (s: TemplateSlotDef): boolean => slotRendersUnit(s, src.sections);
   let sigHost: string | undefined;
   if (sigSlot && sigPayload && sigPlacement === "inControlSheet") {
     const cs = layout.ordered.find((s) => s.sectionType === "controlSheet" && willHaveUnit(s));
@@ -306,7 +305,9 @@ export function composeV2(input: ComposeInput): ComposeResult {
     const key = c.key;
     const cpid = requirePid(c.id, `Bab ${key}`);
     claimPid(cpid, `chapter:${key}`);
-    const bctx: BlockCtx = { glyphs, params: paramsOf(slotKey), classification, assetKey, warn: (w) => e.warnings.push(w) }; // row 56: block warnings
+    // Swarm 1.3.7 IP-4 (C49, request IP-3a): `lang` = the document language, which words the automatic key of inline
+    // diagram blocks (`keyEntries` labels and the `keyRow` text); ID documents are unchanged (ID is the default).
+    const bctx: BlockCtx = { glyphs, params: paramsOf(slotKey), classification, assetKey, warn: (w) => e.warnings.push(w), lang: wrapperLangOf(src.meta) }; // row 56: block warnings
     addUnit(kind, key, slot);
     const head: Chapter = { key, blockId: cpid, title: mapInline(c.title, inlineCtx), sections: [] };
     if (c.partId !== undefined) head.partId = c.partId;

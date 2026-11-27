@@ -13,6 +13,7 @@ import { STUDIO_ERROR_HTTP } from '@/lib/studio/contract/errors';
 import { addCrossingHops, buildDiagramSvg } from '@/lib/studio/engine/diagram/build';
 import { FAMILY_NAMES_SORTED, LIMITS, loadSpec } from '@/lib/studio/engine/diagram/core';
 import { assertBalancedXml, catchErr, checkIdOf, clone, countMatches, parityDiagramSpecs, rootAttr } from './_helpers';
+import { f11FixtureRenders } from './_svgManifest';
 
 const SPECS = parityDiagramSpecs();
 const asDiagram = (s: unknown) => clone(s) as StudioDiagramV1;
@@ -56,10 +57,15 @@ const HOP_SPEC = {
 };
 
 describe('keluarga diagram: cakupan fixture', () => {
-  it('katalog = 9 keluarga dan setiap keluarga punya spec sah', () => {
-    expect(FAMILY_NAMES_SORTED).toEqual(['flow', 'graph', 'layered', 'rack', 'sequence', 'sld', 'stack', 'swimlane', 'topology']);
+  // 1.3.8 row 123a (P-1, F11-A/F11-B): 9 -> 13 families (+ gatetree, relmatrix, scaleplan, timeline). The parity folder stays
+  // the legacy corpus (9 families); each new family has its fixtures in its own F11 test folder, rendered and locked in the
+  // clean-svg manifest by f11FixtureRenders() (_svgManifest.ts).
+  it('katalog = 13 keluarga dan setiap keluarga punya spec sah', () => {
+    expect(FAMILY_NAMES_SORTED).toEqual(['flow', 'gatetree', 'graph', 'layered', 'rack', 'relmatrix', 'scaleplan', 'sequence', 'sld', 'stack', 'swimlane', 'timeline', 'topology']);
     const fams = new Set(SPECS.map((s) => String(s.spec.family)));
-    expect([...fams].sort()).toEqual(FAMILY_NAMES_SORTED);
+    expect([...fams].sort()).toEqual(['flow', 'graph', 'layered', 'rack', 'sequence', 'sld', 'stack', 'swimlane', 'topology']);
+    const f11Ids = f11FixtureRenders().map((r) => r.id);
+    for (const f of ['gatetree', 'relmatrix', 'scaleplan', 'timeline']) expect(f11Ids.some((id) => id.includes(`/dg_${f}`)), f).toBe(true);
   });
 });
 
@@ -203,7 +209,8 @@ describe('masukan dan aparatus', () => {
     // row42 ADAPT A7 (C40, row 124 CP-28/48; build/svg.ts captionSvg): caption = <tspan font-weight="600">GAMBAR n</tspan>  title.
     expect(r.svg).toContain(`GAMBAR ${String(base.id)}</tspan>  `);
     expect(r.svg).toContain('SUMBER  ');
-    expect(r.svg).toContain('KEY  ');
+    // 1.3.7 row 116 (row 96 F3): a sampled key prints "KEY" as its own text before the first sample
+    expect(r.svg).toMatch(/>KEY(?: {2}|<\/text><g data-key-sample=)/);
     expect(r.svg).not.toContain('DATUM-APPARATUS-REQUIRED');
   });
 

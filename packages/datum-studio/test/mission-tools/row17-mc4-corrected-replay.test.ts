@@ -101,15 +101,17 @@ async function stateFor(c: Call): Promise<S[]> {
   const decisions = [{ id: "U1", by: "user", date: "2026-11-17", text: "approved" }, ...Array.from({ length: 20 }, (_x, i) => ({ id: `C${i + 1}`, by: "controller", date: "2026-11-17", text: `decision ${i + 1}` }))]
   await store.transaction(async (t) => M.create(t, { id, title: "Replay", type: "document", owner: "controller", project: { dir: "/private/tmp/claude-501/row17" }, rows: ids.map((r) => ({ ...seedRow(r), deps: waits.has(r) ? [waits.get(r)] : [] })), decisions } as never, { attested: true }))
   await store.transaction(async (t) => M.approve(t, id, "U1"))
-  if (c.mission !== "approved") await store.transaction(async (t) => {
+  // 1.3.7 (TM-1a, pin_debt l.76, B2 DONE_WITHOUT_START): a row is closed in a later job than the one that started it,
+  // so each row's start and its done/blocked move are two transactions (in row order, so a waiting row's dependency
+  // is done before it starts, as in the single job of 1.3.6).
+  if (c.mission !== "approved")
     for (const r of ids) {
       const to = want.get(r) ?? "done"
       if (to === "pending") continue
-      M.updateRows(t, id, [{ id: r, status: "running" }])
-      if (to === "done") M.updateRows(t, id, [{ id: r, status: "done", note: "seed: checked" }])
-      if (to === "blocked") M.updateRows(t, id, [{ id: r, status: "blocked", note: "seed: blocked" }])
+      await store.transaction(async (t) => M.updateRows(t, id, [{ id: r, status: "running" }]))
+      if (to === "done") await store.transaction(async (t) => M.updateRows(t, id, [{ id: r, status: "done", note: "seed: checked" }]))
+      if (to === "blocked") await store.transaction(async (t) => M.updateRows(t, id, [{ id: r, status: "blocked", note: "seed: blocked" }]))
     }
-  })
   return missionTools(store as never, { log: () => {} }) as S[]
 }
 
@@ -207,10 +209,13 @@ describe.skipIf(!HAVE)("row 17 replay R1: refused mission calls of 2026-11-17", 
     // done, the refusal names row 19 only, so only row 19 is corrected; the corrected call is accepted, row 19 closes,
     // and row 20 (its status on the day is not known; rebuilt here as pending, like row 19) is refused inside
     // results[] with its own `corrected`, which then passes.
-    expect(correctedFail.map((o) => [o.n, o.second, o.third])).toEqual([[19, "patch:STATUS_TRANSITION", "ok"]])
+    // 1.3.7 row 68 (TM-1a, moved in row 116): the corrected payload of call 15 only STARTS row 12 (DONE_WITHOUT_START), so
+    // the row of the same call that waits on 12:B is refused DEP_NOT_DONE inside results[] (no corrected of its own).
+    expect(correctedFail.map((o) => [o.n, o.second, o.third])).toEqual([[15, "patch:DEP_NOT_DONE", undefined], [19, "patch:STATUS_TRANSITION", "ok"]])
     // Every in-scope refusal names something: corrected or fields.
     expect(none.map((o) => o.n)).toEqual([])
     expect({ pass: pass.length, corrected: correctedPass.length, fields: fields.length }).toEqual(PIN)
   }, 120_000)
 })
-const PIN = { pass: 19, corrected: 17, fields: 8 }
+// 1.3.7 row 68 (TM-1a, moved in row 116): call 15 no longer passes on its corrected send: pass 19 -> 18, corrected 17 -> 16
+const PIN = { pass: 18, corrected: 16, fields: 8 }

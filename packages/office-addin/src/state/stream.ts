@@ -14,8 +14,14 @@
 // - D9: the effect `firstText` is emitted once per turn, when the rendered assistant
 //   text first grows (the first assistant `text` delta), never on the user echo.
 //
+// - 1.3.5 row 36 (register §3.2): office.action.requested and office.action.cancelled
+//   are consumed for the bound session only and handed to the action runner as effects
+//   (`actions/runner.ts`). They are never buffered before `sessionKnown` and never replayed
+//   (SEC-21): a request that arrives before the pane knows its session is dropped, and the
+//   sidecar ends it by deadline. A malformed request frame is ignored.
+//
 // Frames are wire JSON and are narrowed at runtime; nothing here trusts their shape.
-import { OFFICE_PERF_MARK_FIRST_TEXT } from "../constants"
+import { OFFICE_ACTION_IDS, OFFICE_PERF_MARK_FIRST_TEXT, OFFICE_REQUEST_ID_PATTERN, type OfficeActionId } from "../constants"
 
 type PartEntry = { messageID: string; type?: string; text: string }
 type MessageEntry = { role?: string; providerID?: string; modelID?: string; completed: boolean }
@@ -31,10 +37,24 @@ export type StreamState = {
   baseline: number
 }
 
+// Register §3.2 office.action.requested, narrowed (`deadline` absolute epoch ms).
+export type OfficeActionRequest = {
+  sessionID: string
+  requestID: string
+  callID: string
+  action: OfficeActionId
+  args: Record<string, unknown>
+  deadline: number
+}
+
+export type OfficeActionCancel = { sessionID: string; requestID: string; reason: "aborted" | "deadline" }
+
 export type StreamEffect =
   | { type: "mark"; name: typeof OFFICE_PERF_MARK_FIRST_TEXT }
   | { type: "idle" }
   | { type: "error"; key: "office.error.generic" }
+  | { type: "officeAction"; request: OfficeActionRequest }
+  | { type: "officeActionCancelled"; cancel: OfficeActionCancel }
 
 export type StreamEvent =
   | { type: "frame"; frame: unknown }
@@ -54,6 +74,13 @@ const CONSUMED = new Set([
   "session.error",
   "session.created",
 ])
+
+// Register §3.2 event types. The i18n parity scan (`i18n/i18n.test.ts`, U-I18N-01) skips
+// these two names, so they are spelled as literals.
+const ACTION_REQUESTED = "office.action.requested"
+const ACTION_CANCELLED = "office.action.cancelled"
+const ACTION_FRAMES = new Set([ACTION_REQUESTED, ACTION_CANCELLED])
+for (const type of ACTION_FRAMES) CONSUMED.add(type)
 
 export function initialStream(): StreamState {
   return { buffer: [], messages: dict(), parts: dict(), status: "idle", firstText: true, baseline: 0 }
@@ -86,6 +113,30 @@ function header(frame: unknown) {
   const sessionID = text(properties?.sessionID)
   if (!properties || !sessionID) return undefined
   return { type, properties, sessionID }
+}
+
+const isActionId = (value: unknown): value is OfficeActionId =>
+  typeof value === "string" && (OFFICE_ACTION_IDS as readonly string[]).includes(value)
+
+// Register §2.2/§3.1 `OFFICE_REQUEST_ID_PATTERN` (constants.ts). A frame with any other id is
+// dropped before it can run (F-6, F-46a-2): its result could never be posted, so a write would
+// stand while reported failed.
+
+// One office.action.* frame of the bound session as a runner effect, or none when malformed.
+function actionEffect(frame: { type: string; properties: Record<string, unknown>; sessionID: string }): StreamEffect[] {
+  const requestID = text(frame.properties.requestID)
+  if (!requestID || !OFFICE_REQUEST_ID_PATTERN.test(requestID)) return []
+  if (frame.type === ACTION_CANCELLED) {
+    const reason = frame.properties.reason
+    if (reason !== "aborted" && reason !== "deadline") return []
+    return [{ type: "officeActionCancelled", cancel: { sessionID: frame.sessionID, requestID, reason } }]
+  }
+  const callID = text(frame.properties.callID)
+  const action = frame.properties.action
+  const args = record(frame.properties.args)
+  const deadline = frame.properties.deadline
+  if (!callID || !isActionId(action) || !args || typeof deadline !== "number" || !Number.isFinite(deadline)) return []
+  return [{ type: "officeAction", request: { sessionID: frame.sessionID, requestID, callID, action, args, deadline } }]
 }
 
 const rendered = (state: StreamState, part: PartEntry) =>
@@ -176,7 +227,7 @@ export function reduceStream(state: StreamState, event: StreamEvent): { state: S
     return state.buffer
       .flatMap((raw) => {
         const frame = header(raw)
-        return frame && frame.sessionID === event.sessionID ? [frame] : []
+        return frame && frame.sessionID === event.sessionID && !ACTION_FRAMES.has(frame.type) ? [frame] : []
       })
       .reduce(
         (acc, frame) => {
@@ -190,10 +241,13 @@ export function reduceStream(state: StreamState, event: StreamEvent): { state: S
   const frame = header(event.frame)
   if (!frame) return { state, effects: [] }
   if (!state.sessionID) {
+    // SEC-21: Office action frames are live only; never buffered for a later replay.
+    if (ACTION_FRAMES.has(frame.type)) return { state, effects: [] }
     const buffer = [...state.buffer, event.frame]
     return { state: { ...state, buffer: buffer.slice(-STREAM_BUFFER_LIMIT) }, effects: [] }
   }
   if (frame.sessionID !== state.sessionID) return { state, effects: [] }
+  if (ACTION_FRAMES.has(frame.type)) return { state, effects: actionEffect(frame) }
   return step(state, frame)
 }
 
@@ -203,20 +257,35 @@ export type Reply = {
   providerID?: string
   modelID?: string
   completed: boolean
+  // 1.3.5 row 45 (F-132-5): the message has no `text` part at all (reasoning only, a tool
+  // step). The thread never shows such a message as a bubble. BK-E (C25a): also a completed
+  // message whose text parts are all blank; while it streams it keeps its bubble (AC-UI-4).
+  noText?: boolean
+}
+
+/** BK-E (C25a): no answer = no text part, or a completed message whose text parts are all blank. */
+export function silentReply(texts: readonly string[], completed: boolean) {
+  return texts.length === 0 || (completed && texts.every((text) => text.trim() === ""))
 }
 
 // FR-40: one reply per assistant message, its `text` parts concatenated in arrival order.
 export function replies(state: StreamState): Reply[] {
   return Object.entries(state.messages)
     .filter((entry) => entry[1].role === "assistant")
-    .map((entry) => ({
-      messageID: entry[0],
-      text: Object.values(state.parts)
-        .filter((part) => part.messageID === entry[0] && part.type === "text")
-        .map((part) => part.text)
-        .join(""),
-      providerID: entry[1].providerID,
-      modelID: entry[1].modelID,
-      completed: entry[1].completed,
-    }))
+    .map((entry) => {
+      const texts = Object.values(state.parts).filter((part) => part.messageID === entry[0] && part.type === "text")
+      return {
+        messageID: entry[0],
+        text: texts.map((part) => part.text).join(""),
+        providerID: entry[1].providerID,
+        modelID: entry[1].modelID,
+        completed: entry[1].completed,
+        ...(silentReply(
+          texts.map((part) => part.text),
+          entry[1].completed,
+        )
+          ? { noText: true }
+          : {}),
+      }
+    })
 }

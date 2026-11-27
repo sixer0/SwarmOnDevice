@@ -14,6 +14,7 @@ import { MIGRATION_0008_ID } from "./migrations/0008_datum_decision_provenance.t
 import { MIGRATION_0010_ID } from "./migrations/0010_datum_revision_retention.ts"
 import { MIGRATION_0011_ID, MIGRATION_0011_INDEXES, MIGRATION_0011_SQL } from "./migrations/0011_datum_purge_fk_indexes.ts"
 import { MIGRATION_0011_DOWN_SQL } from "./migrations/0011_datum_purge_fk_indexes.down.ts"
+import { MIGRATION_0012_ID } from "./migrations/0012_datum_mission_integrity.ts"
 import { pinBuiltinMissionTypes } from "./mission/index.ts"
 import { SqliteStudioStore } from "./studio-store.ts"
 import type { BuiltinTemplateFile, RevisionRowsInput } from "./types.ts"
@@ -30,6 +31,8 @@ let now = 1_800_000_000_000
 const clock = () => ++now
 const UP_TO_8 = MIGRATIONS.filter((m) => m.seq <= 8)
 const UP_TO_10 = MIGRATIONS.filter((m) => m.seq <= 10)
+// 1.3.7 row 33 (moved in row 116): 0012 follows 0011, so the cases that need 0011 as the newest step run up to 11 only
+const UP_TO_11 = MIGRATIONS.filter((m) => m.seq <= 11)
 const opened: SqliteStudioStore[] = []
 afterAll(async () => {
   for (const s of opened) await s.close()
@@ -132,8 +135,10 @@ function store132(name: string): SqliteDb {
 
 describe("row 144: migration 0011 (purge foreign-key indexes)", () => {
   test("0011 is registered last with a reverse step that declares no data loss and needs no foreign keys off", () => {
-    const m = MIGRATIONS.at(-1)!
-    expect([m.seq, m.id, latestSchemaId()]).toEqual([11, MIGRATION_0011_ID, MIGRATION_0011_ID])
+    // 1.3.7 row 33 (moved in row 116): 0011 keeps seq 11 but is no longer last; 0012 is the latest
+    const m = MIGRATIONS.find((x) => x.seq === 11)!
+    expect([m.seq, m.id, latestSchemaId()]).toEqual([11, MIGRATION_0011_ID, MIGRATION_0012_ID])
+    expect(MIGRATIONS.at(-1)!.seq).toBe(12)
     expect(MIGRATION_0011_ID > MIGRATION_0010_ID).toBe(true)
     expect(m.sql).toBe(MIGRATION_0011_SQL)
     expect(m.down).toBe(MIGRATION_0011_DOWN_SQL)
@@ -152,7 +157,7 @@ describe("row 144: migration 0011 (purge foreign-key indexes)", () => {
       applyMigrations(db, { release: RELEASE, now: clock }, UP_TO_10)
       expect(found(db)).toEqual({})
       for (const [table, column] of Object.values(EXPECTED)) expect(plan(db, table, column)).toMatch(/^SCAN /)
-      expect(applyMigrations(db, { release: RELEASE, now: clock })).toEqual([MIGRATION_0011_ID])
+      expect(applyMigrations(db, { release: RELEASE, now: clock }, UP_TO_11)).toEqual([MIGRATION_0011_ID]) // 1.3.7 row 33: up to 11 (moved in row 116)
       expect(found(db)).toEqual(Object.fromEntries(Object.entries(EXPECTED).map(([n, [t, c]]) => [n, `${t}(${c})`])))
       for (const [name, [table, column]] of Object.entries(EXPECTED)) expect(plan(db, table, column)).toBe(`SEARCH ${table} USING COVERING INDEX ${name} (${column}=?)`)
       // each indexed column is the child side of a foreign key with ON DELETE CASCADE
@@ -169,6 +174,11 @@ describe("row 144: migration 0011 (purge foreign-key indexes)", () => {
     await dataStore("round-trip")
     const db = rawDb("round-trip")
     try {
+      // 1.3.7 row 33 (moved in row 116): the store opens at 0012; step it back to 0011 (no 0012 data on this fixture)
+      // so the 0011 round trip below runs with 0011 as the newest step, as in 1.3.3
+      expect(journal(db).at(-1)).toBe(MIGRATION_0012_ID)
+      const out12 = revertMigration(db, { release: RELEASE, now: clock, id: MIGRATION_0012_ID })
+      expect([out12.seq, out12.schemaVersion, out12.dataLossRows]).toEqual([12, MIGRATION_0011_ID, 0])
       expect(journal(db).at(-1)).toBe(MIGRATION_0011_ID)
       const schema11 = schema(db)
       const rows = counts(db)
@@ -187,10 +197,10 @@ describe("row 144: migration 0011 (purge foreign-key indexes)", () => {
       expect(counts(db)).toEqual(rows)
       expect(meta(db).schema_version).toBe(MIGRATION_0010_ID)
       expect(journal(db)).not.toContain(MIGRATION_0011_ID)
-      expect(JSON.parse(meta(db)[MIGRATION_REVERSALS_KEY]!)).toEqual([{ id: MIGRATION_0011_ID, seq: 11, timeReverted: out.timeReverted, release: RELEASE, dataLossRows: 0 }])
+      expect(JSON.parse(meta(db)[MIGRATION_REVERSALS_KEY]!)).toEqual([{ id: MIGRATION_0012_ID, seq: 12, timeReverted: out12.timeReverted, release: RELEASE, dataLossRows: 0 }, { id: MIGRATION_0011_ID, seq: 11, timeReverted: out.timeReverted, release: RELEASE, dataLossRows: 0 }]) // 1.3.7 row 33: + the 0012 step-back (moved in row 116)
       expect(healthy(db)).toEqual([0, "ok"])
 
-      expect(applyMigrations(db, { release: RELEASE, now: clock })).toEqual([MIGRATION_0011_ID])
+      expect(applyMigrations(db, { release: RELEASE, now: clock }, UP_TO_11)).toEqual([MIGRATION_0011_ID]) // 1.3.7 row 33: up to 11 (moved in row 116)
       expect(schema(db)).toBe(schema11)
       expect(counts(db)).toEqual(rows)
       expect(meta(db).schema_version).toBe(MIGRATION_0011_ID)
@@ -209,7 +219,7 @@ describe("row 144: migration 0011 (purge foreign-key indexes)", () => {
       expect(meta(db).schema_version).toBe(MIGRATION_0008_ID)
       expect(applyMigrations(db, { release: RELEASE, now: clock })).toEqual(MIGRATIONS.filter((m) => m.seq > 8).map((m) => m.id))
       expect(applyMigrations(db, { release: RELEASE, now: clock })).toEqual([])
-      expect(meta(db).schema_version).toBe(MIGRATION_0011_ID)
+      expect(meta(db).schema_version).toBe(MIGRATION_0012_ID) // 1.3.7 row 33: forward now ends at 0012 (moved in row 116)
       expect(Object.keys(found(db)).sort()).toEqual([...MIGRATION_0011_INDEXES].sort())
       expect(Object.keys(meta(db))).toEqual(["created_by_release", "schema_version", "store_id"])
       expect(counts(db)).toEqual(rows)
@@ -217,7 +227,7 @@ describe("row 144: migration 0011 (purge foreign-key indexes)", () => {
 
       // the downgrade path of row 81: newest first, 0011, 0010, 0009; no 0009 column carries data
       const steps = revertMigrations(db, { release: RELEASE, now: clock }, MIGRATION_0008_ID)
-      expect(steps.map((s) => s.seq)).toEqual([11, 10, 9])
+      expect(steps.map((s) => s.seq)).toEqual([12, 11, 10, 9]) // 1.3.7 row 33: 0012 is reverted first (moved in row 116)
       expect(schema(db)).toBe(schema8)
       expect(journal(db)).toEqual(UP_TO_8.map((m) => m.id).sort())
       // the 1.3.2 runner (0001-0008 only) finds nothing to apply and no unknown id
@@ -233,7 +243,7 @@ describe("row 144: migration 0011 (purge foreign-key indexes)", () => {
     try {
       applyMigrations(db, { release: RELEASE, now: clock }, UP_TO_10)
       db.exec("CREATE INDEX doc_block_chapter_idx ON doc_block(chapter_id)")
-      expect(applyMigrations(db, { release: RELEASE, now: clock })).toEqual([MIGRATION_0011_ID])
+      expect(applyMigrations(db, { release: RELEASE, now: clock }, UP_TO_11)).toEqual([MIGRATION_0011_ID]) // 1.3.7 row 33: up to 11 (moved in row 116)
       expect(Object.keys(found(db)).length).toBe(4)
     } finally {
       db.close()

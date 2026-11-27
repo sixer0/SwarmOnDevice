@@ -191,12 +191,21 @@ describe("e/f CP-08, CP-12, CP-13, CP-11: page furniture", () => {
   })
 })
 
-describe("h CP-29: DOCX derivation result glyph in its Table 7.1 colour with its label", () => {
-  test("case 01: ◈ #B45309 then a no-break space and DITURUNKAN (Cond capitals), as the PDF prints it", async () => {
-    const { xml } = await render("case01.json")
-    const m = /<w:r><w:rPr>(?:(?!<\/w:rPr>).)*?<w:color w:val="([0-9A-F]{6})"\/>(?:(?!<\/w:rPr>).)*?<\/w:rPr><w:t(?: xml:space="preserve")?>◈<\/w:t><\/w:r><w:r><w:rPr>((?:(?!<\/w:rPr>).)*?)<\/w:rPr><w:t(?: xml:space="preserve")?> DITURUNKAN<\/w:t><\/w:r>/s.exec(xml)
+// Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3): the derivation prints only external marks. Case 01's result line is
+// DITURUNKAN (internal, no longer printed); its PEMASOK line keeps glyph + label in the Table 7.1 colour.
+describe("h CP-29: DOCX derivation glyph in its Table 7.1 colour with its label", () => {
+  test("case 01: ◇ #6B7783 then a no-break space and PEMASOK (Cond capitals), as the PDF prints it; no ◈ DITURUNKAN", async () => {
+    const { xml: base } = await render("case01.json")
+    expect(base).not.toMatch(/<w:t(?: xml:space="preserve")?>◈<\/w:t>/)
+    expect(base).not.toMatch(/DITURUNKAN<\/w:t>/)
+    // The colour and label pin moves to an external mark: the same material with its DITURUNKAN register entries marked
+    // PEMASOK, so the derivation result prints ◇ PEMASOK where it printed ◈ DITURUNKAN.
+    const doc = K.loadCase("case01.json")
+    for (const e of Object.values(doc.register as Record<string, { mark?: string }>)) if (e.mark === "DITURUNKAN") e.mark = "PEMASOK"
+    const xml = strFromU8(unzipSync(await K.renderDocx(K.compose(doc)))["word/document.xml"])
+    const m = /<w:r><w:rPr>(?:(?!<\/w:rPr>).)*?<w:color w:val="([0-9A-F]{6})"\/>(?:(?!<\/w:rPr>).)*?<\/w:rPr><w:t(?: xml:space="preserve")?>◇<\/w:t><\/w:r><w:r><w:rPr>((?:(?!<\/w:rPr>).)*?)<\/w:rPr><w:t(?: xml:space="preserve")?> PEMASOK<\/w:t><\/w:r>/s.exec(xml)
     expect(m).not.toBeNull()
-    expect(m![1]).toBe("B45309")
+    expect(m![1]).toBe("6B7783")
     expect(m![2]).toContain("<w:caps/>")
     expect(m![2]).toContain("IBM Plex Sans Condensed")
   })
@@ -220,21 +229,28 @@ describe("i CP-28/48: stand-alone figure apparatus", () => {
     expect(r.svg).not.toContain('data-st-caption="1"')
     // Under the drawing: KUNCI, then SUMBER/PROVENANS as the lowest line (page apparatus order).
     const yOf = (start: string) => Number(/\by="([0-9.]+)"/.exec((r.svg.match(/<text\b[^>]*>[\s\S]*?<\/text>/g) ?? []).find((t: string) => t.replace(/<[^>]+>/g, "").startsWith(start))!)![1])
-    expect(yOf("SUMBER")).toBeGreaterThan(yOf("KUNCI"))
+    expect(yOf("SUMBER")).toBeGreaterThan(yOf("KETERANGAN"))
   })
 
   test("SUMBER ends with the PROVENANS part of the block's marks (glyph in mark colour + label)", async () => {
     const r = await fig.renderFigure(block, { params: {} } as any, { inline: false, withSvg: true, lang: "ID", standalone: true })
     const src = (r.svg.match(/<text\b[^>]*>[\s\S]*?<\/text>/g) ?? []).find((t: string) => t.includes("SUMBER"))!
-    expect(src.replace(/<[^>]+>/g, "")).toContain("PROVENANS  ■ TERUKUR · ◇ PEMASOK")
+    // PU-2 (S4-13): only the printed marks; the block's TERUKUR stays data.
+    expect(src.replace(/<[^>]+>/g, "")).toMatch(/PROVENANS[ \u00a0]+◇[ \u00a0]PEMASOK$/)
+    expect(src).not.toContain("TERUKUR")
     expect(src).toContain('<tspan font-weight="600">PROVENANS</tspan>')
     expect(src).toMatch(/<tspan fill="#[0-9A-Fa-f]{6}">◇<\/tspan>/)
   })
 
   test("standaloneProvenance: block SUMBER marks first, else node marks, Table 7.1 order", () => {
-    expect(fig.standaloneProvenance(CASE04.spec, block, "ID")).toEqual({ label: "PROVENANS", marks: [{ mark: "TERUKUR", text: "TERUKUR" }, { mark: "PEMASOK", text: "PEMASOK" }] })
+    // PU-2 (S4-13): internal marks are filtered out; none left = undefined (SUMBER without PROVENANS).
+    expect(fig.standaloneProvenance(CASE04.spec, block, "ID")).toEqual({ label: "PROVENANS", marks: [{ mark: "PEMASOK", text: "PEMASOK" }] })
     const noSrc = { ...block, content: { ...content, source: { text: "x" } } }
-    expect(fig.standaloneProvenance(CASE04.spec, noSrc, "ID")!.marks.map((m: any) => m.mark)).toEqual(["TERUKUR", "DITURUNKAN", "PEMASOK"])
+    expect(fig.standaloneProvenance(CASE04.spec, noSrc, "ID")!.marks.map((m: any) => m.mark)).toEqual(["PEMASOK"])
+    const internalOnly = { ...CASE04.spec, nodes: CASE04.spec.nodes.map((n: any) => (n.mark === "PEMASOK" ? { ...n, mark: "TERUKUR" } : n)) }
+    expect(fig.standaloneProvenance(internalOnly, noSrc, "ID")).toBeUndefined()
+    const pustaka = { ...CASE04.spec, nodes: CASE04.spec.nodes.map((n: any) => (n.mark === "TERUKUR" ? { ...n, mark: "PUSTAKA" } : n)) }
+    expect(fig.standaloneProvenance(pustaka, noSrc, "EN")).toEqual({ label: "PROVENANCE", marks: [{ mark: "PEMASOK", text: "VENDOR" }, { mark: "PUSTAKA", text: "PUBLISHED" }] })
   })
 })
 

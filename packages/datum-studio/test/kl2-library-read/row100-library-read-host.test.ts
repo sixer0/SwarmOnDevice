@@ -12,7 +12,14 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { SqliteStudioStore } from "../../src/store/index.ts"
 import type { MissionRowInput } from "../../src/store/mission/index.ts"
 
-const HOST_TOOLS_LIST_BASE_BYTES = 73_748
+// 1.3.5 CS-7c: +studio_text_check (C44)
+// 1.3.7 rows 137 + 91 + 101 + 107 + 104 + 106 + 66 (moved in row 116): +4335 B to 78_594 (studio_render wrapper args,
+// rowPatch.replaces/children, approve refusals, decision tools, set_status/record_finding, mission_export readme), measured
+// 1.3.7 row 123-G (C71): +36 B, set_status description restores "never refused for a missing export" and
+// MEMORY_INDEX_UNCHECKED (row 106 had dropped both while the behaviour stayed).
+// 1.3.7 row G-PIN (C120, U14, decision G-9a): +7 studio_data_* tools (8 796 B together, register 7 cap 9 000), 78 630 -> 87 433 B measured through the real host (test/rel137-g-9a/host-list.test.ts).
+// 1.3.8 row 79b (row 123b): + studio_data_backfill (1 534 B in the list), 87 433 -> 88 967 B measured in-process; cap = 87 433 + 1 534 + 256 = 89 223 (masterplan/03_size_budget.md).
+const HOST_TOOLS_LIST_BASE_BYTES = 89_223
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -77,7 +84,7 @@ beforeAll(async () => {
   // a mission whose row 1 runs with one knowledge domain (the setters are host-only; row 101 will set it at start)
   const s = store as unknown as SqliteStudioStore
   const M = s.missions
-  const row = { id: "1", phase: "implementation", kind: "implementation", title: "Pasang switch jaringan", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "implementation/1.md", verification: "tests pass" } satisfies MissionRowInput
+  const row = { id: "1", phase: "implementation", kind: "implementation", title: "Pasang switch jaringan", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "05_implementation/1.md", verification: "tests pass" } satisfies MissionRowInput
   await s.transaction(async (t) => M.create(t, { id: MID, title: "Row 100 host", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [row], decisions: [{ id: "U1", by: "user", date: "2026-11-17", text: "User approves" }] }, { attested: true }))
   await s.transaction(async (t) => M.setRowKnowledge(t, MID, "1", { domains: [{ domain: "NETWORKING", firstFile: FIRST, consulted: [] }] }))
   await s.transaction(async (t) => M.approve(t, MID, "U1"))
@@ -128,7 +135,7 @@ describe("row 100: studio_library_read on the host", () => {
 
   test("row 101 seam: studio_mission_create in the real host stores knowledge from the same root; the read tool serves that first file", async () => {
     const id = "2026-11-17_row100-host-match"
-    const created = (await c.callTool({ name: "studio_mission_create", arguments: { mission: { id, title: "Rancang jaringan kantor", type: "feature-release", project: { dir: PROJECT }, rows: [{ id: "1", title: "Pilih switch inti jaringan kampus", phase: "implementation", kind: "implementation", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "implementation/1.md", verification: "tests pass" }] } } })) as { content: Array<{ text: string }>; isError?: boolean }
+    const created = (await c.callTool({ name: "studio_mission_create", arguments: { mission: { id, title: "Rancang jaringan kantor", type: "feature-release", project: { dir: PROJECT }, rows: [{ id: "1", title: "Pilih switch inti jaringan kampus", phase: "implementation", kind: "implementation", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "05_implementation/1.md", verification: "tests pass" }] } } })) as { content: Array<{ text: string }>; isError?: boolean }
     expect(created.isError, created.content[0]?.text).not.toBe(true)
     const k = (store as unknown as SqliteStudioStore).missions.rowContract(id, "1").knowledge
     expect(k?.domains.map((d) => [d.domain, d.firstFile])).toEqual([["NETWORKING", FIRST]])

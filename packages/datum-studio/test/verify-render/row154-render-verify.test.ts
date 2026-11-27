@@ -20,6 +20,7 @@ import { choosePages, outputState, verifyBudgetMs } from "../../src/mcp-host/ver
 import { addMeasuredSources, renderVerifyWrapper, RENDER_VERIFY_DESCRIPTION_SUFFIX, type RenderVerifyStore } from "../../src/mcp-host/verify/render-wrapper"
 import type { VerifyCheck } from "../../src/mcp-host/verify/types"
 import { giveProjectCopy } from "../mc8-deliverable-gate/_project-copy.ts"
+import { writeRowOutput } from "../mission-tools/_row-output.ts"
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -168,10 +169,11 @@ async function call(name: string, args: Record<string, unknown>): Promise<S> {
 const code = (r: S) => (r.ok === false ? r.code : "OK")
 const setRow = (id: string, status: string) => call("studio_mission_update_row", { mission: M, rows: [{ id, status }] })
 function row(id: string) {
-  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" }
+  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate" }
 }
 async function toReview(id: string) {
   expect(code(await setRow(id, "running"))).toBe("OK")
+  writeRowOutput(PROJECT, M, id) // 1.3.7 TM-1b: the declared output exists before the row closes
   expect(code(await setRow(id, "needs-review"))).toBe("OK")
 }
 
@@ -254,7 +256,17 @@ describe("row 154: the studio_render wrapper in the host's tool list", () => {
     const t = tools.find((x) => x.name === "studio_render")!
     const { TOOLS } = await import("../../vendor/scripts/studio/mcp/tools")
     const vendored = TOOLS.find((x) => x.name === "studio_render")!
-    expect(t.inputSchema).toEqual(vendored.inputSchema as never)
+    // 1.3.7 rows 137 + 91 (moved in row 116): the wrapper adds its own args mission, row, wait, jobId (stripped before the
+    // vendored tool runs); with those four removed the host schema equals the vendored one, which itself is unchanged
+    const { RENDER_WRAPPER_ONLY_ARGS } = await import("../../src/mcp-host/verify/render-wrapper.ts")
+    expect([...RENDER_WRAPPER_ONLY_ARGS]).toEqual(["mission", "row", "wait", "jobId"])
+    const hostProps = { ...((t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {}) }
+    for (const k of RENDER_WRAPPER_ONLY_ARGS) {
+      expect(hostProps[k]).toBeDefined()
+      expect((vendored.inputSchema as { properties?: Record<string, unknown> }).properties?.[k]).toBeUndefined()
+      delete hostProps[k]
+    }
+    expect({ ...t.inputSchema, properties: hostProps }).toEqual(vendored.inputSchema as never)
     expect(t.description).toBe(`${vendored.description} ${RENDER_VERIFY_DESCRIPTION_SUFFIX}`)
     expect(tools.filter((x) => x.name === "studio_render")).toHaveLength(1)
     const w = mod.missionHostExtension(store, { log, exporter: null }).filter((e) => e.name === "studio_render")

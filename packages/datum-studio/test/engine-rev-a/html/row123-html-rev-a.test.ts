@@ -246,7 +246,7 @@ describe("CP-35 figure key in the document language (ID p.13, p.67 Tabel 10.4)",
   test("ID: KUNCI and the edge kinds by line pattern; the author's meanings unchanged", async () => {
     const r = await renderHtml();
     const key = textOf(/<p class="st-key"[\s\S]*?<\/p>/.exec(r.html)?.[0] ?? "");
-    expect(key.startsWith("KUNCI")).toBe(true);
+    expect(key.startsWith("KETERANGAN")).toBe(true);
     expect(key).toContain("PENUH = ALIRAN DATA SENSOR · PUTUS-PUTUS = CATU DAYA · TITIK-TITIK = PEREKAMAN");
     expect(key).not.toMatch(/\b(KEY|CONTROL|SYNC)\b/);
   });
@@ -258,7 +258,7 @@ describe("CP-35 figure key in the document language (ID p.13, p.67 Tabel 10.4)",
     expect(key).toContain("KEY  DATA = ALIRAN DATA SENSOR · CONTROL = CATU DAYA");
   });
   test("helper: row starts only; words inside a meaning stay", () => {
-    expect(texts.keyLineText("KEY  DATA = ALIRAN DATA SENSOR · SYNC = PEREKAMAN DATA", "ID")).toBe("KUNCI  PENUH = ALIRAN DATA SENSOR · TITIK-TITIK = PEREKAMAN DATA");
+    expect(texts.keyLineText("KEY  DATA = ALIRAN DATA SENSOR · SYNC = PEREKAMAN DATA", "ID")).toBe("KETERANGAN  PENUH = ALIRAN DATA SENSOR · TITIK-TITIK = PEREKAMAN DATA");
     expect(texts.keyLineText("KEY  DATA = X", "EN")).toBe("KEY  DATA = X");
   });
 });
@@ -272,8 +272,19 @@ describe("CP-37 no overlaps (ID p.52 Tabel 8.3, p.80 cek 37)", () => {
     const lh = Number(/line-height:([0-9.]+)pt/.exec(styleOf(line))?.[1]);
     expect(lh).toBe(28);
   });
+  // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3): only PEMASOK and PUSTAKA print in PROVENANS, so the fixture's SUMBER
+  // marks are set to those two here (the stored ones, TERUKUR and DITURUNKAN, now print no PROVENANS part).
   test("PROVENANS glyphs take the SUMBER size and the SUMBER paragraph has its own size (before: inherited 9.5 pt)", async () => {
-    const r = await renderHtml();
+    const doc = loadFixture();
+    const external = (o: unknown): void => {
+      if (Array.isArray(o)) return o.forEach(external);
+      if (!o || typeof o !== "object") return;
+      const r = o as Record<string, unknown>;
+      if (Array.isArray(r.provenance)) r.provenance = ["PEMASOK", "PUSTAKA"];
+      Object.values(r).forEach(external);
+    };
+    external(doc);
+    const r = await renderHtml(doc);
     const src = /<p class="st-source" style="([^"]*)">([\s\S]*?)<\/p>/.exec(r.html)!;
     const size = /font-size:([0-9.]+pt)/.exec(src[1])?.[1];
     expect(size).toBeDefined();

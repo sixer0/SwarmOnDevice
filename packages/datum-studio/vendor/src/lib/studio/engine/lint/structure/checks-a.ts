@@ -8,15 +8,20 @@
  */
 import type {
   Cell,
+  LintIssue,
   ColumnSpec,
+  Inline,
   ParamValue,
   RegisterEntry,
   StudioChartV1,
   StudioDiagramV1,
   TableBlock,
 } from "../../../contract";
-import { PROVENANCE_MARKS } from "../../../contract/enums";
+import { isPrintedMark, PROVENANCE_MARKS } from "../../../contract/enums";
+import { diagramLegendTexts } from "../../../contract/types/diagram";
 import { fmtFixed, numberConvention, numberPatternSources } from "../../bind/format";
+import { autoKeyEntries } from "../../diagram/core/key";
+import { keyLabelReports, titleCaptionReports, validateSpec } from "../../diagram/core/spec";
 import { derivedColorTokens, tintHex } from "../../tokens";
 import { findings, notRun, pBool, pRaw, type CheckOutcome, type Finding, type StructCtx } from "./context";
 import { hexesIn, scanProps, type PropScan } from "./props";
@@ -500,10 +505,15 @@ function a22(ctx: StructCtx): CheckOutcome {
   if (!pBool(ctx, "admiralty.requiredOnExternalClaims", true)) return notRun("admiralty.requiredOnExternalClaims = false pada templat");
   const f: Finding[] = [];
   let n = 0;
+  // Swarm 1.3.5 (U12, U16, spec 04 S4-12): the printed external marks (PEMASOK, PUSTAKA) need a grade; the PEMASOK
+  // detail is kept byte for byte, PUSTAKA names its own mark. sourceRegister rows below are unchanged.
   for (const [k, e] of Object.entries(ctx.register as Record<string, RegisterEntry>)) {
-    if (e?.mark !== "PEMASOK") continue;
+    if (!isPrintedMark(e?.mark)) continue;
     n++;
-    if (!ADMIRALTY_GRADE.test(e.src ?? "")) f.push({ pointer: ptr("register", k, "src"), detail: `besaran pemasok "${k}" tanpa nilai Admiralty di sumbernya (DT-25)` });
+    if (!ADMIRALTY_GRADE.test(e.src ?? "")) {
+      const what = e.mark === "PEMASOK" ? "besaran pemasok" : "besaran pustaka (PUSTAKA)";
+      f.push({ pointer: ptr("register", k, "src"), detail: `${what} "${k}" tanpa nilai Admiralty di sumbernya (DT-25)` });
+    }
   }
   for (const { t, pointer, item } of tables(ctx)) {
     if (t.type !== "sourceRegister") continue;
@@ -515,7 +525,7 @@ function a22(ctx: StructCtx): CheckOutcome {
       }
     });
   }
-  return findings(f, n === 0 ? "tidak ada klaim eksternal (register PEMASOK / register sumber)" : `${n} klaim eksternal bernilai Admiralty`);
+  return findings(f, n === 0 ? "tidak ada klaim eksternal (register PEMASOK/PUSTAKA / register sumber)" : `${n} klaim eksternal bernilai Admiralty`);
 }
 
 function diagrams(ctx: StructCtx): Array<{ it: WalkItem; d: StudioDiagramV1 }> {
@@ -552,6 +562,8 @@ function a24(ctx: StructCtx): CheckOutcome {
   const f: Finding[] = [];
   let n = 0;
   for (const { it, d } of diagrams(ctx)) {
+    // Swarm 1.3.8 row 54c: a gatetree connector carries label "" by rule (DATUM-47), so it is not "without a label".
+    if ((d as { family?: unknown }).family === "gatetree") continue;
     (d.edges ?? []).forEach((e, ei) => {
       n++;
       if (!e.label || e.label.trim() === "") f.push({ pointer: `${it.pointer}/spec/edges/${ei}`, detail: `${label(it)}: penghubung ${e.from} -> ${e.to} tanpa label (DT-37)` });
@@ -631,16 +643,86 @@ function a30(ctx: StructCtx): CheckOutcome {
   return findings(f, `${figs.length} gambar bercaption dan bernomor`);
 }
 
-/** DATUM-34 Tanda rumah (provenans) tanpa legenda. */
+/**
+ * DATUM-34 Tanda rumah (provenans) tanpa legenda. Swarm 1.3.5 F-17 (C65): hanya simpul bertanda yang DICETAK
+ * (PEMASOK, PUSTAKA) dihitung; tanda internal tidak menggambar glif sehingga tidak butuh legenda.
+ * Swarm 1.3.7 IP-3b (C28, spec F 3.5, same rule as the spec-level DATUM-34 of row 89): a mark the automatic key
+ * prints with its glyph counts as keyed, so only a printed mark the key does not draw still needs a legend row.
+ */
 function a34(ctx: StructCtx): CheckOutcome {
   const f: Finding[] = [];
   for (const { it, d } of diagrams(ctx)) {
-    const marked = d.nodes.filter((n) => n.mark !== undefined).length;
-    if (marked > 0 && (!d.legend || d.legend.filter((l) => l.trim() !== "").length === 0)) {
+    // Swarm 1.3.7 row 31b (SF 4): a legend item may be `{ symbol, label }`; its printed text is the label.
+    if (diagramLegendTexts(d.legend).some((l) => l.trim() !== "")) continue;
+    const keyed = new Set(
+      autoKeyEntries(d as unknown as Parameters<typeof autoKeyEntries>[0])
+        .filter((e) => e.used && e.sample.kind !== "none")
+        .map((e) => e.symbol),
+    );
+    const marked = d.nodes.filter((n) => isPrintedMark(n.mark) && !keyed.has(n.mark)).length;
+    if (marked > 0) {
       f.push({ pointer: `${it.pointer}/spec/legend`, detail: `${label(it)}: ${marked} simpul bertanda rumah tanpa legenda (SM-03)` });
     }
   }
-  return findings(f, "setiap diagram bertanda rumah memuat legenda");
+  return findings(f, "setiap diagram bertanda rumah memuat legenda atau baris kunci otomatis");
+}
+
+/**
+ * DATUM-40 Makna gambar tanpa label kunci (lapor). Swarm 1.3.7 IP-3b (C28, row 89, spec F 3.5, OQ-5 notice):
+ * document form of the spec-level check; REPORT findings only, never FAIL (registry blocksIngest false).
+ */
+function a40(ctx: StructCtx): CheckOutcome {
+  const f: Finding[] = [];
+  const figs = diagrams(ctx);
+  for (const { it, d } of figs) {
+    for (const r of keyLabelReports(autoKeyEntries(d as unknown as Parameters<typeof autoKeyEntries>[0]))) {
+      f.push({ pointer: `${it.pointer}/spec/legend`, status: "REPORT", detail: `${label(it)}: ${r}` });
+    }
+  }
+  return findings(f, `${figs.length} diagram: setiap makna kunci berlabel penulis`);
+}
+
+/**
+ * DATUM-41 Judul gambar bukan simpulan atau mengulang caption (lapor). Swarm 1.3.7 IP-3b (C33, row 97, spec F 6.3,
+ * OQ-5 notice): an authored title is compared with the block caption; silent on a title compose took from the
+ * caption (`titleSource: "caption"`) and on a title equal to the caption verbatim (C15, inside titleCaptionReports).
+ */
+function a41(ctx: StructCtx): CheckOutcome {
+  const f: Finding[] = [];
+  for (const { it, d } of diagrams(ctx)) {
+    const spec = d as unknown as { title?: unknown; titleSource?: unknown };
+    const cap = it.block.caption as { inline?: Inline } | undefined;
+    // C-97b: silent without a caption (the figure-level check also runs only with the block caption).
+    if (typeof spec.title !== "string" || spec.titleSource === "caption" || !cap) continue;
+    for (const r of titleCaptionReports(spec.title, textOf(cap.inline))) {
+      f.push({ pointer: `${it.pointer}/spec/title`, status: "REPORT", detail: `${label(it)}: ${r}` });
+    }
+  }
+  return findings(f, "judul gambar penulis berupa simpulan dan tidak mengulang caption");
+}
+
+/**
+ * DATUM-42..49 (Swarm 1.3.8 row 54c, reconciliation K-07): the document form of the F11 kind spec checks in
+ * engine/diagram/core/spec.ts, one registry entry each. The spec checks run once per diagram (cached) and each code
+ * keeps its own entries: FAIL for 42-48, REPORT for 49 (registry blocksIngest false, never FAIL).
+ */
+const f11SpecIssues = new WeakMap<object, LintIssue[]>();
+function f11Check(id: string, passText: string): (ctx: StructCtx) => CheckOutcome {
+  return (ctx) => {
+    const f: Finding[] = [];
+    for (const { it, d } of diagrams(ctx)) {
+      let issues = f11SpecIssues.get(d);
+      if (!issues) {
+        issues = validateSpec(d);
+        f11SpecIssues.set(d, issues);
+      }
+      for (const i of issues) {
+        if (i.checkId !== id || (i.status !== "FAIL" && i.status !== "REPORT")) continue;
+        f.push({ pointer: `${it.pointer}/spec${i.pointer ?? ""}`, ...(i.status === "REPORT" ? { status: "REPORT" as const } : {}), detail: `${label(it)}: ${i.detail ?? id}` });
+      }
+    }
+    return findings(f, passText);
+  };
 }
 
 /** DATUM-35 Lebih dari satu dialek per gambar. */
@@ -692,5 +774,16 @@ export const STRUCTURE_A_CHECKS: Readonly<Record<string, (ctx: StructCtx) => Che
   "DATUM-34": a34,
   "DATUM-35": a35,
   "DATUM-36": a36,
+  "DATUM-40": a40,
+  "DATUM-41": a41,
+  // Swarm 1.3.8 row 54c: the F11 kind codes (structureCoverageGaps stays empty).
+  "DATUM-42": f11Check("DATUM-42", "interlok sld antara perangkat hubung bersebelahan"),
+  "DATUM-43": f11Check("DATUM-43", "sld tersusun atas ke bawah"),
+  "DATUM-44": f11Check("DATUM-44", "fragmen sequence dalam nomor pesan"),
+  "DATUM-45": f11Check("DATUM-45", "fragmen sequence bersarang atau terpisah"),
+  "DATUM-46": f11Check("DATUM-46", "fragmen sequence ber-guard"),
+  "DATUM-47": f11Check("DATUM-47", "pohon AND/OR berakar tunggal"),
+  "DATUM-48": f11Check("DATUM-48", "gerbang AND/OR dan prob lengkap"),
+  "DATUM-49": f11Check("DATUM-49", "tidak ada U rak kosong tanpa panel"),
 };
 

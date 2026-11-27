@@ -6,6 +6,20 @@ import type { PromptInputState } from "@/components/prompt-input"
 import { useSync } from "@/context/sync"
 import { getSessionHandoff, setSessionHandoff } from "@/pages/session/handoff"
 import type { SessionComposerController } from "./session-composer-state"
+import type { chatDecisionOf, SharedMissionCommand } from "@/pages/session/swarm/mission-decision-card"
+import type { MissionWriter } from "@/pages/session/swarm/mission-command-model"
+
+/**
+ * 1.3.7 row 151 (B8, spec SB2 2.6): the Mission Control request waiting on the person, shown as a compact card above
+ * the question dock. `decision` is chatDecisionOf over the linked missions (nothing while the panel shows its card);
+ * `shared` is the session page's one controller, so an answer here locks the panel card too.
+ */
+export type SessionComposerMissions = {
+  decision: () => ReturnType<typeof chatDecisionOf>
+  shared: SharedMissionCommand
+  writer: MissionWriter
+  sessionBusy?: (sessions: string[]) => boolean
+}
 
 export type SessionComposerFollowupDock = {
   items: { id: string; text: string }[]
@@ -38,6 +52,8 @@ export function createSessionComposerRegionController(input: {
   openParent: () => void
   setPromptRef: (el: HTMLDivElement) => void
   setDockRef: (el: HTMLDivElement) => void
+  /** 1.3.7 row 151: absent = no Mission Control on this platform (no card) */
+  missions?: SessionComposerMissions
 }) {
   const sync = useSync()
   const [store, setStore] = createStore({
@@ -129,6 +145,7 @@ export function createSessionComposerRegionController(input: {
     openParent: input.openParent,
     setPromptRef: input.setPromptRef,
     setDockRef: input.setDockRef,
+    missions: input.missions,
     parentID,
     child: () => !!parentID(),
     showComposer: () => !input.state.blocked() || !!parentID(),

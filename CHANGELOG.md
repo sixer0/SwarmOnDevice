@@ -1,12 +1,17 @@
-# Changelog Swarm 1.1.0 sampai 1.3.4
+# Changelog Swarm 1.1.0 sampai 1.3.9
 
-Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3 dan 1.3.4 2026-11-18) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
+Disusun 2026-11-13 (bagian 1.2.8 dan 1.2.9 ditambahkan 2026-11-14, bagian 1.3.0, 1.3.1 dan koreksi bagian lama 2026-11-15, bagian 1.3.2 2026-11-16, bagian 1.3.3, 1.3.4 dan 1.3.5 2026-11-18, bagian 1.3.5 dilengkapi 2026-11-19, bagian 1.3.6 2026-11-20, bagian 1.3.7 2026-11-23, bagian 1.3.8 2026-11-25, bagian 1.3.9 2026-11-26) dari catatan rilis, laporan akhir, log keputusan dan pesan commit tiap versi (sumber di akhir tiap bagian; path `docs/...` ada di folder kerja Swarm_OnDevice, di luar repo ini). Urutan terbaru di atas. "Diperbaiki" = cacat yang dibetulkan; "Baru" = fitur atau perilaku yang ditambahkan.
 
 Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); nomor rilis Swarm dibaca dari `SwarmRelease`. Mulai 1.2.0 versi app ikut nomor rilis Swarm.
 
 | Versi | Tanggal | Cara rilis | Fokus |
 |---|---|---|---|
-| 1.3.4 | 2026-11-18 | Patch menu (dibangun; belum dipasang) | Kebocoran memori render, render yang terputus, Restart dan buka ulang memori melanjutkan kerja agen, brief whats-new untuk 1.3.2 sampai 1.3.4 |
+| 1.3.9 | 2026-11-26 | Patch menu dari 1.2.0 (satu berkas, `migration=forward`; belum dibangun) | Perbaikan sesudah pemakaian 1.3.8: register sumber dicatat sendiri, peringatan register, kartu persetujuan dibuka host, jawaban data lama hanya dari orang, laporan kerja sebagai output baris, CLI attach, koreksi Keychain |
+| 1.3.8 | 2026-11-25 | Patch menu dari 1.2.0 (satu berkas, `migration=forward`; belum dibangun) | Seluruh backlog 1.3.7: pertanyaan data lama ke basis data proyek, /init, pegangan misi, B7, jenis diagram baru, perapian halaman, penanda pesan orang dan kunci pemanggil, tanpa permintaan Keychain saat start di macOS, OK di pemberitahuan patch |
+| 1.3.7 | 2026-11-23 | Patch menu dari 1.2.0 (satu berkas, `migration=forward`: Undo di menu ditolak sesudah dipasang; belum dibangun) | Alur misi enterprise, keutuhan Mission Control, keputusan tersinkron dengan chat, folder 11_deliverables, huruf revisi, hasil researcher tersimpan, judul, kunci dan catatan diagram di pita yang dicadangkan, basis data proyek untuk data pengumpulan dan riset |
+| 1.3.6 | 2026-11-20 | Patch menu dari 1.2.0 (satu berkas; belum dibangun) | Tingkat permintaan G0-G3, agen analyst dan architect, enam skill bawaan, protokol tim, tipe misi design |
+| 1.3.5 | 2026-11-18 | Patch menu dari 1.2.0 (satu berkas; belum dibangun) | Add-in Office membaca seluruh dokumen dan mengubahnya di tempat (Word tracked changes, Excel langsung dengan Undo dan Revert), backlog T-02 sampai T-16, skill komunikasi dan lint bahasa Studio |
+| 1.3.4 | 2026-11-18 | Patch menu | Kebocoran memori render, render yang terputus, Restart dan buka ulang memori melanjutkan kerja agen, brief whats-new untuk 1.3.2 sampai 1.3.4 |
 | 1.3.3 | 2026-11-18 | Patch menu | 29 perbaikan: Mission Control (panggilan teks, alasan akhir giliran, deliverable di folder proyek), mesin diagram dan dokumen Studio, pustaka pengetahuan teknis GSP, kestabilan memori dan cache, tiga skill |
 | 1.3.2 | 2026-11-16 | Patch menu dari 1.2.8 ke atas (satu berkas) | Kasatmata: alat yang di-offer tiap turn, sebab kegagalan dan matinya koneksi MCP, stderr anak lokal; tanpa perubahan perilaku pada jalur misi, MCP, dan tampilan; satu fitur baru opsional: add-in Office (mati sampai di-Enable) |
 | 1.3.1 | 2026-11-15 | Patch menu dari 1.2.0 sampai 1.3.0 (satu berkas) | Perbaikan cepat Obsidian: membuka graph saat Obsidian tertutup |
@@ -26,6 +31,335 @@ Catatan penomoran: sampai 1.1.4 versi app dan CLI tetap 1.19.3 (warisan basis); 
 | 1.1.2 | 2026-11-05 | Patch menu (pertama) | Menu "Update from File…" |
 | 1.1.1 | 2026-11-04 | Installer | Mode otonom dengan persetujuan |
 | 1.1.0 | 2026-11-03 | Installer | Knowledge Library, pemasang tools, CLI `swarm` |
+
+---
+
+## 1.3.9 (2026-11-26)
+
+Rilis perbaikan, dibangun di branch `release/1.3.9` dari `f346ff35cd` (kepala `release/1.3.8`). Isinya temuan dari pemakaian 1.3.8 oleh pemilik pada hari pemasangan (H139-01 sampai H139-11) dan satu sisa 1.3.8 yang diambil (K1, U3). Identitas penandatanganan tetap tidak termasuk (U3).
+
+**Data lama dan register sumber**
+1. Bila orang menjawab ya pada pertanyaan data lama, Swarm kini mencatat sendiri sumber-sumber yang sudah dihitung sidik jarinya ke `docs/00_register/sources.md`, satu baris tujuh kolom per sumber di bawah judul `## Sources`, dan balasannya menyebut berapa sumber yang dicatat (H139-01). Agen tidak lagi harus menebak format register.
+2. `studio_data_open` dengan scanRoots kini memberi peringatan bila `sources.md` tidak punya judul `## Sources` atau ada baris yang diabaikan (H139-01). Sebelumnya format yang salah dibaca diam-diam sebagai "0 baru".
+3. Format baris register kini tertulis di skill `database-standard` dan di petunjuk penolakan `DATA_SOURCE_UNKNOWN` (H139-01).
+4. Penolakan format tanggal kini menyebut bahwa nilai ISO 8601 tidak perlu `dateFormat`, dan skill `database-standard` mendapat aturan penamaan dengan contoh (H139-10).
+
+**Persetujuan dan jawaban orang**
+5. Sesudah jawaban ya, Swarm sendiri membuka permintaan persetujuan di kartu misi, sehingga kartunya benar-benar ada saat agen meminta orang menyetujui (H139-02). Jawaban ya hanya berlaku untuk misi yang masih draf. Petunjuk penolakan `APPROVAL_NEEDS_USER_DECISION` dan balasan jawaban ya menyebut langkah kartu itu.
+6. Misi data lama tidak bisa disetujui sendiri oleh agen, juga dalam mode otonom: keputusan persetujuan mandiri untuk misi itu kini ditolak, dan petunjuk misi tidak lagi mengajak menyetujui sendiri (H139-04).
+7. Jawaban ya atau tidak untuk pertanyaan data lama kini hanya diterima dengan kutipan kata-kata yang diketik orang di jendela Swarm; jawaban buatan agen atau subagen ditolak `DATA_BACKFILL_PERSON_ONLY` (H139-03). Selama pertanyaan itu terbuka, alat pertanyaan tidak lagi menutupnya sendiri atau menyuruh agen memilih; agen diminta bertanya di balasannya dan menunggu orang mengetik jawabannya. Jawaban yang diketik bersifat final; hanya orang yang dapat mengubahnya dengan menghapus docs/00_register/backfill.json.
+
+**Mission Control**
+8. Baris misi boleh menyebut laporan kerjanya sendiri (docKey `row-<id>`) sebagai output, dan baris itu selesai begitu laporan kerjanya dikirim (PV-09, H139-05). Uji mandiri 1.3.8 butuh tiga baris tambahan dan tiga keputusan untuk hal ini.
+9. Skill `mission-control` kini membedakan dua keadaan: dalam mode otonom subagen langsung bisa menulis ke Studio; di luar mode otonom penulisan subagen menunggu orang (H139-11). Tidak ada cacat pada izin atau pegangan misi; kalimat lama hanya tidak menyebut syarat mode.
+
+**Agen dan panduan**
+10. Brief agen `swarm-whats-new` mendapat bagian 1.3.9. Langkah 2 kini berbunyi "satu catatan per versi yang belum ada di memori" (U3, H139-09), dan butir uji mandiri 1.2.7 kini membedakan dua hal: subagen planner menjalankan `ls` lewat shell bacanya sendiri tanpa izin tambahan, sedangkan izin tambahan untuk peran baca ditolak `TASK_GRANT_ROLE_DENIED` (H139-08). Aturan itu sudah berlaku sejak 1.2.7; butir lama hanya tidak menyebutnya. Catatan 1.3.7 yang belum ada di memori Swarm masih harus disimpan sesudah pemasangan; itu langkah pemakaian, bukan perubahan kode.
+11. `/init` tidak berubah: templatnya tidak menyebut nomor versi dan perilakunya tidak tersentuh rilis ini.
+
+**CLI**
+12. `swarm run` lewat peluncur, yang terhubung ke server aplikasi, kembali bisa membuat sesi (H139-06). Penyebabnya: password server dibaca sekali saat modul dimuat, sebelum pengaturan Swarm menyalinnya, sehingga server menjawab 401. Bila pembuatan sesi gagal, CLI kini menulis status dan alasan dari server, bukan "Session not found", tanpa pernah menampilkan password.
+
+**macOS Keychain (koreksi 1.3.8)**
+13. Butir 17 dan 18 bagian 1.3.8 keliru: start pertama setiap build baru masih membaca kunci "Swarm Safe Storage" sekali, sehingga satu atau dua dialog Keychain bisa muncul (H139-07). Pembacanya Chromium di dalam Electron, bukan kode Swarm dan bukan add-in Office. Kalimat di brief agen sudah dibetulkan; pilih **Always Allow** bila dialog muncul. Pilihan itu berlaku sampai build berikutnya.
+
+**Diagram**
+14. Di halaman sempit (128 mm), label dependensi pada diagram timeline tidak lagi bertabrakan dengan garis wadah lajur, dan label kepala diagram sequence yang lebih lebar dari kotaknya kini dibungkus di dalam kotak itu. Keduanya bersih sejak render pertama, tanpa putaran perapian (K1, C17, C18). Label pesan sequence tidak perlu diubah: di 128 mm sudah bersih.
+
+**Versi**
+15. Versi rilis naik ke 1.3.9 di aplikasi desktop, host Studio, dan lockfile, dan versi manifest add-in Office naik ke 1.0.0.8. Paket `datum-studio` tetap 1.2.0.
+
+**Perbaikan dari verifikasi (U10)**
+16. Aplikasi desktop, juga jalur WSL, kini mengabaikan `SWARM_SERVER_PASSWORD` dan `SWARM_SERVER_USERNAME` yang diwarisi dari lingkungan, sehingga password server miliknya sendiri selalu berlaku. Server kini menolak menyala bila dua pembaca passwordnya tidak sepakat apakah password terpasang.
+17. Teks galat dari server yang ditulis CLI kini dibersihkan dari karakter kendali dan jeda baris, sehingga selalu tampil sebagai satu baris.
+18. Perlindungan berkas catatan data lama (`docs/00_register/backfill.json` dan kawannya) dari alat tulis kini juga menangkap ejaan Unicode yang mirip, nama pendek Windows (8.3), akhiran stream, dan nama sementara yang memuat titik dua.
+19. Jawaban data lama untuk satu proyek kini diproses satu per satu, dan jawaban yang ditolak tidak pernah memindai folder. Penolakan `DATA_BACKFILL_PERSON_ONLY` kini memberi langkah berikutnya per alasan dan meminta agen bertanya kepada orang, bukan mengulang panggilan.
+20. Judul pada kartu persetujuan kini dibersihkan dari karakter tak terlihat dan karakter pengatur arah teks. Judul yang tersimpan tidak berubah.
+
+**Batasan yang diketahui**
+- Dialog Keychain tetap muncul sekali per build baru selama aplikasi ditandatangani ad hoc; hanya identitas penandatanganan yang tetap yang menghilangkannya, dan itu di luar 1.3.9 (U3).
+- Jawaban data lama yang sudah tercatat sebelum 1.3.9 tidak ditanyakan ulang (U3). Proyek Default yang jawabannya dipilih agen tetap tercatat menjawab ya.
+- Teks panduan tidak membuktikan perilaku. Pencatatan sumber, kartu persetujuan, dan penolakan jawaban agen masih harus diuji langsung sesudah aplikasi dipasang.
+
+Sumber: `docs/2026-11-26_swarm_1_3_9_hotfix/` (identification/02_structured.md, masterplan/00_names_register.md, masterplan/01_specs_*.md, masterplan/03_size_budget.md, research/03a_cli_attach_cause.md, research/03b_keychain_cause.md, research/03c_subagent_writes_verdict.md, implementation/*.md, decisions/decisions.md).
+
+---
+
+## 1.3.8 (2026-11-25)
+
+Rilis perbaikan, dibangun di branch `release/1.3.8` dari `b14aa8750a` (kepala `release/1.3.7`). Pemilik memutuskan 1.3.8 mengambil seluruh backlog H138-01 sampai H138-17 tanpa dipecah menjadi perbaikan cepat dan rilis berikutnya (U25), ditambah dua hal yang muncul saat memasang 1.3.7: pemberitahuan patch yang menampilkan "Cancel" dan permintaan password login Mac saat start pertama sesudah pembaruan (U26). Rencana revisi 2 disetujui pemilik bersama jawaban sepuluh pertanyaannya (U28), dan untuk permintaan password dipilih jalan B1 dengan saran B0 (U29). Patch dipasang dari 1.2.0 sebagai `migration=forward`, sama seperti 1.3.7. 1.3.8 tidak dikirim sebelum uji langsung 1.3.7 selesai dan dinilai.
+
+**Data lama dan basis data proyek**
+1. Saat sesi dimulai, Swarm memeriksa cepat apakah proyek masih menyimpan data mentah hanya di tabel Markdown, CSV, XLSX, atau JSON yang belum masuk ke basis data proyek (H138-09). Bila ada, agen membaca statusnya lewat alat data baru `studio_data_backfill` lalu bertanya sekali kepada orang, dengan kata-kata biasa, apakah semua data itu dipindah ke basis data. Agen tidak pernah memutuskan sendiri, dan di mode otonom pertanyaan itu menunggu orang.
+2. Jawaban itu disimpan di `docs/00_register/backfill.json` (U28), sehingga proyek yang sama tidak ditanya lagi. Bila orang menjawab tidak, jawaban dicatat dan tidak ada yang dibuat. Bila ya, agen menyusun satu misi riset dengan satu baris per sumber; misi itu hanya disetujui lewat jawaban orang di kartu (`APPROVAL_NEEDS_USER_DECISION`). Setiap sumber yang dipindah dicatat: apa, berapa banyak, dan dari berkas mana. Berkas yang namanya tampak seperti kunci atau rahasia, dan folder di luar proyek, tidak ditawarkan; berkas seperti itu tidak dibaca, hanya dihitung, dan agen menyampaikan jumlahnya saja. Satu misi memuat paling banyak 480 sumber; sisanya dipindah dengan misi lanjutan.
+3. Angka di dokumen yang sudah selesai tidak diubah. Angka itu dikutip ulang dari kueri saat dokumen direvisi berikutnya.
+4. Saat misi dipindah ke folder grup, path di dalam register yang menunjuk ke dalam grup kini ditulis ulang ke tempat barunya (H138-08). Path yang hanya ada di folder asal dibiarkan, dicatat di `carry.json` sebagai `originOnly`, dan balasan register menyebutnya `inOrigin`, bukan hilang, supaya agen tidak mengumpulkannya ulang.
+5. Pembaca basis data di balik pemeriksaan baris dirapikan menjadi satu jalur bersama (H138-06). Jawabannya tetap sama persis; ini perapian kode tanpa perubahan perilaku.
+
+**Mission Control**
+6. Baris yang masih pending tetap tidak bisa langsung ditutup done dalam satu panggilan (B7, H138-02). Penolakan `STATUS_TRANSITION` kini menyebut langkah yang kurang dan membawa patch untuk menjalankan baris, sehingga agen mengirimnya lalu menutup baris di panggilan berikutnya. Setiap penulisan misi yang ditolak dicatat di log dengan kodenya.
+7. Satu misi hanya bisa ditulis oleh sesi akar yang memegangnya (H138-12). Sesi akar lain, atau panggilan tanpa bukti pemanggil yang sah, ditolak dengan `MISSION_HELD`. Laporan kerja ke misi itu mengikuti pegangan yang sama. Pengambilalihan diminta lewat permintaan keputusan dan hanya dijawab orang di Mission Control, tidak pernah dari chat. Pegangan yang menganggur lebih dari 6 jam boleh diambil oleh penulis berikutnya.
+8. Peringatan baris publikasi (PV-04, H138-16) kini dihitung dari ketergantungan build baris publikasi itu sendiri, lalu ketergantungan kontrak di belakangnya. Rencana yang benar tidak lagi mendapat peringatan palsu.
+9. Daftar deliverable menunjukkan keadaan tiap salinan pada baris yang sudah ada: "Berubah sesudah disalin" atau "Belum diperiksa" (H138-14). Tidak ada panel baru.
+
+**Agen dan /init**
+10. `/init` kini mengenal 1.3.7 (H138-01): langkah 4 menyebut skill `enterprise-mission`, `database-standard`, dan `project-glossary`, dan langkah 5 mencari alat data di daftar alat tanpa memanggilnya serta menyebut basis data proyek pilihan, kecuali untuk misi enterprise G3 yang mewajibkannya. Langkah 5 juga memanggil status `studio_data_backfill` sekali dan menuliskan apakah ada data lama dan apakah orang sudah ditanya, tanpa menjawab atau memindahkan apa pun; keputusan tetap di tangan orang saat sesi dimulai. Batas ukuran templatnya naik dari 6.656 ke 7.878 byte, dengan alasan tertulis.
+11. Penyelidikan cache prompt (C5, H138-03) selesai. Prompt sistem Swarm terbukti sama byte demi byte dari giliran ke giliran, dan sebuah tes kini menjaganya. Apakah GSP-AI membaca cache bergantung pada servernya; Swarm tidak mengirim pengaturan cache ke sana.
+
+**Diagram dan lembar gambar**
+12. Empat jenis diagram baru (F11, H138-04): `gatetree` (pohon AND/OR), `relmatrix` (relasi padat), `timeline` (sumbu waktu), dan `scaleplan` (denah atau peta berskala sebenarnya). Tiga jenis lama ditingkatkan: `sld` (rel, cabang, interlock), `sequence` (fragmen dan penomoran pesan), dan `rack` (posisi U). Bidang tiap jenis bisa dibaca di `studio://skema/diagram-kinds`, dengan pemeriksaan baru DATUM-42 sampai DATUM-55. Pada `gatetree`, bila setiap daun diberi probabilitas, setiap gerbang mencetak probabilitasnya. Baris notasi baku (gerbang, tanda matriks, simbol garis waktu, interlok) masuk ke key dengan sendirinya. Pesan ke diri sendiri pada `sequence` kini digambar sebagai lingkaran pada garis hidupnya sendiri, dan pesan yang berakhir di luar garis hidupnya ditolak.
+13. Router kini menggeser satu dari dua garis yang berbagi lajur ke lajurnya sendiri, 1,2 mm lalu 2,4 mm bila perlu (H138-05). Gambar tanpa garis berbagi lajur tidak berubah sama sekali.
+14. Halaman yang hampir kosong karena gambar kini dirapikan otomatis, tidak hanya dilaporkan (H138-07, U7). Balasan render menyebut `PAGE_REFLOWED` hanya bila halaman memang dirapikan.
+15. Lembar A3 dan A1 berbingkai (H138-15): tanggal ditulis dalam bentuk Tabel 7.3, misalnya 24-XI-2026; blok judul mendapat isian penyetuju, status, dan dokumen induk; teks blok judul diukur dengan pengukur huruf yang terkalibrasi sehingga tidak meluber. Gambar di lembar diperbesar hanya sejauh yang dibutuhkan agar teks terkecil tetap terbaca (2,5 mm di A3, 3,5 mm di A1), sesuai pilihan pemilik D1-c (U28). Denah berskala yang dicetak pada skala selain 1 mendapat pemberitahuan `SCALE_RATIO_DROPPED`, dan blok judulnya mencetak skala sebenarnya dari gambar sebagaimana ditempatkan, misalnya 1:83 untuk gambar 1:100 yang diperbesar 1,2 kali, bukan skala penulis; batang skala tetap benar (U30). Keterangan lajur di indeks skill standar diagram dibetulkan.
+
+**Aplikasi desktop**
+16. Pemberitahuan patch yang hanya punya satu tombol kini menampilkan "OK", bukan "Cancel" (H138-18). Pertanyaan dengan dua tombol tetap punya "Cancel".
+17. Di macOS enkripsi cookie dimatikan, sehingga Swarm tidak lagi membaca Keychain saat start (H138-19, B1). Itulah sumber tiga permintaan password login sesudah memasang 1.3.7. Swarm tidak menyimpan cookie yang berisi data rahasia; satu-satunya cookie adalah kode bahasa tampilan. Windows dan Linux tidak berubah.
+18. Bila dialog "Swarm Safe Storage" masih muncul saat start pertama 1.3.8, pilih **Always Allow** sekali (B0). Sesudah itu dialog tidak muncul lagi untuk versi ini.
+19. Batas ukuran aplikasi SZ-5 ditinjau sebelum kode ditambahkan (H138-10) dan naik dari 760.000 ke 770.000 KB, dengan alasan tertulis.
+
+**Keamanan (H138-11)**
+20. Pesan yang diketik orang di jendela Swarm kini diberi penanda oleh server (R-08). Hanya teks yang diketik di jendela Swarm yang dihitung sebagai kata-kata orang; giliran add-in Office, CLI, pesan yang dikirim lewat rute server, dan teks sisipan tidak pernah dihitung. Penanda itu dibuang dari setiap kiriman lain, termasuk pengubahan bagian pesan. Teks yang dibuat aplikasi (jawaban dan instruksi dari Mission Control) membawa tanda asalnya sendiri, menggantikan daftar awalan yang dulu dipakai.
+21. Pesan atau bagian pesan dengan id yang sudah ada kini ditolak sebelum apa pun disimpan (RC-1). Sebelumnya pesan lama bisa dikirim ulang dengan id yang sama sehingga waktunya bergeser, dan jawaban lama tampak seperti jawaban baru. Bukti kutipan jawaban kini memakai waktu pesan yang tersimpan di basis data; bila bukti itu tidak tersedia, kutipan ditolak.
+22. Rute `sync/replay` tidak lagi bisa dipakai untuk menulis pesan orang palsu atau mengubah waktu pesan lama. Rute itu ditolak bila fitur workspaces mati, dan aplikasi memaksa fitur itu mati; bila hidup, sesi yang tidak cocok dan id yang dipakai ulang ditolak dan penanda kepercayaan dibuang. Agen yang memanggilnya lewat shell perlu persetujuan orang.
+23. Setiap peluncuran aplikasi kini membuat satu kunci pemanggil yang diserahkan ke server dan ke host Studio lewat pesan start, tidak pernah lewat variabel lingkungan, berkas, log, atau Keychain. Setiap panggilan ke alat Studio membawa bukti yang dibuat dengan kunci itu.
+24. Menjalankan peluncur Studio dari shell agen ditolak. Penjaga ini lapis kedua, bukan pengaman utamanya, karena hanya membaca teks perintah.
+
+**Versi**
+25. Versi rilis naik ke 1.3.8 di aplikasi desktop, Studio, dan lockfile, dan versi manifest add-in Office naik ke 1.0.0.7.
+26. Perapian kecil dari tinjauan 1.3.7 (H138-13: SR-7, SR-8, SR-14 sampai SR-18) tanpa perubahan perilaku: pemeriksaan path deliverable memakai satu pembantu bersama, satu definisi karakter path aman, daftar kode pemberitahuan yang dianggap bersih, perbandingan baris kunci yang dihilangkan menurut identitasnya, dan pengendali misi bersama dibuat sekali di aplikasi.
+
+**Batasan yang diketahui**
+- Jawaban dari chat tetap tidak terbukti berasal dari orang dan dicatat "User (chat, unattested)" dengan batas 1.3.7. Celah pemalsuan jawaban lewat shell agen (R-16) kini ditutup untuk aplikasi macOS yang sudah dipaket: penanda pesan orang, penolakan id yang dipakai ulang, dan kunci pemanggil per peluncuran yang diperiksa di jembatan Studio. Penutupan ini berlaku dengan fitur eksperimental workspaces mati; server Swarm kini memaksanya mati dan tidak lagi mewarisinya dari shell login.
+- Perlindungan itu hanya berlaku untuk aplikasi macOS yang sudah dipaket. Di Windows dan Linux program milik pengguna yang sama masih bisa membaca memori Swarm, dan build pengembangan tidak termasuk. Penjaga peluncur adalah lapis kedua, bukan pengaman utamanya. Jawaban chat tetap dicatat "User (chat, unattested)" dengan batas 1.3.7.
+- Pesan yang diketik sebelum 1.3.8 tidak membawa penanda, sehingga tidak bisa lagi dikutip sebagai jawaban (`quote-not-verified`). Jawab di kartu, atau ketik ulang jawabannya.
+- Sebuah sesi yang punya password server masih bisa menyuruh sesi lain bertindak dengan bukti yang sah. Pegangan misi menghentikan penulisan silang oleh sesi yang jujur, tetapi tidak menghentikan satu sesi menyuruh sesi lain; tidak ada catatan chat yang mendapat wewenang dari situ.
+- Sesudah B1 hilang pula permintaan Keychain yang dulu muncul bila berkas aplikasi diubah lalu ditandatangani ulang. Berkas aplikasi di `/Applications/Swarm.app` bisa ditulis oleh pengguna sendiri, sehingga perubahan seperti itu kini tidak memicu dialog apa pun.
+- Bahwa B1 benar-benar menghilangkan semua pembacaan Keychain saat start, dan bahwa sertifikat add-in Office tetap terbaca, baru dibuktikan pada build 1.3.8 dengan pemilik hadir.
+- Penghapusan otomatis revisi Studio lama belum berubah (H138-17): 1.3.8 tetap hanya menandai. Peninjauannya menunggu uji langsung 1.3.7 dan keputusan pemilik.
+- Undo di menu ditolak sesudah patch dipasang, karena patch memakai `migration=forward` seperti 1.3.7.
+- Teks panduan tidak membuktikan perilaku. Pertanyaan data lama, pegangan misi, dan jenis diagram baru masih harus diuji langsung sesudah aplikasi dipasang.
+
+Sumber: `docs/2026-11-25_swarm_1_3_8_hotfix/` (identification/02_structured.md revisi 2, masterplan/01_specs_reconciliation.md, masterplan/00_names_register.md, masterplan/03_size_budget.md, research/04_security_impact.md, research/04b_s1_sync_replay.md, research/03_keychain_options.md, research/03_c5_prompt_cache.md, decisions/decisions.md termasuk U25 sampai U30 dan C1 sampai C47, delegation_progress/rows/).
+
+---
+
+## 1.3.7 (2026-11-23)
+
+Rilis cara kerja misi besar, dibangun di branch `release/1.3.7` dari `320726ebaa` (kepala `release/1.3.6`). Pemilik melihat misi dokumen, desain, dan riset yang besar berjalan tanpa pegangan: baris ditutup dalam hitungan detik tanpa hasil, persetujuan datang dari subagen, jawaban di chat tidak tercatat di misi, berkas final tercecer, dan kunci diagram menimpa gambar. Jawabannya ada di lima kelompok yang disetujui pemilik (U1): alur misi enterprise, keutuhan Mission Control, keputusan yang tersinkron dengan chat, berkas final dan revisi, serta judul, kunci, dan catatan diagram. Atas keputusan pemilik pada 2026-11-24 (U12) ada kelompok keenam: basis data proyek, tempat data dari pengumpulan dan riset disimpan dan dihitung, sehingga angka dalam laporan bisa ditelusuri ke sumbernya. Basis data Mission Control mendapat satu migrasi baru (0012), sehingga patch ini dipasang sebagai `migration=forward` dan Undo di menu ditolak sesudah dipasang (lihat Batasan).
+
+**Alur misi enterprise**
+1. Skill bawaan baru `enterprise-mission` memandu pekerjaan dokumen, desain, dan riset tingkat G3 dari inventaris awal sampai revisi dan berkas final, dalam sebelas langkah (S0 sampai S10). Skill ini menggantikan bagian 8 dari draf skill `gsp-workflow-norms` (U3), dan jumlah skill bawaan naik dari 16 menjadi 17.
+2. Misi G3 tidak lagi dibatasi jumlah barisnya. Brief yang membatasi jumlah baris dianggap salah dan diangkat sebagai isu. Skill `swarm-grading` menunjuk ke skill baru ini, dan `swarm-workflow` mendapat satu baris penunjuk.
+3. Kartu architect mendapat tabel inventaris dengan rumus jumlah baris dan daftar periksa mandiri SR-1 sampai SR-8; kartu request-translator mendapat bagian kontrak cakupan.
+4. Rencana misi kini diperiksa saat dibuat dan saat baris ditambah (PV-01 sampai PV-10). Empat kesalahan ditolak dengan `PLAN_INVALID`: ketergantungan kontrak sintesis pada baris yang bukan spesifikasi, baris gerbang yang tidak dipegang controller, agen thinker di tingkat pekerja, dan output yang tidak menyebut berkas atau dokumen. Temuan lain hanya peringatan. Baris gerbang kini otomatis dipegang controller.
+
+**Keutuhan Mission Control**
+5. Hanya orang yang menyetujui misi, dan hanya lewat opsi yang berarti setuju. Persetujuan oleh subagen ditolak (`APPROVE_BY_SUBAGENT`), begitu pula persetujuan selagi permintaan keputusan masih terbuka (`APPROVAL_REQUEST_OPEN`) atau dengan jawaban yang bukan persetujuan (`APPROVAL_ANSWER_NOT_APPROVE`).
+6. Baris hanya boleh selesai dengan hasil nyata. Baris harus dijalankan dulu lalu ditutup di panggilan berikutnya (`DONE_WITHOUT_START`), dan output yang dinyatakan harus ada serta lebih baru dari saat baris dimulai (`OUTPUT_MISSING`, `OUTPUT_STALE`). Baris tanpa output yang dinyatakan ditandai belum terbukti. Baris yang terikat ke dokumen Studio dan pemeriksaannya memuat `merge-check` ditolak saat ditutup bila ada bab yang belum lengkap (`CHAPTER_INCOMPLETE`): bab tanpa teks judul, bab yang tidak dibuka dengan paragraf, atau gambar tanpa nomor dan keterangan. Baris lain tidak menjalankan pemeriksaan ini.
+7. Satu baris boleh dipecah menjadi paling banyak 40 anak, dan baris tidak bisa selesai selama ada anak yang masih terbuka (`CHILDREN_OPEN`).
+8. Hal terbuka dicatat sebagai temuan dengan item, dibawa ke misi lanjutan, dan hal milik pemilik hanya bisa ditutup oleh pemilik dengan keputusan yang tercatat sah.
+9. Sesudah persetujuan, rencana diubah dengan memensiunkan baris dan menambah baris pengganti. Menulis ulang agen, judul, output, fase, atau jenis baris di tempat ditolak (`ROW_REWRITE_REFUSED`).
+10. Satu id misi dipegang satu sesi (`MISSION_ID_TAKEN`). Pegangan yang lebih tua dari 6 jam ditampilkan sebagai basi, dan agen bertanya kepada orang sebelum mengambil alih.
+11. Panel Mission Control menunjukkan umur detak setiap baris, baris yang ditutup terlalu cepat atau macet, serta status "Idle, waiting for you" bila misi menunggu orang. Aplikasi memberi pemberitahuan saat misi selesai, menunggu orang, atau dibuka kembali.
+
+**Keputusan tersinkron dengan chat**
+12. Permintaan keputusan di misi dan jawaban di chat kini satu jalur: jawaban di salah satunya menutup keduanya. Agen mencatat jawaban chat dengan mengutip kata-kata orang persis, dan kutipan itu dicocokkan dengan pesan orang yang sebenarnya, bukan dengan pesan agen, ringkasan, atau hasil alat.
+13. Jawaban dari chat dicatat sebagai "User (chat, unattested)", tidak setara dengan jawaban di kartu. Jawaban chat tidak pernah menyetujui misi, tidak membuka gerbang, rilis, atau publikasi, dan tidak menutup hal milik pemilik. Kutipan pendek seperti "ok" hanya berlaku untuk opsi yang direkomendasikan atau opsi yang namanya disebut, dan satu kutipan tidak boleh dipakai untuk dua permintaan.
+14. Permintaan yang menggantikan permintaan lama menyebut yang lama, sehingga yang lama ditarik. Kartu keputusan muncul di dekat kolom ketik dengan label "Answered in chat" dan kutipannya ditampilkan sebagai teks biasa, dan kolom ketik menunjukkan berapa keputusan yang menunggu.
+15. Misi yang sudah selesai bisa dibuka kembali untuk revisi atau perluasan, tetapi hanya atas kata orang dan hanya ke draf, sehingga baris baru tetap perlu persetujuan orang. Pekerjaan lanjutan lain menjadi misi baru yang menunjuk misi induknya.
+
+**Berkas final dan huruf revisi**
+16. Berkas final kini disimpan di `docs/<misi>/11_deliverables/`, fase bernomor sesudah `10_report` (U2). Misi lama tetap memakai `deliverables/` dan tetap terbaca. Agen tidak boleh menulis sendiri ke folder itu atau ke akar folder misi lewat alat tulis (`MISSION_ROOT_WRITE`); hanya render yang menyalin ke sana.
+17. Render mengikuti misi dan baris yang sedang dikerjakan, dan bisa berjalan di latar dengan `wait` false lalu ditanya lewat `jobId`. Ekspor misi menulis `README.md` dan tidak menimpa folder berkas final. Kepala Mission Control dan panel deliverable menunjukkan berkas final terbaru, dan aplikasi desktop bisa membuka dan menunjukkannya di Finder.
+18. Revisi B atau C sebuah dokumen diminta lewat satu permintaan keputusan, dan orang menjawabnya di kartu. Bila orang meminta Rev B atau C di chat, agen mengajukan satu permintaan itu.
+19. Revisi Studio lama yang sudah digantikan hanya ditandai sesudah render seluruh dokumen yang terverifikasi; tidak ada yang dihapus (OQ-3).
+
+**Agen dan sesi**
+20. Jawaban akhir researcher kini disimpan otomatis ke `docs/<misi>/02_research/`.
+21. Setiap giliran dan setiap brief subagen dimulai dengan baris "Project folder:", sehingga agen tidak lagi mencari berkas proyek di Default Project. Berkas aturan yang dimuat dari luar proyek ditandai sebagai berkas di luar proyek.
+22. Eskalasi yang tidak dijawab atau jawabannya tidak sah kini menghasilkan `ESCALATION_NO_ANSWER` dengan alasannya; agen melanjutkan dan mencatat panggilan itu.
+
+**Diagram**
+23. Judul diagram menjadi bidang resmi dan berisi kesimpulan gambar; `notes` dicetak sebagai CATATAN; kunci dibuat otomatis dari simbol yang dipakai dengan label KETERANGAN (KEY dalam bahasa Inggris), dan `legend` bisa berupa pasangan simbol dan label. Contoh garis dan kotak kini tergambar di kunci, di SVG, HTML, dan DOCX.
+24. Judul, kunci, catatan, dan sumber mendapat pita yang dicadangkan sebelum simpul dan garis ditempatkan (U5). Kunci yang tidak muat dipecah ke lebih banyak kolom atau baris, tinggi gambar ditambah, atau ditolak dengan `DATUM-33-pita`, dan tidak pernah digambar di atas gambar. Ada dua jalan mundur yang diputuskan pemilik, dan pada keduanya kunci memang dipersingkat. Pertama, bila contoh garis dan kotak membuat gambar melampaui batasnya padahal kunci teks seperti di 1.3.6 masih muat, kunci dicetak sebagai teks saja dengan pemberitahuan `KEY_SAMPLE_TEXT_ONLY`, supaya kapasitas 1.3.6 tidak turun (C41). Kedua, bila gambar sudah dekat batas tingginya dan kunci teks pun tidak muat, baris kunci bawaan yang dibuat otomatis dihilangkan dengan pemberitahuan `KEY_DEFAULT_ROWS_DROPPED`; baris dari penulis dan baris simbol selalu tetap ada (U8). Sesudah pemberitahuan itu agen wajib memutuskan: bila arti yang hilang penting bagi pembaca, agen menyesuaikan atau menggambar ulang gambar (menulis legenda untuk arti itu, memendekkan label, memecah gambar, atau memakai lembar yang lebih lebar), dan bila tidak penting, agen menulis alasannya di catatan baris (U9).
+25. Gambar yang diekspor sendiri (SVG dan PNG) membawa judul, kunci, catatan, dan SUMBER. Lembar A3 dan A1 dengan bingkai, kisi zona, dan blok judul hanya berlaku untuk ekspor gambar yang berdiri sendiri. Di dalam dokumen, pengaturan lembar diabaikan dengan pemberitahuan `SHEET_IN_DOCUMENT`. PNG lembar dibuat seukuran kertas dengan resolusi 300 dpi. Pita tingkat diberi nomor bila muat. Batas keras tetap 25 simpul. Target spesifikasi 13 sampai 20 simpul pada lebar 166 mm belum tercapai untuk semua gambar: pada korpus contoh pemilik di lebar 166 mm hasilnya 17 gambar lolos, 18 tergambar dengan cacat, dan 19 ditolak, dibanding 13, 15, dan 26 di 1.3.6.
+26. Penomoran cadangan "Gambar 0.0" dihapus. Lint baru DATUM-40 dan DATUM-41 memberi pemberitahuan untuk kunci dan untuk judul yang hanya mengulang keterangan gambar. Halaman yang hampir kosong karena gambar kini dideteksi dan dilaporkan (`PAGE_NEAR_EMPTY`), belum dirapikan otomatis.
+
+**Versi**
+27. Versi rilis naik ke 1.3.7 di aplikasi desktop, Studio, dan lockfile, dan versi manifest add-in Office naik ke 1.0.0.6.
+
+**Perbaikan sesudah uji jalan misi dan render ulang (C75, C77)**
+28. Baris gerbang hanya bisa selesai sesudah orang menjawab permintaan keputusan yang menyebut baris itu di `blockingRows`, dan jawaban itu harus datang sesudah rencana disetujui. Tanpa jawaban itu baris ditolak dengan `GATE_UNDECIDED`. Jawaban pengendali, jawaban subagen, dan persetujuan rencana tidak dihitung. Pertanyaan cakupan hanya boleh terbuka satu per misi, dan pertanyaan cakupan yang baru harus menyebut yang lama di `supersedes` (`SCOPE_OPEN`). Aturan rencana untuk baris yang ditambah dalam satu panggilan kini dinilai sekali untuk semua baris itu bersama-sama.
+29. Dokumen Studio milik sebuah baris kini ditutup berdasarkan pemeriksaan tulisnya, yaitu dokumen lengkap dan status rilis tidak gagal, tanpa harus dirender dulu. Render seluruh dokumen hanya dilakukan di gerbang S9-1 dan S10-1, dengan `mission` dan baris render (`row`) agar salinan proyeknya tercatat di baris itu. Setiap entri `finalFiles` membawa `fileId` untuk `studio_file_verify`. Bila sebuah baris ditolak `OUTPUT_STALE` karena render dibuat tanpa `row`, petunjuk langkah berikutnya kini menyebut `mission` dan `row`.
+30. Dua garis penghubung yang berbeda tidak lagi tergambar sebagai satu garis. Router memberi masing-masing garis jalurnya sendiri, dan pemeriksaan baru `GEOM_EDGE_SHARED` menggagalkan gambar bila pasangan itu tidak bisa dipisahkan.
+31. Kotak subjek utama kini digambar seperti standar pemilik: kotak polos dengan garis tepi aksen yang lebih tebal, tanpa arsir. Contoh "subjek utama" di kunci mengikuti bentuk yang sama.
+32. Lajur di bawah blok judul pada lembar A3 dan A1 berbingkai kini berbahasa Indonesia dan mengikuti register block DATUM (Bab 07 bagian 7.4): `GSP · <nomor gambar>`, `REV <huruf> · <tanggal>`, `LEMBAR n DARI N`, dan klasifikasi. Label blok judul TANGGAL menjadi TANGGAL TERBIT.
+
+**Basis data proyek (kelompok G, U12 sampai U17)**
+
+Kelompok ini masuk ke 1.3.7 atas keputusan pemilik pada 2026-11-24 (U12) dan disetujui di gerbang G-GATE (U15). Tujuannya satu: data besar dari pengumpulan dan riset disimpan dan dihitung di basis data, bukan diurai dari berkas md, sehingga angka dalam laporan bisa ditelusuri ke sumbernya.
+
+33. Setiap proyek kini bisa punya satu basis data lokal, berupa satu berkas SQLite di folder proyek. Basis data ini wajib dalam misi enterprise: langkah S0 membuatnya, dan inventaris misi tinggal di sana. Di misi lain pemakaiannya pilihan.
+34. Semua berkasnya ada di `docs/00_register/`: berkas data di `data/project.sqlite`, cadangan sebelum perubahan struktur di `data/backups/`, daftar istilah di `glossary.md`, dan daftar sumber di `sources.md`.
+35. Agen memakai tujuh alat baru di kelompok alat `missions`, dan orang tidak pernah menulis atau membaca SQL:
+    - `studio_data_open` membuka atau membuat basis data proyek dan menampilkan isinya secara ringkas.
+    - `studio_data_import` memasukkan sumber mentah (CSV, XLSX, JSON, tabel Markdown) dengan kolom seperti aslinya.
+    - `studio_data_concept` mencatat arti baru di kamus arti, termasuk singkatan proyek.
+    - `studio_data_migrate` mengubah struktur tabel lewat migrasi bernomor yang bisa dibalik, dengan cadangan lebih dulu.
+    - `studio_data_upsert` menulis data ke tabel entitas yang baku, lengkap dengan rujukan sumbernya.
+    - `studio_data_query` menjalankan kueri baca saja dan bisa menyimpannya dengan nomor Q yang bisa dikutip.
+    - `studio_data_check` mencocokkan angka dan istilah dalam dokumen dengan hasil kueri dan daftar istilah.
+36. Nama tabel dan kolom mengikuti standar yang dijaga alat, bukan selera agen. Nama ditulis dalam bahasa Inggris (U13), misalnya `ent_vendor`, `source_ref`, dan `product.price`; penjelasan, arti istilah, dan jawaban kepada orang tetap dalam bahasa Indonesia. Ada tiga lapis dengan pola nama tetap: data mentah `src_`, entitas baku `ent_` (dengan relasi `rel_`), dan tampilan analisis `v_`. Setiap tabel entitas membawa kolom wajib seperti id yang mudah dibaca, rujukan sumber, misi dan baris yang menulisnya, waktu dibuat dan diubah, serta status. Baris tidak pernah dihapus, hanya ditandai usang.
+37. Kamus arti menjaga aturan satu arti, satu nama. Setiap atribut adalah satu konsep dengan tipe, satuan, penjelasan, dan sinonim. Nama baru yang artinya sudah ada ditolak dengan daftar calon yang sudah ada, dan dua nama yang sama sesudah dinormalkan tidak bisa dipaksa masuk. Satuan tidak menjadi bagian nama. Singkatan hanya boleh dari daftar rilis yang berisi 36 singkatan, termasuk istilah sehari-hari proyek pemilik seperti CCTV, VMS, PIDS, BOQ, RAB, dan HPS (C95). Singkatan lain untuk satu proyek perlu keputusan yang tercatat, dan keputusan itu boleh dicatat oleh agen asalkan tercatat dan bisa diperiksa (U14, U15).
+38. Pengumpulan data masuk ke basis data (U16). Dalam proyek yang punya basis data, sumber yang dikumpulkan dan catatan yang diambil darinya disimpan di basis data. Catatan baris, laporan kerja, dan berkas riset hanya mencatat bahwa data sudah masuk: apa, berapa banyak, dan dari sumber mana. Baris pengumpulan yang ditandai ditolak bila tidak ada bukti impor atau penulisan (`DATA_COLLECTION_NOT_STORED`), dan tabel data mentah panjang di berkas md diberi peringatan (`DATA_RAW_IN_MARKDOWN`).
+39. Analisis dan perhitungan hanya lewat kueri (U17). Baris analisis yang ditandai ditutup dengan bukti kueri, bukan dengan angka dari berkas md (`ANALYSIS_WITHOUT_QUERY`). Angka dalam dokumen mengutip kueri yang tersimpan atau tampilan analisis, sehingga setiap angka punya asal yang bisa diperiksa ulang. Di proyek yang punya basis data, rencana misi memberi peringatan PV-11 bila ada baris yang tampak seperti pengumpulan atau analisis tetapi belum ditandai.
+40. Pemeriksaan angka di S9. Sebelum dokumen final, `studio_data_check` mencocokkan setiap angka yang dikutip dengan hasil kuerinya saat ini. Baris pemeriksaan S9 ditolak bila ada angka yang tidak cocok atau rujukan yang tidak dikenal (`DATA_CHECK_NOT_CLEAN`).
+41. Pertentangan antarsumber dicatat sebagai temuan (U14). Bila dua sumber memberi nilai berbeda untuk hal yang sama, keduanya disimpan, pertentangan dicatat sebagai temuan di misi, dan sisi yang kalah ditandai usang saat diselesaikan. Tidak ada yang dihapus. Pertentangan terbuka tampil di Mission Control tetapi tidak menghalangi S9 dan S10.
+42. Daftar istilah dibuat dari kamus arti. `glossary.md` ditulis ulang oleh alat sesudah setiap perubahan, di dalam transaksi yang sama, sehingga berkas dan basis data tidak pernah berbeda. Berkas yang diubah tangan ditolak. Blok daftar istilah di templat Studio diisi dari kamus yang sama, sehingga istilah data dan istilah dokumen selalu sama.
+43. Mission Control mendapat satu baris data di panel yang sudah ada, misalnya "Data proyek: 3 sumber, 4 entitas, 1.420 baris, 12 konflik terbuka". Baris ini tidak tampil bila proyek tidak punya basis data, dan berwarna peringatan bila ada pertentangan terbuka.
+44. Saat misi dipindah ke folder grup, `docs/00_register/` ikut disalin (U14, U15). Asalnya tidak pernah dipindah atau dihapus, dan asal salinan dicatat di `carry.json`. Berkas data hanya disalin sesudah dipastikan tidak sedang dipakai. Bila grup sudah punya register sendiri, misi tetap dipindah, salinan dilewati, dan sebuah temuan dicatat.
+45. Dua skill bawaan baru: `database-standard` (aturan nama, kolom wajib, relasi, kamus arti, pengumpulan, analisis, dan pemeriksaan) dan `project-glossary` (cara membuat dan memakai daftar istilah proyek). Jumlah skill bawaan naik dari 17 menjadi 19.
+46. Keamanan. Kueri hanya bisa membaca: penulisan, lampiran berkas lain, perluasan SQLite, dan kueri rekursif ditolak, serta hanya satu perintah per panggilan. Kueri berjalan di proses terpisah dengan batas waktu 5 detik; proses itu dimatikan dan diganti bila waktunya habis, sehingga kueri yang terlalu berat tidak membuat aplikasi macet. Struktur berkas data diperiksa saat dibuka dan setiap kali strukturnya berubah, terhadap objek yang dibuat Swarm sendiri (tabel tetap, objek dari migrasi yang tercatat, dan tabel hasil impor). Berkas dengan trigger, tampilan, tabel, atau indeks asing ditolak (`DATA_FILE_FOREIGN`) dan tidak disentuh.
+47. Impor kini lebih tahan terhadap berkas yang sengaja dibuat merusak. Setiap impor punya batas waktu 10 detik, dan pada berkas XLSX satu tag yang lebih panjang dari 32.768 karakter ditolak. Keduanya ditolak dengan `DATA_IMPORT_TOO_LARGE`, dengan batas `time` atau `xlsx-tag`. Bila waktunya habis, pecah berkasnya atau ekspor ke CSV lalu impor lagi. Penolakan yang dicatat di log aplikasi hanya membawa kode dan jumlah, dan berkas data disebut dengan path di dalam proyek, bukan path lengkap di disk. Kueri yang membaca `attr_value` kini menyebut sumber data di balik konsep yang dibacanya pada baris `data-log:`.
+
+**Batasan yang diketahui**
+- Undo di menu ditolak sesudah patch dipasang. Patch dari 1.2.0 ke 1.3.7 memakai `migration=forward` karena migrasi 0012 menambah tabel dan kolom di basis data Mission Control. Untuk kembali ke 1.3.6, langkah turun 0012 harus dijalankan dengan sengaja pada basis data yang sudah dicadangkan, lalu 1.3.6 dipasang. Bila sudah ada data baru, langkah turun itu perlu persetujuan kehilangan data dan membuang anak baris, hal terbuka, perluasan misi, asal keputusan, dan catatan berkas di `11_deliverables` (berkasnya sendiri tetap di disk).
+- Jawaban dari chat tidak terbukti berasal dari orang. Agen yang punya akses shell, atau program lain milik pengguna yang sama di Mac ini, bisa memalsukan jawaban yang tercatat dari chat. Jawaban palsu itu bisa memilih salah satu opsi pada permintaan keputusan, atau membuka kembali misi yang sudah selesai ke draf. Jawaban itu tidak pernah bisa menyetujui misi, membuka gerbang, menjawab permintaan yang hanya boleh dijawab orang, menutup hal milik pemilik, atau mengesahkan huruf revisi. Celah serupa sudah ada di 1.3.6 untuk persetujuan mandiri mode otonom dan tidak dibuat oleh 1.3.7. Perbaikannya (penanda asal pada pesan yang dibuat aplikasi, dan penjaga shell atau kunci pemanggil per peluncuran) direncanakan untuk 1.3.8.
+- Sesi akar lain masih bisa menulis ke misi yang sedang dipegang sesi pertama; penolakannya kandidat 1.3.8.
+- Tidak ada penghapusan otomatis revisi Studio lama. Revisi hanya ditandai; penghapusan tetap tindakan operator (OQ-3).
+- Halaman yang hampir kosong hanya dideteksi dan dilaporkan; perapian otomatisnya pindah ke 1.3.8 (OQ-2).
+- Butir P3 pindah ke 1.3.8 (U4): transisi pending ke done dan kode error `update_row` (B7), penyelidikan cache prompt (C5), dan jenis diagram baru (F11). Kelompok E (HTML saksi dan penggantian gambar figur) tidak termasuk 1.3.7.
+- Penulisan ke `11_deliverables` lewat shell tidak dicegah; yang ditolak hanya alat tulis agen. Berkas yang ditimpa lewat shell kehilangan label Verified di daftar deliverable, karena daftar itu menghitung ulang sidik berkas sebelum menampilkan label.
+- Sampel korpus 12.3 dan 20.4 ditolak pada lebar 128 mm karena gambarnya terlalu padat; lebar korpus sendiri 166 mm.
+- Sampel korpus 18.2 tergambar lengkap pada 166 mm, tetapi masih membawa cacat rute garis `GEOM_EDGE_ALONG`.
+- Pembacaan JSON dengan `python3` sebagai perintah baca tidak dibangun; perintah itu tetap ditolak.
+- Berkas aturan global Anda tercantum di `instructions` dalam `~/.config/swarm/swarm.jsonc` dan berada di `Documents/Default Project/docs/2026-11-09_gsp-workflow-adopsi-swarm/adopsi/install/gsp-core-rules.md`. Setiap sesi dan subagen membacanya, dan foldernya membuat agen mencari berkas proyek di Default Project. 1.3.7 menandainya sebagai berkas di luar proyek dan tidak mengubah konfigurasi Anda. Bila ingin, pindahkan berkas itu ke `~/.config/swarm/gsp-core-rules.md` dan ubah entrinya ke path itu.
+- Teks panduan tidak membuktikan perilaku. Alur misi enterprise, sinkron keputusan, dan pita diagram masih harus diuji langsung dengan misi sungguhan sesudah aplikasi dipasang.
+- Rumus Excel yang tidak punya nilai tersimpan masuk ke basis data sebagai sel kosong, karena rumus tidak pernah dihitung saat impor. Pada berkas uji GSP UJI RAB.xlsx ada 9 rumus seperti itu. Balasan impor menyebut jumlah rumusnya, dan agen diminta memberi tahu orang. Jalan keluarnya: buka berkas itu di Excel lalu simpan (atau ekspor ke CSV) sebelum mengandalkan kolom tersebut. Agen tidak boleh mengisinya dengan hitungan tangan.
+- Basis data proyek dan proses kueri terpisah baru diuji di lingkungan pengembangan. Pemeriksaan bahwa `node:sqlite` dan proses kueri benar-benar ikut dan berjalan di aplikasi yang sudah dipaket masih harus dilakukan saat pembangunan (baris G-V7) dan dalam uji langsung pemilik. Bila proses kueri tidak ada di paket, kueri ditolak dengan `DATA_QUERY_UNAVAILABLE`, bukan dijalankan tanpa batas waktu.
+- Tampilan analisis (`v_`) hanya bisa dibuat di host aplikasi, yang punya `node:sqlite`. Di lingkungan uji berbasis bun pembuatan tampilan ditolak dengan `DATA_QUERY_UNAVAILABLE`, sehingga uji jalan G-13 mengutip kueri tersimpan, bukan tampilan. Pembuatan dan pengutipan tampilan diuji di tes otomatis; di aplikasi yang dipaket ikut diperiksa di G-V7.
+- Ringkasan data di Mission Control menghitung isi tabel dengan satu hitungan panjang. Pada tabel yang sangat besar hitungan itu tidak bisa dihentikan di tengah jalan, sehingga panel bisa lambat sesaat. Batas waktu dan penghentian paksa hanya berlaku untuk kueri agen, bukan untuk ringkasan ini.
+
+Sumber: `docs/2026-11-23_swarm_1_3_7_patch/` (identification/02_structured.md revisi 2, identification/02_structured_g.md revisi 3b, masterplan/01_specs_reconciliation.md, masterplan/01_specs_g_register.md revisi 3, research/04_security_impact.md, masterplan/01_specs_c_runtime.md bagian 2.5, decisions/decisions.md termasuk U12 sampai U18 dan C83 sampai C130, delegation_progress/rows/) dan `docs/2026-11-24_swarm_database_plan/00_owner_notes.md`.
+
+---
+
+## 1.3.6 (2026-11-20)
+
+Rilis cara kerja tim agen, dibangun di branch `release/1.3.6` dari `a745c76256` (kepala `release/1.3.5` termasuk perbaikan installer Windows). Pemilik melihat Swarm memperlakukan setiap permintaan sebagai permintaan sederhana: permintaan besar mendapat jalur sependek permintaan kecil, hasil analisis dan desain tipis, pelaksana mengambil jalan pintas, dan verifier menemukan kesalahan terlambat dan kebanyakan lewat linter. Jawabannya ada empat: setiap permintaan diberi tingkat G0 sampai G3 sebelum jalurnya dipilih, dua agen bawaan baru (analyst dan architect) dengan kartu peran masing-masing, protokol tim yang mengatur jalur isu sampai ke agen utama, dan tipe misi baru `design`. Perubahan sistem dibatasi: Mission Control hanya mendapat satu tipe misi baru sebagai data, tanpa perubahan basis data, skema, atau transisi tahap. Sampai catatan ini ditulis, kode sedang dikerjakan dan diuji per bagian; aplikasi belum dibangun, belum dipasang, dan belum diuji langsung.
+
+**Tingkat permintaan dan jenis alur kerja**
+1. Sebelum memilih jalur, agen utama memberi setiap permintaan satu tingkat: G0 Langsung (pertanyaan, pencarian, atau satu edit yang jelas pada paling banyak satu berkas), G1 Standar (satu domain, sekitar dua sampai lima berkas, risiko rendah), G2 Kompleks (lebih dari satu domain, perlu spesifikasi atau riset luar, sebab belum jelas, atau lebih dari lima berkas), dan G3 Enterprise (deliverable desain, banyak pemangku kepentingan, risiko keamanan, data atau rilis, atau dampak yang sulit dibalik). Kriteria tertinggi yang terpenuhi menentukan tingkatnya, dan bila ragu dipilih tingkat yang lebih tinggi.
+2. G0 tetap secepat sekarang: tanpa misi dan tanpa dokumen kerja. G1 mendapat rencana dan misi dengan coder dan verifier. G2 menambahkan usulan dari request-translator, rincian dari task-architect, baris riset, paling sedikit satu peran analyst, dan spesifikasi sebelum implementasi. G3 menambahkan misi `design` (atau baris desain) dengan solution-architect dan system-designer, paling sedikit dua peran analyst, baris tinjauan keamanan, dan persetujuan orang sesudah desain.
+3. Tingkat dicatat sebagai satu keputusan misi yang diawali `Grade G<n> <Name>; workflow <type-id>; criteria: ...`, atau di berkas keputusan bila Studio tidak tersedia. Penilaian ulang adalah keputusan baru yang menggantikan keputusan lama.
+4. Jenis alur kerja dipilih terpisah dari tingkat: direct, enhancement, new-project, refactor, migration, debug, research, design, document, dan administration. Masing-masing punya tipe misi bawaan; migration selalu membawa baris rollback.
+
+**Agen bawaan baru: analyst dan architect**
+5. Agen `analyst` menangani analisis per peran: data, product, business, system, market, document, dan PM. Agen `architect` menangani rincian misi, desain solusi, dan desain sistem. Keduanya tidak mengubah kode.
+6. Izin kedua agen sama persis dengan izin planner, tidak lebih luas: jalur Markdown yang sama, perintah shell baca saja yang sama, dan akses baca Studio yang sama tanpa alat tulis Studio. Kesamaan ini dibuktikan oleh uji baru yang membandingkan izin ketiga agen. Keduanya memakai tingkat model thinker, sama seperti planner, di peta tingkat aplikasi desktop dan di Mission Control.
+7. Agen planner kini hanya memegang dua peran: request-translator dan project-planner. Prompt planner dan verifier ditulis ulang sesuai peran barunya, sedangkan prompt data-collector hanya mendapat satu butir serah terima baru. Jumlah subagen spesialis naik dari lima menjadi tujuh.
+8. Nama peran yang dipakai di delegasi diterjemahkan ke agen kelompoknya. Nama baru: project-planner (ke planner); product-analyst, business-analyst, system-analyst, dan market-analyst (ke analyst); solution-architect dan system-designer (ke architect). Nama lama data-analyst, document-analyst, dan pm-analyst kini menuju analyst, dan task-architect menuju architect. Setiap nama peran membawa satu baris yang menyebut skill dan bagian kartu yang harus dimuat.
+
+**Enam skill bawaan baru**
+9. `swarm-grading`: cara menentukan tingkat dan jenis alur kerja, cara mencatatnya, baris dan gerbang per tingkat, dan cara misi tumbuh lewat keputusan.
+10. `planner-roles`, `analyst-roles`, dan `architect-roles`: satu kartu per peran dengan enam bagian yang sama (kapan dipakai, masukan, langkah, keluaran, standar mutu, serah terima). Project-planner wajib pada misi G3 yang punya lebih dari 12 baris atau lebih dari tiga gelombang kerja; di luar itu perannya opsional. Kartu task-architect memuat tabel baris dengan sebelas kolom.
+11. `design-spec`: standar mutu untuk HLD, LLD, diagram blueprint, dan spesifikasi alur kerja, tempat dokumen desain disimpan (Markdown di folder kerja dan dokumen Studio bila tersedia), serta cara menjalankan misi desain. Skill ini dimuat otomatis pada misi bertipe `design`.
+12. `team-protocol`: jaringan tim, jalur isu, mediasi, serta prinsip pelaksana dan verifier (butir 14 sampai 18).
+13. Jumlah skill bawaan naik dari 10 menjadi 16, dan keenam nama baru menjadi nama yang dicadangkan.
+
+**Jalur isu dan mediasi**
+14. Tim berbentuk bintang: setiap subagen melapor hanya kepada agen utama. Isu adalah apa pun yang tidak diselesaikan oleh spesifikasi barisnya, misalnya aturan yang bertentangan dengan tugas, kebutuhan yang tidak jelas, perubahan di luar berkas barisnya, pemeriksaan yang tetap gagal, risiko terhadap data atau berkas orang, atau jalan pintas yang tergoda diambil. Subagen menuliskannya sebagai baris `ISSUE I<baris>-<n>` dengan tingkat keparahan, bukti, dan usulan pemilik, dan tidak menyelesaikannya sendiri.
+15. Setiap isu melewati tahap raised, recorded, mediated, dan resolved, atau escalated kepada orang. Hanya agen utama yang mencatat temuan dan keputusan di misi, dan ia memilih satu dari lima cara mediasi: perbaiki sekarang, baris baru, terima, tunda, atau tanya orang. Tidak ada agen yang menjawab permintaan keputusan; jawaban itu milik orang.
+
+**Prinsip pelaksana dan verifier**
+16. Pelaksana membaca aturan, kebutuhan, dan tujuan di balik tugas sebelum menulis kode, lalu bekerja langkah demi langkah tanpa jalan pintas: tanpa stub, tanpa pemeriksaan yang dilewati, dan tanpa error yang dibungkam.
+17. Verifier menilai hasil dengan bukti terkuat lebih dulu: menjalankan hasilnya seperti orang memakainya, lalu melihat sendiri tampilan yang dirender, baru kemudian uji otomatis serta lint dan typecheck. Semua jenis bukti yang ada tetap dijalankan, dan uji yang hijau tidak pernah mengalahkan hasil yang gagal dijalankan atau tampilan yang salah. Putusannya PASS, PASS-WITH-FINDINGS, atau FAIL. Perbaikan diusulkan sebagai baris `HEAL` dan tidak pernah diterapkan sendiri oleh verifier; batas tiga kali percobaan tidak berubah.
+18. Data-collector menyerahkan fakta beserta sumbernya, celah, dan pertanyaan terbuka kepada analyst pada pekerjaan G2 dan G3.
+
+**Mission Control**
+19. Tipe misi baru `design` (versi 1) dengan lima fase: identifikasi, analisis, desain tingkat tinggi, desain tingkat rendah, dan tinjauan. Tipe ini ditambahkan di urutan terakhir sebagai data; empat tipe lama, basis data, skema, dan migrasinya tidak berubah, dan misi yang tersimpan tetap terbaca bila Swarm kembali ke 1.3.5. Uji kompatibilitas baru membuktikan hal ini.
+20. Skill Mission Control menyebut analyst dan architect pada tingkat thinker dan sebagai agen yang boleh membaca misi, serta menjelaskan pencatatan tingkat dan kapan memakai tipe `design`.
+
+**Versi**
+21. Versi rilis naik ke 1.3.6 di aplikasi desktop, Studio, dan lockfile, dan versi manifest add-in Office naik ke 1.0.0.5.
+
+**Batasan yang diketahui**
+- Teks panduan tidak membuktikan perilaku. Tingkat, peran, dan jalur isu baru teruji sebagai teks dan izin; uji langsung dengan permintaan sungguhan masih harus dijalankan sesudah aplikasi dipasang.
+- Enam skill baru menambah ukuran prompt di setiap sesi.
+- Label tampilan untuk tipe `design` dan untuk agen baru di panel aplikasi belum dibuat.
+- Tabel ketergantungan baris untuk misi desain belum ada di skill `design-spec`; skill itu baru memuat uraian per fase. Ditunda ke 1.3.7.
+- Butir sistem di backlog 1.3.6 (antara lain penjaga pengulangan untuk semua alat dan aturan pemeriksa bahasa yang belum punya definisi) tidak termasuk patch ini.
+
+Sumber: `docs/2026-11-20_swarm_1_3_6_patch/` (identification/02_structured.md revisi 2, research/03_analysis.md bagian 9, masterplan/01_specs_a_grading_workflow.md, masterplan/01_specs_b_analyst_design_team.md, masterplan/01_specs_c_execution_discipline.md, masterplan/01_specs_d_mission_control.md, decisions/decisions.md, implementation/).
+
+---
+
+## 1.3.5 (2026-11-18)
+
+Rilis add-in Office dan penutupan backlog 1.3.4, dibangun di branch `release/1.3.5` dari `85648d380c` (main sesudah 1.3.4). Isinya: add-in Office kini membaca seluruh dokumen dan mengubahnya di tempat, delapan butir backlog dan dua temuan add-in ditutup, skill komunikasi Swarm diperkaya dari manual penulisan pemilik, dan atas permintaan pemilik tanggal 19 November ditambahkan tanda sumber PUSTAKA, label revisi baru, sisa backlog keamanan, add-in dan Studio, serta perintah /init yang baru. Sampai catatan ini ditulis, kode sudah lulus uji per bagian dan tinjauan, tetapi aplikasi belum dibangun, belum dipasang, dan belum diuji di Word dan Excel terpasang; pemeriksaan singkat Word 16.115 dan Excel 16.115 di mesin pemilik sudah dijalankan sebelum jalur edit dibangun.
+
+**Add-in Office: memahami dan mengubah dokumen yang terbuka**
+1. Agen kini memahami seluruh dokumen. Setiap giliran membawa kerangka dokumen yang terbuka (judul bagian, paragraf dan tabel di Word; sheet, area terpakai, nilai dan rumus di Excel) beserta rujukan seleksi bila ada, dan agen dapat membaca bagian mana pun secara bertahap (paling banyak 200 paragraf atau 10.000 sel per bacaan, 80 bacaan per giliran). Teks tersembunyi dan teks yang sudah dihapus terlacak tidak ikut dibaca. Tombol cakupan seleksi atau seluruh dokumen dihapus karena konteks kini otomatis.
+2. Edit diterapkan langsung di dokumen yang terbuka, tanpa salin-tempel dan tanpa konfirmasi per edit; agen hanya menyentuh berkas yang terbuka di panel. Di Word, setiap ganti, sisip, dan hapus ditulis sebagai tracked changes atas nama pengguna, sehingga dapat diterima atau ditolak seperti revisi biasa; bila tracked changes tidak tersedia, edit ditolak dan tidak pernah ditulis tanpa pelacakan. Di Excel, nilai ditulis langsung (paling banyak 2.000 sel per aksi), satu Cmd+Z membatalkan satu tulisan agen, dan panel menyimpan salinan sel sebelumnya untuk tombol Revert. Teks yang diawali `=`, `+`, `-` atau `@` ditulis sebagai teks, bukan rumus, dan sel berumus tidak ditimpa kecuali agen memintanya secara tegas.
+3. Rumus Excel hanya masuk lewat satu aksi tegas, set formula; teks balasan tidak pernah menjadi rumus. Rumus diperiksa sebelum ditulis: fungsi yang menjangkau ke luar workbook (tautan ke berkas lain, WEBSERVICE, FILTERXML, fungsi makro lama, dan sejenisnya) ditolak dengan alasan yang menyebut fungsinya, dan rumus harus memakai pemisah koma.
+4. Agen memeriksa hasilnya sendiri. Setiap aksi tulis membaca ulang bagian yang diubah di dalam aksi yang sama dan melaporkan apakah hasilnya cocok dengan maksudnya; tulisan yang gagal atau tidak cocok dilaporkan, bukan disembunyikan.
+5. Balasan akhir berupa laporan singkat tentang apa yang diubah dan di mana (paragraf, bagian, sel, sheet) serta apa yang tidak dilakukan, bukan isi dokumen lengkap.
+6. Daftar aktivitas di bawah setiap giliran menampilkan bacaan dan edit agen, alasan bila sebuah aksi ditolak, dan tautan yang memilih lokasinya di dokumen; edit Excel punya tombol Revert di daftar itu.
+7. Keamanan. Sesi add-in hanya mendapat aksi Office yang terdaftar (baca, edit, set formula), bukan seluruh alat Swarm, dan alat MCP tidak tersedia di sesi itu. Hasil aksi hanya diterima dari panel: rute hasil kini hanya milik orang, juga bila mode otonom menyala dengan aturan izin "izinkan semua", sehingga agen tidak dapat memalsukan hasil lewat panggilan langsung ke server. Jumlah tulisan dibatasi 40 per giliran, permintaan ganda dengan id yang sama tidak dieksekusi dua kali, dan konten dokumen diperlakukan sebagai data, bukan perintah.
+8. Versi manifest add-in naik ke 1.0.0.4.
+
+**Backlog yang ditutup**
+9. T-02. Membuat misi dengan baris tanpa fase kini memberi peringatan bila semua baris jatuh ke fase pertama, lengkap dengan daftar fase tipe misi itu; dryRun menampilkannya sebelum apa pun disimpan.
+10. T-03. Skill Mission Control dan alur kerja Swarm kini meminta laporan akhir menyebut setiap objek Studio yang dibuat atau diubah (misi termasuk draf, dokumen, draf skill) beserta id-nya.
+11. T-04. Simpan ulang draf skill dengan nama yang sama memang menimpa draf itu (sesuai rancangan, bukan cacat penyimpanan); pesan keluarannya kini mengatakan draf lama diganti dan menyebut bila draf bernama sama menunggu di lingkup lain.
+12. T-05. Menyetujui draf yang menggantikan skill proyek yang sudah disetujui tidak lagi ditolak SKILL_CHANGED ketika skill bernama sama juga ada di folder global; perubahan berkas yang nyata tetap ditolak.
+13. T-13. Folder kerja render yang tertinggal di folder sementara dibersihkan saat Studio mulai: folder yang pemiliknya sudah mati atau yang berumur lebih dari 7 hari (folder milik proses ini sendiri tidak pernah), dan folder bentuk lama tanpa penanda pemilik yang berumur lebih dari 24 jam, dihapus; jumlahnya dicatat di log.
+14. T-14. Menambah gambar swimlane lewat `studio_edit` ke dokumen TERBIT dengan lembar kendali tidak lagi gagal dengan HTTP 500; penolakan integritas yang masih terjadi kini bernama STRUCTURE_INTEGRITY_REFUSED dan menyebut blok yang berbeda.
+15. T-15. Baris draf pada misi dokumen kini mendapat keluaran bawaan yang menyebut kunci dokumennya, dan baris itu tidak bisa pindah ke tinjau atau selesai sebelum ada dokumen misi yang membawa kunci tersebut (DELIVERABLE_NOT_BOUND, dengan langkah perbaikannya).
+16. T-16. Kegagalan lint D16 untuk kolofon cap terbitan kini menyebut cara mengisinya (slot cover lewat `studio_slot_fill`), `studio_template_get` mendaftar bagian wajib di luar slot per tier, dan skill house-style memakai kalimat yang sama.
+17. F-132-5. Giliran Office yang berakhir tanpa teks tidak lagi tampil sebagai gelembung kosong; panel menampilkan pemberitahuan dengan tombol Retry, dan agen diminta selalu menutup dengan laporan singkat.
+18. FI-1. Seleksi kosong tidak lagi berarti "No context": giliran membawa konteks seluruh dokumen, dan label di panel menyebut berkas, atau berkas dan seleksi.
+
+**Komunikasi**
+19. Skill `gsp-document-prose` ditulis ulang menjadi skill komunikasi Swarm untuk dokumen dan chat dalam bahasa Indonesia dan Inggris, termasuk laporan kerja singkat dan bentuk laporan add-in Office. Isinya diambil dari manual penulisan Indonesia Rev B, manual penulisan Inggris Rev D, dan kartu chat pemilik, disesuaikan dengan Swarm; jumlah skill bawaan tetap 10.
+20. Skill `diagram-flow` mendapat resep alur baru (antara lain aliran pesan antar pool dan batas jumlah langkah per lebar gambar), dan contoh yang dulu menyuruh agen mengisi `labels_verified: true` diperbaiki: penanda itu hanya boleh diberikan orang.
+21. House style mengikuti manual Rev B: tingkat klasifikasi ditanyakan dan tidak dipilih sendiri, dan kalimat PPN serta kolofon disesuaikan. Aturan tanda sumber yang semula hanya untuk dokumen kerja internal diganti oleh aturan pada butir 23.
+22. Lint Studio mendapat lima aturan bahasa baru dari pemeriksa penulisan pemilik, semuanya hanya melapor dan tidak pernah menggagalkan dokumen: istilah teknis di prosa (C-30), konsistensi format angka (C-33), panjang kalimat (C-38), daftar kata tidak baku (C-A4), dan kata peremeh (C-16.6). Alat baru `studio_text_check` memeriksa teks lepas, termasuk balasan chat, dengan aturan yang sama ditambah enam aturan chat. Pemisah kalimat Studio kini linear pada teks panjang.
+
+**Tanda sumber dan label revisi**
+23. Tanda sumber kelima, PUSTAKA (◫), dipakai untuk sumber yang diterbitkan untuk publik, seperti buku dan artikel. Penanda lama `[PUBLIC-SOURCE]` kini dibaca sebagai PUSTAKA. Di semua dokumen, hanya tanda PEMASOK (◇) dan PUSTAKA beserta nilai penilaian sumbernya yang dicetak. Tanda untuk data internal, seperti TERUKUR, tetap wajib ada sebagai data tetapi tidak lagi dicetak, dan legenda DATUM-34 hanya meminta baris untuk tanda yang dicetak. Data dan putusan rilis dokumen yang sudah tersimpan tidak berubah. Dengan ini konflik tanda di dokumen eksternal yang tercatat di awal 1.3.5 (U11) selesai lewat keputusan U12 dan U16.
+24. Label revisi kini satu bentuk, `Rev C.012`: huruf terbit diikuti nomor revisi tiga digit. Bentuk ini dipakai di nama berkas, salinan di folder proyek (misalnya `012-GSP-KT-XI-2026 Rev C.012.pdf`), chip di panel misi, ekspor misi, dan muka dokumen (sampul, punggung, footer). Salinan lama bernama seperti `RevA rev7` tetap sah dan tetap lolos pemeriksaan. Render ulang revisi lama menghasilkan berkas baru dengan nama baru; berkas lama dan catatannya tetap ada.
+25. Huruf terbit hanya diubah oleh pengguna. Agen yang mencoba mengubahnya ditolak dan tidak ada yang disimpan. Agen boleh mengusulkan huruf berikutnya lewat permintaan keputusan, tetapi hanya bila huruf saat ini sudah benar-benar terbit, yaitu revisinya final dan rilisnya lulus. Huruf baru ditulis sesudah pengguna menyetujuinya.
+
+**Add-in Office: sisa backlog**
+26. Aksi Office yang sama persis untuk keenam kalinya berturut-turut kini ditolak sebelum sampai ke dokumen, dan aksi Office yang masih terbuka ditutup ketika giliran berakhir.
+27. Hasil aksi dari panel hanya diterima bila membawa kode rahasia per peluncuran yang ditambahkan oleh jembatan aplikasi desktop, sehingga hasil palsu lewat panggilan langsung ke server tidak terhitung. Pemeriksaan "hanya orang" yang gagal membaca sebuah panggilan kini menolak panggilan itu, bukan meloloskannya. Panel hanya dapat membuat sesi untuk host pasangannya sendiri.
+28. Penjaga rumus Excel kini memakai daftar fungsi bawaan Excel (505 fungsi). Rumus yang memanggil nama yang bukan fungsi bawaan dan bukan nama terdefinisi di workbook ditolak sebelum ditulis. Set formula menolak menulis ke sel yang sedang diisi spill rumus lain dan menyebut sel rumus tersebut. Seleksi Excel yang besar dibaca hanya sampai 200 sel yang dipakai prompt, dan bacaan yang terpotong menyebut baris mana yang masih perlu dibaca.
+29. Balasan yang berakhir dengan teks kosong kini menampilkan "The model returned no answer." dengan tombol Retry. Chat yang dibuka ulang kembali menampilkan daftar aksi Office yang sudah dijalankan, dalam mode baca saja dan tanpa tombol Revert.
+
+**Studio: sisa backlog**
+30. Templat dengan dua lembar kendali, atau pengaturan jenis grafik yang tersimpan, tidak lagi membuat penulisan dokumen TERBIT atau SERAH gagal dengan STRUCTURE_INTEGRITY_REFUSED.
+31. Baris yang keluarannya menyebut kunci dokumennya sendiri kini ditolak DELIVERABLE_NOT_BOUND sampai dokumen dengan kunci itu terikat, juga ketika dokumen lain sudah terikat ke baris tersebut.
+32. Aturan lint C-30 tidak lagi melaporkan tanda PEMASOK, PUSTAKA, atau nilai penilaian sumber di dalam prosa, dan kini menangkap identifier huruf campuran. Pemisah kalimat tidak lagi memotong kalimat sesudah singkatan seperti "Profile S." atau "Table B.", sehingga C-38 tidak lagi salah hitung.
+33. Skill house-style, skill komunikasi, skill Mission Control, dan panduan agen Studio memakai aturan tanda sumber dan label revisi yang baru.
+
+**Perintah /init**
+34. /init kini mengenalkan Swarm pada cara kerja pengguna: alur kerja, Studio dan Mission Control sebagai alat kerja utama, Obsidian sebagai memori praktis, indeks knowledge library, dan gaya bahasa sesuai skill. Peta library disimpan sebagai paling banyak delapan catatan memori jenis "init" dengan tiga tingkat kedalaman (tahap kerja, kelompok folder atau domain, dan baris penunjuk), lalu diganti per kunci ketika /init dijalankan ulang. /init juga memeriksa Studio, Mission Control, vault, dan skill bahasa.
+35. /init tidak pernah mengganti persona yang sudah dibuat pengguna. Ia hanya memperbarui blok bertanda miliknya di SWARM.md atau AGENTS.md. Swarm menolak tulisan yang mengubah teks di luar blok itu, baris yang diedit pengguna di dalam blok tidak boleh dibuang, dan di berkas yang belum punya blok /init hanya menambahkan di akhir. Catatan memori buatan atau editan pengguna tidak pernah diganti. Di akhir, subagen init-check yang hanya membaca (alat init_check) membandingkan blok /init dan catatan init dengan teks dan catatan pengguna. /init hanya membuang barisnya sendiri yang mengulang isi pengguna; topik yang mirip, sama, atau bertentangan dilaporkan sebagai usulan, dan teks serta catatan pengguna tidak pernah diubah.
+36. SWARM.md kini termasuk berkas yang ditahan seperti AGENTS.md: dalam mode otonom, tulisan agen ke berkas itu menunggu persetujuan pengguna.
+
+**Batasan yang diketahui**
+- Untuk alat selain Office, panggilan identik keenam masih berjalan sekali sebelum penjaga pengulangan menghentikannya.
+- Templat belum dapat mengubah glyph atau warna PUSTAKA.
+- Fungsi Excel yang dirilis Microsoft sesudah daftar fungsi dibuat akan ditolak sampai daftar itu diperbarui.
+- Saat Swarm dijalankan sebagai server tanpa aplikasi desktop, hasil panel belum memakai kode rahasia per peluncuran.
+- Sebab giliran Office pertama yang kosong (F-132-5) belum ditemukan; yang diperbaiki adalah gejalanya.
+- /init: perubahan yang dibuat agen di dalam blok atas permintaan pengguna dianggap teks Swarm pada /init berikutnya. Penghapusan berkas, penulisan lewat shell, dan penanda yang berada di dalam blok kode belum dijaga.
+- PowerPoint dan Outlook belum didukung.
+- Ditunda ke 1.3.6 (keputusan U18 dan C64, `report/backlog_1_3_6.md`): penjaga pengulangan untuk semua alat di tingkat processor, aturan pemeriksa yang belum punya definisi di manual (C-14, C-21, C-24, C-26a, C-28, C-29) dan aturan berbasis makna, ambang lint sebagai parameter templat, pemeriksa diagram GG-04/05/12 sebagai cacat preview, pemecahan berkas excel.ts, jawaban 503 dini sidecar beserta koreksi komentar harness uji, serta sisa temuan lama F-SG2-4, F-10, F-11 dan F-132-1 sampai 4.
+
+Sumber: `docs/2026-11-18_swarm_1_3_5_patch/` (masterplan/01_specs.md, masterplan/03_comm_spec.md, masterplan/04_spec_rev_pustaka_backlog.md, masterplan/05_spec_init.md, report/backlog_1_3_6.md, decisions/decisions.md, implementation/, test/00_s5_live_check.md); temuan asal di `docs/2026-11-18_swarm_1_3_3_uji_diagram/test/03_temuan.md` dan `docs/2026-11-17_swarm_1_3_2_patch/test/01_live_test_installed.md`.
 
 ---
 

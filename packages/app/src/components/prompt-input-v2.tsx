@@ -59,7 +59,73 @@ export type PromptInputV2ComposerProps = {
 export type PromptInputV2ControllerProps = Omit<PromptInputProps, "class" | "submission"> & {
   /** Opens Activity on the autonomous decisions. A draft has neither, so its marker only reads. */
   openDecisions?: () => void
+  /**
+   * 1.3.7 row 113 (B8): open Mission Control decision requests in the session's linked missions. The page passes
+   * `missionDecisionsWaiting(missionControl.state)`; absent (a draft, no Mission Control) means none.
+   */
+  missionDecisions?: () => number
+  /** Opens the Mission Control decision (the Agents view). Absent: the marker falls back to `openDecisions`. */
+  openMissionDecisions?: () => void
 }
+
+/** The parts of the Mission Control poll state the marker counts from (structural: no import of the swarm page). */
+type ComposerMissionDecisionsSource = {
+  options: ReadonlyArray<{ id: string; openDecisions: number }>
+  mission: { id: string; openDecisions: number } | null
+}
+
+/**
+ * 1.3.7 row 113 (B8): "N decisions waiting" = open, not superseded requests across the linked missions the poll lists
+ * (U-1: the list holds only linked missions). The list item counts the host's open ids; the loaded mission's own count
+ * wins for its row, because the read model also drops any request carrying `supersededBy` (row 150).
+ */
+export function missionDecisionsWaiting(state: ComposerMissionDecisionsSource | undefined): number {
+  if (!state) return 0
+  const loaded = state.mission
+  const counted = state.options.reduce((sum, option) => {
+    const open = loaded && loaded.id === option.id ? loaded.openDecisions : option.openDecisions
+    return sum + Math.max(0, open)
+  }, 0)
+  if (loaded && !state.options.some((option) => option.id === loaded.id)) return counted + Math.max(0, loaded.openDecisions)
+  return counted
+}
+
+/**
+ * 1.3.7 row 113 (B8): the one marker slot carries both facts. The autonomy text (or its re-consent line) comes first,
+ * as in 1.3.6; the decisions count follows, only while it is above zero. Nothing to say: no marker.
+ */
+/** @internal test seam */
+export function composerMarkerText(input: {
+  autonomy?: string
+  decisions: number
+  t: (key: "session.mission.dock.decisions", params: { count: number }) => string
+}): string | undefined {
+  const parts = [input.autonomy, input.decisions > 0 ? input.t("session.mission.dock.decisions", { count: input.decisions }) : undefined]
+  const text = parts.filter((part): part is string => !!part).join(" · ")
+  return text || undefined
+}
+
+/**
+ * 1.3.7 row 113 (B8): what a click on the marker does. Re-consent first (1.3.6); then the autonomy decisions while
+ * the autonomy text shows (1.3.6); a decisions-only marker opens the Mission Control decision. A draft only reads.
+ */
+/** @internal test seam */
+export function composerMarkerAction(input: {
+  notBypassed: boolean
+  agree: () => void
+  autonomyShown: boolean
+  decisions: number
+  sessionID?: string
+  openDecisions?: () => void
+  openMissionDecisions?: () => void
+}): (() => void) | undefined {
+  if (input.notBypassed) return input.agree
+  if (!input.sessionID) return undefined
+  if (input.autonomyShown) return input.openDecisions
+  if (input.decisions > 0) return input.openMissionDecisions ?? input.openDecisions
+  return undefined
+}
+
 export type PromptInputV2ComposerController = PromptInputV2Interaction & {
   readonly model: PromptInputProps["controls"]["model"]
   readonly autonomy: PromptInputV2Autonomy
@@ -462,12 +528,27 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
       get marker() {
         // On, but the consent is gone (a server restart): say so, and let the marker ask again. The switch still turns
         // the mode off (code review m19).
-        if (autonomy.notBypassed()) return language.t("session.autonomy.notBypassed")
-        return autonomy.on() ? language.t("session.autonomy.marker", { count: autonomy.waiting() }) : undefined
+        // 1.3.7 row 113 (B8): the Mission Control decisions count shares this slot (no new surface).
+        return composerMarkerText({
+          autonomy: autonomy.notBypassed()
+            ? language.t("session.autonomy.notBypassed")
+            : autonomy.on()
+              ? language.t("session.autonomy.marker", { count: autonomy.waiting() })
+              : undefined,
+          decisions: props.missionDecisions?.() ?? 0,
+          t: (key, params) => language.t(key, params),
+        })
       },
       get onMarker() {
-        if (autonomy.notBypassed()) return () => void autonomy.agree()
-        return props.controls.session.id ? props.openDecisions : undefined
+        return composerMarkerAction({
+          notBypassed: autonomy.notBypassed() === true,
+          agree: () => void autonomy.agree(),
+          autonomyShown: autonomy.on() === true,
+          decisions: props.missionDecisions?.() ?? 0,
+          sessionID: props.controls.session.id,
+          openDecisions: props.openDecisions,
+          openMissionDecisions: props.openMissionDecisions,
+        })
       },
       onToggle: () => void autonomy.toggle(),
     } satisfies PromptInputV2Autonomy,

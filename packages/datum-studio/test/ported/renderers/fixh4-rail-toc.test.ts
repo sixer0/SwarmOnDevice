@@ -23,8 +23,10 @@ import { datumSlots, defaultParams, e1, merge, skeletonInput } from '../structur
 import { benchmarkTemplate, makeCtx, parseXml, partText, REPO, unzip } from './_kit';
 
 const mmToTw = (mm: number) => Math.round((mm * 1440) / 25.4);
+// Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-10): only PEMASOK and PUSTAKA print in the rail, so the rail mark of
+// this mechanics test is PEMASOK (it was TERUKUR, which is now data only and prints no line).
 const RAIL = [
-  { kind: 'mark', mark: 'TERUKUR' },
+  { kind: 'mark', mark: 'PEMASOK' },
   { kind: 'source', text: 'Register P-40' },
 ];
 
@@ -80,7 +82,7 @@ describe('rel bukti rev B (framePr) dari medan rail paragraf v2', () => {
     expect(paras[host]).toContain('<w:ind w:right="2154"/>');
     expect(paras[host]).not.toContain('framePr');
     expect(paras[host + 1]).toContain('<w:framePr ');
-    expect(textOf(paras[host + 1])).toContain('TERUKUR');
+    expect(textOf(paras[host + 1])).toContain('PEMASOK');
     expect(paras[host + 2]).toContain('<w:framePr ');
     expect(textOf(paras[host + 2])).toBe('Register P-40');
     // tidak ada tabel 1x3 rel (perender table3col) untuk paragraf ini
@@ -114,7 +116,7 @@ describe('rel bukti rev B (framePr) dari medan rail paragraf v2', () => {
     expect(xml).not.toMatch(/<w:gridCol w:w="7257"\/><w:gridCol w:w="340"\/><w:gridCol w:w="1814"\/>/);
     const paras = paragraphsXml(xml).map(textOf);
     const host = paras.indexOf('Survei mendata kondisi peralatan 150 kV.');
-    expect(paras[host + 1]).toContain('TERUKUR');
+    expect(paras[host + 1]).toContain('PEMASOK');
     expect(paras[host + 2]).toBe('Register P-40');
     expect(logs.some((l) => l.level === 'warn' && /device\.evidenceRail\.enabled = false/.test(l.message))).toBe(true);
     expect(html).toMatch(/<body[^>]*class="[^"]*st-rail-b/);
@@ -124,7 +126,7 @@ describe('rel bukti rev B (framePr) dari medan rail paragraf v2', () => {
     const tpl = withParams(BENCH, { 'render.rail.renderer': 'framePr' });
     const { html } = await render(composeDoc('static'), tpl);
     expect(html).toMatch(/<body[^>]*class="[^"]*st-rail-a/);
-    expect(html).toMatch(/<div class="st-railhost"[^>]*><div class="st-railhost-main">[\s\S]*?Survei mendata[\s\S]*?<\/div><div class="st-rail" role="note">[\s\S]*?TERUKUR[\s\S]*?Register P-40/);
+    expect(html).toMatch(/<div class="st-railhost"[^>]*><div class="st-railhost-main">[\s\S]*?Survei mendata[\s\S]*?<\/div><div class="st-rail" role="note">[\s\S]*?PEMASOK[\s\S]*?Register P-40/);
   }, 60_000);
 });
 

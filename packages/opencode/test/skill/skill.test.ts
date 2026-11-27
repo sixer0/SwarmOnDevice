@@ -1150,7 +1150,9 @@ describe("knowledge-library when it cannot answer", () => {
     "Knowledge Library could not be opened in this app because its copy is missing or failed a check. Tell the user and continue without it. Do not look for a copy on disk."
   // 1.2.8 row 47 (INTENT): obsidian-memory, project-folders and skill-authoring joined the built-ins.
   // 1.2.8 row 58 (INTENT): diagram-flow joined the built-ins. Row 58c (INTENT): swarm-whats-new joined them too.
-  const NOT_FOUND_TEXT = `Skill "${NAME}" not found. Available skills: customize-swarm, diagram-flow, flux3-image-gen, gsp-document-prose, mission-control, obsidian-memory, project-folders, skill-authoring, swarm-whats-new, swarm-workflow, tool-health`
+  // 1.3.7 row 77 (moved in row 116): enterprise-mission is the 17th built-in skill.
+  // 1.3.7 G-11f (register 12, U12): database-standard and project-glossary are the 18th and 19th; the 17-skill pin moves to 19 (list: 18 -> 20 names).
+  const NOT_FOUND_TEXT = `Skill "${NAME}" not found. Available skills: analyst-roles, architect-roles, customize-swarm, database-standard, design-spec, diagram-flow, enterprise-mission, flux3-image-gen, gsp-document-prose, mission-control, obsidian-memory, planner-roles, project-folders, project-glossary, skill-authoring, swarm-grading, swarm-whats-new, swarm-workflow, team-protocol, tool-health`
   const UNUSABLE_ROOT = "/synthetic/!`Resources`/knowledge-library"
 
   const itCall = testEffect(
@@ -1252,8 +1254,10 @@ describe("knowledge-library when it cannot answer", () => {
       posedRoot = status
       return provideTmpdirInstance(() =>
         Effect.gen(function* () {
+          // 1.3.7 row 77 (moved in row 116): enterprise-mission is the 17th built-in skill.
+          // 1.3.7 G-11f (register 12, U12): database-standard and project-glossary are the 18th and 19th; the 17-skill pin moves to 19 (list: 18 -> 20 names).
           expect(failureText(yield* callTool("no-such-skill"))).toBe(
-            'Skill "no-such-skill" not found. Available skills: customize-swarm, diagram-flow, flux3-image-gen, gsp-document-prose, mission-control, obsidian-memory, project-folders, skill-authoring, swarm-whats-new, swarm-workflow, tool-health',
+            'Skill "no-such-skill" not found. Available skills: analyst-roles, architect-roles, customize-swarm, database-standard, design-spec, diagram-flow, enterprise-mission, flux3-image-gen, gsp-document-prose, mission-control, obsidian-memory, planner-roles, project-folders, project-glossary, skill-authoring, swarm-grading, swarm-whats-new, swarm-workflow, team-protocol, tool-health',
           )
         }),
       )

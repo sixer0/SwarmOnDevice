@@ -8,6 +8,7 @@ import { assertStudioAssetPath } from "../../../contract/env";
 import { StudioEngineError } from "../../../contract/errors";
 import { docAssetBytes } from "../../bind";
 import { SEAL_BAND_TEXT_HEX, sealBandTextsOf, spineTextOf, wrapperLangOf } from "../../front/texts";
+import { faceRevisionCode } from "../../front/revision-face";
 import { DEFAULT_LOGO_WIDTH_MM } from "../../docx/wrapper/media";
 import { HTML_BLOCK_CLASSES as C } from "./classes";
 import { el, isObj, paramBool, paramNum, reportBad } from "./common";
@@ -230,7 +231,7 @@ export function renderDevice(block: NormBlock, ctx: RenderContext, d: DeviceBloc
  */
 export function spineText(ctx: RenderContext): string {
   const meta = ctx.snapshot?.doc?.meta;
-  return meta ? spineTextOf(meta, ctx.tpl?.params ?? {}) : "";
+  return meta ? spineTextOf(meta, ctx.tpl?.params ?? {}, faceRevisionCode(ctx)) : ""; // 1.3.5 RV-1b: REV C.012
 }
 
 export function isDevice(v: unknown): v is DeviceBlock {

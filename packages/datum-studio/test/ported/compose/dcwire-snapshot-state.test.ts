@@ -14,7 +14,9 @@ import { defaultParams, e1, merge, metaOf, probeDoc, skeletonInput } from '../st
 // Direkam sebelum DC-WIRE (kode v2.1 2026-10-30, sebelum suntingan snapshot.ts).
 const SHA_BEFORE = {
   e1: '265cb783fae919e7bfbc8b400ab5d4bdff7ef33e4464d29ed76629584553ee2d',
-  probe: '4fee5844ce9712c488672e8bbef6c411a6b69245f673cc65632422e465b7d240',
+  // 1.3.7 rows 142 + 72b (measured in row 116 against a 1.3.6 compose of the same doc): the figure key word KUNCI -> KETERANGAN
+  // (OQ-1, U7) and the captioned diagram's internal `titleSource: "caption"` (SF 6.2, C23) are the only snapshot differences.
+  probe: 'ad71373e2fd4e2cb3f7940c6961e32cc21b24d4374eec9e5525551f835270cb2',
   contract: 'f661e3085248de3f3504b67fbb11e2dfc004503be363657fbb5905d8b5f712d6',
 };
 

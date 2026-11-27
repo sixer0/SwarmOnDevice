@@ -85,7 +85,7 @@ describe("AC-HNA (b) studio_write with a {diagram} block", () => {
     await reviseRoundTrip(h, doc)
   }, 60_000)
 
-  test("budget: vendor default tools/list < 30 000 B, host < 74 000 B, vendor descriptions <= 450", async () => {
+  test("budget: vendor default tools/list < 30 000 B, host < 94 790 B, vendor descriptions <= 450", async () => {
     const hostBytes = await h.toolsBytes()
     const { connect } = await import("../ported/mcp/mcp-harness")
     const c = await connect({ env: { STUDIO_MCP_TOOLSETS: "reports,documents,query" } })
@@ -94,7 +94,13 @@ describe("AC-HNA (b) studio_write with a {diagram} block", () => {
     const longest = Math.max(...(TOOLS as ReadonlyArray<{ description: string }>).map((t) => t.description.length))
     console.log(`[rel128-hna-b] tools/list vendor default ${vendorBytes} B, host ${hostBytes} B, longest vendor description ${longest}`)
     expect(vendorBytes).toBeLessThan(30_000)
-    expect(hostBytes).toBeLessThan(74_000)
+    // 1.3.5 CS-7c: +studio_text_check (C44)
+    // 1.3.7 row 116 (C61): +4 335 B from decision/extend/children/render fields (78 594 B measured); owner rule: size
+    // fences flexible when explained. Cap 75 000 -> 80 000 (applied at this site in row 123-A).
+    // 1.3.7 row G-PIN (C120, U14): +7 studio_data_* tools, 87 433 B measured; cap 80 000 -> 90 000.
+    // 1.3.7 U18: cap measured on the packaged app's guarded setup (91 985 B; see rel137-g-pin2).
+    // 1.3.8 row 79b (row 123b): host tools/list guarded 91 985 -> 93 519 B (+ studio_data_backfill, 1 534 B with the comma); cap 93 000 -> 94 790 = 93 000 + 1 534 + 256 (masterplan/03_size_budget.md).
+    expect(hostBytes).toBeLessThan(94_790)
     expect(longest).toBeLessThanOrEqual(450)
   }, 60_000)
 })

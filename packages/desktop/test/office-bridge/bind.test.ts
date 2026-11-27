@@ -10,9 +10,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { BridgeHandle, BridgeStartConfig, LeafTls } from "../../src/main/office-bridge/protocol"
 import { createOfficeBridgeFactory, startOfficeBridge, type BridgeListener } from "../../src/main/office-bridge/server"
+import { L2_BRIDGE_PORT, L2_SIDECAR_PORT } from "./l2-harness"
 import { throwawayLeaf } from "./tls-fixture"
 
-const PORT = 47317
+// 1.3.5 row 46: ports from the harness (SWARM_OFFICE_IT_BRIDGE_PORT / _SIDECAR_PORT; defaults 47317 / 55317).
+const PORT = L2_BRIDGE_PORT
 const enabled = process.env.SWARM_OFFICE_IT === "1"
 
 let root: string
@@ -22,7 +24,7 @@ const squatters: net.Server[] = []
 
 function config(): BridgeStartConfig {
   return {
-    serverUrl: "http://127.0.0.1:55317",
+    serverUrl: `http://127.0.0.1:${L2_SIDECAR_PORT}`,
     username: "opencode",
     password: "synthetic-test-password",
     userDataDir: join(root, "userData"),

@@ -27,7 +27,7 @@ import { sheetNumberingFromChapter1 } from "../../docx/package/section";
 import { PARAM_RAIL_RESERVE_COLUMN, railK2ReserveOf } from "../../docx/blocks/rail";
 import { buildTokenCss, fontStack, typeSpec } from "./css";
 import { cssString } from "./fonts";
-import { esc, registerCellParts, registerFieldValue, registerHtml, runningHeadHtml, runningHeadText, type RunningHeadText } from "./markup";
+import { esc, registerCellParts, registerFaceMeta, registerFieldValue, registerHtml, runningHeadHtml, runningHeadText, type RunningHeadText } from "./markup";
 import { classificationColour, colour, mm, num, P, pageGeometry, pt, r4, record } from "./params";
 
 /** Jenis unit berpalet pembungkus (R-09 `render.section.wrapper`). */
@@ -601,6 +601,8 @@ export interface HtmlShellInput {
   bodyHtml: string;
   fontsCss: string;
   previewLabel?: boolean;
+  /** 1.3.5 RV-1b: stored revision number (`RenderContext.revisionNo`); the register prints `REV C.012`. */
+  revisionNo?: number;
 }
 
 /** Dokumen HTML lengkap; deterministik untuk masukan yang sama. */
@@ -613,7 +615,9 @@ export function buildHtmlShell(i: HtmlShellInput): string {
   const sheets = countSheets(bodyHtml);
   // P4S-07 rel dimatikan -> moda B (tanpa kolom rel); selain itu KT-07 via S11.
   const rail = tpl.params[P.railEnabled] === false ? "B" : railModeFor(tpl, countRailCitations(bodyHtml));
-  const body = withScreenFurniture(tpl, meta, bodyHtml, units);
+  // 1.3.5 RV-1b (spec 04 §1.3): the register furniture prints the face code; `studio:revision` below keeps the letter.
+  const faceMeta = registerFaceMeta(meta, i.revisionNo);
+  const body = withScreenFurniture(tpl, faceMeta, bodyHtml, units);
   const en = meta.language === "EN";
   const label = i.previewLabel
     ? `<div class="st-preview-label" role="note">${esc(en ? "Preview · not an issued document" : "Pratinjau · bukan dokumen terbit")}</div>`
@@ -638,7 +642,7 @@ export function buildHtmlShell(i: HtmlShellInput): string {
     `<html lang="${en ? "en" : "id"}"><head>${metaTags}<title>${esc(title)}</title>\n` +
     `<style data-studio="fonts">\n${i.fontsCss}\n</style>\n` +
     `<style data-studio="tokens">\n${buildTokenCss(tpl)}</style>\n` +
-    `${PAGES_STYLE_OPEN}\n${pageFurnitureCss(tpl, meta, units, sheets)}${k2 ? `\n${RAIL_K2_CSS}` : ""}${reserve ? `\n${RAIL_RESERVE_CSS}` : ""}\n</style>\n` +
+    `${PAGES_STYLE_OPEN}\n${pageFurnitureCss(tpl, faceMeta, units, sheets)}${k2 ? `\n${RAIL_K2_CSS}` : ""}${reserve ? `\n${RAIL_RESERVE_CSS}` : ""}\n</style>\n` +
     numberedPassStyle(units) +
     `</head>\n<body class="${flags.join(" ")}" data-rail-mode="${rail}">${label}\n${body}\n</body></html>\n`
   );

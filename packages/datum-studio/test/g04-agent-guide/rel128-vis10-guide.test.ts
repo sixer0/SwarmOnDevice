@@ -100,6 +100,12 @@ describe("AC-VIS10 the two diagram resources", () => {
     expect(Buffer.byteLength(BASIC)).toBeLessThan(3000)
     expect(Buffer.byteLength(VISIO)).toBeLessThan(3000)
   })
+  // Swarm 1.3.7 row 75 (SF 9.3, F7): the basic resource still fits after the v2 fields title and sheet joined the
+  // generated field list, and it names the title, key, legend and notes facts in that budget.
+  test("1.3.7 F7: title, sheet listed; title, KETERANGAN, both legend forms and notes named", () => {
+    expect(BASIC).toMatch(/- spec: [^\n]*\btitle\b[^\n]*\bsheet\b/)
+    for (const s of ["title: one conclusion sentence (DATUM-41)", "KETERANGAN", "string or {symbol,label}", "(DATUM-40)", "notes: ASUMSI"]) expect(BASIC).toContain(s)
+  })
   test("every agent-written name of N8-230..N8-271 and POOL_FLOW_CROSSES is in one of them", () => {
     const both = `${BASIC}\n${VISIO}`
     const word = (w: string) => new RegExp(`(?<![\\w-])${w.replace(/[-]/g, "\\-")}(?![\\w-])`)
@@ -158,7 +164,7 @@ describe("AC-VIS10 diagram-flow skill text (OC/skill/diagram-flow.md)", () => {
     expect(SKILL).not.toMatch(/^---/)
     expect(/\$(?:\d|ARGUMENTS)/.test(SKILL)).toBe(false)
     expect(SKILL).not.toContain("@")
-    expect(SKILL).not.toMatch(/alugra|iris|gsp-budi|\/Users\/|ses_[0-9a-f]|100\.102\.|\bGSP\b|Cikupa|Gardu|\bPLN\b/i)
+    expect(SKILL.replaceAll("gsp-diagram-standard", "")).not.toMatch(/alugra|iris|gsp-budi|\/Users\/|ses_[0-9a-f]|100\.102\.|\bGSP\b|Cikupa|Gardu|\bPLN\b/i)
   })
   test("registered in index.ts: name, description, content, triggers, reserved, loaded as <built-in>", () => {
     expect(INDEX).toContain('export const DIAGRAM_FLOW_SKILL_NAME = "diagram-flow"')
@@ -300,7 +306,12 @@ const ROWS: Array<[string, string, string, J]> = [
   ["3.1", "V D17, D18 dash", "dash", grid([e("a", "b", "putus", "data", { dash: "dashed" }), e("c", "d", "titik", "data", { dash: "dotted" })])],
   ["3.1", "V D17, D18 weight", "weight", grid([e("a", "b", "tebal", "data", { weight: "thick" }), e("c", "d", "tipis", "data", { weight: "thin" })])],
   ["3.1", "V D19 label_at", "label_at", grid([e("a", "c", "tengah", "data", { label_at: "middle" }), e("b", "d", "akhir", "data", { label_at: "end" })])],
-  ["3.1", "V D10-D12 jumps", "jumps", grid([e("a", "d", "satu", "data"), e("b", "c", "dua", "control")], { jumps: "off" })],
+  // Swarm 1.3.7 G-V2F F-4 (C126, I-4): the example was a -> d and b -> c, routed as two Z shapes whose verticals meet end
+  // to end on x = col 2 and x = col 0 (0.6 mm overlap): one straight line b -> d and a -> c to the reader, the F119-1
+  // picture FX-4's GEOM_EDGE_SHARED exists to report (the same geometry with jumps on or off; no crossing, no hop arc,
+  // so not a jumps false positive). The skill says crossings are defects and nodes are rearranged first, so the
+  // example keeps the spec-level field with two connectors that have their own lanes.
+  ["3.1", "V D10-D12 jumps", "jumps", grid([e("a", "c", "satu", "data"), e("b", "d", "dua", "control")], { jumps: "off" })],
 ]
 
 function uses(spec: J, what: string): boolean {

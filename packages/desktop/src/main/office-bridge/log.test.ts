@@ -73,6 +73,17 @@ describe("routeIdFor", () => {
     expect(routeIdFor("GET", "/swarm/event")).toBe("P8")
   })
 
+  test("P9 (1.3.5 Office action result route, SEC-14); other methods on its path are unmatched", () => {
+    const action = `/swarm/session/${SESSION}/office/action/ofa_0123456789abABCDEFGHIJKLMN`
+    expect(routeIdFor("POST", action)).toBe("P9")
+    expect(routeIdFor("POST", `${action}?x=1`)).toBe("P9")
+    expect(routeIdFor("GET", action)).toBe("unmatched")
+    expect(routeIdFor("POST", `/swarm/session/${SESSION}/office/action`)).toBe("unmatched")
+    const record = bridgeLogRecord({ method: "POST", url: action, status: 204, host: "localhost:46317", durationMs: 3 })
+    expect(Object.keys(bridgeLogContext(record)).sort()).toEqual(["durationMs", "host", "method", "route", "status"])
+    expect(formatBridgeLog(record)).toBe("method=POST route=P9 status=204 host=localhost:46317 durationMs=3")
+  })
+
   test("bridge-local routes and the static branch", () => {
     expect(routeIdFor("GET", "/")).toBe("root")
     expect(routeIdFor("GET", "/pane/index.html")).toBe("pane")

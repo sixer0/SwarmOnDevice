@@ -1,4 +1,4 @@
-// 1.2.7 row 29e (AC-U7 U7-R2/U7-R3, decision U4, 01b 5.1 Part B): the read roles (planner, data-collector) get the read
+// 1.2.7 row 29e (AC-U7 U7-R2/U7-R3, decision U4, 01b 5.1 Part B): the read roles (planner, analyst, architect, data-collector) get the read
 // and diagnostic shell only. The shell tool is visible to them; a read-class call takes the same path as any subagent's
 // (mode off: the person is asked; consented mode: it runs), and every other command is refused by the role check that
 // runs first in `Permission.ask`, with the text that names the substitute (N7-054). Neither a person's "always", a P-01a
@@ -95,7 +95,8 @@ beforeEach(() => {
 })
 afterEach(clean)
 
-const ROLES = ["planner", "data-collector"] as const
+// 1.3.6 row 44 (C18): the shell refusal behaviour runs on all four read roles, not only set membership.
+const ROLES = ["planner", "analyst", "architect", "data-collector"] as const
 const READS = ["git log -1", "ls", "pdftotext a.pdf -"] as const
 // U7-R3 boundary set from the row brief and 01b 5.1: tests, writes, network, scripts, installs, repo-changing git.
 const OUTSIDE = [
@@ -216,9 +217,9 @@ const GIT = { git: true }
 const REFUSED = { verdict: "refused" as const, message: ROLE_SHELL_OUTSIDE_READ_TEXT }
 
 describe("U7-R2: the read roles see the shell", () => {
-  it.instance("bash is visible for planner and data-collector, and READ_SHELL_ROLES is re-exported by the agent module", () =>
+  it.instance("bash is visible for planner, analyst, architect and data-collector, and READ_SHELL_ROLES is re-exported by the agent module", () =>
     Effect.gen(function* () {
-      expect([...Agent.READ_SHELL_ROLES].sort()).toEqual(["data-collector", "planner"])
+      expect([...Agent.READ_SHELL_ROLES].sort()).toEqual(["analyst", "architect", "data-collector", "planner"])
       expect(Agent.READ_SHELL_ROLES).toBe(AutonomyTable.READ_SHELL_ROLES)
       for (const role of ROLES) {
         const rules = yield* rulesOf(role)
@@ -341,6 +342,8 @@ describe("U7-R3: nothing reopens the role check", () => {
       config: {
         agent: {
           planner: { permission: { bash: "allow" } },
+          analyst: { permission: { bash: "allow" } },
+          architect: { permission: { bash: "allow" } },
           "data-collector": { permission: { bash: "allow" } },
         },
       },

@@ -33,6 +33,7 @@ import type {
 import { PROVENANCE_GLYPHS, TABLE_BLOCK_TYPES } from "../../../contract/enums";
 import { StudioEngineError } from "../../../contract/errors";
 import { controlCellLines, FRONT_PAYLOAD_LABELS, issueStampTextOf, sealBandTextsOf, spineTextOf } from "../../front/texts";
+import { faceRevisionCode } from "../../front/revision-face";
 import { docxBlocks } from "../blocks";
 import { docxFigures } from "../figures";
 import { resolveUnitSetup, sheetNumberingFromChapter1 } from "../package/section";
@@ -156,10 +157,13 @@ export class WrapperBuilder {
 
 // ── Paragraf ─────────────────────────────────────────────────────────────
 
-const GLYPH_RE = /[■◈◇△]/;
 const GLYPH_TO_MARK: Readonly<Record<string, ProvenanceMark>> = Object.fromEntries(
   (Object.entries(PROVENANCE_GLYPHS) as Array<[ProvenanceMark, string]>).map(([m, g]) => [g, m]),
 );
+// Swarm 1.3.5 (spec 04 §2.2): built from PROVENANCE_GLYPHS (was the literal [■◈◇△]) so PUSTAKA ◫ splits too.
+const GLYPH_CLASS = `[${Object.values(PROVENANCE_GLYPHS).join("")}]`;
+const GLYPH_RE = new RegExp(GLYPH_CLASS);
+const GLYPH_SPLIT_RE = new RegExp(`(${GLYPH_CLASS})`);
 
 /**
  * Pisahkan glif provenans di run teks tanpa wajah eksplisit ke run ber-`glyphRun`
@@ -176,7 +180,7 @@ function splitGlyphs(runs: readonly Run[], glyph: Partial<Record<ProvenanceMark,
       continue;
     }
     const { t, faceRole, ...props } = r;
-    for (const piece of t.split(/([■◈◇△])/)) {
+    for (const piece of t.split(GLYPH_SPLIT_RE)) {
       if (piece === "") continue;
       const mark = GLYPH_TO_MARK[piece];
       out.push(mark && glyph[mark] ? { ...props, ...glyph[mark], t: piece } : { ...props, ...(faceRole ? { faceRole } : {}), t: piece });
@@ -356,7 +360,7 @@ export function issueStampText(b: WrapperBuilder): string {
 
 /** String punggung P4S-24: jenis, subjek, bahasa, revisi, bulan, tahun (FIX-F D-314: satu sumber bersama HTML, engine/front/texts). */
 export function spineText(b: WrapperBuilder): string {
-  return spineTextOf(b.ctx.snapshot.doc.meta, b.params);
+  return spineTextOf(b.ctx.snapshot.doc.meta, b.params, faceRevisionCode(b.ctx)); // 1.3.5 RV-1b: REV C.012
 }
 
 // ── String punggung berputar (P4S-23, IP-13/F-026) ─────────────────────

@@ -26,7 +26,7 @@ export function normalizeMimeType(type: string | undefined) {
   return mime
 }
 
-export function fileExtension(path: string | undefined) {
+function fileExtension(path: string | undefined) {
   if (!path) return ""
   const idx = path.lastIndexOf(".")
   if (idx === -1) return ""

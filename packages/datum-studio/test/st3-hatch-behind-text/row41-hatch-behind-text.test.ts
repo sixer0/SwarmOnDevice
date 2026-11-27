@@ -25,13 +25,25 @@ const HERE = path.join(import.meta.dir, "fixtures");
 const FILES = readdirSync(HERE).filter((f) => f.endsWith(".json")).sort();
 const attrs = (tag: string): Record<string, string> => Object.fromEntries([...tag.matchAll(/([A-Za-z_:][-A-Za-z0-9_:.]*)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
 
-/** A round-2 block (`{caption, source, spec}`, or the same under `diagram`) as a full diagram spec; null for a chart. */
-function r2(name: string, apparatus: "page" | "figure" = "page", width = 166): J | null {
+/** A round-2 block (`{caption, source, spec}`, or the same under `diagram`) as a full diagram spec, as authored; null for a chart. */
+function r2Authored(name: string, apparatus: "page" | "figure" = "page", width = 166): J | null {
   const file = JSON.parse(readFileSync(path.join(HERE, name), "utf8"));
   const raw = file.diagram ?? file;
   if (!raw.spec?.family) return null;
   const text = (v: any): string => (typeof v === "string" ? v : v.text);
   return { $schema: "studio.diagram/v1", id: "2.1", title: text(raw.caption), classification: "TERBATAS", width_mm: width, sources: [text(raw.source)], ...structuredClone(raw.spec), apparatus };
+}
+/**
+ * Swarm 1.3.7 row FX-9 (C75/C78, F119-2): the accent (subject) node is no longer hatched (row FX-5: outline only, 1.6x
+ * stroke). These checks need a hatched node, so the authored accent node becomes a secondary node (135 hatch, same
+ * hatch + ground code path). The fixtures on disk stay unchanged copies of the round-2 specs.
+ */
+function accentToSecondary(spec: J | null): J | null {
+  for (const n of spec?.nodes ?? []) if (n.class?.accent) { delete n.class.accent; n.class.secondary = true; }
+  return spec;
+}
+function r2(name: string, apparatus: "page" | "figure" = "page", width = 166): J | null {
+  return accentToSecondary(r2Authored(name, apparatus, width));
 }
 const MODES = ["auto", "raw", "fit"] as const;
 function render(spec: J, mode: (typeof MODES)[number] = "auto"): string {
@@ -82,8 +94,25 @@ describe("row 41: the 16 round-2 specs replayed, as authored", () => {
     expect(FILES.length).toBe(16);
     expect(charts).toEqual(["r2_u3_3_1.json"]);
     expect(renders).toBe(180);
-    expect(hatched).toBe(72); // 6 specs carry an accent node: u2 1, 2, 3, 5 and u3 2.1, 2.2
+    expect(hatched).toBe(72); // 6 specs carry an accent node (u2 1, 2, 3, 5 and u3 2.1, 2.2), drawn here as secondary (FX-9)
     expect(cases).toEqual([]);
+  }, 60000);
+
+  test("1.3.7 FX-9 (C75): as authored, the 6 accent specs draw no hatch at all; the subject node is a 1.6x signal outline", () => {
+    let accentSpecs = 0;
+    for (const f of FILES) {
+      const s = r2Authored(f);
+      if (s === null || !s.nodes.some((n: J) => n.class?.accent)) continue;
+      accentSpecs++;
+      const svg = render(s);
+      expect(svg).not.toContain("data-hatch");
+      expect(svg).not.toContain("data-text-ground");
+      for (const n of s.nodes.filter((x: J) => x.class?.accent)) {
+        const rect = new RegExp(`<rect\\b[^>]*data-node="${n.id}"[^>]*/>`).exec(svg);
+        if (rect) expect(Number(attrs(rect[0])["stroke-width"])).toBeCloseTo(0.45 * 1.6, 2);
+      }
+    }
+    expect(accentSpecs).toBe(6);
   }, 60000);
 
   test("the check sees hatch: with the ground groups removed every hatched render reports cases", () => {
@@ -115,7 +144,8 @@ describe("row 41 case 1: symbol badge of a hatched node (u2-listrik-urutan/5, no
       const svg = render(r2("r2_u2_5.json", "page", width)!, mode);
       const b = badge(svg, "fa1");
       const box = nodeBox(svg, "fa1");
-      const hatchAt = svg.indexOf('data-hatch="45"');
+      const hatchAt = svg.indexOf('data-hatch="135"'); // FX-9: fa1 drawn as secondary (r2), the accent hatch is gone
+      expect(hatchAt).toBeGreaterThan(-1);
       const cover = grounds(svg).filter((r) => +r.a.x <= b.x0 + 1e-6 && +r.a.y <= b.y0 + 1e-6 && +r.a.x + +r.a.width >= b.x1 - 1e-6 && +r.a.y + +r.a.height >= b.y1 - 1e-6);
       expect(cover.length).toBe(1);
       const r = cover[0];
@@ -145,7 +175,11 @@ describe("row 41 case 2: letters inside a symbol on a hatched node (u2-listrik-u
   test("accent or secondary hatch on the UPS node: the badge and its letters are free of hatch", () => {
     for (const cls of ["accent", "secondary"] as const) for (const mode of MODES) {
       const svg = render(hatchOn(r2("r2_u2_2.json")!, "upsa", cls), mode);
-      expect(svg).toContain(`data-hatch="${cls === "accent" ? 45 : 135}"`);
+      // 1.3.7 FX-9 (C75/C78): an accent node is outline-only (no hatch, 1.6x stroke); secondary keeps its 135 hatch.
+      if (cls === "accent") {
+        expect(svg).not.toContain("data-hatch");
+        expect(Number(attrs(/<rect\b[^>]*data-node="upsa"[^>]*\/>/.exec(svg)![0])["stroke-width"])).toBeCloseTo(0.45 * 1.6, 2);
+      } else expect(svg).toContain('data-hatch="135"');
       expect(parse(svg).texts.some((t) => t.text === "UPS")).toBe(true);
       expect(labelOnHatch(svg)).toEqual([]);
     }
@@ -155,7 +189,7 @@ describe("row 41 case 2: letters inside a symbol on a hatched node (u2-listrik-u
     let n = 0;
     for (const f of ["r2_u2_1.json", "r2_u2_2.json", "r2_u2_3.json", "r2_u2_4.json", "r2_u2_5.json"]) {
       for (const node of r2(f)!.nodes.filter((x: J) => x.symbol)) for (const width of [166, 128]) {
-        const svg = render(hatchOn(r2(f, "page", width)!, node.id));
+        const svg = render(hatchOn(r2(f, "page", width)!, node.id, "secondary")); // FX-9: secondary is the hatched class
         n++;
         expect(labelOnHatch(svg).map((h) => `${f} ${node.id} ${width}: ${h.text}`)).toEqual([]);
       }
@@ -166,11 +200,15 @@ describe("row 41 case 2: letters inside a symbol on a hatched node (u2-listrik-u
 
 describe("row 41 case 3: symbol on a hatched label-below shape (BPMN event)", () => {
   test("the part of the badge over the hatched outline has a ground, clipped to the outline", () => {
-    const nd: any = { id: "e1", spec: { id: "e1", label: "Mulai", shape: "event_start", class: { accent: true }, symbol: "iec:breaker" }, x: 10, y: 10, w: 21.33, h: 19.05 };
+    // 1.3.7 FX-9 (C75/C78): the hatched fixture is a secondary event (an accent event is outline-only, checked below).
+    const nd: any = { id: "e1", spec: { id: "e1", label: "Mulai", shape: "event_start", class: { secondary: true }, symbol: "iec:breaker" }, x: 10, y: 10, w: 21.33, h: 19.05 };
     const svg = nodeSvg(nd, { index: 0 }).join("");
     // without the ground the badge is on the hatch (the check is not vacuous)
     expect(labelOnHatch(svg.replace(/<g data-text-ground="1"[^>]*>.*?<\/g>/g, "")).map((h) => h.text)).toEqual(["symbol iec:breaker of e1"]);
-    expect(svg).toContain('data-hatch="45"');
+    expect(svg).toContain('data-hatch="135"');
+    const accent = nodeSvg({ ...nd, spec: { ...nd.spec, class: { accent: true } } }, { index: 0 }).join("");
+    expect(accent).not.toContain("data-hatch");
+    expect(accent).not.toContain("data-text-ground");
     expect(svg).toMatch(/<g data-text-ground="1" clip-path="url\(#datum-hatch-clip-0\)">/);
     expect(svg.indexOf("data-text-ground")).toBeGreaterThan(svg.indexOf("data-hatch"));
     expect(svg.indexOf("data-text-ground")).toBeLessThan(svg.indexOf("data-symbol="));
@@ -181,7 +219,7 @@ describe("row 41 case 3: symbol on a hatched label-below shape (BPMN event)", ()
 describe("row 41: nothing else moves", () => {
   test("a symbol node without hatch gets no ground", () => {
     const s = r2("r2_u2_5.json")!;
-    for (const n of s.nodes) if (n.class) delete n.class.accent;
+    for (const n of s.nodes) if (n.class) { delete n.class.accent; delete n.class.secondary; } // FX-9: r2 moves accent to secondary
     const svg = render(s);
     expect(svg).toContain('data-symbol-of="fa1"');
     expect(svg).not.toContain("data-text-ground");

@@ -19,7 +19,8 @@ import { htmlBlocks } from "../engine/html/blocks";
 import { htmlTables } from "../engine/html/tables";
 import { layoutFlow, layoutLayered } from "../engine/diagram/layout-a";
 import { layoutSequence, layoutSwimlane } from "../engine/diagram/layout-b";
-import { layoutGraph, layoutRack, layoutSld } from "../engine/diagram/layout-c";
+import { layoutGateTree, layoutGraph, layoutRack, layoutSld } from "../engine/diagram/layout-c";
+import { layoutRelMatrix, layoutScalePlan, layoutTimeline } from "../engine/diagram/layout-d";
 import { chartCore } from "../engine/chart/core";
 import { chartFamilyP1 } from "../engine/chart/family-p1";
 import { chartFamilyP2 } from "../engine/chart/family-p2";
@@ -79,6 +80,10 @@ export const DIAGRAM_LAYOUTS: Readonly<Record<DiagramFamily, LayoutFn>> = lazyMa
   sld: layoutSld,
   rack: layoutRack,
   graph: layoutGraph,
+  gatetree: layoutGateTree,
+  relmatrix: layoutRelMatrix,
+  timeline: layoutTimeline,
+  scaleplan: layoutScalePlan,
 }));
 
 export const CHART_RENDERERS: Readonly<ChartRendererMap> = lazyMap(() => ({

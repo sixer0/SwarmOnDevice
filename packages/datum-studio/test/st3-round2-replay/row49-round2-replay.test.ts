@@ -60,6 +60,20 @@ let product: Product
 const rows: SpecRow[] = []
 const svgs = new Map<string, string>()
 let ms = 0
+/**
+ * Swarm 1.3.7 row FX-9 (C75/C78, F119-2): since row FX-5 the accent (subject) node is an outline with no hatch, so the
+ * six accented specs no longer draw a hatch as authored. Counter (2) needs a hatch to count against: the same six specs
+ * are rendered once more with the accent node classed secondary (135 hatch, same ground code path). The replay above
+ * stays spec-unchanged; only this variant changes the class.
+ */
+const ACCENTED = ["u2_1", "u2_2", "u2_3", "u2_5", "u3_2.1", "u3_2.2"]
+const secRows: { spec: string; renders: number; hatched: number; hatch: string[] }[] = []
+const secSvgs = new Map<string, string>()
+function accentAsSecondary(block: J): J {
+  const b = structuredClone(block)
+  for (const n of (b.spec?.nodes ?? []) as J[]) if (n.class?.accent) { delete n.class.accent; n.class.secondary = true }
+  return b
+}
 
 beforeAll(async () => {
   const t0 = Date.now()
@@ -86,7 +100,7 @@ beforeAll(async () => {
         r.hatch.push(...onHatch(x.svg).map((h) => `${at}: ${h}`))
         r.border.push(...edgeLabelsOnBorder(x.svg).map((b) => `${at}: "${b}"`))
         r.defects.push(...x.defects.map((d) => `${at}: ${d}`))
-        const c = caseMismatches(block.spec, x.svg, product.lang === "EN" ? "KEY" : "KUNCI", wording)
+        const c = caseMismatches(block.spec, x.svg, product.lang === "EN" ? "KEY" : "KETERANGAN", wording)
         r.labels += c.labels
         r.keyRows += c.keyRows
         r.caseOff.push(...c.mismatches.map((m) => `${at}: ${m}`))
@@ -105,7 +119,24 @@ beforeAll(async () => {
     rows.push(r)
   }
   ms = Date.now() - t0
-  const sum = (k: "struck" | "hatch" | "border" | "caseOff") => rows.reduce((a, x) => a + x[k].length, 0)
+  for (const spec of ACCENTED) {
+    const f = `r2_${spec}.json`
+    const block = accentAsSecondary(blockOf(f))
+    const s = { spec, renders: 0, hatched: 0, hatch: [] as string[] }
+    for (const width of WIDTHS) {
+      const out = await product.render(block, width)
+      for (const p of PATHS) {
+        const x = out[p] as PathResult | null
+        if (!x?.svg || x.refusal) continue
+        s.renders++
+        secSvgs.set(`${f}|${width}/${p}`, x.svg)
+        if (parse(x.svg).segs.length) s.hatched++
+        s.hatch.push(...onHatch(x.svg).map((h) => `${width}/${p}: ${h}`))
+      }
+    }
+    secRows.push(s)
+  }
+  const sum =(k: "struck" | "hatch" | "border" | "caseOff") => rows.reduce((a, x) => a + x[k].length, 0)
   const pad = (s: string | number, n: number) => String(s).padEnd(n)
   const lines = [
     `row49 replay R2: ${FILES.length} specs, ${rows.reduce((a, x) => a + x.renders, 0)} renders, ${ms} ms`,
@@ -143,6 +174,7 @@ describe("row 49: replay of the 16 round-2 specs, spec unchanged (ST-3 acceptanc
   })
   test("(2) labels on an accent hatch with no opaque ground between: 0", () => {
     expect(rows.flatMap((r) => r.hatch)).toEqual([])
+    expect(secRows.flatMap((r) => r.hatch)).toEqual([]) // FX-9: the six accented specs with the hatch on a secondary node
   })
   test("(3) edge-label boxes on a container border: 0", () => {
     expect(rows.flatMap((r) => r.border)).toEqual([])
@@ -164,8 +196,12 @@ describe("row 49: the counters see the defect they count (the replay can fail)",
     throw new Error("row 49: no render matches")
   }
 
-  test("the hatch is there: the six accented specs render hatched on every path", () => {
-    expect(rows.filter((r) => r.hatched > 0).map((r) => r.spec)).toEqual(["u2_1", "u2_2", "u2_3", "u2_5", "u3_2.1", "u3_2.2"])
+  test("the hatch is there: the six accented specs render hatched on every path (FX-9: accent drawn as secondary)", () => {
+    // 1.3.7 FX-9 (C75/C78): as authored, the accent node is an outline with no hatch, so no replayed spec is hatched
+    expect(rows.filter((r) => r.hatched > 0).map((r) => r.spec)).toEqual([])
+    expect(secRows.filter((r) => r.hatched > 0).map((r) => r.spec)).toEqual(["u2_1", "u2_2", "u2_3", "u2_5", "u3_2.1", "u3_2.2"])
+    for (const r of secRows) expect(r.hatched).toBe(r.renders)
+    for (const r of secRows) expect(r.renders).toBe(6)
   })
 
   test("the stand-alone path draws the foot rows inside the SVG; the document path prints them on the page", () => {
@@ -186,7 +222,8 @@ describe("row 49: the counters see the defect they count (the replay can fail)",
   })
 
   test("(2) with the text grounds removed, labels on the hatch are counted", () => {
-    const [, svg] = any((k) => k.startsWith("r2_u2_1.json|full/document"))
+    const svg = secSvgs.get("r2_u2_1.json|full/document")! // FX-9: the hatched (secondary) variant of u2/1
+    expect(svg).toBeDefined()
     expect(onHatch(svg.replace(/<g data-text-ground="1"[^>]*>.*?<\/g>/g, "")).length).toBeGreaterThan(0)
   })
 

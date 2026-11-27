@@ -129,7 +129,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<S> {
   const r = await c.callTool({ name, arguments: args })
   return { ...((r.structuredContent ?? {}) as S), _isError: r.isError === true, _text: ((r.content ?? []) as S[]).map((x) => x.text).join("\n"), _bytes: Buffer.byteLength(JSON.stringify(r)) }
 }
-const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" })
+const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate" })
 const diagram = (n: number): S => {
   const b = clone(FIXTURE.writeBlock)
   b.diagram.spec.nodes[0].label = `Mulai ${n}`

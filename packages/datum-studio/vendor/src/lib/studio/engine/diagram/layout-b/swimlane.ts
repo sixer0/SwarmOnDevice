@@ -74,7 +74,7 @@ export interface SwimPool extends SwimBand {
  * Swarm 1.2.8 row 55b (VIS-2b, C12 OP-18-5, N8-481): kode peringatan aliran urutan yang melintasi batas kolam.
  * Peringatan (REPORT), bukan penolakan: gambar tetap dirakit dan tidak dihitung sebagai cacat.
  */
-export const POOL_FLOW_CROSSES = "POOL_FLOW_CROSSES";
+const POOL_FLOW_CROSSES = "POOL_FLOW_CROSSES";
 
 /**
  * Row 55b (OP-18-5): satu baris REPORT per sisi yang ujungnya berada di kolam berbeda dan `kind` bukan `control`

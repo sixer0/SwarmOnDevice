@@ -36,6 +36,7 @@ import type {
   SourceLine,
   SymbolSheetBlock,
 } from "../../../contract";
+import { isPrintedMark } from "../../../contract/enums";
 import { facesInXml, hfRunXml, inlinePlain, runOwnProps } from "../package/xml";
 import {
   DEFAULT_CAPTION_SEPARATOR,
@@ -44,13 +45,22 @@ import {
   defaultGlyphRun,
   figureLabels,
   figureRole,
+  keepFigureChain,
   markGlyph,
   mergePara,
   mergeRun,
 } from "./defaults";
 import { type FigureAltInput, figureAltText, stripSourceLabel } from "../../front/alt-text";
 import { apparatusLabelRunText, artifactLabelText, keyLineText, provenanceMarkLabelText, type WrapperLang, wrapperLangOf } from "../../front/texts";
-import { mapKeyRowText } from "../../diagram/core/sheet";
+import { KEY_ROW_SEP, mapKeyRowText } from "../../diagram/core/sheet";
+import type { KeyEntry, KeySample } from "../../diagram/core/key";
+import { KEY_SAMPLE_MM } from "../../diagram/core/bands";
+import { EDGE_KINDS, INTERIOR, MARKS } from "../../diagram/core/tokens";
+import { HATCH_PITCH_MM, HATCH_STROKE_MM } from "../../diagram/core/svg";
+import { KEY_SAMPLE_H_MM, keySamplePaint } from "../../diagram/core/key-sample"; // row 123-C (SR-4): the one sample paint
+import { figureTitleLine } from "../../html/tables/figure";
+import { encodePngRgba } from "../wrapper/media";
+import { decorativeInlineRunXml } from "../blocks/media";
 import { FIGURE_PREPARE_FAILED, type FigurePrepareFailure, failRender, figurePrepareFailureOf, warnRender } from "./log";
 import { type FigureImage, type FigureMediaEntry, addMedia, figureImageFromBytes, figureMediaRelId, resolveRasterAsset } from "./media";
 import { DOCPR_ID_BASE, drawingParagraphXml, inlineRunsXml, paragraphXml, textRun } from "./ooxml";
@@ -250,6 +260,232 @@ export function keyRowXml(keyRowIn: FigureCommon["keyRow"], ctx: RenderContext, 
   return paragraphXml(para, labelXml + textRun(stripLeadingLabel(inlinePlain(keyRow), knownLabels((l) => l.key, lang)), base, p));
 }
 
+// ── Row 85: key samples (spec F 5, F3) ──────────────────────────────────
+
+/** Job log code: a key entry whose sample cannot be drawn in Word is printed as text only (spec F 5, risk R6). */
+export const KEY_SAMPLE_TEXT_ONLY = "KEY_SAMPLE_TEXT_ONLY" as const;
+/** Sample picture height (spec F 5: a 6 x 3 mm picture); row 123-C: the core value (core/key-sample.ts). */
+/** @internal test seam */
+export const KEY_SAMPLE_HEIGHT_MM = KEY_SAMPLE_H_MM;
+/**
+ * Vertical position of the sample run, half-points (-3 = 1.5 pt down). The key row has an exact 9 pt line
+ * (`figure.keyRow`); a 3 mm (8.5 pt) picture standing on the baseline would rise above the line top and Word clips
+ * it. HYPOTHESIS until checked in Word: 1.5 pt down keeps the whole picture inside the line.
+ */
+const KEY_SAMPLE_POSITION_HALF_PT = -3;
+/** Supersampling per pixel side for the sample raster (4 x 4 = 16 coverage levels). */
+const KEY_SAMPLE_SS = 4;
+
+/** The key entry fields the page reads (spec F 5.1 carrier `keyEntries: Array<{ symbol, sample, label }>`). */
+/** @internal test seam */
+export type PageKeyEntry = Pick<KeyEntry, "symbol" | "sample" | "label">;
+
+/**
+ * The internal block field `keyEntries` (set by compose, spec F 5.1; never agent input). Read as the HTML twin
+ * `keyEntriesOf` (html/tables/apparatus.ts) does: an entry needs a non-empty label; a missing symbol is "", a malformed
+ * sample is `none` (text only). No entry = undefined, and the block prints its text `keyRow` as before.
+ */
+export function blockKeyEntries(fb: object): PageKeyEntry[] | undefined {
+  const v = (fb as { keyEntries?: unknown }).keyEntries;
+  if (!Array.isArray(v)) return undefined;
+  const out = v
+    .filter((e): e is Partial<PageKeyEntry> => e !== null && typeof e === "object" && typeof e.label === "string" && e.label.trim() !== "")
+    .map((e) => ({
+      symbol: typeof e.symbol === "string" ? e.symbol : "",
+      sample: e.sample && typeof e.sample === "object" && typeof e.sample.kind === "string" ? e.sample : ({ kind: "none" } as const),
+      label: e.label as string,
+    }));
+  return out.length > 0 ? out : undefined;
+}
+
+/** The printed provenance mark a glyph entry stands for: by entry symbol (row 70: "PEMASOK") or by glyph ("◇"). */
+function entryMark(e: PageKeyEntry): ProvenanceMark | undefined {
+  if (isPrintedMark(e.symbol)) return e.symbol;
+  if (e.sample.kind !== "glyph") return undefined;
+  const glyph = e.sample.symbol;
+  return (Object.keys(MARKS) as ProvenanceMark[]).find((k) => k === glyph || MARKS[k] === glyph);
+}
+
+type Paint = { rgb: readonly [number, number, number]; hit: (x: number, y: number) => boolean };
+
+function hexRgb(hex: string): readonly [number, number, number] {
+  const h = hex.replace(/^#/, "");
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+/**
+ * Paint layers of a sample in mm (origin top left, y down), bottom layer first; undefined = cannot be drawn here.
+ * Row 123-C (SR-4): the numbers and tokens (stroke width, dash array and its centred phase, box stroke token, hatch
+ * angle) are core/key-sample.ts `keySamplePaint`, the paint the SVG and HTML keys print too; only the raster hit tests
+ * live here (the DOCX renderer is synchronous and has no SVG rasteriser).
+ */
+function samplePaints(sample: KeySample): Paint[] | undefined {
+  if (sample.kind === "line") {
+    if (!EDGE_KINDS[sample.edgeKind]) return undefined;
+    const p = keySamplePaint(sample);
+    if (p?.kind !== "line") return undefined;
+    const H = p.heightMm;
+    const half = p.strokeWidthMm / 2;
+    const dash = p.pattern;
+    const period = p.periodMm;
+    // The pattern is centred on the 6 mm sample (the rest of the period after the first dash sits in the middle).
+    // From x = 0 the long dashes (7.1 mm, alert and verify) would fill the whole sample and read as a solid line.
+    const phase = p.phaseMm;
+    const onDash = (x: number): boolean => {
+      if (!(period > 0)) return true;
+      let t = (((x + phase) % period) + period) % period;
+      for (let i = 0; i < dash.length; i++) {
+        if (t < dash[i]) return i % 2 === 0;
+        t -= dash[i];
+      }
+      return false;
+    };
+    return [{ rgb: hexRgb(INTERIOR[p.colourToken]), hit: (x, y) => Math.abs(y - H / 2) <= half && onDash(x) }];
+  }
+  if (sample.kind === "box") {
+    const p = keySamplePaint(sample);
+    if (p?.kind !== "box") return undefined;
+    const W = p.widthMm;
+    const H = p.heightMm;
+    // A malformed style (carrier input) keeps the 1.3.7 row 85 reading: ink700 outline, no hatch.
+    const stroke = p.strokeToken ?? "ink700";
+    const sw = p.strokeWidthMm;
+    const paints: Paint[] = [];
+    const angle = p.hatchAngle ?? null;
+    if (angle !== null) {
+      // Hatch as core/svg.ts `hatchLinesSvg`: lines x cos a + y sin a = pitch k, ink400, 0.3 mm, inside the box.
+      const c = Math.cos((angle * Math.PI) / 180);
+      const s = Math.sin((angle * Math.PI) / 180);
+      paints.push({
+        rgb: hexRgb(INTERIOR.ink400),
+        hit: (x, y) => {
+          const d = (((x * c + y * s) % HATCH_PITCH_MM) + HATCH_PITCH_MM) % HATCH_PITCH_MM;
+          return x > sw && x < W - sw && y > sw && y < H - sw && Math.min(d, HATCH_PITCH_MM - d) <= HATCH_STROKE_MM / 2;
+        },
+      });
+    }
+    paints.push({ rgb: hexRgb(INTERIOR[stroke]), hit: (x, y) => x < sw || x > W - sw || y < sw || y > H - sw });
+    return paints;
+  }
+  return undefined;
+}
+
+/**
+ * Row 85: the PNG of a line or box sample (6 x 3 mm at `dpi`, transparent ground, anti-aliased by supersampling).
+ * The geometry and colours are the ones the SVG sample uses (spec F 5: connector stroke and dash array, node stroke
+ * token, row 165C vector hatch), painted directly: the DOCX renderer is synchronous and has no SVG rasteriser.
+ * undefined = the sample is not a line or a box (a library glyph, or `none`), or its style is unknown.
+ */
+/** @internal test seam */
+export function keySamplePng(sample: KeySample, dpi: number): Uint8Array | undefined {
+  const paints = samplePaints(sample);
+  if (!paints || !(dpi > 0)) return undefined;
+  const pxPerMm = dpi / 25.4;
+  const w = Math.max(1, Math.round(KEY_SAMPLE_MM * pxPerMm));
+  const h = Math.max(1, Math.round(KEY_SAMPLE_HEIGHT_MM * pxPerMm));
+  const sx = KEY_SAMPLE_MM / w;
+  const sy = KEY_SAMPLE_HEIGHT_MM / h;
+  const n = KEY_SAMPLE_SS * KEY_SAMPLE_SS;
+  const rgba = new Uint8Array(w * h * 4);
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let hits = 0;
+      for (let j = 0; j < KEY_SAMPLE_SS; j++) {
+        for (let i = 0; i < KEY_SAMPLE_SS; i++) {
+          const x = (px + (i + 0.5) / KEY_SAMPLE_SS) * sx;
+          const y = (py + (j + 0.5) / KEY_SAMPLE_SS) * sy;
+          // Top layer wins (outline over hatch).
+          const top = paints.findLast((p) => p.hit(x, y));
+          if (!top) continue;
+          r += top.rgb[0];
+          g += top.rgb[1];
+          b += top.rgb[2];
+          hits++;
+        }
+      }
+      if (hits === 0) continue;
+      const o = (py * w + px) * 4;
+      rgba[o] = Math.round(r / hits);
+      rgba[o + 1] = Math.round(g / hits);
+      rgba[o + 2] = Math.round(b / hits);
+      rgba[o + 3] = Math.round((255 * hits) / n);
+    }
+  }
+  return encodePngRgba(w, h, rgba, dpi);
+}
+
+/**
+ * Row 85 (spec F 5, F3): the key row from `keyEntries`: the label ("KETERANGAN  " / "KEY  "), then per entry its
+ * sample and its label, entries joined by `KEY_ROW_SEP` (the text form's separator). Samples:
+ * - line / box: an inline decorative picture (`keySample`, 6 x 3 mm PNG) registered in the fragment `media`;
+ * - glyph of a printed provenance mark: the mark glyph as a run (Word draws the character, as on the SUMBER line);
+ * - glyph of a library symbol, or a raster that fails: no picture, the label only, and one job log warning
+ *   `KEY_SAMPLE_TEXT_ONLY` naming those entries;
+ * - `none` (text-only entry by design: legacy string row, unknown or unused symbol): the label only, no warning.
+ */
+function keyEntriesRowXml(
+  entries: readonly PageKeyEntry[],
+  block: Pick<NormBlock, "ordinal" | "address">,
+  ctx: RenderContext,
+  media: FigureMediaEntry[],
+  runDefaults?: RunProps,
+  adjust?: ParaAdjust,
+): string {
+  const p = ctx.tpl.params;
+  const role = figureRole(ctx.tpl, "figure.keyRow");
+  const base = mergeRun(role.run, runDefaults);
+  const lang = langOf(ctx);
+  const address = block.address ?? undefined;
+  const dpi = paramNum(p, "chart.output.rasterDpiForWord") ?? paramNum(p, "render.png.dpi") ?? 300;
+  const textOnly: string[] = [];
+  let pictures = 0;
+  const sampleXml = (e: PageKeyEntry): string => {
+    const s = e.sample;
+    if (s.kind === "none") return "";
+    const mark = s.kind === "glyph" ? entryMark(e) : undefined;
+    if (mark) return textRun(markGlyph(p, mark), mergeRun(base, defaultGlyphRun(ctx.tpl)), p) + textRun(" ", base, p);
+    let png: Uint8Array | undefined;
+    try {
+      png = keySamplePng(s, dpi);
+    } catch (err) {
+      // A raster failure must not fail the document: the entry falls back to text (spec F 5, risk R6).
+      warnRender(ctx, KEY_SAMPLE_TEXT_ONLY, `contoh kunci "${e.symbol}" gagal dirasterisasi (${err instanceof Error ? err.message : String(err)})`, address);
+    }
+    if (!png) {
+      textOnly.push(e.symbol || e.label);
+      return "";
+    }
+    const img = figureImageFromBytes(png, ctx, address, `Contoh kunci "${e.symbol}"`);
+    const name = addMedia(media, img);
+    // Temporary id (the assembler renumbers every wp:docPr in document order); 8.. keeps clear of sheet ids 0..7.
+    const docPrId = DOCPR_ID_BASE + block.ordinal * 16 + 8 + (pictures++ % 8);
+    return (
+      decorativeInlineRunXml({
+        relId: figureMediaRelId(name),
+        docPrId,
+        kind: "keySample",
+        lang: lang === "EN" ? "EN" : "ID",
+        fileName: name,
+        widthMm: KEY_SAMPLE_MM,
+        heightMm: KEY_SAMPLE_HEIGHT_MM,
+        rPr: `<w:rPr><w:position w:val="${KEY_SAMPLE_POSITION_HALF_PT}"/></w:rPr>`,
+      }) + textRun(" ", base, p)
+    );
+  };
+  let xml = textRun(figureLabels(lang).key + FIGURE_LABEL_SPACING.keyAfter, mergeRun(role.labelRun), p);
+  entries.forEach((e, i) => {
+    if (i > 0) xml += textRun(KEY_ROW_SEP, base, p);
+    xml += sampleXml(e) + textRun(keyLineText(e.label, lang), base, p);
+  });
+  if (textOnly.length > 0) {
+    warnRender(ctx, KEY_SAMPLE_TEXT_ONLY, `baris kunci dicetak tanpa contoh untuk: ${textOnly.join(", ")} (contoh tidak dapat digambar di Word)`, address);
+  }
+  return paragraphXml(adjusted(role.para, adjust), xml);
+}
+
 function provenanceMarksXml(marks: readonly ProvenanceMark[], ctx: RenderContext, base: RunProps): string {
   const p = ctx.tpl.params;
   const role = figureRole(ctx.tpl, "figure.source");
@@ -276,12 +512,15 @@ export function sourceLineXml(src: SourceLine, ctx: RenderContext, address: stri
   const lang = langOf(ctx);
   const L = figureLabels(lang);
   const provenanceWords = knownLabels((l) => l.provenance, lang);
+  // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3; HTML twin html/tables/apparatus.ts `sourceInner`): only the printed
+  // marks; when none remains, the PROVENANS key is omitted. Internal marks are still data: they satisfy P5-23 below.
+  const printed = (src.provenance ?? []).filter(isPrintedMark);
   if ("runs" in src.inline) {
     let xml = apparatusRunsXml(src.inline, base, label, p, lang);
     const plain = inlinePlain(src.inline);
-    if (src.provenance?.length && !provenanceWords.some((w) => plain.includes(w))) {
+    if (printed.length > 0 && !provenanceWords.some((w) => plain.includes(w))) {
       xml += textRun(FIGURE_LABEL_SPACING.provenanceBefore + L.provenance + FIGURE_LABEL_SPACING.provenanceAfter, label, p);
-      xml += provenanceMarksXml(src.provenance, ctx, base);
+      xml += provenanceMarksXml(printed, ctx, base);
     }
     return paragraphXml(para, xml);
   }
@@ -295,10 +534,10 @@ export function sourceLineXml(src: SourceLine, ctx: RenderContext, address: stri
     xml += textRun(FIGURE_LABEL_SPACING.provenanceBefore + L.provenance + FIGURE_LABEL_SPACING.provenanceAfter, label, p);
     xml += textRun(seg, base, p);
   }
-  if (segments.length === 1 && src.provenance?.length) {
+  if (segments.length === 1 && printed.length > 0) {
     xml += textRun(FIGURE_LABEL_SPACING.provenanceBefore + L.provenance + FIGURE_LABEL_SPACING.provenanceAfter, label, p);
-    xml += provenanceMarksXml(src.provenance, ctx, base);
-  } else if (segments.length === 1 && p["source.provenanceField.required"] !== false) {
+    xml += provenanceMarksXml(printed, ctx, base);
+  } else if (segments.length === 1 && !src.provenance?.length && p["source.provenanceField.required"] !== false) {
     warnRender(ctx, "P5-23", "Baris SUMBER figur tanpa medan PROVENANS", address);
   }
   return paragraphXml(para, xml);
@@ -491,16 +730,31 @@ function renderFigure(type: FigureBlockType): DocxBlockRenderer {
     const role = figureRole(ctx.tpl, "figure.paragraph");
     const label = captionLabel(block, fb.caption, ctx);
     const media: FigureMediaEntry[] = [];
-    const paraFormat = mergePara(role.para, fb.format, fb.paragraphFormat);
+    // Row 43 (F10b, OQ-2/U7): the keep chain (`keepFigureChain`) is applied last, after template, block format and the
+    // apparatus adjust: caption, picture(s) and KUNCI keepNext + keepLines, SUMBER keepLines only. No reflow here.
+    const paraFormat = keepFigureChain(mergePara(role.para, fb.format, fb.paragraphFormat), false);
+    const chained =
+      (adjust: ParaAdjust | undefined, last: boolean): ParaAdjust =>
+      (para) =>
+        keepFigureChain(adjust ? adjust(para) : para, last);
+    // Row 85 (F3): with compose's `keyEntries` the key row draws a sample per entry; without it, the text row as before.
+    const entries = blockKeyEntries(fb);
+    const keyXml = (adjustIn: ParaAdjust | undefined): string => {
+      const adjust = chained(adjustIn, false);
+      return entries ? keyEntriesRowXml(entries, block, ctx, media, fb.runDefaults, adjust) : keyRowXml(fb.keyRow, ctx, fb.runDefaults, adjust);
+    };
+    const captionOf = (adjust: ParaAdjust | undefined): string => captionXml(block, printedCaption, ctx, fb.runDefaults, chained(adjust, false));
+    const sourceOf = (adjust: ParaAdjust | undefined): string =>
+      sourceLineXml(fb.source, ctx, block.address ?? undefined, fb.runDefaults, chained(adjust, true));
+    // Row 85 (spec F 6 D-F4, OQ-4 A; HTML twin row 84): an authored title replaces the printed caption sentence;
+    // label, separator and format stay. Same rule as the HTML page (`figureTitleLine`), so both print one line.
+    const titleLine = figureTitleLine(fb);
+    const printedCaption: Caption = titleLine ? { ...fb.caption, inline: titleLine } : fb.caption;
     // T-15 (row 68): figur yang gagal disiapkan -> caption, placeholder berpenanda, KUNCI, SUMBER; tanpa media.
     const failure = prepareFailureOf(block, ctx);
     if (failure) {
       const adjust = apparatusAdjust(block, ctx, [{ widthMm: fb.widthMm }]);
-      const xml =
-        captionXml(block, fb.caption, ctx, fb.runDefaults, adjust) +
-        prepareFailedParagraphXml(block, fb, ctx, label, paraFormat, failure) +
-        keyRowXml(fb.keyRow, ctx, fb.runDefaults, adjust) +
-        sourceLineXml(fb.source, ctx, block.address ?? undefined, fb.runDefaults, adjust);
+      const xml = captionOf(adjust) + prepareFailedParagraphXml(block, fb, ctx, label, paraFormat, failure) + keyXml(adjust) + sourceOf(adjust);
       return { xml, media, facesUsed: facesInXml(xml) };
     }
     const sheets = figureSheets(block, fb, ctx);
@@ -529,11 +783,7 @@ function renderFigure(type: FigureBlockType): DocxBlockRenderer {
     });
 
     const adjust = apparatusAdjust(block, ctx, sheets);
-    const xml =
-      captionXml(block, fb.caption, ctx, fb.runDefaults, adjust) +
-      pictures +
-      keyRowXml(fb.keyRow, ctx, fb.runDefaults, adjust) +
-      sourceLineXml(fb.source, ctx, block.address ?? undefined, fb.runDefaults, adjust);
+    const xml = captionOf(adjust) + pictures + keyXml(adjust) + sourceOf(adjust);
     return { xml, media, facesUsed: facesInXml(xml) };
   };
 }

@@ -144,7 +144,7 @@ describe("row 17: SCHEMA_INVALID with a certain correction", () => {
 
   test("studio_mission_get: an include value that is no section is dropped; nothing is left empty", () => {
     const G = "studio_mission_get"
-    const LEGAL = ["rows", "decisions", "findings", "locks", "reports", "events", "snapshots", "requests", "checkpoints", "messages", "deliverables"]
+    const LEGAL = ["rows", "decisions", "findings", "locks", "reports", "events", "snapshots", "requests", "checkpoints", "messages", "deliverables", "children"] // 1.3.7 row 104 (moved in row 116): get include children (spec B1 7)
     const issue = (i: number) => INPUT(G, [{ pointer: `/include/${i}`, keyword: "enum", message: `must be equal to one of the allowed values: ${LEGAL.join(", ")}` }])
     const c = fix(G, "SCHEMA_INVALID", "m", issue(1), { mission: MI, include: ["rows", "sessions"] })
     expect(passes(G, c.corrected)).toEqual({ mission: MI, include: ["rows"] })
@@ -176,21 +176,22 @@ describe("row 17: SCHEMA_INVALID with a certain correction", () => {
 describe("row 17: STATUS_TRANSITION", () => {
   const UR = "studio_mission_update_row"
   const T = (row: string, from: string | null, to: string, allowed: string[]) => ({ row, from, to, allowed })
-  test("pending -> done with a note: the one missing step (running) is put before it", () => {
+  // 1.3.7 row 68 (SB1 B2, T3-12): moved from [running, done] to [running, note-only]. The start replaces the done
+  // patch; done is a later call (the two-patch shape was behind all 46 T3 fast closes).
+  test("pending -> done with a note: the done patch becomes the start, the note stays, done is a later call", () => {
     const c = fix(UR, "STATUS_TRANSITION", "row 12 pending -> done is not allowed", T("12", "pending", "done", ["running", "blocked", "dropped"]), { mission: MI, rows: [{ id: "12", note: "tinjauan selesai", status: "done" }, { id: "13", status: "running" }] })
-    expect(passes(UR, c.corrected).rows).toEqual([{ id: "12", status: "running" }, { id: "12", note: "tinjauan selesai", status: "done" }, { id: "13", status: "running" }])
-    expect(c.corrected!.changed).toContain("running")
+    expect(passes(UR, c.corrected).rows).toEqual([{ id: "12", status: "running" }, { id: "12", note: "tinjauan selesai" }, { id: "13", status: "running" }])
+    expect(c.corrected!.changed).toContain("row 12 starts now; close it with done in a later call, after its output exists (DONE_WITHOUT_START)")
   })
 
-  test("blocked -> done with a note goes through running; without a note no note is written for the agent", () => {
+  test("blocked -> done with a note is corrected to the start alone; without a note no note is written for the agent", () => {
     const c = fix(UR, "STATUS_TRANSITION", "m", T("26", "blocked", "done", ["running", "dropped"]), { mission: MI, rows: [{ id: "26", status: "done", note: "gerbang mata lulus" }] })
-    expect(passes(UR, c.corrected).rows.map((r: S) => r.status)).toEqual(["running", "done"])
+    expect(passes(UR, c.corrected).rows.map((r: S) => r.status)).toEqual(["running", undefined])
+    // 1.3.8 row 117 (spec MC 1.4, P-25 moved per K-11): pending -> done without a note is corrected to the start
+    // alone; the note is asked for at the later done, so no note is written for the agent and `fields` is absent.
     const d = fix(UR, "STATUS_TRANSITION", "m", T("26", "pending", "done", ["running", "blocked", "dropped"]), { mission: MI, rows: [{ id: "26", status: "done" }] })
-    expect(d.corrected).toBeUndefined()
-    expect(d.fields).toEqual([
-      { field: "/rows/0/status", allowed: ["running", "blocked", "dropped"] },
-      { field: "/rows/0/note", allowed: expect.stringContaining("the check") },
-    ])
+    expect(passes(UR, d.corrected).rows).toEqual([{ id: "26", status: "running" }])
+    expect(d.fields).toBeUndefined()
   })
 
   test("a row already in the status: the status is taken out and the note stays; an empty patch gives no corrected", () => {

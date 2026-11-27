@@ -13,7 +13,7 @@ import {
 } from "@swarm/office-addin/constants"
 
 /**
- * P1-P8 are the proxied routes of register §7.3. The bridge-local ids name the other answered routes; `unmatched`
+ * P1-P8 are the proxied routes of register §7.3; P9 is the 1.3.5 Office action result route (SEC-14). The bridge-local ids name the other answered routes; `unmatched`
  * is everything else (a rejected path is never logged as text).
  */
 type BridgeRouteId =
@@ -25,6 +25,7 @@ type BridgeRouteId =
   | "P6"
   | "P7"
   | "P8"
+  | "P9"
   | "root"
   | "pane"
   | "health"
@@ -54,6 +55,7 @@ const PROXY_ROUTES: readonly { id: BridgeRouteId; method: string; path: RegExp }
   { id: "P6", method: "POST", path: proxyPath(`/session/${SEGMENT}/prompt_async`) },
   { id: "P7", method: "POST", path: proxyPath(`/session/${SEGMENT}/abort`) },
   { id: "P8", method: "GET", path: proxyPath("/event") },
+  { id: "P9", method: "POST", path: proxyPath(`/session/${SEGMENT}/office/action/${SEGMENT}`) },
 ]
 const LOCAL_ROUTES: readonly { id: BridgeRouteId; path: string }[] = [
   { id: "health", path: OFFICE_PATH_BRIDGE_HEALTH },

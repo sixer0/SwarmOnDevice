@@ -126,6 +126,7 @@ export function readState(lockVersion: string): { ok: true; state: StateFile } |
 }
 
 /** Atomically commit the state file (mode 0600, PC-PATH-02). */
+/** @internal test seam */
 export function writeState(state: StateFile): void {
   state.updatedAt = nowIso()
   atomicWriteJson(stateFile(), state, MODES.FILE_0600)

@@ -34,6 +34,7 @@ import type {
   SourceLine,
   TableBlock,
 } from "../../../contract";
+import { isPrintedMark } from "../../../contract/enums";
 import { StudioEngineError } from "../../../contract/errors";
 import type { TableFamilyBlock } from "../../../contract/types/doc";
 import { borderXml, facesInXml, paragraphXml, runsXml, shadingXml, sideBordersXml } from "./ooxml";
@@ -427,7 +428,9 @@ function sourceRuns(env: Env, src: SourceLine, label: RunProps | undefined, main
     out.push({ t: " " });
   }
   out.push(...inlineRuns(src.inline));
-  const marks = src.provenance ?? [];
+  // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3; HTML twin html/tables/apparatus.ts `sourceInner`): only the printed
+  // marks; when none remains, the PROVENANS key is omitted.
+  const marks = (src.provenance ?? []).filter(isPrintedMark);
   if (marks.length > 0 && !new RegExp(`\\b${known("provenance")}\\b`).test(plain)) {
     const pv = word("provenance", lang);
     out.push({ t: plain.length > 0 && !/[.\s]$/.test(plain) ? `. ${pv} ` : ` ${pv} ` });

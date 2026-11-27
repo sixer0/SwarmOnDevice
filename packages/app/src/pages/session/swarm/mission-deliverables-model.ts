@@ -13,9 +13,11 @@ import type { DeliverableStatus, MissionDeliverableVM, MissionVM, ProjectFileWir
 type DeliverableOrigin = NonNullable<MissionDeliverableVM["origin"]>
 
 /**
- * LEGACY source (1.3.3 row 153, S5): the numbered export folder that held a mission's final files before 1.3.3 (equals
- * Studio's N7-011, pinned by a test). Missions made earlier still have files there and the export still creates the
- * folder, so the app keeps reading it, as "folder" lines. New finals live in `deliverables/<mission>/` (PROJECT_DELIVERABLES_DIR).
+ * The folder of a mission's final files, `docs/<mission>/11_deliverables/` (equals Studio's N7-011, pinned by a test).
+ * 1.3.7 row 79 (B9, SD A-01): Studio renders put the final files here again (PDF, DOCX, HTML), recorded as project
+ * copies `docs/<mission>/11_deliverables/<name>`. It is also the LEGACY source of hand-placed files (1.2.7 U-2, before
+ * 1.3.3; 1.3.3 row 153, S5), which the app keeps reading as "folder" lines. From 1.3.3 to 1.3.6 the copies went to
+ * `deliverables/<mission>/` (PROJECT_DELIVERABLES_DIR); those are still read, listed and opened unchanged.
  */
 export const MISSION_DELIVERABLES_DIR = "11_deliverables"
 
@@ -57,7 +59,10 @@ const PROJECT_PATH =
 
 /** Register section 5 `PROJECT_DELIVERABLES_DIR`: the one folder per project that holds every mission's copies. */
 export const PROJECT_DELIVERABLES_DIR = "deliverables"
-const PROJECT_COPY = /^deliverables\/[^/\\\u0000-\u001f]+\/[^/\\\u0000-\u001f]+$/
+// 1.3.7 row 79 (SD A-02): a project copy is `docs/<mission>/11_deliverables/<name>` (1.3.7 renders) or the legacy
+// `deliverables/<mission>/<name>` (1.3.3 to 1.3.6). Nothing deeper, nothing else under docs/<mission>/.
+const PROJECT_COPY =
+  /^(?:deliverables\/[^/\\\u0000-\u001f]+|docs\/[^/\\\u0000-\u001f]+\/11_deliverables)\/[^/\\\u0000-\u001f]+$/
 
 /** SR7-12: the only types a folder line opens in the file tab (pdf html docx xlsx pptx md txt), case-insensitive. */
 const FOLDER_OPEN = new Set(["pdf", "html", "docx", "xlsx", "pptx", "md", "txt"])
@@ -102,7 +107,8 @@ export type DeliverableLink = {
   path: string
   /** upper case: PDF, DOCX, HTML */
   format: string
-  /** "Rev D · rev 256": revision letter and Studio revision number; "" when the host sent neither */
+  /** "Rev D.256": revision letter and Studio revision number as one label (1.3.5, `formatRevisionLabel`); "Rev D"
+   * letter only; legacy "Rev X · rev N" for a letter outside ^[A-Z]{1,2}$; "" when the host sent neither */
   revision: string
   /** the revision the mission refers to (the highest Studio revision of the document) */
   latest: boolean
@@ -112,6 +118,8 @@ export type DeliverableLink = {
   openAbsPath: string | null
   /** session-relative path for the existing file tab (PDF and HTML only); null = no Preview */
   previewPath: string | null
+  /** host copy check: "changed" = edited after Studio copied it, "unchecked" = not checked; absent = intact or not present */
+  copyState?: "changed" | "unchecked"
 }
 
 type DeliverableLinkAction = "open" | "preview"
@@ -119,7 +127,10 @@ type DeliverableLinkAction = "open" | "preview"
 const PREVIEW_FORMATS = new Set(["PDF", "HTML"])
 const REV_LETTER = /^[0-9A-Za-z]{1,8}$/
 
-/** `deliverables/<mission>/<name>`: two plain segments below the folder, no dot segment, no hidden name. */
+/**
+ * `docs/<mission>/11_deliverables/<name>` (1.3.7, row 79 A-02) or the legacy `deliverables/<mission>/<name>`: plain
+ * segments only, no dot segment, no hidden name (a hidden mission folder or file is refused in both shapes).
+ */
 function projectCopyShape(path: unknown): path is string {
   if (typeof path !== "string" || path.length > 1024 || !PROJECT_COPY.test(path)) return false
   return path.split("/").every((part) => part !== "." && part !== ".." && !part.startsWith("."))
@@ -133,8 +144,54 @@ function isProjectFile(absolutePath: string | undefined, directory: string | und
   return canonicalPathKey(absolutePath) === canonicalPathKey(`${root}/${path}`)
 }
 
+// --- Swarm 1.3.5 row RV-3 (U14, C53; spec 04 §1.5): VERBATIM COPY of the label formatter in
+// packages/datum-studio/vendor/src/lib/studio/contract/revision-label.ts (the app does not import datum-studio, as for
+// the DATUM name pattern). v135-revision-label-copy.test.ts pins its outputs to the vendored ones. Change both together.
+const REV_LETTER_PATTERN = "^[A-Z]{1,2}$"
+const REV_LETTER_RE = new RegExp(REV_LETTER_PATTERN)
+const REVISION_NO_MAX = 999999
+
+function labelInvalid(message: string, field: "rev" | "revisionNo"): Error {
+  return Object.assign(new Error(message), { code: "REV_LABEL_INVALID" as const, details: { field } })
+}
+
+function stripRevWord(letter: string): string {
+  return String(letter ?? "").trim().replace(/^rev\s*/i, "")
+}
+
+function isRevisionLetter(s: string): boolean {
+  return REV_LETTER_RE.test(stripRevWord(s))
+}
+
+/** `"C.012"`, `"C.1000"`, `"C"` without a number; throws `REV_LABEL_INVALID` (copy of the vendored function).
+ * @internal test seam */
+export function formatRevisionCode(letter: string, revisionNo?: number): string {
+  const l = stripRevWord(letter)
+  if (!REV_LETTER_RE.test(l)) throw labelInvalid("Invalid revision letter", "rev")
+  if (revisionNo === undefined) return l
+  if (!(Number.isInteger(revisionNo) && revisionNo >= 0 && revisionNo <= REVISION_NO_MAX)) {
+    throw labelInvalid("Invalid revision number", "revisionNo")
+  }
+  return `${l}.${String(revisionNo).padStart(3, "0")}`
+}
+
+/** `"Rev C.012"`; `"Rev C"` without a number (copy of the vendored function).
+ * @internal test seam */
+export function formatRevisionLabel(letter: string, revisionNo?: number): string {
+  return `Rev ${formatRevisionCode(letter, revisionNo)}`
+}
+// --- end of the verbatim copy
+
+/**
+ * The chip: `Rev D.256` (letter and number, 1.3.5); `Rev D` (letter only); the legacy `rev 12` (number only; no current
+ * host sends that, kept so nothing renders blank). A wire letter that passes `REV_LETTER` but is not a revision letter
+ * (`^[A-Z]{1,2}$`) prints the 1.3.4 form `Rev X · rev N`. "" when the host sent neither.
+ */
 function revisionLabel(file: Pick<ProjectFileWire, "docRev" | "revisionNo">) {
-  const letter = typeof file.docRev === "string" && REV_LETTER.test(file.docRev) ? `Rev ${file.docRev}` : ""
+  const wireLetter = typeof file.docRev === "string" && REV_LETTER.test(file.docRev) ? file.docRev : ""
+  const hasNo = Number.isInteger(file.revisionNo) && file.revisionNo! >= 0 && file.revisionNo! <= REVISION_NO_MAX
+  if (wireLetter && isRevisionLetter(wireLetter)) return formatRevisionLabel(wireLetter, hasNo ? file.revisionNo : undefined)
+  const letter = wireLetter ? `Rev ${wireLetter}` : ""
   const no = Number.isInteger(file.revisionNo) && file.revisionNo! >= 0 ? `rev ${file.revisionNo}` : ""
   return [letter, no].filter(Boolean).join(" · ")
 }
@@ -144,7 +201,8 @@ function revisionLabel(file: Pick<ProjectFileWire, "docRev" | "revisionNo">) {
  * `directory` = the mission's project folder as the app knows it; `sessionDirectory` = the folder the file tab reads
  * (default: the same). Rules, all fail closed:
  * - Open: present, the document type equals the name's extension (pdf html docx xlsx pptx md txt), the path is
- *   `deliverables/<mission>/<name>`, and the host's absolute path is that same file under `directory`.
+ *   `docs/<mission>/11_deliverables/<name>` or `deliverables/<mission>/<name>`, and the host's absolute path is that
+ *   same file under `directory`.
  * - Preview: Open's rules, PDF or HTML, a Studio output name, and the project folder is the session's folder (the
  *   file tab reads nowhere else).
  */
@@ -179,6 +237,12 @@ export function deliverableLinks(
         present: file.present === true,
         openAbsPath: openable ? file.absolutePath! : null,
         previewPath: previewable ? file.path : null,
+        // 1.3.8 row 105 (H138-14): spread only when set, so whole-link toEqual pins stay equal; changed wins
+        ...(file.present === true && file.changed === true
+          ? { copyState: "changed" as const }
+          : file.present === true && file.unchecked === true
+            ? { copyState: "unchecked" as const }
+            : {}),
       },
     ]
   })
@@ -219,6 +283,64 @@ export function linkGroups(links: readonly DeliverableLink[]) {
 
 /** The links of the revision the mission refers to (for a compact place such as the decision card). */
 export const latestLinks = (links: readonly DeliverableLink[]) => links.filter((link) => link.latest)
+
+/** The Mission Control header's final-file line (1.3.7 row 79, B9 / SD 3.9 A-05). */
+type MissionFinalFile = {
+  documentId: string
+  /** the file's name (last path segment), display-safe */
+  name: string
+  /** the whole label, "Rev A.110" (formatRevisionLabel); the deliverable's own revision when the copy has none */
+  revision: string
+  link: DeliverableLink
+}
+
+const FINAL_FORMAT_ORDER = ["PDF", "DOCX", "HTML"]
+
+/**
+ * 1.3.7 row 123-B (SR-3): the one rule for "the newest final file", shared by the Mission Control header
+ * (`missionFinalFile`) and the done notice (mission-alerts.ts `missionDoneFactsOfGet`). `inHostOrder` is the host's
+ * order, which is newest first (`readDeliverables`: `ORDER BY d.time_updated DESC`): the newest document is the first
+ * one listed. Of that document's files, PDF first, then DOCX, HTML, then any other. undefined = none.
+ */
+export function newestFinalFile<T extends { documentId: string; format: string }>(inHostOrder: readonly T[]): T | undefined {
+  const newest = inHostOrder[0]?.documentId
+  if (newest === undefined) return undefined
+  const rank = (file: T) => {
+    const at = FINAL_FORMAT_ORDER.indexOf(file.format)
+    return at === -1 ? FINAL_FORMAT_ORDER.length : at
+  }
+  return inHostOrder.filter((file) => file.documentId === newest).sort((a, b) => rank(a) - rank(b))[0]
+}
+
+/**
+ * 1.3.7 row 79 (B9, SD 3.9): the one final file the header names. The newest `final` Studio deliverable (the first in
+ * the host's newest-first order, `newestFinalFile`) that has a present copy of its latest revision; of that revision,
+ * PDF first, then DOCX, HTML, then any other. Older revisions are never named. Both copy shapes count (A-02).
+ * null = no line.
+ */
+export function missionFinalFile(
+  model: Pick<MissionVM, "deliverables"> | null | undefined,
+  directory?: string,
+  sessionDirectory: string | undefined = directory,
+): MissionFinalFile | null {
+  const candidates = (model?.deliverables ?? [])
+    .filter((d) => (d.origin ?? "studio") === "studio" && d.status === "final")
+    .flatMap((d) =>
+      latestLinks(deliverableLinks(d.projectFiles, directory, sessionDirectory))
+        .filter((link) => link.present)
+        // 1.3.8 row 105: as the host's finalFilesOf, never a copy edited after Studio copied it (unchecked stays)
+        .filter((link) => link.copyState !== "changed")
+        .map((link) => ({ documentId: d.documentId, format: link.format, docRev: d.docRev, link })),
+    )
+  const picked = newestFinalFile(candidates)
+  if (!picked) return null
+  return {
+    documentId: picked.documentId,
+    name: displayName(fileNameOf(picked.link.path)),
+    revision: picked.link.revision || displayName(picked.docRev),
+    link: picked.link,
+  }
+}
 
 /** Row 73's entry: the links of a row's deliverable(s), or of one document, from the same view model. */
 export function missionDeliverableLinks(

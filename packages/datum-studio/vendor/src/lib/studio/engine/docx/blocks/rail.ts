@@ -31,7 +31,7 @@
  * symbolGlyph + warna `marks.<m>.colour`) lalu run label " <label>" (pola
  * BM.docx: spasi pemisah di awal run label). Teks label/sumber/catatan apa adanya.
  */
-import { PROVENANCE_GLYPHS, type NormUnitKind, type ParaFormat, type ParamValue, type ProvenanceMark, type RailLine, type RunProps } from "../../../contract";
+import { isPrintedMark, PROVENANCE_GLYPHS, type NormUnitKind, type ParaFormat, type ParamValue, type ProvenanceMark, type RailLine, type RunProps } from "../../../contract";
 import { StudioEngineError } from "../../../contract/errors";
 import { provenanceMarkLabelText, wrapperLangOf } from "../../front/texts";
 import { mmToTw } from "../../tokens";
@@ -146,7 +146,10 @@ function glyphRunProps(env: BlockEnv, mark: ProvenanceMark, labelRun: RunProps |
   const explicit = env.role("rail.mark").glyphRun?.[mark];
   if (explicit) return explicit;
   const colourRef = env.param(`marks.${mark.toLowerCase()}.colour`);
-  const color = env.color(typeof colourRef === "string" ? colourRef : undefined);
+  // Swarm 1.3.5 row PU-2 (spec 04 S4-8, PU-1 request): PUSTAKA has no `marks.pustaka.colour` param, so a mark without
+  // its param takes ink400, the external grey (twin of docx/tables/style.ts MARK_COLOUR_FALLBACK). The four original
+  // marks always carry the registry param and are unchanged.
+  const color = env.color(typeof colourRef === "string" ? colourRef : "ink400");
   return env.mergeRun(labelRun, { faceRole: "symbolGlyph", ...(color ? { color } : {}) });
 }
 
@@ -163,6 +166,23 @@ export function markLabelRun(env: BlockEnv, mark: ProvenanceMark, base: RunProps
   return glyph?.color ? env.mergeRun(base, { color: glyph.color }) : base;
 }
 
+/**
+ * Swarm 1.3.5 row PU-2 (owner decisions U12, U16; spec 04 §2.3 S4-10): the rail lines that are printed. Only external
+ * marks (`isPrintedMark`: PEMASOK, PUSTAKA) print their glyph and label; TERUKUR, DITURUNKAN and ASUMSI stay in the
+ * data (DATUM-11) and are not printed. A content-only internal mark line (`{kind:"mark", mark}` without its own
+ * `label`, `text` or `runs`) is dropped, so no empty rail line is written; an internal mark line with its own text keeps
+ * that text, without glyph and generated label (`railLinesXml`; HTML twin `railHtml`). Nothing stored changes: the
+ * filter runs at render. A rail with no line left renders as no rail (plain host), in DOCX and HTML alike.
+ */
+export function printedRailLines(rail: readonly RailLine[] | undefined): RailLine[] {
+  return (rail ?? []).filter((line) => !isInternalMarkOnly(line));
+}
+
+function isInternalMarkOnly(line: RailLine): boolean {
+  if (!line || typeof line !== "object" || line.kind !== "mark" || isPrintedMark(line.mark)) return false;
+  return !(typeof line.label === "string" && line.label) && !Array.isArray(line.runs) && !(typeof line.text === "string" && line.text);
+}
+
 /** Paragraf-paragraf baris rel; `framePr` diisi untuk chip moda A Garis A. */
 export function railLinesXml(env: BlockEnv, lines: readonly RailLine[], framePr?: string): string {
   return lines
@@ -176,6 +196,11 @@ export function railLinesXml(env: BlockEnv, lines: readonly RailLine[], framePr?
         content = env.runs(line.runs, base);
       } else if (line.kind === "mark") {
         if (!line.mark) throw env.fail(`rail[${i}] kind "mark" tanpa medan mark`);
+        if (!isPrintedMark(line.mark)) {
+          // PU-2 (S4-10): an internal mark prints only its own text (content-only lines were dropped by printedRailLines).
+          content = env.run({ t: line.label || line.text || "" }, markLabelRun(env, line.mark, base));
+          return env.para(para, content, framePr);
+        }
         const glyph = env.run({ t: markGlyph(env, line.mark) }, glyphRunProps(env, line.mark, base));
         const label = markLabelRun(env, line.mark, base);
         content = glyph + env.run({ t: ` ${line.label ?? provenanceMarkLabelText(line.mark, wrapperLangOf(env.ctx.snapshot.doc.meta))}` }, label);
@@ -193,8 +218,9 @@ export function railLinesXml(env: BlockEnv, lines: readonly RailLine[], framePr?
  * Bungkus inang dengan rel. `host(variant)` menulis paragraf inang sesuai varian:
  * `framePr` = inang menyempit (ind kanan), `table` = isi sel prosa 1x3, `plain` = biasa.
  */
-export function withRail(env: BlockEnv, rail: readonly RailLine[] | undefined, host: (v: HostVariant) => string): string {
-  if (!rail || rail.length === 0) return host(plainHostVariant(env));
+export function withRail(env: BlockEnv, given: readonly RailLine[] | undefined, host: (v: HostVariant) => string): string {
+  const rail = printedRailLines(given); // PU-2: only printed lines; none left = plain host
+  if (rail.length === 0) return host(plainHostVariant(env));
   const lay = env.rail();
   if (lay.mode === "B") {
     // FIX-H4: rel dimatikan templat (P4S-07) = perilaku jelas, bukan diam-diam: baris tetap

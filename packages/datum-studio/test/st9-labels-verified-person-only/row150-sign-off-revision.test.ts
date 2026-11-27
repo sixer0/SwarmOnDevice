@@ -23,6 +23,7 @@ import { makePng } from "../ported/renderers/_kit"
 import { labelsCheckContext, labelsCheckText } from "../../src/mcp-host/mission/labels-check.ts"
 import { uncheckedFigureCount } from "../../vendor/src/lib/studio/services/compose/front"
 import { controlSheetDraftRemarkText } from "../../vendor/src/lib/studio/engine/front/texts"
+import { writeRowOutput } from "../mission-tools/_row-output.ts"
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -129,7 +130,7 @@ beforeAll(async () => {
   agent = new Client({ name: "row150-agent", version: "0" })
   await agent.connect(new StreamableHTTPClientTransport(new URL(host.url), { fetch: realFetch as never, requestInit: { headers: { authorization: `Bearer ${TOKEN}`, "x-studio-agent": "swarm", "x-studio-caller-cwd": encodeURIComponent(PROJECT) } } }))
   person = personCaller({ url: host.url, token: TOKEN, cwd: PROJECT, agent: "mission-control", fetchImpl: realFetch })
-  const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+  const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass" })
   const cr = await person("studio_mission_create", { mission: { id: M, title: "Row 150 mission", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: ["1", "2"].map(row), decisions: [{ id: "U1", by: "user", date: "2026-11-18", text: "go" }] } })
   expect(cr.ok, JSON.stringify(cr)).toBe(true)
   expect((await call("studio_mission_approve", { mission: M, decision: "U1" })).ok).toBe(true)
@@ -229,6 +230,7 @@ describe("row 150: the person's sign-off makes one rendered, verified and copied
       expect((r.verification as S).overall).toBe("verified")
       expect(r.projectCopy).toMatchObject({ ok: true, recorded: true, row })
       expect((await call("studio_mission_update_row", { mission: M, rows: [{ id: row, status: "running" }] })).ok).toBe(true)
+      writeRowOutput(PROJECT, M, row) // 1.3.7 TM-1b: the declared output exists before the row closes
       const done = await call("studio_mission_update_row", { mission: M, rows: [{ id: row, status: "done", note: "rendered and verified" }] })
       console.log(`[row150] row ${row} done: ${brief(done)}`)
       expect(done.ok, String(done._text)).toBe(true)

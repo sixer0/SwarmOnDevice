@@ -109,7 +109,7 @@ describe("N8-484 SEC05: attested Mission Control session and answer provenance",
 
   test("place: no key, a wrong key, another agent or _meta cannot attest -> SESSION_NOT_ATTESTED; the Mission Control key places", async () => {
     const mc = await client("swarm", KEY)
-    const create = await call(mc, "studio_mission_create", { mission: { id: MISSION, title: "Lumen sensor rollout", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [{ id: "1", phase: "implementation", kind: "implementation", title: "Row 1", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "implementation/1.md", verification: "tests pass" }] } })
+    const create = await call(mc, "studio_mission_create", { mission: { id: MISSION, title: "Lumen sensor rollout", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [{ id: "1", phase: "implementation", kind: "implementation", title: "Row 1", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "05_implementation/1.md", verification: "tests pass" }] } })
     expect(create.ok).toBe(true)
     mkdirSync(path.join(PROJECT, "Lumen", ".swarm"), { recursive: true })
     writeFileSync(path.join(PROJECT, "Lumen", ".swarm", "group.json"), JSON.stringify({ version: 1, name: "Lumen", kind: "product", created: 1_787_184_000_000 }))
@@ -225,7 +225,7 @@ describe("N8-484 SEC05: store migration 0008", () => {
     const plain = JSON.stringify([{ id: "A", label: "a", consequence: "c" }, { id: "B", label: "b", consequence: "d" }])
     db.run("INSERT INTO mission_decision_request (mission_id, request_id, question, options, status, requested_by, answer_option, answered_by, answer_decision_id, time_created, time_closed) VALUES ('m', 'D-1', 'q', ?, 'answered', 'a', 'approve', 'user', 'U1', 1, 2)", [tidyOptions])
     db.run("INSERT INTO mission_decision_request (mission_id, request_id, question, options, status, requested_by, time_created) VALUES ('m', 'D-2', 'q', ?, 'open', 'a', 1)", [plain])
-    expect(migrations.applyMigrations(db, { release: "1.2.8", now })).toEqual([MIGRATION_0008_ID, "20261117000000_datum_mission_row_contract", "20261117120000_datum_revision_retention", "20261117180000_datum_purge_fk_indexes"]) // 1.3.3 row 5: + 0009, 1.3.3 row 82: + 0010, 1.3.3 row 144: + 0011
+    expect(migrations.applyMigrations(db, { release: "1.2.8", now })).toEqual([MIGRATION_0008_ID, "20261117000000_datum_mission_row_contract", "20261117120000_datum_revision_retention", "20261117180000_datum_purge_fk_indexes", "20261123000000_datum_mission_integrity"]) // 1.3.3 row 5: + 0009, 1.3.3 row 82: + 0010, 1.3.3 row 144: + 0011, 1.3.7 row 33: + 0012 (moved in row 116)
     const rows = db.all<S>("SELECT request_id, options, topic, proposal, answered_via, answered_attested FROM mission_decision_request ORDER BY request_id")
     expect(JSON.parse(rows[0]!.options)).toEqual([{ id: "approve", label: "Approve", consequence: "c" }, { id: "decline", label: "No", consequence: "d" }])
     expect(rows[0]!.topic).toBe("project-tidy")

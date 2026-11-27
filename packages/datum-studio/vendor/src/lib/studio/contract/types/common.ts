@@ -8,9 +8,9 @@ export type Hex = string;
 /** Integer twip. */
 export type Tw = number;
 /** Integer setengah poin. */
-export type HalfPt = number;
+type HalfPt = number;
 /** Integer 1/8 pt (border `w:sz`). */
-export type Eighth = number;
+type Eighth = number;
 
 export interface BorderSpec {
   val: "single" | "dashed" | "dotted" | "double" | "none";
@@ -33,7 +33,7 @@ export interface Shading {
   val: "clear";
 }
 
-export interface TabStop {
+interface TabStop {
   posTw: Tw;
   val: "left" | "right" | "center" | "decimal";
   leader?: "none" | "dot";

@@ -99,11 +99,25 @@ describe("F113-9 (CP-37): no node stroke is cut at the canvas edge", () => {
 });
 
 describe("F113-10 (CP-47): the hatch is vector lines, not a <pattern>", () => {
-  test("case 04: no <pattern>, no url(#datum-hatch...), the accent node carries hatch lines inside its box", () => {
-    const r = build.buildDiagramSvg(spec(), { release: false });
+  test("case 04: no <pattern>, no url(#datum-hatch...); the accent node is an outline (FX-9), a hatched node carries hatch lines inside its box", () => {
+    const authored = build.buildDiagramSvg(spec(), { release: false });
+    expect(authored.svg).not.toContain("<pattern");
+    expect(authored.svg).not.toContain("url(#datum-hatch");
+    // Swarm 1.3.7 row FX-9 (C75/C78, F119-2): the accent node `srv` is a signal outline at 1.6x stroke, with no hatch.
+    expect(authored.svg).not.toContain("data-hatch");
+    const acc = attrs(/<rect\b[^>]*data-node="srv"[^>]*\/>/.exec(authored.svg)![0]);
+    expect(acc.fill).toBe("none");
+    expect(acc.stroke).toBe("#B45309");
+    expect(Number(acc["stroke-width"])).toBeCloseTo(0.45 * 1.6, 2);
+    // The hatch mechanics, on the same node classed secondary (135 degrees, the only hatched class since FX-5).
+    const r = build.buildDiagramSvg(spec((s) => {
+      const n = s.nodes.find((x: any) => x.id === "srv");
+      n.class = { ...(n.class ?? {}), secondary: true };
+      delete n.class.accent;
+    }), { release: false });
     expect(r.svg).not.toContain("<pattern");
     expect(r.svg).not.toContain("url(#datum-hatch");
-    const g = /<g ([^>]*data-hatch="45"[^>]*)>([\s\S]*?)<\/g>/.exec(r.svg);
+    const g = /<g ([^>]*data-hatch="135"[^>]*)>([\s\S]*?)<\/g>/.exec(r.svg);
     expect(g).not.toBeNull();
     const ga = attrs(g![1]);
     expect(ga.stroke).toBe("#6B7783");
@@ -118,43 +132,59 @@ describe("F113-10 (CP-47): the hatch is vector lines, not a <pattern>", () => {
         expect(x).toBeGreaterThanOrEqual(box.x0 - 0.006);
         expect(x).toBeLessThanOrEqual(box.x1 + 0.006);
         expect(y).toBeGreaterThanOrEqual(box.y0 - 0.006);
-        expect(y).toBeLessThanOrEqual(box.y1 + 0.006);
+        // FX-9: 0.011 here, not 0.006. The 135 lines of `srv` end on its bottom edge, and box.y1 is the printed y (9.52)
+        // plus the printed height (23.81) = 33.33, each rounded to 0.01 mm; the line end on that edge prints 33.34.
+        expect(y).toBeLessThanOrEqual(box.y1 + 0.011);
       }
-      // where the old pattern put them: pattern space x = 0 mod 1.6 after rotate(45), i.e. (x + y) / sqrt 2 = 1.6 k
-      const u = (+l.x1 + +l.y1) / Math.SQRT2 / 1.6;
+      // where the old pattern put them: pattern space x = 0 mod 1.6 after rotate(135), i.e. (y - x) / sqrt 2 = 1.6 k
+      // (FX-9: was rotate(45), (x + y) / sqrt 2, for the then-hatched accent node)
+      const u = (+l.y1 - +l.x1) / Math.SQRT2 / 1.6;
       expect(Math.abs(u - Math.round(u))).toBeLessThan(0.01);
-      // 45 degree lines
+      // 45 degree lines (diagonal at 135)
       expect(Math.abs(Math.abs(+l.x2 - +l.x1) - Math.abs(+l.y2 - +l.y1))).toBeLessThan(0.02);
     }
     // the hatch is drawn before (under) the outline of the same node
-    expect(r.svg.indexOf('data-hatch="45"')).toBeLessThan(r.svg.indexOf('data-node="srv"'));
+    expect(r.svg.indexOf('data-hatch="135"')).toBeLessThan(r.svg.indexOf('data-node="srv"'));
   });
 
-  test("secondary class: 135 degree lines; a non-box accent node is cut by a clipPath of its outline", () => {
+  test("secondary class: 135 degree lines; a non-box hatched (secondary, FX-9) node is cut by a clipPath of its outline", () => {
     const r = build.buildDiagramSvg(
       spec((s) => {
         s.nodes[0].class = { ...(s.nodes[0].class ?? {}), secondary: true };
         const db = s.nodes.find((n: any) => n.shape === "cylinder");
-        db.class = { ...(db.class ?? {}), accent: true };
+        // Swarm 1.3.7 row FX-9 (C75/C78): the hatched fixture is secondary; an accent node is no longer hatched.
+        db.class = { ...(db.class ?? {}), secondary: true };
       }),
       { release: false },
     );
     expect(r.svg).not.toContain("<pattern");
     expect(r.svg).toMatch(/data-hatch="135"/);
-    const clip = /<clipPath id="([^"]+)"><path d="[^"]+"\/><\/clipPath><g [^>]*data-hatch="45"[^>]*clip-path="url\(#([^)]+)\)"/.exec(r.svg);
+    const clip = /<clipPath id="([^"]+)"><path d="[^"]+"\/><\/clipPath><g [^>]*data-hatch="135"[^>]*clip-path="url\(#([^)]+)\)"/.exec(r.svg);
     expect(clip).not.toBeNull();
     expect(clip![1]).toBe(clip![2]);
+    // the same cylinder classed accent: no hatch, no clip (FX-5 outline)
+    const a = build.buildDiagramSvg(spec((s) => {
+      const db = s.nodes.find((n: any) => n.shape === "cylinder");
+      db.class = { ...(db.class ?? {}), accent: true };
+    }), { release: false });
+    expect(a.svg).not.toContain("data-hatch");
+    expect(a.svg).not.toContain("datum-hatch-clip");
   });
 
   test("the hatch survives the HTML sanitiser (the PDF path): lines kept, clip ids prefixed, no pattern", () => {
     const r = build.buildDiagramSvg(
       spec((s) => {
+        // Swarm 1.3.7 row FX-9 (C75/C78): the two hatched nodes of this fixture (the accent `srv` and the cylinder) are
+        // classed secondary, the only hatched class since FX-5, so the same hatch reaches the sanitiser.
         const db = s.nodes.find((n: any) => n.shape === "cylinder");
-        db.class = { ...(db.class ?? {}), accent: true };
+        db.class = { ...(db.class ?? {}), secondary: true };
+        const srv = s.nodes.find((n: any) => n.id === "srv");
+        srv.class = { ...(srv.class ?? {}), secondary: true };
+        delete srv.class.accent;
       }),
       { release: false },
     );
-    const san = sanitize.sanitizeSvg(r.svg, { idPrefix: "f1-", widthMm: r.widthMm, heightMm: r.heightMm, ariaLabel: "Gambar 4.1" }).svg;
+    const san =sanitize.sanitizeSvg(r.svg, { idPrefix: "f1-", widthMm: r.widthMm, heightMm: r.heightMm, ariaLabel: "Gambar 4.1" }).svg;
     expect(san).not.toContain("<pattern");
     expect((san.match(/<line /g) ?? []).length).toBeGreaterThan(40);
     expect(san).toMatch(/<clipPath id="f1-datum-hatch-clip-\d+">/);

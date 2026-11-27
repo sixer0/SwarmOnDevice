@@ -191,12 +191,20 @@ const FUNCTION_EN = set(`
   that which who whose where`);
 
 const TOKEN_RE = /[\p{L}][\p{L}'’]*/gu;
+/** Kelas tanda baca pembuka dan penutup potongan di `dropIdentifiers` (semuanya satu unit UTF-16). */
+const CHUNK_OPEN = `("'“‘[`;
+const CHUNK_CLOSE = `)"'”’].,;:!?…`;
+const WHITESPACE = /\s/u;
+/** Huruf, kurung, atau spasi: titik yang dibaca `endsWithQuantity`, dalam pembacaan titik kode milik mesin regex. */
+const QUANTITY_SCAN = /[\p{L}()]|\s/gu;
 const ENUM_MARKER_AT_START = /^(?:\(\s*[\p{L}\p{N}]{1,3}\s*\)|[\p{L}\p{N}]{1,3}\))\s|^\d{1,3}\.\s/u;
 const OPEN_QUOTES = `"“‘«`;
 const TERMINAL = /[.!?…]["'”’»)\]]*$/u;
 const FORMULA_OPERATORS = /[=×÷Σ∑√⌊⌈∫^]|\s[*/]\s/gu;
 /** Kalimat ditutup bilangan + satu kata satuan: predikat bilangan (Panjang ruas 40 km.). */
-const ENDS_WITH_QUANTITY = /\p{L}[^()]*\s[+\-−±≈~≤≥<>]?\d[\d.,]*\s?(?:%|‰|[\p{L}µμΩ°/²³]{1,12})\s*[.!?]$/u;
+// 1.3.5 CS-9a (C44): bentuk lama /\p{L}[^()]*\s[+\-−±≈~≤≥<>]?\d[\d.,]*\s?(?:%|‰|[\p{L}µμΩ°/²³]{1,12})\s*[.!?]$/u,
+// kini dibaca oleh `endsWithQuantity`: `QUANTITY_TAIL` adalah bagian sesudah `\p{L}[^()]*`, sticky di spasinya.
+const QUANTITY_TAIL = /\s[+\-−±≈~≤≥<>]?\d[\d.,]*\s?(?:%|‰|[\p{L}µμΩ°/²³]{1,12})\s*[.!?]$/uy;
 
 type PredicateLanguage = "ID" | "EN";
 
@@ -237,7 +245,7 @@ function dropIdentifiers(sentence: string): string {
   return sentence
     .split(" ")
     .map((chunk) => {
-      const core = chunk.replace(/^[("'“‘[]+|[)"'”’\].,;:!?…]+$/gu, "");
+      const core = stripChunkPunctuation(chunk);
       if (core === "") return chunk;
       if (/[_\\@]|:\/\//u.test(core)) return " ";
       if (/\p{L}/u.test(core) && /\p{N}/u.test(core)) return " "; // A-28, L01, rev2, V6O13
@@ -248,16 +256,35 @@ function dropIdentifiers(sentence: string): string {
     .join(" ");
 }
 
+/**
+ * = chunk.replace(/^[("'“‘[]+|[)"'”’\].,;:!?…]+$/gu, ""): buang deret pembuka di awal, lalu deret penutup yang
+ * mencapai akhir (tidak sebelum akhir deret pembuka). 1.3.5 CS-9a (C44): regex lama mencoba alternatif kedua di
+ * setiap posisi dan memindai deret penutup sampai akhir setiap kali, kuadratik pada potongan `))))x`.
+ */
+function stripChunkPunctuation(chunk: string): string {
+  let lead = 0;
+  while (lead < chunk.length && CHUNK_OPEN.includes(chunk.charAt(lead))) lead++;
+  let tail = chunk.length;
+  while (tail > 0 && CHUNK_CLOSE.includes(chunk.charAt(tail - 1))) tail--;
+  return chunk.slice(lead, Math.max(lead, tail));
+}
+
+/**
+ * 1.3.5 CS-9a (C44): `before` dibaca dengan indeks berjalan, bukan `s.slice(0, i).trimEnd()` untuk setiap kata:
+ * karakter terakhir sebelum kata sesudah spasi penutup dilewati per unit, seperti `trimEnd` (himpunan spasinya sama
+ * dengan `\s`). `after` dan `adjacentNext` tetap membaca sisa kalimat seperti semula.
+ */
 function tokens(sentence: string): Tok[] {
   const s = dropIdentifiers(sentence);
   const out: Tok[] = [];
   TOKEN_RE.lastIndex = 0;
   for (let m = TOKEN_RE.exec(s); m !== null; m = TOKEN_RE.exec(s)) {
-    const head = s.slice(0, m.index).trimEnd();
+    let head = m.index;
+    while (head > 0 && WHITESPACE.test(s.charAt(head - 1))) head--;
     const rest = s.slice(m.index + m[0].length);
     out.push({
       w: m[0].toLowerCase().replace(/^['’]+|['’]+$/gu, ""),
-      before: head.slice(-1),
+      before: s.charAt(head - 1),
       after: rest.charAt(0),
       adjacentNext: /^\s+[\p{L}]/u.test(rest) || /^[-‐/][\p{L}]/u.test(rest),
     });
@@ -291,7 +318,33 @@ function hasPredicateId(toks: readonly Tok[], sentence: string): boolean {
     // predikat frasa depan yang aman dikenali: "hanya tentang ...", "hanya untuk ..."
     if (w === "hanya" && next && t.adjacentNext && PREPOSITION_ID.has(next.w) && !/[(,—–]/u.test(t.before)) return true;
   }
-  return ENDS_WITH_QUANTITY.test(sentence.replace(/\s*\([^()]*\)/gu, ""));
+  return endsWithQuantity(sentence.replace(/\s*\([^()]*\)/gu, ""));
+}
+
+/**
+ * = ENDS_WITH_QUANTITY.test(s). 1.3.5 CS-9a (C44): regex lama mencoba setiap huruf sebagai awal dan memindai
+ * `[^()]*` sampai akhir kalimat lalu mundur, kuadratik pada kalimat panjang tanpa predikat. Kecocokan ada bila
+ * dan hanya bila ada spasi `q` tempat `QUANTITY_TAIL` cocok sampai akhir dan ada huruf sebelum `q` yang tidak
+ * dipisahkan kurung dari `q`; keduanya diperiksa dalam satu lintasan maju. Lintasan memakai regex global
+ * (`QUANTITY_SCAN`), jadi titik kode dibaca oleh mesin regex yang sama dengan bentuk lama, termasuk cara mesin itu
+ * membaca surrogate tunggal.
+ */
+function endsWithQuantity(s: string): boolean {
+  let letter = false;
+  for (const m of s.matchAll(QUANTITY_SCAN)) {
+    if (m[0] === "(" || m[0] === ")") {
+      letter = false;
+      continue;
+    }
+    if (!WHITESPACE.test(m[0])) {
+      letter = true;
+      continue;
+    }
+    if (!letter) continue;
+    QUANTITY_TAIL.lastIndex = m.index;
+    if (QUANTITY_TAIL.test(s)) return true;
+  }
+  return false;
 }
 
 function hasPredicateEn(toks: readonly Tok[]): boolean {
@@ -322,12 +375,28 @@ export function hasPredicate(sentence: string, language: PredicateLanguage = "ID
 
 /** "Istilah: penjelasan" atau label: titik dua (disusul spasi) sesudah paling banyak LABEL_MAX_WORDS kata. */
 function isLabelForm(sentence: string): boolean {
-  const flat = sentence.replace(/\([^()]*\)/gu, " ").replace(/\[[^\]]*\]/gu, " ");
+  const flat = dropBracketed(sentence.replace(/\([^()]*\)/gu, " "));
   const colon = flat.search(/:(?=\s)/u);
   if (colon < 0) return false;
   const lead = flat.slice(0, colon);
   if (/[.!?;]/u.test(lead.replace(/\d[.,]\d/gu, "0"))) return false;
   return (lead.match(/[\p{L}\p{N}][\p{L}\p{N}_\-./']*/gu) ?? []).length <= LABEL_MAX_WORDS;
+}
+
+/**
+ * = s.replace(/\[[^\]]*\]/gu, " "): setiap `[` pertama yang masih disusul `]` sampai `]` itu menjadi satu spasi.
+ * 1.3.5 CS-9a (C44): regex lama memindai sampai akhir untuk setiap `[` tanpa pasangan, kuadratik pada `[[[[`.
+ */
+function dropBracketed(s: string): string {
+  let out = "";
+  let pos = 0;
+  for (let open = s.indexOf("[", pos); open >= 0; open = s.indexOf("[", pos)) {
+    const close = s.indexOf("]", open + 1);
+    if (close < 0) break;
+    out += `${s.slice(pos, open)} `;
+    pos = close + 1;
+  }
+  return out + s.slice(pos);
 }
 
 function isFormula(sentence: string): boolean {

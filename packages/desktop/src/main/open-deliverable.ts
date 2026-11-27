@@ -10,9 +10,10 @@
 //   roots    only the folders this window listed in Mission Control (a mission's project folder is the folder it is
 //            listed from); NOT the home folder. A root that is a filesystem root, a system folder or above home is
 //            refused, and Swarm's own folders and the home credential places are excluded (reveal-path.ts).
-//   shape    the REALPATH is exactly `<root>/deliverables/<mission>/<name>`: two plain segments, none hidden; the
-//            name ends in a document type (OPEN_DELIVERABLE_EXTENSIONS). A symlink that leaves that folder, a deeper
-//            path, a script or an app bundle is refused.
+//   shape    the REALPATH is exactly `<root>/docs/<mission>/11_deliverables/<name>` (1.3.7 row 81, B9) or the legacy
+//            `<root>/deliverables/<mission>/<name>`: plain segments, none hidden; the name ends in a document type
+//            (OPEN_DELIVERABLE_EXTENSIONS). A symlink that leaves that folder (another phase folder, another project),
+//            `docs/<mission>/<name>`, a deeper path, a script or an app bundle is refused.
 //   file     a regular file (a folder named `x.pdf` is refused)
 //   action   shell.openPath(<checked realpath>): the path is one argument, never a shell string; no fallback.
 
@@ -21,8 +22,12 @@ import type { Shell } from "electron"
 import { flavourOf } from "./path-policy"
 import { isRevealablePath, type RevealPathDeps } from "./reveal-path"
 
-/** Register section 5: `<project>/deliverables/<mission id>/`. */
+/** Register section 5: `<project>/deliverables/<mission id>/` (the 1.3.6 and older place, still opened). */
 export const PROJECT_DELIVERABLES_DIR = "deliverables"
+
+/** 1.3.7 row 81 (B9, A-06): render copies final files to `<project>/docs/<mission id>/11_deliverables/`. */
+const PROJECT_DOCS_DIR = "docs"
+const MISSION_FINALS_DIR = "11_deliverables"
 
 /** Document types only (the app's FOLDER_OPEN list, mission-deliverables-model.ts): nothing that runs. */
 /** @internal test seam */
@@ -65,10 +70,13 @@ export function checkedDeliverablePath(input: unknown, roots: readonly string[],
       continue
     }
     const parts = f.path.relative(fold(realRoot), fold(real)).split(f.path.sep)
-    if (parts.length !== 3 || parts[0] !== PROJECT_DELIVERABLES_DIR) continue
+    const legacy = parts.length === 3 && parts[0] === PROJECT_DELIVERABLES_DIR
+    const final = parts.length === 4 && parts[0] === PROJECT_DOCS_DIR && parts[2] === MISSION_FINALS_DIR
+    if (!legacy && !final) continue
     if (parts.some((part) => part === "" || part === "." || part === ".." || part.startsWith("."))) continue
-    const dot = parts[2].lastIndexOf(".")
-    if (dot <= 0 || !OPEN_DELIVERABLE_EXTENSIONS.includes(parts[2].slice(dot + 1))) continue
+    const name = parts[parts.length - 1]
+    const dot = name.lastIndexOf(".")
+    if (dot <= 0 || !OPEN_DELIVERABLE_EXTENSIONS.includes(name.slice(dot + 1))) continue
     if (!(deps.isFile ?? regularFile)(real)) continue
     return real
   }

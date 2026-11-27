@@ -447,12 +447,11 @@ it.instance("a subagent's own messages do not make a goal: it stays the root's",
 const badAnswers: Array<[string, () => Promise<Reply>]> = [
   ["an error", () => Promise.reject(new Error("boom"))],
   ["broken JSON", () => Promise.resolve({ text: '{"decision":"allow"' })],
-  ["an always field", () => Promise.resolve({ text: '{"decision":"allow","reason":"x","always":["*"]}' })],
-  ["any other field", () => Promise.resolve({ text: '{"decision":"allow","reason":"x","class":"A"}' })],
+  // 1.3.7 row 39 (C3a, spec C 4.3 step 1): an extra field (`always`, `class`) is ignored and a reason over 200 characters
+  // is cut, so those replies are read now; "extra fields grant nothing" below holds what these cases guarded.
   ["an unknown decision", () => answer("approve")],
   ["the word defer, which was not offered", () => answer("defer")],
   ["no reason", () => Promise.resolve({ text: '{"decision":"allow"}' })],
-  ["a reason of 201 characters", () => answer("allow", "r".repeat(201))],
   ["text around the JSON", () => Promise.resolve({ text: 'Sure! {"decision":"allow","reason":"x"}' })],
   ["1 MB", () => answer("allow", "r".repeat(1024 * 1024))],
   [
@@ -488,6 +487,24 @@ for (const [name, bad] of badAnswers) {
     }),
   )
 }
+
+// 1.3.7 row 39 (C3a): the fields a reply carries beyond `decision` and `reason` are read past, never passed on: the
+// decided result has no `always` and no `class`, and no rule is left behind for the next call.
+it.instance("1.3.7 row 39: extra fields grant nothing, and a long reason is cut to 200", () =>
+  Effect.gen(function* () {
+    const test = yield* TestInstance
+    const session = yield* root()
+    stub.reply = () => Promise.resolve({ text: '{"decision":"reject","reason":"x","always":["*"],"class":"A"}' })
+    const decided = yield* decide(bash(session.id, "mv out.md out.sh", test.directory), session.id)
+    expect(decided).toMatchObject({ decision: "reject", decidedBy: "agent:test/free", reason: "x", attempts: 1 })
+    expect(Object.keys(decided)).not.toContain("always")
+    expect(Object.keys(decided)).not.toContain("class")
+    stub.reply = () => answer("needs_person", "r".repeat(201))
+    const long = yield* decide(bash(session.id, "mv b.md b.sh", test.directory), session.id)
+    expect(long).toMatchObject({ decision: "defer", decidedBy: "agent:test/free", reason: "r".repeat(200) })
+    expect(yield* list).toEqual([])
+  }),
+)
 
 it.instance("ADV-P3: a slow model is cut off at the deadline, and what it says later changes nothing", () =>
   Effect.gen(function* () {
@@ -533,7 +550,9 @@ it.instance("three timeouts and then an answer: the answer stands, after four at
   }),
 )
 
-it.instance("a first answer needs one attempt, and a model error or a broken answer is not tried again", () =>
+// 1.3.7 row 39 (C3a, spec C 4.3 step 2): a broken answer is now asked once more (2 attempts, was 1); a model error still
+// is not tried again.
+it.instance("a first answer needs one attempt, a model error is not tried again, a broken answer once more", () =>
   Effect.gen(function* () {
     const test = yield* TestInstance
     const session = yield* root()
@@ -545,8 +564,8 @@ it.instance("a first answer needs one attempt, and a model error or a broken ans
     stub.reply = () => Promise.reject(new Error("down"))
     expect(yield* run("b")).toMatchObject({ ...HELD, reason: "model_error", attempts: 1 })
     stub.reply = () => Promise.resolve({ text: "nonsense" })
-    expect(yield* run("c")).toMatchObject({ ...HELD, reason: "invalid_output", attempts: 1 })
-    expect(stub.prompts.length).toBe(3)
+    expect(yield* run("c")).toMatchObject({ ...HELD, reason: "invalid_output", attempts: 2 })
+    expect(stub.prompts.length).toBe(4)
   }),
 )
 
@@ -994,15 +1013,16 @@ it.instance("broken output and timeouts count towards the circuit too, and a goo
     yield* run("c")
     stub.reply = () => Promise.resolve({ text: "nonsense" })
     yield* run("d")
-    // Four attempts that all run out of time are one failure, not four.
+    // Four attempts that all run out of time are one failure, not four. 1.3.7 row 39: each broken answer is asked once
+    // more (a, b, d: 2 calls each), so 2 + 2 + 1 + 2 + 4 = 11 (was 8), and a request is still one failure.
     stub.reply = () => new Promise(() => {})
     yield* run("e")
-    expect(stub.prompts.length).toBe(8)
+    expect(stub.prompts.length).toBe(11)
     stub.reply = () => Promise.resolve({ text: "nonsense" })
     yield* run("f")
-    expect(stub.prompts.length).toBe(9)
+    expect(stub.prompts.length).toBe(13)
     expect(yield* run("g")).toMatchObject({ ...HELD, reason: "circuit_open" })
-    expect(stub.prompts.length).toBe(9)
+    expect(stub.prompts.length).toBe(13)
   }),
 )
 

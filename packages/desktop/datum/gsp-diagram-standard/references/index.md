@@ -5,7 +5,7 @@ Use these pages as structure references (layout, label grammar, key row, caption
 "Studio today" verdicts come from `../01_gap_matrix.md` and a source inventory of DATUM Studio. They were not tested by running the engine.
 Every row was written after opening the image. "differs from research note" marks where the image contradicts the metadata handed to the indexer; "reviewer note" marks a doubt about a verdict (the verdict itself is kept).
 Rule ids are the manual's (DOC, PER, SEL, MOD, LAY, GRM, SHT, FW, AIM, CASE, M). A domain id is listed only where the page prints "illustrates XXX-nn" in its source line.
-Engine caps to remember: 24 nodes and 48 edges per figure; width 128 or 166 mm; families `layered, topology, stack, flow, swimlane, sequence, sld, rack, graph`.
+Engine caps to remember: 24 nodes and 48 edges per figure; width 128 or 166 mm; families `layered, topology, stack, flow, swimlane, sequence, sld, rack, graph, gatetree, relmatrix, timeline, scaleplan` (the last four new in Swarm 1.3.8; their fields in `studio://skema/diagram-kinds`).
 Date: 2026-11-17.
 
 ## 1. Sheet apparatus and procedure (6 pages)
@@ -30,7 +30,7 @@ Date: 2026-11-17.
 
 ### p039.jpg - Figure 8.3 "One identifier names one object for its whole life, from the KAK clause to the label on the installed device and the CMDB record." and Figure 8.4 "The drawing register lists every sheet with discipline, level, status and revision, sorted by number so the series digit groups the set."
 - Domain / type: drawing-set framework (chapter 8) / identifier anatomy with leader lines plus a 9-box thread; framed register sheet GEN-001.
-- Imitate: the 9-box left-to-right thread (KAK, REQ, register, sheet, BoQ, label on device, test, as-built, CMDB) with one amber box and a KEY row; register columns DWG NO., TITLE, DISC, LVL, STATUS, REV; one amber row for the sheet under discussion; revision history rows that say what changed; frame with zones 1-8 across and A-F down; title strip (owner, title, dwg no., rev, sheet, scale, class).
+- Imitate: the 9-box left-to-right thread (KAK, REQ, register, sheet, BoQ, label on device, test, as-built, CMDB) with one amber box and a KEY row; register columns DWG NO., TITLE, DISC, LVL, STATUS, REV; one amber row for the sheet under discussion; revision history rows that say what changed; frame with zones 1-8 across and A-F down; register block under the title block (GSP · <nomor gambar>, REV <huruf> · <tanggal>, LEMBAR n DARI N, classification in seal colour; Bab 07 §7.4).
 - Rules: FW-01, FW-02, FW-03, FW-12, SHT-03, SHT-05, DOC-05, PER-04, GRM-09. Studio today: no as a framed sheet (the thread alone is a yes as a flow; the register content can be a `registerTable` block).
 - Cannot express: frame, grid zones, title strip, identifier anatomy with leader callouts.
 
@@ -150,8 +150,8 @@ Date: 2026-11-17.
 ### p541.jpg - FIGURE B.26 "Rack AJ05 holds four GPU servers low and dual leaves high, with 21.4 kW design load and 360 kg." (GAMBAR 9.1)
 - Domain / type: data centre (prints "illustrates DC-03") / rack elevation.
 - Imitate: heavy units low, network high; inside each tall unit the name plus "4U - 8 GPU - 4,8 kW - 70 kg"; thin units labelled by leader to the right with a mono spec; U ruler at the left; totals stated in the caption; SUMBER line stating the numbering convention (U from the bottom, EIA/ECA-310).
-- Rules: DOC-01, DOC-02, MOD-02, SHT-04, PER-05, LAY-03. Studio today: partly. Family: rack. Tokens: box with `u` height and class.row order; sub for the spec.
-- Cannot express: U numbers, leader callouts, totals table. Differs from research note: the ruler is labelled every fifth unit (1U, 6U ... 41U), the blanking panel is plain (no hatch), and no totals table is on this page.
+- Rules: DOC-01, DOC-02, MOD-02, SHT-04, PER-05, LAY-03. Studio today: yes from 1.3.8 (elevation mode: U numbers from the bottom, empty U hatched, leaders, kw/kg totals line). Family: rack with `units`. Tokens: node `u` = lowest U, `size` = height in U, `rack_face`, `kw`, `kg`; sub for the spec.
+- Cannot express: a totals table inside the figure (totals print as one line). Differs from research note: the ruler is labelled every fifth unit (1U, 6U ... 41U), the blanking panel is plain (no hatch), and no totals table is on this page.
 
 ### p410.jpg - Figure 33.3 "Three rows of six positions sit between 5.2 and 9.2 m from the wall, and the front-row centre sees the full wall within the 70 degree criterion."
 - Domain / type: C2R programme (sheet GSP-C2R-ARC-310, 3/15, scale 1:150) / general arrangement plan.

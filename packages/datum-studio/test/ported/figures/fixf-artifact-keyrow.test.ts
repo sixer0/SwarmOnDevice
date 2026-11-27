@@ -64,10 +64,16 @@ describe('FIX-F C6: keyRowOnPage untuk diagram yang merujuk artefak', () => {
     // is marked; a reference to an artefact without key rows still returns the spec as is.
     const noKey: Record<string, unknown> = { spec: { artifactId: 'art-1' } };
     expect(diagramSpecForBlock(ART, noKey).keyRowOnPage).toBe(true);
-    expect(noKey.keyRow).toEqual({ runs: [{ t: 'KUNCI  ' }, { t: (ART.legend as string[]).join('  ·  ') }] });
+    expect(noKey.keyRow).toEqual({ runs: [{ t: 'KETERANGAN  ' }, { t: (ART.legend as string[]).join('  ·  ') }] });
     expect(ART.keyRowOnPage).toBeUndefined();
     const bare = { ...ART, legend: undefined } as StudioDiagramV1;
-    expect(diagramSpecForBlock(bare, { spec: { artifactId: 'art-1' } })).toBe(bare);
+    // 1.3.7 row 116 (row 87 F1, IP-3a): a legend-less graph still draws 3 meanings (data, control, verify), so its
+    // default rows are the block key row and the build gets a marked copy (was: the spec as is)
+    const bareRef: Record<string, unknown> = { spec: { artifactId: 'art-1' } };
+    const bareBuilt = diagramSpecForBlock(bare, bareRef);
+    expect(bareBuilt).not.toBe(bare);
+    expect(bareBuilt.keyRowOnPage).toBe(true);
+    expect(bareRef.keyRow).toEqual({ runs: [{ t: 'KETERANGAN  ' }, { t: 'aliran data  ·  kendali  ·  verifikasi' }] });
     // spec inline: tanda milik compose (D-288), tidak ditambah di sini
     expect(diagramSpecForBlock(ART, { spec: ART, keyRow: KEY })).toBe(ART);
   });
@@ -78,18 +84,20 @@ describe('FIX-F C6: keyRowOnPage untuk diagram yang merujuk artefak', () => {
     const b1 = block('b1', { spec: { artifactId: 'art-1' }, keyRow: KEY });
     const b2 = block('b2', { spec: { artifactId: 'art-1' } });
     const [withKey, without] = await svgsOf([b1, b2]);
-    const want = { runs: [{ t: 'KUNCI  ' }, { t: (ART.legend as string[]).join('  ·  ') }] };
+    const want = { runs: [{ t: 'KETERANGAN  ' }, { t: (ART.legend as string[]).join('  ·  ') }] };
     expect((b1.content as { keyRow?: unknown }).keyRow).toEqual(want);
     expect((b2.content as { keyRow?: unknown }).keyRow).toEqual(want);
-    expect(without).not.toContain('KUNCI  ');
+    expect(without).not.toContain('KETERANGAN  ');
     expect(without).toBe(withKey);
-    expect(withKey).not.toContain('KUNCI  ');
+    expect(withKey).not.toContain('KETERANGAN  ');
     expect(withKey).not.toContain('KEY  ');
+    expect(withKey).not.toContain('data-band="key"'); // 1.3.7 row 116 (row 96 F3): no sampled key band either
     // sama dengan spec inline yang ditandai compose
     expect(withKey).toBe(buildDiagramSvg({ ...ART, keyRowOnPage: true }, { release: false }).svg);
   });
 
   it('artefak mandiri (render/artifact.ts, tanpa baris KUNCI halaman) tetap menggambar KEY', () => {
-    expect(buildDiagramSvg(ART, { release: false }).svg).toContain('KEY  ');
+    // 1.3.7 row 116 (row 96 F3): a sampled key prints "KEY" as its own text before the first sample
+    expect(buildDiagramSvg(ART, { release: false }).svg).toMatch(/>KEY(?: {2}|<\/text><g data-key-sample=)/);
   });
 });

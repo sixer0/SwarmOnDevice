@@ -11,7 +11,7 @@
 import { appendJsonlDaily } from "../../../vendor/src/lib/studio/http/jsonl"
 import { getStudioStore } from "../../store/index.ts"
 import type { HostToolExtension } from "../tool-table.ts"
-import { missionTools, type MissionExporter, type MissionHostStore } from "./mission-tools.ts"
+import { missionTools, type MissionExporter, type MissionHostStore, type MissionToolOptions } from "./mission-tools.ts"
 import { reportWrappers } from "./report-tools.ts"
 import { guardWriteWrappers } from "./guard-writes.ts"
 import type { MissionLog } from "./tool-result.ts"
@@ -20,6 +20,7 @@ import { renderVerifyWrapper, type RenderVerifyStore } from "../verify/render-wr
 import { figureQuotaWrappers } from "../figure-quota.ts"
 import { witnessListExtension, type WitnessListStore } from "../verify/witness-list.ts"
 import { libraryReadExtension, type LibraryReadStore } from "../library-read.ts"
+import { textCheckExtension } from "../text-check.ts"
 
 export { MISSION_TOOL_NAMES } from "./schemas.ts"
 export { missionDocsExporter } from "./export/index.ts"
@@ -35,6 +36,8 @@ export interface MissionExtensionOptions {
   libraryRoot?: string | null
   /** 1.3.3 row 100 / C33: STUDIO_SKILL_ROOTS (start.ts parses it): built-in skill name -> on-disk root. */
   skillRoots?: Readonly<Record<string, string>> | null
+  /** 1.3.7 G-9a (G-10a request): the host's one data store, for the `data` summary of studio_mission_get. Absent = no summary. */
+  dataStore?: MissionToolOptions["dataStore"]
 }
 
 /** The host extension list for the mission store of `store` (must be the installed store, as start.ts checks). */
@@ -53,7 +56,7 @@ export function missionHostExtension(store: object, opts: MissionExtensionOption
   // Row 119d: + the create-path wrappers of studio_chapter_import_markdown / studio_chapter_submit / studio_slot_fill (same flag).
   // 1.2.8 row 34c (AC-HT18, D-H4): + the studio_document_get / studio_figure_preview wrappers (quota line N8-211).
   // 1.3.3 row 100 for row 101: the matcher at create/start reads the same library root as studio_library_read (one source).
-  const tools = [...missionTools(installed, { log, ...(exporter ? { exporter } : {}), ...(opts.libraryRoot !== undefined ? { libraryRoot: opts.libraryRoot } : {}) }), ...reportWrappers(installed, { log }), ...guardWriteWrappers(installed, { log }), renderVerifyWrapper(installed as unknown as RenderVerifyStore, { log }), ...figureQuotaWrappers({ log }), witnessListExtension(installed as unknown as WitnessListStore, { log })] // 1.3.3 row 59: + studio_witness_list (a new tool, last of this group)
+  const tools = [...missionTools(installed, { log, ...(exporter ? { exporter } : {}), ...(opts.libraryRoot !== undefined ? { libraryRoot: opts.libraryRoot } : {}), ...(opts.dataStore ? { dataStore: opts.dataStore } : {}) }), ...reportWrappers(installed, { log }), ...guardWriteWrappers(installed, { log }), renderVerifyWrapper(installed as unknown as RenderVerifyStore, { log }), ...figureQuotaWrappers({ log }), witnessListExtension(installed as unknown as WitnessListStore, { log })] // 1.3.3 row 59: + studio_witness_list (a new tool, last of this group)
   // 1.3.3 row 100 (KL-2): + studio_library_read, after studio_witness_list (records library reads on a running row).
-  return [...tools, libraryReadExtension(installed as unknown as LibraryReadStore, { log, root: opts.libraryRoot ?? null, skillRoots: opts.skillRoots ?? null })]
+  return [...tools, libraryReadExtension(installed as unknown as LibraryReadStore, { log, root: opts.libraryRoot ?? null, skillRoots: opts.skillRoots ?? null }), textCheckExtension()] // 1.3.5 CS-7c: + studio_text_check (read only, own log file)
 }

@@ -96,7 +96,7 @@ export interface SourceRegisterPayloadV2 {
 }
 
 /** T2-43 — AUTO. */
-export interface RuleIndexPayloadV2 {
+interface RuleIndexPayloadV2 {
   type: "ruleIndex";
 }
 

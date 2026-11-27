@@ -33,6 +33,15 @@ import PROJECT_FOLDERS_SKILL_BODY from "./project-folders.md" with { type: "text
 import DIAGRAM_FLOW_SKILL_BODY from "./diagram-flow.md" with { type: "text" }
 import SWARM_WHATS_NEW_SKILL_BODY from "./swarm-whats-new.md" with { type: "text" }
 import GSP_DOCUMENT_PROSE_SKILL_TEXT from "./gsp-document-prose.md" with { type: "text" }
+import SWARM_GRADING_SKILL_BODY from "./swarm-grading.md" with { type: "text" }
+import PLANNER_ROLES_SKILL_BODY from "./planner-roles.md" with { type: "text" }
+import ANALYST_ROLES_SKILL_BODY from "./analyst-roles.md" with { type: "text" }
+import ARCHITECT_ROLES_SKILL_BODY from "./architect-roles.md" with { type: "text" }
+import DESIGN_SPEC_SKILL_BODY from "./design-spec.md" with { type: "text" }
+import TEAM_PROTOCOL_SKILL_BODY from "./team-protocol.md" with { type: "text" }
+import ENTERPRISE_MISSION_SKILL_BODY from "./enterprise-mission.md" with { type: "text" }
+import DATABASE_STANDARD_SKILL_BODY from "./database-standard.md" with { type: "text" }
+import PROJECT_GLOSSARY_SKILL_BODY from "./project-glossary.md" with { type: "text" }
 
 const CLAUDE_EXTERNAL_DIR = ".claude"
 const AGENTS_EXTERNAL_DIR = ".agents"
@@ -265,10 +274,120 @@ const SWARM_WHATS_NEW_SKILL_TRIGGERS: Triggers = {
 export const GSP_DOCUMENT_PROSE_SKILL_NAME = "gsp-document-prose"
 /** @internal test seam */
 export const GSP_DOCUMENT_PROSE_SKILL_DESCRIPTION =
-  "Gaya bahasa dokumen serah GSP yang mudah dipahami manusia: kalimat utuh, simpulan dulu, tanpa kode internal, angka diberi arti. Pakai sebelum menulis atau menyunting prosa dokumen Studio (kajian, laporan, nota, proposal), saat menulis ringkasan eksekutif, saat lint tanda baca gagal (DATUM-03, C-26c), atau saat pembaca mengeluh tulisan sulit dipahami. Bukan untuk catatan kerja di folder docs."
+  "Bahasa yang mudah dipahami manusia, Indonesia dan Inggris (plain language for human readers, Indonesian and English): dokumen Studio (kajian, laporan, nota, proposal, surat) dan balasan chat. Jawaban dulu, kalimat utuh dan pendek, tanpa kode internal, path, atau frasa mesin, angka diberi satuan dan arti, kepastian dinyatakan dengan kata. Muat sebelum menulis atau menyunting prosa untuk pembaca, sebelum jawaban chat yang memuat keputusan, angka, atau lebih dari satu paragraf, saat lint bahasa Studio melapor (DATUM-03, C-26c, C-30, C-38, C-A4, C-16.6), saat studio_text_check memberi temuan, atau saat pembaca bilang tulisannya sulit dipahami. Bukan untuk catatan kerja di folder docs."
 /** @internal test seam */
 export const GSP_DOCUMENT_PROSE_SKILL_CONTENT: string =
   skillBody(GSP_DOCUMENT_PROSE_SKILL_TEXT) ?? GSP_DOCUMENT_PROSE_SKILL_TEXT
+
+// Built-in entries shipped with 1.3.6 (row 38; register section 9.3). All six names are reserved, so a disk copy is
+// ignored with the "reserved skill name ignored" warning. design-spec is suggested for the `design` mission type;
+// swarm-grading by keyword; the others by name only.
+/** @internal test seam */
+export const SWARM_GRADING_SKILL_NAME = "swarm-grading"
+const SWARM_GRADING_SKILL_DESCRIPTION =
+  "Grading and workflow types: grade a request G0 Direct to G3 Enterprise from observable criteria, pick its workflow type and mission type, and grow a mission by recorded decisions. Load it when a request is more than a direct answer or edit, or when a running mission must change shape."
+const SWARM_GRADING_SKILL_CONTENT: string = SWARM_GRADING_SKILL_BODY
+const SWARM_GRADING_SKILL_TRIGGERS: Triggers = {
+  keywords: [
+    "grade",
+    "grading",
+    "complexity",
+    "workflow type",
+    "regrade",
+    "kompleksitas",
+    "tingkat kesulitan",
+    "jenis alur kerja",
+  ],
+  files: [],
+  missionTypes: [],
+}
+
+/** @internal test seam */
+export const PLANNER_ROLES_SKILL_NAME = "planner-roles"
+const PLANNER_ROLES_SKILL_DESCRIPTION =
+  "Planner roles: the request-translator's mission proposal (grade, workflow type, mission outline) and the project-planner's tracked plan (waves, owners, milestones). Load it when you run as planner, or when the requested role is request-translator, project-planner or pm-planner."
+const PLANNER_ROLES_SKILL_CONTENT: string = PLANNER_ROLES_SKILL_BODY
+
+/** @internal test seam */
+export const ANALYST_ROLES_SKILL_NAME = "analyst-roles"
+const ANALYST_ROLES_SKILL_DESCRIPTION =
+  "Role cards for the analyst agent: data, product, business, system, market, document and PM analyst, each with inputs, steps, outputs, quality bar and hand-off, plus parallel files and synthesis. Load it when you run as analyst or a role line names an analyst role."
+const ANALYST_ROLES_SKILL_CONTENT: string = ANALYST_ROLES_SKILL_BODY
+
+/** @internal test seam */
+export const ARCHITECT_ROLES_SKILL_NAME = "architect-roles"
+const ARCHITECT_ROLES_SKILL_DESCRIPTION =
+  "Role cards for the architect agent: task architect, solution architect and system designer, each with inputs, steps, outputs, quality bar and hand-off. Load it when you run as architect or a role line names one of these roles."
+const ARCHITECT_ROLES_SKILL_CONTENT: string = ARCHITECT_ROLES_SKILL_BODY
+
+/** @internal test seam */
+export const DESIGN_SPEC_SKILL_NAME = "design-spec"
+const DESIGN_SPEC_SKILL_DESCRIPTION =
+  "Checklists a verifier can apply to HLD, LLD, blueprint diagrams and workflow specs, where design documents live (docs and Studio) and how the design mission type is used. Load it when you write, review or publish a design deliverable."
+const DESIGN_SPEC_SKILL_CONTENT: string = DESIGN_SPEC_SKILL_BODY
+const DESIGN_SPEC_SKILL_TRIGGERS: Triggers = {
+  keywords: [],
+  files: [],
+  missionTypes: ["design"],
+}
+
+/** @internal test seam */
+export const TEAM_PROTOCOL_SKILL_NAME = "team-protocol"
+const TEAM_PROTOCOL_SKILL_DESCRIPTION =
+  "Team protocol for every agent: who reports to whom, the issue chain (raise, record, mediate, resolve, escalate), the implementer rules, and the verifier's evidence order, grade and HEAL proposals. Load it when you implement, verify, raise an issue or mediate one."
+const TEAM_PROTOCOL_SKILL_CONTENT: string = TEAM_PROTOCOL_SKILL_BODY
+
+/** @internal test seam */
+export const ENTERPRISE_MISSION_SKILL_NAME = "enterprise-mission"
+/** @internal test seam */
+export const ENTERPRISE_MISSION_SKILL_DESCRIPTION =
+  "Enterprise mission: run a G3 document, design or research mission once, from a scope contract and inventory through stages S0-S10 to one issued file, with dependency, ownership and revision rules, fan-out rows, the source register and the figure gate. Load it when a request is graded G3 Enterprise for a document, design or research deliverable, or when such a mission is revised or extended (Rev B, Rev C)."
+const ENTERPRISE_MISSION_SKILL_CONTENT: string = ENTERPRISE_MISSION_SKILL_BODY
+// No missionTypes: ["design"] here; design-spec already takes that trigger and it would suggest this skill for every G2 design mission.
+/** @internal test seam */
+export const ENTERPRISE_MISSION_SKILL_TRIGGERS: Triggers = {
+  keywords: [
+    "enterprise mission",
+    "misi enterprise",
+    "kontrak cakupan",
+    "scope contract",
+    "register sumber",
+    "source register",
+    "fan-out",
+  ],
+  files: [],
+  missionTypes: [],
+}
+
+// 1.3.7 group G rows G-11a / G-11b / G-11c (spec G section 6): the project database standard and the project glossary,
+// registered as enterprise-mission is. Keywords split from spec G section 6 "Skill triggers"; no missionTypes.
+/** @internal test seam */
+export const DATABASE_STANDARD_SKILL_NAME = "database-standard"
+/** @internal test seam */
+export const DATABASE_STANDARD_SKILL_DESCRIPTION =
+  "Standard for the project database (docs/00_register/data/project.sqlite) in research, study and enterprise document work: layers, English naming patterns, mandatory columns and relations, the meaning dictionary with its one-meaning-one-name rule, project abbreviations, collection into the database with data-log lines, analysis only through queries, numbers in documents cited from queries, and source conflicts as findings. Load it when a mission creates or uses a project database (mandatory in G3 enterprise missions), holds data from more than one source, or calculates document numbers."
+/** @internal test seam */
+export const DATABASE_STANDARD_SKILL_CONTENT: string = DATABASE_STANDARD_SKILL_BODY
+/** @internal test seam */
+export const DATABASE_STANDARD_SKILL_TRIGGERS: Triggers = {
+  keywords: ["project database", "basis data proyek", "data dictionary", "kamus data"],
+  files: [],
+  missionTypes: [],
+}
+
+/** @internal test seam */
+export const PROJECT_GLOSSARY_SKILL_NAME = "project-glossary"
+/** @internal test seam */
+export const PROJECT_GLOSSARY_SKILL_DESCRIPTION =
+  "Project glossary: docs/00_register/glossary.md is generated from the project database meaning dictionary and never edited by hand. Read it before planning, use its preferred terms in plans, reports and documents, paste the document glossary from the glossaryBlock of studio_data_open, and fix the glossary findings of studio_data_check. Load it when a project has a project database (always in a G3 enterprise mission), before planning or writing there, or when a document needs a glossary (glosarium, daftar istilah)."
+/** @internal test seam */
+export const PROJECT_GLOSSARY_SKILL_CONTENT: string = PROJECT_GLOSSARY_SKILL_BODY
+/** @internal test seam */
+export const PROJECT_GLOSSARY_SKILL_TRIGGERS: Triggers = {
+  keywords: ["glossary", "glosarium", "daftar istilah", "data dictionary", "kamus data"],
+  files: [],
+  missionTypes: [],
+}
 
 // gsp-diagram-standard is an on-disk skill like DATUM: a folder beside DATUM's (packaged <Resources>/gsp-diagram-standard,
 // unpackaged Electron <desktop>/datum/gsp-diagram-standard), so scripts/bingkai_lembar.py has one real path. Its root is
@@ -278,7 +397,7 @@ export const GSP_DOCUMENT_PROSE_SKILL_CONTENT: string =
 export const GSP_DIAGRAM_STANDARD_SKILL_NAME = "gsp-diagram-standard"
 /** @internal test seam */
 export const GSP_DIAGRAM_STANDARD_SKILL_DESCRIPTION =
-  "Standar gambar GSP (GSP Diagram Manual, Multi-Domain, Rev B) untuk agen yang menggambar lewat DATUM Studio: prosedur kerja, pemilihan jenis gambar, tata visual, batas kapasitas mesin per family, aturan nilai kosong, aturan ringkas per domain, daftar penolakan, dan contoh rujukan. Muat sebelum membuat atau merevisi diagram, skema, topologi, SLD, rak, swimlane, sequence, atau gambar teknik apa pun di dokumen Studio; saat pengguna menyebut 'standar diagram GSP', 'Diagram Manual', 'gambar teknik', 'drawing set'; atau saat studio_figure_preview menolak dengan FIGURE_OVER_CAPACITY, DATUM-35, DATUM-25L, DATUM-26. Bukan untuk grafik data biasa (pakai kode chart) dan bukan untuk prosa (pakai gsp-document-prose)."
+  "Standar gambar GSP (GSP Diagram Manual, Multi-Domain, Rev B) untuk agen yang menggambar lewat DATUM Studio: prosedur kerja, pemilihan jenis gambar, tata visual, batas kapasitas mesin per family, aturan nilai kosong, aturan ringkas per domain, daftar penolakan, dan contoh rujukan. Muat sebelum membuat atau merevisi diagram, skema, topologi, SLD, rak (rack), swimlane, sequence, pohon serangan atau gangguan (gatetree), matriks relasi (relmatrix), timeline, denah berskala (scaleplan), atau gambar teknik apa pun di dokumen Studio; saat pengguna menyebut 'standar diagram GSP', 'Diagram Manual', 'gambar teknik', 'drawing set'; atau saat studio_figure_preview menolak dengan FIGURE_OVER_CAPACITY, DATUM-35, DATUM-25L, DATUM-26. Bukan untuk grafik data biasa (pakai kode chart) dan bukan untuk prosa (pakai gsp-document-prose)."
 /** The script the note names. Row 108 treats a run of it under the resolved root as routine. */
 /** @internal test seam */
 export const GSP_DIAGRAM_STANDARD_SCRIPT = "bingkai_lembar.py"
@@ -310,6 +429,15 @@ export const RESERVED_SKILL_NAMES: ReadonlySet<string> = new Set([
   SWARM_WHATS_NEW_SKILL_NAME,
   GSP_DOCUMENT_PROSE_SKILL_NAME,
   GSP_DIAGRAM_STANDARD_SKILL_NAME,
+  SWARM_GRADING_SKILL_NAME,
+  PLANNER_ROLES_SKILL_NAME,
+  ANALYST_ROLES_SKILL_NAME,
+  ARCHITECT_ROLES_SKILL_NAME,
+  DESIGN_SPEC_SKILL_NAME,
+  TEAM_PROTOCOL_SKILL_NAME,
+  ENTERPRISE_MISSION_SKILL_NAME,
+  DATABASE_STANDARD_SKILL_NAME,
+  PROJECT_GLOSSARY_SKILL_NAME,
   // Retired in 1.3.3 (row 118): merged into mission-control. Reserved so a user-level skill of the old name cannot
   // appear beside the built-in or stand in for it; a disk copy is ignored with the usual warning.
   RETIRED_MISSION_OPS_SKILL_NAME,
@@ -1052,6 +1180,65 @@ const layer = Layer.effect(
         description: GSP_DOCUMENT_PROSE_SKILL_DESCRIPTION,
         location: "<built-in>",
         content: GSP_DOCUMENT_PROSE_SKILL_CONTENT,
+      }
+      s.skills[SWARM_GRADING_SKILL_NAME] = {
+        name: SWARM_GRADING_SKILL_NAME,
+        description: SWARM_GRADING_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: SWARM_GRADING_SKILL_CONTENT,
+        triggers: SWARM_GRADING_SKILL_TRIGGERS,
+      }
+      s.skills[PLANNER_ROLES_SKILL_NAME] = {
+        name: PLANNER_ROLES_SKILL_NAME,
+        description: PLANNER_ROLES_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: PLANNER_ROLES_SKILL_CONTENT,
+      }
+      s.skills[ANALYST_ROLES_SKILL_NAME] = {
+        name: ANALYST_ROLES_SKILL_NAME,
+        description: ANALYST_ROLES_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: ANALYST_ROLES_SKILL_CONTENT,
+      }
+      s.skills[ARCHITECT_ROLES_SKILL_NAME] = {
+        name: ARCHITECT_ROLES_SKILL_NAME,
+        description: ARCHITECT_ROLES_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: ARCHITECT_ROLES_SKILL_CONTENT,
+      }
+      s.skills[DESIGN_SPEC_SKILL_NAME] = {
+        name: DESIGN_SPEC_SKILL_NAME,
+        description: DESIGN_SPEC_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: DESIGN_SPEC_SKILL_CONTENT,
+        triggers: DESIGN_SPEC_SKILL_TRIGGERS,
+      }
+      s.skills[TEAM_PROTOCOL_SKILL_NAME] = {
+        name: TEAM_PROTOCOL_SKILL_NAME,
+        description: TEAM_PROTOCOL_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: TEAM_PROTOCOL_SKILL_CONTENT,
+      }
+      s.skills[ENTERPRISE_MISSION_SKILL_NAME] = {
+        name: ENTERPRISE_MISSION_SKILL_NAME,
+        description: ENTERPRISE_MISSION_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: ENTERPRISE_MISSION_SKILL_CONTENT,
+        triggers: ENTERPRISE_MISSION_SKILL_TRIGGERS,
+      }
+      s.skills[DATABASE_STANDARD_SKILL_NAME] = {
+        name: DATABASE_STANDARD_SKILL_NAME,
+        description: DATABASE_STANDARD_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: DATABASE_STANDARD_SKILL_CONTENT,
+        triggers: DATABASE_STANDARD_SKILL_TRIGGERS,
+      }
+      s.skills[PROJECT_GLOSSARY_SKILL_NAME] = {
+        name: PROJECT_GLOSSARY_SKILL_NAME,
+        description: PROJECT_GLOSSARY_SKILL_DESCRIPTION,
+        location: "<built-in>",
+        content: PROJECT_GLOSSARY_SKILL_CONTENT,
+        triggers: PROJECT_GLOSSARY_SKILL_TRIGGERS,
       }
       yield* registerGspDiagramStandard(s)
       const library = LibraryRoot.current()

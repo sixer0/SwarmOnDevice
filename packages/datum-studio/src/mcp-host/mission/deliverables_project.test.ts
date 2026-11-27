@@ -83,9 +83,10 @@ describe("row 71: project copies in the deliverables projection", () => {
     const list = await readAll()
     const d1 = list.find((d) => d.documentId === D1)!
     expect(d1.hasProjectCopy).toBe(true)
+    // 1.3.7 row 123-D (SEC-4): the read re-hashes present copies; these files hold "x", not the bytes of SHA2: changed.
     expect(d1.projectFiles).toEqual([
-      { path: ITEMS[0]!.path, absolutePath: join(PROJECT, ITEMS[0]!.path), format: "PDF", docRev: "B", revisionNo: 2, sha256: SHA2, latest: true, present: true },
-      { path: ITEMS[1]!.path, absolutePath: join(PROJECT, ITEMS[1]!.path), format: "DOCX", docRev: "B", revisionNo: 2, sha256: SHA2, latest: true, present: true },
+      { path: ITEMS[0]!.path, absolutePath: join(PROJECT, ITEMS[0]!.path), format: "PDF", docRev: "B", revisionNo: 2, sha256: SHA2, latest: true, present: true, changed: true },
+      { path: ITEMS[1]!.path, absolutePath: join(PROJECT, ITEMS[1]!.path), format: "DOCX", docRev: "B", revisionNo: 2, sha256: SHA2, latest: true, present: true, changed: true },
       { path: ITEMS[2]!.path, absolutePath: join(PROJECT, ITEMS[2]!.path), format: "PDF", docRev: "A", revisionNo: 1, sha256: SHA, latest: false, present: false }, // older revision stays listed
     ])
     // the other document of the mission is unchanged
@@ -97,14 +98,16 @@ describe("row 71: project copies in the deliverables projection", () => {
     expect(d1.rowId).toBe("1")
   })
 
-  test("removing the file flips the presence flag; nothing is hashed on read", async () => {
+  test("removing the file flips the presence flag; changed bytes are marked changed (row 123-D re-hash)", async () => {
     rmSync(join(PROJECT, ITEMS[0]!.path))
     let d1 = (await readAll()).find((d) => d.documentId === D1)!
     expect(d1.projectFiles!.map((f) => f.present)).toEqual([false, true, false])
-    // changed bytes: still present, stored sha256 unchanged (the read does not hash)
+    // a missing file is not hashed: no changed / unchecked mark
+    expect("changed" in d1.projectFiles![0]! || "unchecked" in d1.projectFiles![0]!).toBe(false)
+    // changed bytes: still present, stored sha256 unchanged, marked changed (1.3.7 row 123-D, SEC-4)
     writeFileSync(join(PROJECT, ITEMS[1]!.path), "changed by hand")
     d1 = (await readAll()).find((d) => d.documentId === D1)!
-    expect(d1.projectFiles![1]).toMatchObject({ present: true, sha256: SHA2 })
+    expect(d1.projectFiles![1]).toMatchObject({ present: true, sha256: SHA2, changed: true })
     // a directory with the file's name is not a file
     mkdirSync(join(PROJECT, ITEMS[0]!.path))
     d1 = (await readAll()).find((d) => d.documentId === D1)!

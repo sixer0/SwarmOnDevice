@@ -129,7 +129,8 @@ describe("AC-A11b chart flowchart: arrowheads into one BPMN node read as distinc
 /** g04 pins and one digest over the 92 chart parity pins of row 34 (rel129-a11a, HEAD before row 35, equal at BASE). */
 const G04_DATUM = "37039bce2451383aa168efd9cd5fed86322be0be3ea60ddbe55c7e28ca68f07c"
 const G04_GALLERY = "006e6ee19675485b8b66286bff9d23957357e087bbb0e1e6cf8ddc5fb09f48e6"
-const PARITY_DIGEST = "7d8c3f8d2036b338e0547b06df9b2752f5a01c29a2818fa036d8d65ac492ab5f"
+// 1.3.7 row 142 (OQ-1, U7): nine @datum chart keys print KETERANGAN (the same nine pins moved in rel129-a11a); digest measured in row 116.
+const PARITY_DIGEST = "c07c73f3fe3fad2a7cd54ffbeaa1fb29d7fd77eaff82ecfa366a7037c756c14b"
 
 describe("AC-A11b: charts without a BPMN shape are byte-identical (C10(f))", () => {
   test("g04 @datum and @gallery equal their HEAD-before-row-35 bytes", () => {

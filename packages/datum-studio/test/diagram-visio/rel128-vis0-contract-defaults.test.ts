@@ -281,14 +281,14 @@ describe("guide", () => {
     expect(H.DIAGRAM_VISIO_FIELDS).toEqual(NEW_FIELDS)
     const spec = (commonV2Schema as J).$defs.DiagramSpecV2
     const objs: Record<string, J> = { spec, node: spec.properties.nodes.items, class: spec.properties.nodes.items.properties.class, edge: spec.properties.edges.items, zone: spec.properties.zones.items }
-    const both = `${G.diagramGuideText()}\n${G.diagramVisioGuideText()}`
+    const both = `${G.diagramGuideText()}\n${G.diagramVisioGuideText()}\n${G.diagramKindsGuideText()}` // 1.3.8 row 75a: the 24 kind fields are listed in studio://skema/diagram-kinds
     for (const [k, o] of Object.entries(objs)) {
       for (const f of (NEW_FIELDS as J)[k]) expect(Object.keys(o.properties), `${k}.${f}`).toContain(f)
       for (const f of Object.keys(o.properties)) if (!(o.properties[f]?.not && Object.keys(o.properties[f].not).length === 0)) expect(both, `${k}.${f}`).toContain(f)
     }
   })
 
-  test("host: both resources listed and readable; tools/list measured (vendor default < 30 000 B, host < 74 000 B, vendor descriptions <= 450)", async () => {
+  test("host: both resources listed and readable; tools/list measured (vendor default < 30 000 B, host < 94 790 B, vendor descriptions <= 450)", async () => {
     const list = (await client.listResources()).resources
     const uris = list.map((r) => r.uri)
     expect(uris).toContain("studio://skema/diagram")
@@ -302,7 +302,13 @@ describe("guide", () => {
     const c = await connect({ env: { STUDIO_MCP_TOOLSETS: "reports,documents,query" } })
     const vendorBytes = Buffer.byteLength(JSON.stringify(await c.client.listTools()))
     console.log(`[rel128-vis0] tools/list host ${tools.length} tools ${hostBytes} B; vendor default ${vendorBytes} B`)
-    expect(hostBytes).toBeLessThan(74_000)
+    // 1.3.5 CS-7c: +studio_text_check (C44)
+    // 1.3.7 row 116 (C61): +4 335 B from decision/extend/children/render fields (78 594 B measured); owner rule: size
+    // fences flexible when explained. Cap 75 000 -> 80 000.
+    // 1.3.7 row G-PIN (C120, U14, G-9b line): +7 studio_data_* tools, 87 433 B measured; cap 80 000 -> 90 000.
+    // 1.3.7 U18: cap measured on the packaged app's guarded setup (91 985 B; see rel137-g-pin2).
+    // 1.3.8 row 79b (row 123b): host tools/list guarded 91 985 -> 93 519 B (+ studio_data_backfill, 1 534 B with the comma); cap 93 000 -> 94 790 = 93 000 + 1 534 + 256 (masterplan/03_size_budget.md).
+    expect(hostBytes).toBeLessThan(94_790)
     expect(vendorBytes).toBeLessThan(30_000)
     // Row 52 changes no tool description; the <= 450 rule is the vendor TOOLS rule of row99-g06 (host wrappers are longer).
     const { TOOLS } = await import("../../vendor/scripts/studio/mcp/tools")
@@ -730,13 +736,15 @@ const CHAR_A04_INTENT: Record<string, [string, string, string]> = {
  * bottom (row 136: 24 hatch lines instead of 40); the marker block is unchanged. Key -> [reason, sync hash, auto hash];
  * replaces the BASE, 56c, 57c, 56d, A02 and A04 values of these keys. Printed with REL128_VIS0_CHAR_PRINT=1.
  */
+// 1.3.5 F-18 (U12, U16, spec 04 section 2.3): the five hashes below were re-pinned because the internal marks (TERUKUR, DITURUNKAN, ASUMSI)
+// are no longer drawn on nodes; only the glyph texts of those marks left the output. The PEMASOK/PUSTAKA marks still print.
 const R129 = "letter case as written (row 43), CATATAN note row (row 54), lone hub width (row 136); texts verified against HEAD"
 const CHAR_129_INTENT: Record<string, [string, string, string]> = {
-  "engine-rev-a/svg/fixtures/case04.studio.json#": [R129, "c0b082a310de9039", "c0b082a310de9039"],
-  "engine-rev-a/svg/fixtures/case04_v2.studio.json#": [R129, "40ea503b11dbf82f", "40ea503b11dbf82f"],
-  "engine-rev-a/svg/fixtures/case05_diagram_block.json#/spec": [R129, "b5928073ccd57ce3", "b5928073ccd57ce3"],
-  "engine-rev-a/svg/fixtures/row162_elk_not_better.json#": [R129, "eca3b09ffd281a49", "eca3b09ffd281a49"],
-  "engine-rev-a/svg/fixtures/row162_large_layered.json#": [R129, "c6d341cead3bf57b", "bf77b0b876306b1c"],
+  "engine-rev-a/svg/fixtures/case04.studio.json#": [R129, "e05a41d71c3deae5", "e05a41d71c3deae5"],
+  "engine-rev-a/svg/fixtures/case04_v2.studio.json#": [R129, "571b34a9d92fd591", "571b34a9d92fd591"],
+  "engine-rev-a/svg/fixtures/case05_diagram_block.json#/spec": [R129, "ac023a384ab4706e", "ac023a384ab4706e"],
+  "engine-rev-a/svg/fixtures/row162_elk_not_better.json#": [R129, "e33116dfac884ff3", "e33116dfac884ff3"],
+  "engine-rev-a/svg/fixtures/row162_large_layered.json#": [R129, "a8f5c69b1c7da98e", "a1ed60863266909d"],
   "fixtures/syn127/f6_fan_in_specs.json#/specs/6/spec": [R129, "1dd5bcf02fc69829", "1dd5bcf02fc69829"],
 }
 /**
@@ -759,8 +767,54 @@ const CHAR_136_VERDICT: Record<string, [string, string]> = {
 const CHAR_ST6_INTENT: Record<string, [string, string]> = {
   "fixtures/syn127/t06_diagram_six_colours.json#/spec": [
     "DATUM-25 colour budget (1.3.3 row 57, ST-6)",
-    "8bebdd3b3ed4a547 040d8eecc5f22fb1 8bebdd3b3ed4a547 040d8eecc5f22fb1 | V[] I[] G[] E[] | V[] I[] G[] E[R2]",
+    "a60fe7fde2eb8d4e 040d8eecc5f22fb1 a60fe7fde2eb8d4e 040d8eecc5f22fb1 | V[] I[] G[] E[] | V[] I[] G[] E[R2]",
   ],
+}
+/**
+ * Swarm 1.3.7 row 116 (INTENT, moved by measured value with REL128_VIS0_CHAR_PRINT=1): bytes move by the U5 band groups
+ * (row 86), the automatic key (row 87), the sampled key (row 96) and the KETERANGAN label (row 142); verdicts gain the
+ * row 69 KEY_LAYOUT notice (a key on more than one line, spec F 2.8) or the row 89 DATUM-40 notice (unlabelled line
+ * kinds, OQ-5; the f6/7 GEOM_STUB_SEGMENT left per ledger l.74). Key -> [reason, full HEAD line]; replaces every
+ * earlier table's bytes and verdicts for these keys. Markers are unchanged (H-ARW test).
+ */
+const R137_KEY = "1.3.7 rows 86/87/96/142 key and band bytes; KEY_LAYOUT notice (row 69, spec F 2.8)"
+const R137_D40 = "1.3.7 rows 86/87/96/142 key and band bytes; DATUM-40 notice (row 89, OQ-5)"
+/**
+ * Swarm 1.3.7 rows FX-5 and FX-9 (INTENT, C75/C78, F119-2; moved in FX-9 with REL128_VIS0_CHAR_PRINT=1). The six keys
+ * below carry an accent (subject) node. Their bytes move by the accent paint only: the 45 degree hatch group and the
+ * text-ground rects are gone, the outline is 0.72 mm (was 0.45), the "subjek utama" key sample is the same outline,
+ * and the subject label prints at weight 600 (FX-9). FX-9 checked this by an A/B against HEAD core/svg.ts and
+ * core/key-sample.ts in a scratch copy: every changed element of the 12 renders (6 keys, sync and auto) is one of
+ * those, and the HEAD-paint hashes equal the earlier table values. Row FX-4 (C75/C78, F119-1) adds GEOM_EDGE_SHARED:REPORT
+ * to both row162 verdicts. Its drawn routes are unchanged; the new lint reports a real shared run.
+ */
+const R137_FX = "1.3.7 FX-5/FX-9 accent outline, no hatch, subject label 600 (C75/C78, F119-2)"
+const CHAR_137_INTENT: Record<string, [string, string]> = {
+  "engine-rev-a/svg/fixtures/case04.studio.json#": [`${R137_KEY}; ${R137_FX}`, "65af712e6f025a35 ea8f7d397f16783f 65af712e6f025a35 ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[R2]"],
+  "engine-rev-a/svg/fixtures/case04_v2.studio.json#": [`${R137_KEY}; ${R137_FX}`, "42d957af07dd70a0 ea8f7d397f16783f 42d957af07dd70a0 ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[R2]"],
+  "engine-rev-a/svg/fixtures/case05_diagram_block.json#/spec": [`${R137_KEY}; ${R137_FX}`, "36f87046c76a6295 ea8f7d397f16783f 36f87046c76a6295 ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[KEY_LAYOUT:REPORT] E[R2]"],
+  "fixtures/syn127/f6_fan_in_specs.json#/specs/7/spec": [R137_D40, "a4e5e019f4263fae 411292684f467f10 a4e5e019f4263fae 411292684f467f10 | V[DATUM-40:REPORT] I[] G[DATUM-40:REPORT] E[] | V[DATUM-40:REPORT] I[] G[DATUM-40:REPORT] E[R1]"],
+  "fixtures/syn127/t06_diagram_six_colours.json#/spec": [`${R137_KEY}; ${R137_FX}`, "24fe652719c33ba2 040d8eecc5f22fb1 24fe652719c33ba2 040d8eecc5f22fb1 | V[] I[] G[KEY_LAYOUT:REPORT] E[] | V[] I[] G[KEY_LAYOUT:REPORT] E[R2]"],
+  "fixtures/syn127/t11_flow_inline_v2.json#/block/spec": [R137_D40, "9fe62c858f6e1d0b 411292684f467f10 9fe62c858f6e1d0b 411292684f467f10 | V[DATUM-40:REPORT] I[] G[DATUM-40:REPORT,FLOW_SERIALISED:REPORT,GEOM_ARROW_TANGENT:REPORT] E[] | V[DATUM-40:REPORT] I[] G[DATUM-40:REPORT,FLOW_SERIALISED:REPORT,GEOM_ARROW_TANGENT:REPORT] E[R1]"],
+  "fixtures/syn127/t12_standalone_key_source.json#/block/spec": ["1.3.7 rows 86/87/96/142 key and band bytes; verdicts unchanged", "eb691f76018b1092 411292684f467f10 eb691f76018b1092 411292684f467f10 | V[] I[] G[] E[] | V[] I[] G[] E[R1]"],
+  "fixtures/syn128/hna_flow_v2.json#/block/spec": [R137_D40, "cf7556303834c051 411292684f467f10 cf7556303834c051 411292684f467f10 | V[DATUM-40:REPORT] I[] G[AUTO_FIT:REPORT,DATUM-40:REPORT,GEOM_ARROW_TANGENT:REPORT,LABEL_MOVED:REPORT] E[] | V[DATUM-40:REPORT] I[] G[AUTO_FIT:REPORT,DATUM-40:REPORT,GEOM_ARROW_TANGENT:REPORT,LABEL_MOVED:REPORT] E[R1]"],
+  "fixtures/syn128/hna_flow_v2.json#/writeBlock/diagram/spec": [R137_D40, "cf7556303834c051 411292684f467f10 cf7556303834c051 411292684f467f10 | V[DATUM-40:REPORT] I[] G[AUTO_FIT:REPORT,DATUM-40:REPORT,GEOM_ARROW_TANGENT:REPORT,LABEL_MOVED:REPORT] E[] | V[DATUM-40:REPORT] I[] G[AUTO_FIT:REPORT,DATUM-40:REPORT,GEOM_ARROW_TANGENT:REPORT,LABEL_MOVED:REPORT] E[R1]"],
+  "fixtures/syn128/hna_flow_v2.json#/chapter/chapter/sections/0/blocks/1/spec": [R137_D40, "cf7556303834c051 411292684f467f10 cf7556303834c051 411292684f467f10 | V[DATUM-40:REPORT] I[] G[AUTO_FIT:REPORT,DATUM-40:REPORT,GEOM_ARROW_TANGENT:REPORT,LABEL_MOVED:REPORT] E[] | V[DATUM-40:REPORT] I[] G[AUTO_FIT:REPORT,DATUM-40:REPORT,GEOM_ARROW_TANGENT:REPORT,LABEL_MOVED:REPORT] E[R1]"],
+  "fixtures/syn128/r18g_lr_166.json#/spec": [R137_D40, "97b842e51a15d3fb 411292684f467f10 97b842e51a15d3fb 411292684f467f10 | V[DATUM-40:REPORT] I[] G[AUTO_FIT:REPORT,DATUM-40:REPORT,LABEL_MOVED:REPORT] E[] | V[DATUM-40:REPORT] I[] G[AUTO_FIT:REPORT,DATUM-40:REPORT,LABEL_MOVED:REPORT] E[R2]"],
+  // 1.3.7 FX-2 (attributed with row 42d's repair switched off in a scratch copy): with it off, both row162 keys move
+  // exactly as R137_KEY (key/band bytes + KEY_LAYOUT). Row 42d (C45) adds, on the sync path only: one crossing fewer
+  // (2 -> 1, same 166 x 190.5 mm; the GEOM_EDGE_CROSS verdict stays) and an EDGE_LANES note for the lanes drawn. The
+  // auto path keeps ELK (R3/R4), so its bytes move by the key rows only.
+  // 1.3.8 H138-05 lane nudge (row 74, pinned in row 123a under DIAG 8.1; P-D1). R1: the 1.3.7 verdict below had
+  // GEOM_EDGE_SHARED on both paths. R2 (element diff against b14aa8750a, sync and auto): the two shared link pieces move
+  // 1.2 mm apart (y 38.1 -> 39.3 and 36.9) and their two edge labels (ground rect + text, same text) ride with them by the
+  // same 1.2 mm; nothing else changes. R3: both verdicts only lose GEOM_EDGE_SHARED. 1.3.7 line was
+  // "6a2b7c79cad23cf9 ea8f7d397f16783f 7dc54925350e9efe ea8f7d397f16783f" with GEOM_EDGE_SHARED:REPORT in both verdicts.
+  "engine-rev-a/svg/fixtures/row162_large_layered.json#": [`${R137_KEY}; row 42d facing sides (1 crossing fewer, sync); ${R137_FX}; FX-4 GEOM_EDGE_SHARED report; 1.3.8 H138-05 lane nudge`, "84227d0eec621371 ea8f7d397f16783f fb7acb6347e7f47f ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,GEOM_EDGE_COLLINEAR:REPORT,GEOM_EDGE_CROSS:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT,NODE_ORDER:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,ELK_LAYOUT:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT] E[R3/R4]"],
+  // 1.3.7 FX-3 (C63, value measured in FX-2): row 42d draws row162_elk_not_better with no crossing or collinear run
+  // (an improvement; R4 -> R2); the key rows move the bytes as R137_KEY. FX-3 runs the discarded first routing and the
+  // 42d trials quiet, so only the routes drawn leave an EDGE_LANES note (one, not four).
+  "engine-rev-a/svg/fixtures/row162_elk_not_better.json#": [`${R137_KEY}; row 42d facing sides (R4 -> R2, no crossing); ${R137_FX}; FX-4 GEOM_EDGE_SHARED report`, "90e35e3f78e6dc80 ea8f7d397f16783f 90e35e3f78e6dc80 ea8f7d397f16783f | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,GEOM_EDGE_SHARED:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT,NODE_ORDER:REPORT] E[] | V[] I[P1-labels_verified:NOT_RUN] G[AUTO_FIT:REPORT,EDGE_LANES:REPORT,GEOM_EDGE_SHARED:REPORT,KEY_LAYOUT:REPORT,LABEL_MOVED:REPORT,NODE_ORDER:REPORT] E[R2]"],
 }
 describe("char", () => {
   let corpus: CharEntry[] = []
@@ -782,7 +836,8 @@ describe("char", () => {
     for (const c of corpus) {
       const b = parts(CHAR_BASE[c.key]!)
       const n = parts(now[c.key]!)
-      const st6 = CHAR_ST6_INTENT[c.key] ? parts(CHAR_ST6_INTENT[c.key][1]) : undefined // 1.3.3 row 57 INTENT
+      const i137 = CHAR_137_INTENT[c.key] ?? CHAR_ST6_INTENT[c.key] // 1.3.7 row 116 INTENT first
+      const st6 = i137 ? parts(i137[1]) : undefined // 1.3.3 row 57 INTENT
       if (st6) {
         expect([n.so, n.ao], c.key).toEqual([st6.so, st6.ao])
         continue
@@ -805,7 +860,7 @@ describe("char", () => {
     for (const c of corpus) {
       const b = parts(CHAR_BASE[c.key]!)
       const n = parts(now[c.key]!)
-      const intent = CHAR_ST6_INTENT[c.key] ?? CHAR_136_VERDICT[c.key] ?? CHAR_LABEL_VERDICT[c.key] ?? CHAR_INTENT[c.key] // row 57c verdicts replace earlier ones for their keys; 1.3.3 row 57 (ST-6) first
+      const intent = CHAR_137_INTENT[c.key] ?? CHAR_ST6_INTENT[c.key] ?? CHAR_136_VERDICT[c.key] ?? CHAR_LABEL_VERDICT[c.key] ?? CHAR_INTENT[c.key] // row 57c verdicts replace earlier ones for their keys; 1.3.3 row 57 (ST-6) first
       const ok = (n.vs === b.vs && n.va === b.va) || (!!intent && n.vs === parts(intent[1]).vs && n.va === parts(intent[1]).va)
       expect(ok ? "ok" : { base: [b.vs, b.va], now: [n.vs, n.va], intent }, c.key).toBe("ok")
     }
@@ -822,7 +877,10 @@ describe("char", () => {
       const twin = explicitDefaults(c.v1, has)
       expect(usedNewFields(twin).length, c.key).toBeGreaterThan(0)
       // the twin is a valid v1 artefact under the contract
-      expect(validateSchema("studio.diagram/v1", twin) as unknown as Issue[], c.key).toEqual([])
+      // 1.3.7 row 72 (SF 6.2): a composed spec carries internal compose signals (titleSource, unnumbered, keyRowOnPage),
+      // never agent input and refused by the closed v1 schema; they are left out of the validity check only.
+      const { titleSource: _ts, unnumbered: _un, keyRowOnPage: _kr, ...authored } = twin as Record<string, unknown>
+      expect(validateSchema("studio.diagram/v1", authored) as unknown as Issue[], c.key).toEqual([])
       expect(await charLine(twin, c.opts), c.key).toBe(now[c.key])
       twins++
     }
@@ -896,7 +954,8 @@ describe("carry", () => {
       const fx = carryFixture(name)
       for (const f of carryFieldsOf(fx.spec)) used.add(f)
       expect(validateBlockV2(expected(fx), "/block") as Issue[], name).toEqual([])
-      const fails = validateSpec(loadSpec(v1(fx.spec))).filter((i: J) => i.status !== "PASS")
+      // 1.3.7 row 89 (OQ-5): DATUM-40 on unlabelled line kinds is a REPORT notice, not a refusal; left out here.
+      const fails = validateSpec(loadSpec(v1(fx.spec))).filter((i: J) => i.status !== "PASS" && !(i.checkId === "DATUM-40" && i.status === "REPORT"))
       expect(fails, name).toEqual([])
     }
     const all = Object.entries(NEW_FIELDS).flatMap(([at, fs]) => fs.map((f) => `${at}.${f}`))

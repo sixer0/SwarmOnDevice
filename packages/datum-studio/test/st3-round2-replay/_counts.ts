@@ -27,7 +27,7 @@ const attrs = (tag: string): Record<string, string> => Object.fromEntries([...ta
 const unesc = (s: string): string => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#160;|&nbsp;/g, " ").replace(/&amp;/g, "&")
 const squash = (s: string): string => s.replace(/\s+/g, " ").trim()
 const PRINT_TOL = 0.01
-const FOOT_HEAD = /^(KUNCI|KEY|SUMBER|SOURCE)\b/
+const FOOT_HEAD = /^(KETERANGAN|KEY|SUMBER|SOURCE)\b/
 
 /** Parameter interval of segment a-b inside box r (Liang-Barsky), null when it misses. */
 function clipLen(a: P, b: P, r: Box): number {

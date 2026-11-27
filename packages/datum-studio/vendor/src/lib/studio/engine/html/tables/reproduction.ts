@@ -23,7 +23,7 @@
  * baris (uraian | nilai + glif tanda), penutup. Run ditulis apa adanya (C1),
  * tanpa label/prefiks tambahan; format eksplisit menang atas peran (C12).
  */
-import type { DerivationBlock, Inline, NormBlock, ParaFormat, ProvenanceMark, RenderContext, RunProps } from "../../../contract";
+import { isPrintedMark, type DerivationBlock, type Inline, type NormBlock, type ParaFormat, type ProvenanceMark, type RenderContext, type RunProps } from "../../../contract";
 import { hasBenchmarkMarker, isVerbatimDerivation } from "../../bind";
 import { attr, escText } from "./escape";
 import { inlineHtml, inlinePlain, paraHtml } from "./inline";
@@ -71,7 +71,8 @@ function fieldFormat(d: DerivationBlock, field: "title" | "intro" | "closing"): 
 
 /** Glif tanda saja (C8: run glif `mark` sesudah nilai), tanpa nama tanda. */
 function glyphHtml(mark: ProvenanceMark | undefined, ctx: RenderContext, base: RunProps): string {
-  if (!mark) return "";
+  // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3): only PEMASOK and PUSTAKA print; an internal glyph is omitted.
+  if (!isPrintedMark(mark)) return "";
   const p = ctx.tpl.params;
   const glyphRun: RunProps = { szHalfPt: base.szHalfPt, faceRole: "symbolGlyph", ...(role(ctx, "rail.mark").glyphRun?.[mark] ?? {}) };
   const style = css(runCss(glyphRun, p), glyphRun.color ? undefined : `color:${markColor(ctx.tpl, mark)}`, "font-style:normal");

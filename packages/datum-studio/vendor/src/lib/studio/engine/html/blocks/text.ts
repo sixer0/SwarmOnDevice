@@ -4,6 +4,7 @@
  * Setiap blok beralamat membawa `data-address` (konvensi S25 measure.ts, D-38).
  */
 import {
+  isPrintedMark,
   PROVENANCE_GLYPHS,
   PROVENANCE_MARKS,
   type AsideBlock,
@@ -26,7 +27,7 @@ import {
   type SpacerBlock,
 } from "../../../contract";
 import { StudioEngineError } from "../../../contract/errors";
-import { railK2ReserveOf } from "../../docx/blocks/rail";
+import { printedRailLines, railK2ReserveOf } from "../../docx/blocks/rail";
 import { resolveTokenColor } from "../../tokens";
 import { baselineSnapTw, snapParaToBaseline } from "../../docx/blocks/rhythm";
 import { datumRulePlaced } from "../../front/apparatus";
@@ -93,15 +94,22 @@ function markLabelProps(ctx: RenderContext, mark: ProvenanceMark): RunProps | un
  */
 function railGlyphFallbackRun(ctx: RenderContext, mark: ProvenanceMark): RunProps {
   const ref = ctx.tpl?.params?.[`marks.${mark.toLowerCase()}.colour`];
-  const color = typeof ref === "string" && ctx.tpl ? resolveTokenColor(ctx.tpl, ref) : undefined;
+  // Swarm 1.3.5 row PU-2 (spec 04 S4-8, PU-1 request; twin of DOCX `glyphRunProps`): a mark without its colour param
+  // (PUSTAKA, no ParamDef) takes ink400, the external grey. The four original marks always carry the param.
+  const color = ctx.tpl ? resolveTokenColor(ctx.tpl, typeof ref === "string" ? ref : "ink400") : undefined;
   return { faceRole: "symbolGlyph", ...(color ? { color } : {}) };
 }
 
-/** Chip rel bukti (moda A) untuk satu paragraf inang. */
+/**
+ * Chip rel bukti (moda A) untuk satu paragraf inang. Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-10; twin of DOCX
+ * `printedRailLines` / `railLinesXml`): only PEMASOK and PUSTAKA print glyph and label. A content-only internal mark
+ * line is dropped; an internal mark line with its own label, text or runs keeps them, without glyph and generated label.
+ */
 export function railHtml(ctx: RenderContext, rail: readonly RailLine[]): string {
-  const lines = rail.filter(isObj).map((line) => {
+  const lines = printedRailLines(rail.filter(isObj)).map((line) => {
     const kind = RAIL_ROLE[line.kind] ? line.kind : "note";
-    const mark = kind === "mark" && line.mark && (PROVENANCE_MARKS as readonly string[]).includes(line.mark) ? line.mark : undefined;
+    const known = kind === "mark" && line.mark && (PROVENANCE_MARKS as readonly string[]).includes(line.mark) ? line.mark : undefined;
+    const mark = isPrintedMark(known) ? known : undefined;
     let glyph = "";
     if (mark) {
       const gr = roleFormat(ctx, "rail.mark").glyphRun?.[mark] ?? railGlyphFallbackRun(ctx, mark);
@@ -114,7 +122,7 @@ export function railHtml(ctx: RenderContext, rail: readonly RailLine[]): string 
       typeof line.label === "string" && line.label ? line.label : mark && !Array.isArray(line.runs) && !line.text ? provenanceMarkLabelText(mark, language(ctx)) : "";
     let label = "";
     if (labelText) {
-      const st = runStyle(mark ? markLabelProps(ctx, mark) : undefined, 0, ctx.tpl);
+      const st = runStyle(known ? markLabelProps(ctx, known) : undefined, 0, ctx.tpl);
       const { cls, style } = classStyle(st.classes, st.decl);
       const text = escapeHtml(labelText);
       label = `${cls || style ? `<span${attr("class", cls)}${attr("style", style)}>${text}</span>` : text} `;
@@ -145,8 +153,13 @@ function k2Format(ctx: RenderContext, role: RoleKey, ...explicit: ReadonlyArray<
 
 /** Bungkus elemen inang dengan rel bila ada; alamat dipasang di pembungkus. */
 function withRail(ctx: RenderContext, inner: string, rail: unknown, address: string | null, blockId?: string): string {
-  if (!Array.isArray(rail) || rail.length === 0) return inner;
+  if (!hasPrintedRail(rail)) return inner;
   return `<div class="${C.railHost}"${attr("data-address", address ?? undefined)}${attr("data-block", blockId)}><div class="${C.railHostMain}">${inner}</div>${railHtml(ctx, rail as RailLine[])}</div>`;
+}
+
+/** PU-2: a rail with no printed line left renders as no rail (plain host), as DOCX `withRail` does. */
+function hasPrintedRail(rail: unknown): boolean {
+  return Array.isArray(rail) && printedRailLines((rail as RailLine[]).filter(isObj)).length > 0;
 }
 
 export const renderParagraph: HtmlBlockRenderer = (block, ctx) => {
@@ -154,7 +167,7 @@ export const renderParagraph: HtmlBlockRenderer = (block, ctx) => {
   if (!b) return "";
   if (!hasInline(b)) return reportBad(ctx, block, "tanpa text/runs");
   const map = PARAGRAPH_ROLES[b.role ?? "body"] ?? PARAGRAPH_ROLES.body;
-  const hasRail = Array.isArray(b.rail) && b.rail.length > 0;
+  const hasRail = hasPrintedRail(b.rail);
   const p = el(
     ctx,
     map.tag,
@@ -196,7 +209,7 @@ export const renderList: HtmlBlockRenderer = (block, ctx) => {
       const text = escapeHtml(numbered ? `${i + 1}.` : "•");
       marker = cls || style ? `<span${attr("class", cls)}${attr("style", style)}>${text}</span>` : text;
     }
-    const hasRail = Array.isArray(item.rail) && item.rail.length > 0;
+    const hasRail = hasPrintedRail(item.rail);
     const content = `<span class="${C.listMarker}" aria-hidden="true">${marker}</span><span class="${C.tab}">\t</span>${inlineHtml(item, DEFAULT_MD_ROLES, sem)}`;
     const li = el(
       ctx,

@@ -1,7 +1,7 @@
 // 1.2.9 row 39, AC-A13 (B9-A13, N9-115; consts N9-052, N9-053; security rule S9-17): every tool description in the
 // host tools/list an agent reads (REAL host server on loopback, setup from row99-g06-host-list.test.ts) is at most
 // 450 characters, `studio_render` included (its vendor text is trimmed, C10(c)), and the whole list stays at or under
-// the BASE size. The clauses S9-17 names stay verbatim. The existing `< 74_000` pins stay where they are.
+// the BASE size. The clauses S9-17 names stay verbatim. The existing hard caps were raised from `74_000` to `75_000` by C44 (1.3.5); this base size is 74_259.
 // Red at BASE (d4282fcfd8): 8 descriptions over 450 (studio_mission_update_row 971 the longest).
 // Needs the command sandbox off (binds a port).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
@@ -14,7 +14,15 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 /** N9-052: characters per host tool description. */
 const HOST_DESCRIPTION_MAX = 450
 /** N9-053: host tools/list bytes at BASE (d4282fcfd8); the list never grows past it. */
-const HOST_TOOLS_LIST_BASE_BYTES = 73_748
+// 1.3.5 CS-7c: +studio_text_check (C44)
+// 1.3.7 rows 137 + 91 + 101 + 107 + 104 + 106 + 66 (moved in row 116): +4335 B to 78_594 (studio_render mission/row/wait/jobId
+// wrapper args; rowPatch.replaces; approve refusals; decision tools supersedes/docRevIssue/via/quote/reason; rowPatch.children
+// + include children; set_status draft/extend/quote and record_finding item; mission_export readme), measured outside the sandbox
+// 1.3.7 row 123-G (C71): +36 B, set_status description restores "never refused for a missing export" and
+// MEMORY_INDEX_UNCHECKED (row 106 had dropped both while the behaviour stayed).
+// 1.3.7 row G-PIN (C120, U14, decision G-9a): +7 studio_data_* tools (8 796 B together, register 7 cap 9 000), 78 630 -> 87 433 B measured through the real host (test/rel137-g-9a/host-list.test.ts).
+// 1.3.8 row 79b (row 123b): + studio_data_backfill (1 534 B in the list), 87 433 -> 88 967 B measured in-process; cap = 87 433 + 1 534 + 256 = 89 223 (masterplan/03_size_budget.md).
+const HOST_TOOLS_LIST_BASE_BYTES = 89_223
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -77,8 +85,8 @@ afterAll(async () => {
 const desc = (name: string): string => String(tools.find((t) => t.name === name)?.description ?? "")
 
 describe("1.2.9 AC-A13: host tool descriptions", () => {
-  test(`43 tools, every description <= ${HOST_DESCRIPTION_MAX} characters (N9-052)`, () => {
-    expect(tools.length).toBe(43) // 41 + studio_witness_list (1.3.3 row 59) + studio_library_read (row 100)
+  test(`52 tools, every description <= ${HOST_DESCRIPTION_MAX} characters (N9-052)`, () => {
+    expect(tools.length).toBe(52) // 1.3.8 row 79b (row 123b): + studio_data_backfill; 1.3.7 G-PIN (C120): +7 studio_data_* (G-9a); 41 + studio_witness_list (1.3.3 row 59) + studio_library_read (row 100) + studio_text_check (1.3.5 CS-7c)
     const lengths = tools.map((t) => [t.name, String(t.description ?? "").length] as const).sort((a, b) => b[1] - a[1])
     console.log(`rel129 A13 longest descriptions: ${lengths.slice(0, 10).map(([n, l]) => `${n} ${l}`).join(", ")}`)
     expect(lengths.filter(([, l]) => l > HOST_DESCRIPTION_MAX)).toEqual([])

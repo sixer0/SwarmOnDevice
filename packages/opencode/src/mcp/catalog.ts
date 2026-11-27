@@ -45,9 +45,34 @@ export async function paginate<T, R extends { nextCursor?: string }>(
 /** @internal test seam */
 export const PERSON_ONLY_MCP_TOOLS: readonly string[] = ["studio_mission_place"]
 
-export function defs(client: Client, timeout?: number) {
+/**
+ * 1.3.5 register 4 (C6 PD-8, 01b SEC-8 b): whether the composed key `toolName(server, tool)` would take an Office
+ * action id: it equals one of `OFFICE_ACTION_IDS` or starts with `office_` (which covers all of them). Compared
+ * case-insensitively, as `reservedServerName` is. Such a tool is refused in every session, so an MCP server named
+ * `office` can never stand in for a registry Office tool that the Office ruleset allows by exact id.
+ * @internal test seam
+ */
+export function officeToolKey(clientName: string, name: string): boolean {
+  return toolName(clientName, name).toLowerCase().startsWith("office_")
+}
+
+/**
+ * The tools a server lists, minus person-only tools. With `clientName` (the server's config key), a tool whose composed
+ * key is an Office key (`officeToolKey`) is refused too, and the refusal is logged with the server name and a count
+ * only (SEC-8 b, SEC-36).
+ */
+export function defs(client: Client, timeout?: number, clientName?: string) {
   return listTools(client, timeout ?? DEFAULT_TIMEOUT).pipe(
     Effect.map((tools) => tools.filter((tool) => !PERSON_ONLY_MCP_TOOLS.includes(tool.name))),
+    Effect.flatMap((tools) => {
+      if (clientName === undefined) return Effect.succeed(tools)
+      const kept = tools.filter((tool) => !officeToolKey(clientName, tool.name))
+      if (kept.length === tools.length) return Effect.succeed(tools)
+      return Effect.logWarning("mcp tools refused: reserved office key", {
+        server: clientName,
+        count: tools.length - kept.length,
+      }).pipe(Effect.as(kept))
+    }),
     Effect.catch(() => Effect.void),
   )
 }
@@ -61,6 +86,14 @@ export function callerSessionMeta(sessionID: string): Record<string, unknown> {
 }
 
 /**
+ * 1.3.7 row 134 (contract CP, spec B1 3.1): the `_meta` key that tells datum-studio the call comes from a child
+ * (subagent) session, with that session's parent id. Swarm's code sets it per call only when the session has a parent;
+ * a root call carries no key. The DS constant (row 135) is pinned equal. An honest-client signal (SEC F-0): the store
+ * may use it only to refuse more, never to grant.
+ */
+export const CALLER_PARENT_META = "studio/callerParent"
+
+/**
  * Row 197 (S194-01): the `_meta` key that tells datum-studio Swarm's autonomous mode setting is on for the calling
  * session (the person turns it on). Only Swarm's own code sets it, per call; the model writes `arguments`, never `_meta`.
  */
@@ -72,6 +105,63 @@ export const AUTONOMOUS_META = "studio/autonomous"
  * only; the host reads it only from agent `swarm` (a compliance gate, not access control: SR8-22).
  */
 export const MEMORY_INDEX_META = "studio/memoryIndex"
+
+/**
+ * 1.3.7 row 139 (B8 109b, spec SB2 2.3, SEC R-05..R-08): the `_meta` key that proves a chat answer (or a reopen) quotes
+ * the person's own words, as `{messageID, time, sha256}` of the root session's latest real person message. Only Swarm's
+ * code sets it (session/tools.ts `chatQuoteMeta`); the DS host reads it from agent `swarm` only (row 107). An
+ * honest-client signal: the record it allows stays unattested and never approves.
+ */
+export const USER_QUOTE_META = "studio/userQuote"
+/** How many of the session's newest messages are read to find the latest real person message. */
+export const CHAT_QUOTE_SCAN_MESSAGES = 50
+/** Shortest quote (normalised characters). */
+export const CHAT_QUOTE_MIN_CHARS = 2
+/** A quote shorter than this must equal the whole normalised person message; a longer one may be a part of it. */
+export const CHAT_QUOTE_SHORT_CHARS = 12
+/** Longest quote (normalised characters), as the DS `quote` schema (1-500). */
+export const CHAT_QUOTE_MAX_CHARS = 500
+/**
+ * The app's own Mission Control answer prompt (`session.mission.prompt.answer` in app i18n en.ts and id.ts, up to the
+ * request id): a user message that starts with one is app-authored and never a person message. Pinned by
+ * test/session/rel137-b8-chat-quote.test.ts. A deny-list until app prompts carry an origin flag (SEC R-08).
+ */
+export const MC_ANSWER_PROMPT_PREFIXES: readonly string[] = ["Mission control: D-", "Kendali misi: D-"]
+/**
+ * SEC R-07: the text-part metadata key a compaction replay writes on each text part it copies from the person's
+ * message, as `{messageID, time}` of the original. The quote proof uses those, never the replay's new id and time.
+ */
+export const CHAT_QUOTE_REPLAY_OF = "swarmReplayOf"
+/**
+ * 1.3.8 row 86a (SEC 5.1, R-08, N-16..N-18): the text-part metadata key the app sets on a prompt it wrote itself (a
+ * Mission Control answer or instruction, the Office document context), and its closed value list. A deny-only mark: a
+ * part carrying one is never the person's words. The route keeps a caller's value only when it is in the list.
+ */
+export const APP_ORIGIN_META = "swarmAppOrigin"
+export const APP_ORIGINS: readonly string[] = ["mc-answer", "mc-instruction", "office-context"]
+/**
+ * 1.3.8 row 86a (SEC 5.3, D-SEC-3): the text-part metadata key the prompt routes write, and only they, on a part the
+ * person typed in the Swarm window (the request carried the desktop nonce). The quote proof counts only such parts.
+ */
+export const PERSON_TYPED_META = "swarmPersonTyped"
+/**
+ * 1.3.8 row 86a (SEC 5.2, FR-2): text-part metadata keys only Swarm's own code may write. The prompt routes delete each
+ * from a caller's parts before the message is stored, so no caller can re-date, type or re-label a part.
+ */
+export const SERVER_PART_META: readonly string[] = [
+  CHAT_QUOTE_REPLAY_OF,
+  PERSON_TYPED_META,
+  "lateAnswer",
+  "autonomyReport",
+  "compaction_continue",
+  "empty_step_continue",
+  "text_call_correction",
+  "command",
+  "arguments",
+  // 1.3.9 row 137 (04a R2, CONSENT A4.12): `TurnFacts.METADATA_KEY`, kept a literal so catalog does not import the
+  // session code; only prompt.ts writes it, and the backfill quote proof anchors on it.
+  "turnFacts",
+]
 
 /**
  * The `_meta` of one call: fixed, or read when the call is made (so a mode switched off holds from the next call). The

@@ -28,6 +28,7 @@ import {
   OFFICE_PATH_PROXY,
   OFFICE_RECENT_CHATS_LIMIT,
   OFFICE_TOKEN_HEADER,
+  type OfficeActionResult,
 } from "../constants"
 import type { OfficeHost, TextPart } from "../state/prompt"
 
@@ -180,6 +181,18 @@ export function createOfficeApi(options: OfficeApiOptions) {
     // P5: the pane sends limit=50 (history).
     messages(sessionID: string) {
       return settle<HistoryEntry[]>(() => client.session.messages({ sessionID, limit: OFFICE_HISTORY_LIMIT }))
+    },
+
+    // P9 (1.3.5 register §3.3): body is exactly {result}. Raw fetch, because the SDK has no
+    // generated method for the new route (register decision). Status 204 accepted, 404
+    // OFFICE_REQUEST_NOT_PENDING, 410 OFFICE_REQUEST_CLOSED (after Stop or deadline), 400
+    // OFFICE_INVALID_RESULT, 413; 0 = no response. `code` is read from `{error}` or `{code}`.
+    async postActionResult(sessionID: string, requestID: string, result: OfficeActionResult) {
+      const path = `${OFFICE_PATH_PROXY}/session/${encodeURIComponent(sessionID)}/office/action/${encodeURIComponent(requestID)}`
+      const answer = await local(path, { method: "POST", body: { result } })
+      const body = record(answer.body)
+      const code = errorCode(answer.body) ?? (typeof body?.code === "string" ? body.code : undefined)
+      return { status: answer.status, ...(code ? { code } : {}) }
     },
   }
 }

@@ -29,7 +29,7 @@ const session = { sessionId: "mcp-row147", agentId: "swarm", fileRoot: SESSION_D
 const logged: S[] = []
 const tools = missionTools(store, { log: (level, source, message, context) => void logged.push({ level, source, message, ...context }) })
 const tool = (name: string) => tools.find((t) => t.name === name)! as S
-const row = { id: "1", phase: "implementation", kind: "implementation", title: "Row one", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "implementation/1.md", verification: "tests pass" }
+const row = { id: "1", phase: "implementation", kind: "implementation", title: "Row one", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "05_implementation/1.md", verification: "tests pass" }
 let n = 0
 async function create(project?: unknown): Promise<{ id: string; sc: S; text: string }> {
   const id = `2026-11-18_row147-p${++n}`

@@ -122,9 +122,10 @@ describe("I-2 C74: figure preview route key in the document language", () => {
     const svgOf = async (lang?: "ID" | "EN") =>
       (await route.renderResolved({ block: { type: "diagram", address: "1.1", content: {} } as never, type: "diagram", spec }, tpl, { inline: true, withSvg: true, ...(lang ? { lang } : {}) })).svg as string
     const id = await svgOf("ID")
-    expect(id).toContain("KUNCI  ")
-    expect(id).not.toMatch(/>KEY  /)
+    // 1.3.7 row 116 (row 96 F3): a sampled key prints the label as its own `<text>` before the first sample
+    expect(id).toMatch(/>KETERANGAN(?: {2}|<\/text><g data-key-sample=)/)
+    expect(id).not.toMatch(/>KEY(?: {2}|<\/text>)/)
     expect(id).toContain("PENUH = ")
-    expect(await svgOf("EN")).toContain("KEY  ")
+    expect(await svgOf("EN")).toMatch(/>KEY(?: {2}|<\/text><g data-key-sample=)/)
   })
 })

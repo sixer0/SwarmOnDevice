@@ -97,6 +97,16 @@ export const INDEX_TEXT_PATTERN = new RegExp(
   `^(\\d{4}-\\d{2}-\\d{2}) (\\S+) \\| ([^|]{1,200}) \\| triggers: ([^|,]{1,40}(?:, [^|,]{1,40}){0,${INDEX_LIMITS.triggers - 1}}) \\| (\\S+)$`,
 )
 
+/**
+ * 1.3.5 (spec 05 §2.4, SI-4): the limits of the notes /init writes with kind "init". `text`: characters of the line;
+ * `body`: characters of its detail; `entries`: live "init" notes per project store. Over a limit the note is refused,
+ * never cut (U11). Plain export: no schema annotation and no Refusal literal changes with it (SI-5).
+ */
+export const INIT_LIMITS = { text: 300, body: 4000, entries: 8 } as const
+
+/** The "init" note line: `[swarm-init <key>] <text>`, key `L1` or `L2-<group>`. Group 1 is the key it is replaced by. */
+export const INIT_TEXT_PATTERN = /^\[swarm-init (L1|L2-[a-z]{2,12})\] \S.*$/
+
 export const Refusal = Schema.Literals([
   "empty",
   "long",

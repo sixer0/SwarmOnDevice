@@ -444,6 +444,7 @@ export async function measureLayout(html: string, opts: MeasureOptions = {}): Pr
  * Pratinjau HTML sebagai PNG per halaman. Markup ber-`.page`: satu PNG per
  * elemen halaman; dokumen alir: irisan setinggi lembar.
  */
+/** @internal test seam */
 export async function previewHtml(html: string, opts: PreviewOptions = {}): Promise<HtmlPreview> {
   const op = "previewHtml";
   assertSize(op, html, BROWSER_MAX_HTML_BYTES);

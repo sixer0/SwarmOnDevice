@@ -60,7 +60,7 @@ import { useSync } from "@/context/sync"
 import { useTabs } from "@/context/tabs"
 import { TerminalProvider, useTerminal } from "@/context/terminal"
 import { PromptInput } from "@/components/prompt-input"
-import { PromptInputV2Composer, usePromptInputV2Controller } from "@/components/prompt-input-v2"
+import { missionDecisionsWaiting, PromptInputV2Composer, usePromptInputV2Controller } from "@/components/prompt-input-v2"
 import { useSettingsCommand } from "@/components/settings-dialog"
 import { setCursorPosition } from "@/components/prompt-input/editor-dom"
 import { promptLength } from "@/components/prompt-input/history"
@@ -106,7 +106,10 @@ import { SessionMapPanel } from "@/pages/session/map/session-map-view"
 import { createReviewBrief } from "@/pages/session/review/review-brief-controller"
 import { createSwarm } from "@/pages/session/swarm/swarm-controller"
 import { createMissionControl, missionSessionsOf, missionSourceOf } from "@/pages/session/swarm/mission-poll"
-import { missionWriterOf } from "@/pages/session/swarm/mission-command-model"
+import { useMissionAlerts } from "@/pages/session/swarm/mission-alerts"
+import { chatDecisionOf, createMissionCommand } from "@/pages/session/swarm/mission-decision-card"
+import type { SessionComposerMissions } from "@/pages/session/composer/session-composer-region-controller"
+import { type AppOrigin, missionPromptInput, missionWriterOf } from "@/pages/session/swarm/mission-command-model"
 import { agentsFilterFallsBack } from "@/pages/session/swarm/mission-control-layout"
 import type { MissionControlMount } from "@/pages/session/swarm/mission-control"
 import { Identifier } from "@/utils/id"
@@ -1225,6 +1228,9 @@ export default function Page() {
     lang: () => (language.locale() === "id" ? "id" : "en"),
     watching: () => sessionMap.opened() && sessionMap.view.filter === "agents",
     mapOpen: () => sessionMap.opened(),
+    // 1.3.7 row 138 (RC-20, SD N-02): with the map closed the missions keep being listed while notifications are on,
+    // so the composer indicator and mission notices have data. Rows 112/113 add their half (indicator shown) here.
+    alerts: () => settings.notifications.agent(),
     // 1.2.7 U-2: a macOS app bundle (`*.app`) is a folder; it is listed so the deliverable can be revealed (never run).
     // Symlinks are never listed (core FileSystem.list), so a link out of the project gets no line.
     // 1.2.9 row 56 (AC-C08a): the entries keep their type (mission-poll shows files and `.app` bundles and checks for
@@ -1236,17 +1242,51 @@ export default function Page() {
     // The folders the app already has open: each project root and its groups (the directory rule's allow list).
     openFolders: () => layout.projects.list().flatMap((project) => [project.worktree, ...(project.sandboxes ?? [])]),
   })
+  // 1.3.7 row 80 (D1, SD N-05, SEC R-11): one desktop notice when a listed mission is done, waits for the person or
+  // was reopened from chat; same setting as the agent notices. Clicking it shows the mission in the Agents view.
+  if (missionControl.available)
+    useMissionAlerts({
+      state: missionControl.state,
+      // 1.3.7 row 80b (IP-4, C50): one mission get on a done edge while the map is closed, so the notice names the final file.
+      source: missionSourceOf(platform),
+      directory: () => sdk().directory,
+      enabled: () => settings.notifications.agent(),
+      notify: (title, description, onClick) => platform.notify(title, description, onClick),
+      t: (key, params) => language.t(key, params),
+      open: (mission) => {
+        missionControl.select(mission)
+        sessionMap.setFilter("agents")
+        sessionMap.open()
+      },
+    })
+  // 1.3.7 row 151 (B8, SB2 2.6): ONE decision controller per session page, shared by the Mission Control panel and
+  // the chat card above the question dock, so an answer on either surface locks the request on both.
+  const missionWriter = missionControl.available ? missionWriterOf(platform) : undefined
+  // 1.3.8 row 85 (R-08): an MC answer / instruction carries its origin mark on the one text part
+  const missionPrompt = (text: string, origin?: AppOrigin) => {
+    const sessionID = swarm.rootID() ?? params.id
+    if (!sessionID) return Promise.reject(new Error("no session"))
+    return sdk().api.session.prompt(missionPromptInput(sessionID, text, origin) as Parameters<
+      ReturnType<typeof sdk>["api"]["session"]["prompt"]
+    >[0])
+  }
+  const missionShared = missionWriter
+    ? createMissionCommand({
+        writer: missionWriter,
+        refresh: () => missionControl.refresh(),
+        prompt: missionPrompt,
+        t: (key, params) => language.t(key as Parameters<typeof language.t>[0], params),
+        plural: language.plural,
+        toast: (text, variant = "success") => showToast({ title: text, variant }),
+      })
+    : undefined
+  // 1.3.7 IP-3c (C46): one controller, passed at construction (SR-18)
   const missions: MissionControlMount | undefined = missionControl.available
     ? {
         control: missionControl,
-        writer: missionWriterOf(platform),
-        prompt: (text) => {
-          const sessionID = swarm.rootID() ?? params.id
-          if (!sessionID) return Promise.reject(new Error("no session"))
-          return sdk().api.session.prompt({ sessionID, text } as Parameters<
-            ReturnType<typeof sdk>["api"]["session"]["prompt"]
-          >[0])
-        },
+        writer: missionWriter,
+        prompt: missionPrompt,
+        shared: missionShared,
         openFile: (path) => tabs().open(file.tab(path)),
         // 1.2.9 row 56b: reveal (showItemInFolder only) for deliverables found outside this session's folder.
         revealFile: platform.revealPath ? (abs) => void platform.revealPath?.(abs).catch(() => false) : undefined,
@@ -1254,6 +1294,21 @@ export default function Page() {
         sessionBusy: (ids) => ids.some((id) => (sync().data.session_status[id]?.type ?? "idle") !== "idle"),
       }
     : undefined
+  // The chat card shows the linked mission's open request (row 138 polls the waiting mission while the map is closed)
+  // and nothing while the Agents view already shows its card.
+  const composerMissions: SessionComposerMissions | undefined =
+    missions && missionWriter && missionShared
+      ? {
+          writer: missionWriter,
+          shared: missionShared,
+          sessionBusy: missions.sessionBusy,
+          decision: () =>
+            chatDecisionOf(
+              missionControl.state.mission ? [missionControl.state.mission] : [],
+              sessionMap.opened() && sessionMap.view.filter === "agents",
+            ),
+        }
+      : undefined
   // Leaving a run for a session with no agents (and no mission) leaves nothing to show on that tab. Missions still
   // loading are not a reason to leave it (row 136 L1, C145): decide once the first list answered.
   createEffect(() => {
@@ -2388,6 +2443,7 @@ export default function Page() {
             setDockRef: (el) => {
               promptDock = el
             },
+            missions: composerMissions,
           })
           return (
             <SessionComposerRegion
@@ -2448,6 +2504,13 @@ export default function Page() {
                       },
                       openDecisions: () => {
                         sessionMap.setFilter("decisions")
+                        sessionMap.open()
+                      },
+                      // 1.3.7 row 113 (B8, IP-3c): "Decisions: N" for open requests in the linked missions; a click
+                      // opens the Agents view, where the Mission Control decision card is.
+                      missionDecisions: () => (missionControl.available ? missionDecisionsWaiting(missionControl.state) : 0),
+                      openMissionDecisions: () => {
+                        sessionMap.setFilter("agents")
                         sessionMap.open()
                       },
                     })

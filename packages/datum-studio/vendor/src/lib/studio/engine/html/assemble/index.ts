@@ -276,7 +276,7 @@ function assembleDocument(docCtx: RenderContext, preview: boolean): string {
   let shell: string;
   try {
     const fontsCss = fontFaceCss(ctx.tpl, faces);
-    shell = htmlShell({ tpl: ctx.tpl, meta: ctx.snapshot.doc.meta, bodyHtml, fontsCss, previewLabel: preview });
+    shell = htmlShell({ tpl: ctx.tpl, meta: ctx.snapshot.doc.meta, bodyHtml, fontsCss, previewLabel: preview, ...(ctx.revisionNo !== undefined ? { revisionNo: ctx.revisionNo } : {}) });
   } catch (e) {
     const message = `HTML shell failed: ${errMessage(e)}`;
     ctx.log({ level: "error", message: `${MODULE}: ${message}`, code: "HTML_RENDER_FAILED" });

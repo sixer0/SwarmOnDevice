@@ -191,8 +191,70 @@ function graphZones(zones: number): J {
   return { ...s, zones: range(zones).map((c) => ({ id: `z${c}`, label: `Wadah ${c + 1}`, members: [`g0c${c}`, `g1c${c}`] })) }
 }
 
+// Swarm 1.3.8 (F11-A 3.5/4.5/5.5, F11-B 5; K-14, K-26): builders of the seven F11 kinds' rows. capacity-table.json is regenerated from them (P-2).
+
+/** Ranked sld (F11-A 3.2 trigger 3): one source above one rail, `branches` loads below it. */
+function sldRanked(branches: number): J {
+  const nodes = [node("src", "Sumber", { row: 0 }), node("bus", "Rel bus", { row: 1 }, { shape: "bus" }), ...range(branches).map((b) => node(`b${b}`, b + 1, { row: 2 }))]
+  return { family: "sld", nodes, edges: [edge("src", "bus"), ...range(branches).map((b) => edge("bus", `b${b}`))] }
+}
+
+/** Sequence of 3 lifelines and 6 messages; `n` `opt` fragments, each wrapping one message. */
+function sequenceFragments(n: number): J {
+  return { ...sequence(3, 6), fragments: range(n).map((i) => ({ op: "opt", first: i + 1, last: i + 1, guard: `syarat ${i + 1}` })) }
+}
+
+const treeEdge = (from: string, to: string): J => ({ from, to, kind: GENERATOR.edgeKind, label: "" })
+
+/** AND/OR tree: an OR root over `gates` AND gates of 2 leaves each, or (`gates` 0) over `leaves` leaves. */
+function gatetree(gates: number, leaves: number): J {
+  const root = node("g", "Tujuan", {}, { gate_type: "or" })
+  if (gates === 0) return { family: "gatetree", nodes: [root, ...range(leaves).map((i) => node(`l${i}`, i + 1, {}))], edges: range(leaves).map((i) => treeEdge("g", `l${i}`)) }
+  const nodes = [root, ...range(gates).flatMap((a) => [node(`a${a}`, `Gerbang ${a + 1}`, {}, { gate_type: "and" }), node(`a${a}l0`, 2 * a + 1, {}), node(`a${a}l1`, 2 * a + 2, {})])]
+  const edges = range(gates).flatMap((a) => [treeEdge("g", `a${a}`), treeEdge(`a${a}`, `a${a}l0`), treeEdge(`a${a}`, `a${a}l1`)])
+  return { family: "gatetree", nodes, edges }
+}
+
+/** Rack elevation (`units` present): devices given as [u, size] pairs. */
+function rackElevation(units: number, devices: Array<[number, number]>): J {
+  const nodes = devices.map(([u, size], i) => node(`d${i}`, i + 1, {}, { u, size }))
+  // Every empty U is covered by a "Panel penutup" node (GD-09-09, DATUM-49), so the row measures capacity, not a defect.
+  const used = new Set(devices.flatMap(([u, size]) => range(size).map((k) => u + k)))
+  let blank = 0
+  for (let u = 1; u <= units; u++) {
+    if (used.has(u)) continue
+    let top = u
+    while (top + 1 <= units && !used.has(top + 1)) top++
+    nodes.push(node(`blank${blank++}`, "Panel penutup", {}, { u, size: top - u + 1 }))
+    u = top
+  }
+  return { family: "rack", units, nodes, edges: [] }
+}
+
+/** Relationship matrix: square DSM of `n` nodes (cells i, i+1), or rectangular 12 rows x `cols` columns. */
+function relmatrix(n: number, cols?: number): J {
+  if (cols === undefined) return { family: "relmatrix", nodes: range(n).map((i) => node(`m${i}`, i + 1, {})), edges: [], cells: range(n - 1).map((i) => ({ row: `m${i}`, col: `m${i + 1}`, value: 1 })) }
+  const rows = range(12).map((i) => node(`r${i}`, i + 1, {}, { matrix_axis: "row" }))
+  const cs = range(cols).map((i) => node(`c${i}`, `Kolom ${i + 1}`, {}, { matrix_axis: "col" }))
+  return { family: "relmatrix", nodes: [...rows, ...cs], edges: [], cells: range(cols).map((i) => ({ row: `r${i % 12}`, col: `c${i}`, mark: "full" })) }
+}
+
+/** Timeline on a relative 0..10 day axis: `lanes` lanes of `perLane` point events spread evenly over the axis. */
+function timeline(lanes: number, perLane: number): J {
+  const at = (k: number, of: number) => Math.round(((k + 0.5) * 100) / of) / 10
+  const nodes = range(lanes).flatMap((l) => range(perLane).map((i) => node(`e${l}n${i}`, l * perLane + i + 1, { lane: `Garis ${l + 1}` }, { at: at(lanes > 1 ? l : i, lanes > 1 ? lanes : perLane) })))
+  return { family: "timeline", time_axis: { kind: "relative", start: 0, end: 10, unit: "day", origin: "hari 0" }, nodes, edges: [] }
+}
+
+/** Scaled plan 1:100: `n` footprints of 0.6 x 1.2 m side by side; the extent grows with n. */
+function scaleplan(n: number): J {
+  const nodes = range(n).map((i) => node(`p${i}`, i + 1, {}, { at_m: [0.3 + i * 0.9, 0.9], size_m: [0.6, 1.2] }))
+  return { family: "scaleplan", scale_denominator: 100, extent_m: [0.6 + n * 0.9, 3], north_deg: 0, nodes, edges: [] }
+}
+
 /** Contract bound of nodes per diagram (FIGURE_BOUNDS.diagramNodes); a scan never asks for more. */
-export const NODE_BOUND = 24
+// 1.3.7 row 31 (BC-16): FIGURE_BOUNDS.diagramNodes 24 -> 25; scan `max` values stay 24 (inside the bound).
+export const NODE_BOUND = 25
 
 /** Every dimension of the table, in print order. `max` keeps each scan inside the 24-node contract bound. */
 export const DIMENSIONS: readonly Dimension[] = [
@@ -220,6 +282,18 @@ export const DIMENSIONS: readonly Dimension[] = [
   { key: "graph.cols", family: "graph", varies: "kolom", fixed: "1 baris", start: 1, max: 12, spec: (n) => graph(n, 1) },
   { key: "graph.rows", family: "graph", varies: "baris", fixed: "2 kolom", start: 1, max: 12, spec: (n) => graph(2, n) },
   { key: "graph.zones", family: "graph", varies: "wadah berdampingan", fixed: "tiap wadah 1 kolom, 2 baris", start: 1, max: 12, spec: (n) => graphZones(n) },
+  // Swarm 1.3.8 row 54d (F11-A 3.5, 4.5, 5.5; F11-B 5): the seven F11 kinds, appended so existing rows keep their place.
+  { key: "sld.rankedBranches", family: "sld", varies: "cabang di bawah rel yang diumpan satu sumber di atasnya", fixed: "1 sumber, 1 rel", start: 1, max: 12, spec: (n) => sldRanked(n) },
+  { key: "sequence.fragments", family: "sequence", varies: "fragmen, masing-masing membungkus satu pesan", fixed: "3 garis hidup, 6 pesan", start: 1, max: 6, spec: (n) => sequenceFragments(n) },
+  { key: "gatetree.gates", family: "gatetree", varies: "gerbang AND di bawah satu akar OR, masing-masing 2 daun", fixed: "1 akar OR", start: 2, max: 8, spec: (n) => gatetree(n, 0) },
+  { key: "gatetree.leaves", family: "gatetree", varies: "daun langsung di bawah satu akar OR (sisir)", fixed: "1 akar OR", start: 2, max: 16, spec: (n) => gatetree(0, n) },
+  { key: "rack.elevation1U", family: "rack", varies: "perangkat 1U berlabel penunjuk", fixed: "rak 42U, elevasi, tanpa konektor", start: 1, max: 24, spec: (n) => rackElevation(42, range(n).map((i) => [42 - i, 1])) },
+  { key: "rack.elevationUnits", family: "rack", varies: "U rak (elevasi)", fixed: "4 perangkat 2U", start: 8, max: 60, spec: (n) => rackElevation(n, range(4).map((i) => [1 + 2 * i, 2])) },
+  { key: "relmatrix.square", family: "relmatrix", varies: "baris = kolom (DSM)", fixed: "satu sel per baris di atas diagonal", start: 2, max: 24, spec: (n) => relmatrix(n) },
+  { key: "relmatrix.cols", family: "relmatrix", varies: "kolom (matriks persegi panjang)", fixed: "12 baris", start: 1, max: 12, spec: (n) => relmatrix(12, n) },
+  { key: "timeline.lanes", family: "timeline", varies: "garis tema", fixed: "1 peristiwa per garis", start: 1, max: 24, spec: (n) => timeline(n, 1) },
+  { key: "timeline.perLane", family: "timeline", varies: "peristiwa dalam satu garis", fixed: "1 garis tema", start: 1, max: 24, spec: (n) => timeline(1, n) },
+  { key: "scaleplan.footprints", family: "scaleplan", varies: "tapak berdampingan", fixed: "denah 1:100, tapak 0,6 x 1,2 m", start: 1, max: 24, spec: (n) => scaleplan(n) },
 ]
 
 // ---------------------------------------------------------------------------------------------- the product path

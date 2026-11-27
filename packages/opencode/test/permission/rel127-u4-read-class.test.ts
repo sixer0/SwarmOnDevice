@@ -38,8 +38,8 @@ afterAll(async () => {
 
 const readOnly = (command: string) => AutonomyTable.isReadOnlyShell(command, dir, instance)
 
-test("N7-130: READ_SHELL_ROLES is exactly planner and data-collector (equality pin)", () => {
-  expect([...AutonomyTable.READ_SHELL_ROLES].sort()).toEqual(["data-collector", "planner"])
+test("N7-130: READ_SHELL_ROLES is exactly planner, analyst, architect and data-collector (equality pin)", () => {
+  expect([...AutonomyTable.READ_SHELL_ROLES].sort()).toEqual(["analyst", "architect", "data-collector", "planner"])
 })
 
 test("N7-115: the read class programs include the U4 additions and no writer", () => {

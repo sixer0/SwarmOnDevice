@@ -18,6 +18,11 @@ const REPO_DATUM = path.join(DESKTOP_DATUM, "datum-house-style")
 const REPO_DIAGRAM = path.join(DESKTOP_DATUM, "gsp-diagram-standard")
 const DIAGRAM_TEXT = fs.readFileSync(path.join(REPO_DIAGRAM, "SKILL.md"), "utf8")
 const PROSE_TEXT = fs.readFileSync(path.join(import.meta.dir, "../../src/skill/gsp-document-prose.md"), "utf8")
+/** AC-COM-2 (register section 13.4): the size cap of gsp-document-prose.md. */
+const PROSE_MAX_BYTES = 24000
+const LINT_REGISTRY = path.join(import.meta.dir, "../../../datum-studio/vendor/src/lib/studio/registry/lint.ts")
+/** Register section 13.2: the new row C-38 and the tool-only chat ids of studio_text_check. */
+const REGISTER_13_IDS = new Set(["C-38", "C-CHAT-01", "C-CHAT-02", "C-CHAT-03", "C-CHAT-04", "C-CHAT-05", "C-CHAT-06"])
 
 const real = (file: string) => fs.realpathSync.native(file)
 const bodyOf = (text: string) => text.slice(text.indexOf("\n---\n", 4) + 5).replace(/^\n+/, "")
@@ -52,11 +57,52 @@ describe("row 30: gsp-document-prose (embedded)", () => {
   test("the entry is the file's body, whole, without the frontmatter, inside the size cap", () => {
     const content = Skill.GSP_DOCUMENT_PROSE_SKILL_CONTENT
     expect(content).toBe(bodyOf(PROSE_TEXT))
-    expect(content.startsWith("# Gaya bahasa dokumen untuk pembaca manusia")).toBe(true)
+    expect(content.startsWith("# Bahasa untuk pembaca manusia: dokumen dan chat (Indonesia dan Inggris)")).toBe(true)
     expect(content).not.toContain("\nname: gsp-document-prose\n")
     expect(Buffer.byteLength(PROSE_TEXT)).toBeLessThanOrEqual(Skill.SKILL_CONTENT_MAX_BYTES)
     expect(content.includes("!`") || /\$(?:\d|ARGUMENTS)/.test(content)).toBe(false)
     expect(ConfigMarkdown.files(content)).toHaveLength(0)
+  })
+
+  // 1.3.5 CS-6a (spec 03_comm_spec.md section 1.8): the communication skill for documents and chat, ID and EN.
+  test("AC-COM-2: the file stays within the 24 000-byte cap", () => {
+    expect(Buffer.byteLength(PROSE_TEXT)).toBeLessThanOrEqual(PROSE_MAX_BYTES)
+  })
+
+  test("AC-COM-3: no machine-local, session or argument trace in the text", () => {
+    expect(PROSE_TEXT).not.toMatch(/alugra|iris|gsp-budi|\/Users\/|ses_[0-9a-f]|100\.102\./i)
+    expect(/\$(?:\d|ARGUMENTS)/.test(PROSE_TEXT)).toBe(false)
+    expect(PROSE_TEXT.includes("!`")).toBe(false)
+    expect(ConfigMarkdown.files(PROSE_TEXT)).toHaveLength(0)
+  })
+
+  test("AC-COM-4: sections 0-7 in order, the brief-report form, and checklist ids that exist", () => {
+    const headings = PROSE_TEXT.split("\n").filter((line) => /^## \d+\. /.test(line))
+    expect(headings.map((line) => Number(line.slice(3, line.indexOf(".", 3))))).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    const section = (n: number) => PROSE_TEXT.split(new RegExp(`^## ${n}\\..*$`, "m"))[1]!.split(/^## \d+\./m)[0]!
+    expect(section(3)).toContain('"Diubah:" ("Changed:")')
+    expect(section(3)).toContain('"Tidak dilakukan:" ("Not done:")')
+    const checklist = section(7)
+    expect(checklist).toContain("`studio_text_check`")
+    for (const id of ["C-30", "C-38", "C-A4", "C-16.6", "C-33", "C-CHAT-01"]) expect(checklist).toContain(id)
+    // Every id the checklist names is a Studio lint registry row or a tool-only / new id of register section 13.
+    const registry = fs.readFileSync(LINT_REGISTRY, "utf8")
+    const datumMax = Number(registry.match(/DATUM-01\.\.(\d+)/)?.[1] ?? 0)
+    const named = [...new Set(checklist.match(/\b(?:C-CHAT-\d{2}|C-[0-9A-Z][0-9A-Za-z.-]*[0-9A-Za-z]|DATUM-\d{2})\b/g) ?? [])]
+    expect(named.length).toBeGreaterThan(0)
+    for (const id of named) {
+      if (REGISTER_13_IDS.has(id)) continue
+      if (id.startsWith("DATUM-")) {
+        const no = Number(id.slice("DATUM-".length))
+        expect(no >= 1 && no <= datumMax, id).toBe(true)
+        continue
+      }
+      expect(registry.includes(`"${id}"`), id).toBe(true)
+    }
+  })
+
+  test("AC-COM-5: no client, product or person name from the reference material", () => {
+    expect(PROSE_TEXT).not.toMatch(/Bakamla|Kejari|Polres|Polri|Kemhan|DEMS|GSDSI|Dewi|Bima|Novriandy|Duchemin/)
   })
 
   it.live("is listed as a built-in in every process and a disk copy does not replace it", () =>

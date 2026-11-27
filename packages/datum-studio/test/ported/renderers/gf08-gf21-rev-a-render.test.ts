@@ -175,7 +175,7 @@ describe('GF-21 (a): R-74 keeps the caption / KEY / SOURCE leading and snaps onl
     on.forEach((p, i) => {
       if (!p.includes('<wp:extent') || !/^(Gambar|Figure) \d/.test(textOf(on[i - 1] ?? ''))) return;
       apparatus.push(on[i - 1]);
-      for (let j = i + 1; j < on.length && /^(KUNCI|KEY|SUMBER|SOURCE)/.test(textOf(on[j])); j++) apparatus.push(on[j]);
+      for (let j = i + 1; j < on.length && /^(KETERANGAN|KEY|SUMBER|SOURCE)/.test(textOf(on[j])); j++) apparatus.push(on[j]);
     });
     let checked = 0;
     for (const p of apparatus) {

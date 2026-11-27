@@ -10,8 +10,8 @@
  *    tutup) yang disusul spasi atau akhir teks, dan pada batas paragraf.
  *    Titik BUKAN akhir kalimat bila: (a) kata sebelumnya singkatan umum
  *    (`ABBREVIATIONS`), (b) kata sebelumnya satu huruf (inisial nama),
- *    kecuali huruf itu didahului kata rujukan (`Lampiran A.`, `Tabel B.`;
- *    `REFERENCE_NOUNS`),
+ *    kecuali huruf itu didahului kata rujukan (`Lampiran A.`, `Tabel B.`,
+ *    `Profile S.`; `REFERENCE_NOUNS`, ID dan EN),
  *    (c) karakter non-spasi berikutnya huruf kecil (kalimat Indonesia
  *    diawali kapital), (d) titik menutup penanda butir di awal kalimat
  *    (`1.`, `12.` dalam enumerasi sebaris "1. Setiap ... 2. Setiap ..."):
@@ -22,8 +22,10 @@
 
 const WORD_RE = /[\p{L}\p{N}]+(?:[-‐'’.,/][\p{L}\p{N}]+)*/gu;
 
-/** Akhir kalimat kandidat: tanda akhir + penutup opsional, disusul spasi/akhir. */
-const END_RE = /[.!?…]+["'”’)\]]*(?=\s|$)/gu;
+/**
+ * Akhir kalimat kandidat: tanda akhir + penutup opsional, disusul spasi/akhir, yaitu regex
+ * `/[.!?…]+["'”’)\]]*(?=\s|$)/gu`; dijalankan oleh `nextEnd` (linear, CS-7c C43).
+ */
 
 /**
  * Singkatan yang tidak pernah mengakhiri kalimat (gelar, sapaan, penunjuk),
@@ -41,9 +43,15 @@ export const ABBREVIATIONS: ReadonlySet<string> = new Set([
 /** Penanda butir enumerasi sebaris: hanya numeral 1-3 digit sebelum titik (FIX-L). */
 const ENUM_MARKER = /^\d{1,3}$/u;
 
-/** Kata rujukan yang lazim diikuti satu huruf penanda (bukan inisial nama). */
+/**
+ * Kata rujukan yang lazim diikuti satu huruf penanda (bukan inisial nama). Swarm 1.3.5 BK-G2 (C42): padanan
+ * Inggris ditambahkan, juga `profile` ("ONVIF Profile S." mengakhiri kalimat); heuristik kapital tidak dipakai
+ * karena akan memecah "John S. Smith".
+ */
 const REFERENCE_NOUNS: ReadonlySet<string> = new Set([
   "lampiran", "bagian", "tabel", "gambar", "huruf", "kolom", "baris", "tipe", "kelas", "seri", "revisi", "blok", "zona",
+  "appendix", "section", "part", "table", "figure", "letter", "column", "row", "type", "class", "series", "revision",
+  "block", "zone", "profile",
 ]);
 
 export function words(text: string): string[] {
@@ -54,16 +62,88 @@ export function countWords(text: string): number {
   return words(text).length;
 }
 
+/*
+ * Swarm 1.3.5 CS-7c (C43): look-back terbatas. Dulu kedua pembantu di bawah menjalankan regex
+ * berjangkar `$` atas `text.slice(0, end)` untuk setiap titik kandidat, sehingga `splitSentences`
+ * kuadratik (64 KiB ". " = 0,9 s; "a. " = 2,2 s). Sekarang keduanya memindai mundur dari `end`
+ * per titik kode dan berhenti pada karakter pertama di luar kelasnya: jangkauannya dibatasi oleh
+ * token itu sendiri, hasilnya sama persis dengan regex lama (run maksimal yang berakhir di `end`).
+ * Jendela tetap (mis. 64 karakter) tidak dipakai karena bisa memotong kata ("xlampiran" menjadi
+ * "lampiran") dan mengubah aturan inisial.
+ */
+const TOKEN_CP = /^[\p{L}\p{N}.]$/u;
+const WORD_CP = /^[\p{L}\p{N}]$/u;
+
+/**
+ * Lebar (1 atau 2 unit UTF-16) titik kode yang berakhir tepat sebelum `i`. Pasangan hanya high + low surrogate
+ * (U+DC00..U+DFFF); surrogate tunggal bukan bagian token, sengaja (BK-G2 N-2, dipatok di uji).
+ */
+function cpWidthBefore(text: string, i: number): number {
+  const c = text.charCodeAt(i - 1);
+  if (c >= 0xdc00 && c <= 0xdfff && i >= 2) {
+    const h = text.charCodeAt(i - 2);
+    if (h >= 0xd800 && h <= 0xdbff) return 2;
+  }
+  return 1;
+}
+
+/** Awal run maksimal titik kode yang `inClass` dan berakhir di `end` (= `end` bila kosong). */
+function runStartBefore(text: string, end: number, inClass: (cp: string) => boolean): number {
+  let i = end;
+  while (i > 0) {
+    const w = cpWidthBefore(text, i);
+    if (!inClass(text.slice(i - w, i))) break;
+    i -= w;
+  }
+  return i;
+}
+
+const isTokenCp = (cp: string): boolean => TOKEN_CP.test(cp);
+const isWordCp = (cp: string): boolean => WORD_CP.test(cp);
+const isSepCp = (cp: string): boolean => !WORD_CP.test(cp);
+
 /** Kata terakhir (huruf kecil, termasuk titik dalam singkatan seperti `a.n`) sebelum posisi `end`. */
 function lastTokenBefore(text: string, end: number): string {
-  const m = /([\p{L}\p{N}.]+)$/u.exec(text.slice(0, end));
-  return m ? m[1].replace(/\.+$/u, "").toLowerCase() : "";
+  const s = runStartBefore(text, end, isTokenCp);
+  return s < end ? text.slice(s, end).replace(/\.+$/u, "").toLowerCase() : "";
 }
 
 /** Kata sebelum token terakhir (huruf kecil), untuk aturan inisial. */
 function wordBefore(text: string, end: number): string {
-  const m = /([\p{L}\p{N}]+)[^\p{L}\p{N}]+[\p{L}\p{N}]+$/u.exec(text.slice(0, end));
-  return m ? m[1].toLowerCase() : "";
+  const lastStart = runStartBefore(text, end, isWordCp);
+  if (lastStart === end) return "";
+  const sepStart = runStartBefore(text, lastStart, isSepCp);
+  if (sepStart === lastStart) return "";
+  const wordStart = runStartBefore(text, sepStart, isWordCp);
+  return wordStart < sepStart ? text.slice(wordStart, sepStart).toLowerCase() : "";
+}
+
+const END_CHARS = /^[.!?…]$/u;
+const CLOSE_CHARS = /^["'”’)\]]$/u;
+const SPACE_CHAR = /^\s$/u;
+
+/**
+ * Akhir kalimat kandidat berikutnya mulai `from`, sama dengan regex akhir kalimat di
+ * atas: run tanda akhir maksimal, run penutup maksimal, lalu spasi atau akhir teks. Bila satu
+ * run gagal, setiap posisi di dalamnya juga gagal (akhir run sama), jadi pemindaian lompat ke akhir
+ * run. Linear; `exec` regex itu kuadratik pada deret panjang tanda akhir tanpa spasi (C43).
+ */
+function nextEnd(text: string, from: number): { index: number; end: number } | null {
+  const n = text.length;
+  let i = from;
+  while (i < n) {
+    if (!END_CHARS.test(text[i])) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < n && END_CHARS.test(text[j])) j++;
+    let k = j;
+    while (k < n && CLOSE_CHARS.test(text[k])) k++;
+    if (k === n || SPACE_CHAR.test(text[k])) return { index: i, end: k };
+    i = k;
+  }
+  return null;
 }
 
 /** Memecah satu paragraf menjadi kalimat (lihat definisi di kepala berkas). */
@@ -72,13 +152,15 @@ export function splitSentences(paragraph: string): string[] {
   if (text === "") return [];
   const out: string[] = [];
   let start = 0;
-  END_RE.lastIndex = 0;
-  for (let m = END_RE.exec(text); m !== null; m = END_RE.exec(text)) {
-    const endIdx = m.index + m[0].length;
-    const isDotOnly = /^\.+["'”’)\]]*$/u.test(m[0]) && !m[0].startsWith("..");
+  for (let m = nextEnd(text, 0); m !== null; m = nextEnd(text, m.end)) {
+    const endIdx = m.end;
+    const mark = text.slice(m.index, endIdx);
+    const isDotOnly = /^\.+["'”’)\]]*$/u.test(mark) && !mark.startsWith("..");
     if (isDotOnly) {
       const prev = lastTokenBefore(text, m.index);
-      const next = text.slice(endIdx).trimStart().charAt(0);
+      let ni = endIdx;
+      while (ni < text.length && SPACE_CHAR.test(text[ni])) ni++;
+      const next = text.charAt(ni);
       if (ABBREVIATIONS.has(prev)) continue;
       if (/^\p{L}$/u.test(prev) && !REFERENCE_NOUNS.has(wordBefore(text, m.index))) continue; // inisial nama
       if (next !== "" && /\p{Ll}/u.test(next)) continue;

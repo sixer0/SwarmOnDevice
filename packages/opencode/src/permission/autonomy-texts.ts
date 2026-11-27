@@ -69,7 +69,7 @@ const APP_STATE_TEXT =
   "This call did not run. Autonomous mode never changes Swarm's own state or settings. To look at those files, use the Read tool or an inspection command such as ls, cat or head; reading them is allowed. Write what should change into your final message for the person."
 
 /**
- * 1.2.7 U4 (N7-054): the refusal a read role (`planner`, `data-collector`; `READ_SHELL_ROLES`) gets for a shell call
+ * 1.2.7 U4 (N7-054): the refusal a read role (`planner`, `analyst`, `architect`, `data-collector`; `READ_SHELL_ROLES`) gets for a shell call
  * outside the read class (`isReadOnlyShell`), in every mode, whatever a person's "always", a task grant or user config say.
  */
 // 1.2.8 AC-HN1 (N8-391): a subagent cannot start a coder subagent, so the text names the route it has: list the command.
@@ -107,15 +107,25 @@ export const OWN_API_AUTO_APPROVE_RUN_TEXT =
   "This call did not run. An agent may not start Swarm with --auto, --yolo or --dangerously-skip-permissions: that run would approve its own permission prompts, past what the person allowed this session. Do the work with the tools you were given, or start the run without that flag, and list anything that needs the person in your final message."
 
 /**
+ * 1.3.8 row 91 (H138-11 R-16, D-SEC-8, N-15): X `own_api` with reason `studio_launcher`, an agent's shell starting DATUM
+ * Studio's launcher or bridge, or setting STUDIO_AGENT_ID. A second layer only: the per-launch caller key is the control.
+ */
+/** @internal test seam */
+export const OWN_API_STUDIO_LAUNCHER_TEXT =
+  "This call did not run. An agent may not start DATUM Studio's own connection or set STUDIO_AGENT_ID. Swarm already connects you to Studio through the datum-studio tools, and a second connection could speak for Swarm without the person. Use the tools you were given; if they are missing or failing, say so in your final message for the person."
+
+/**
  * 1.2.7 F-4 (N7-136): the closed reason list of an X `own_api`. Without a reason the address was named in the call.
  * 1.2.7 U-10: `person_only`, the `swarm autonomy` command. 1.2.8 row 36d: `auto_approve_run`, a nested auto-approving run.
+ * 1.3.8 row 91: `studio_launcher`, the Studio launcher, bridge or a STUDIO_AGENT_ID assignment in an agent's shell.
  */
-export type OwnApiReason = "config_file" | "unresolved_target" | "person_only" | "auto_approve_run"
+export type OwnApiReason = "config_file" | "unresolved_target" | "person_only" | "auto_approve_run" | "studio_launcher"
 
 /** The text of an X `own_api`: `OWN_API_UNRESOLVED_TEXT` for a reason of the closed list, else `OWN_API_TEXT`. */
 export function ownApiText(reason: string | undefined): string {
   if (reason === "person_only") return OWN_API_PERSON_ONLY_TEXT
   if (reason === "auto_approve_run") return OWN_API_AUTO_APPROVE_RUN_TEXT
+  if (reason === "studio_launcher") return OWN_API_STUDIO_LAUNCHER_TEXT
   return reason === "config_file" || reason === "unresolved_target" ? OWN_API_UNRESOLVED_TEXT : OWN_API_TEXT
 }
 
@@ -290,8 +300,59 @@ export function mainAgentDeclined(reason: string) {
   return `This call did not run. The main agent declined it: ${reason} Carry on without it, and list it in your final message.`
 }
 
-/** 1.1.1 (S0.3): the main agent could not decide on a subagent's call; nothing is held, the call is refused. */
-export const MAIN_AGENT_UNAVAILABLE_TEXT =
-  "This call did not run. The main agent could not be reached to decide on it in time. Carry on without it, and list it in your final message."
+/**
+ * 1.3.7 row 39 (C3a): the named result of a subagent's escalation the main agent did not answer, or answered in a form
+ * that could not be used. The text starts with this code and the reason in brackets, so the subagent, the agent that
+ * started it and the person can tell a timeout from an unreadable answer.
+ */
+/** @internal test seam */
+export const ESCALATION_NO_ANSWER = "ESCALATION_NO_ANSWER"
+
+/** The decider's hold reasons (`autonomy-decider.ts` `HoldReason`), plus `unknown` for anything else. */
+/** @internal test seam */
+export const ESCALATION_REASONS = [
+  "timeout",
+  "invalid_output",
+  "model_error",
+  "circuit_open",
+  "queue_full",
+  "limit",
+  "spend_stopped",
+  "no_model",
+  "unknown",
+] as const
+type EscalationReason = (typeof ESCALATION_REASONS)[number]
+
+// The numbers are the decider's defaults (`autonomy-decider.ts` DEFAULTS: 30 s a try, DECIDER_TIMEOUT_RETRIES 3, open
+// 5 min); `rel137-c3-escalation.test.ts` holds the two together. Not imported: this file is a leaf.
+const ESCALATION_WHY: Record<EscalationReason, string> = {
+  timeout: "The main agent was asked to decide on it and did not answer within 30 seconds, 4 tries.",
+  invalid_output: "The main agent answered, but not in the required form, so the answer could not be used.",
+  model_error: "The model call that decides it failed.",
+  circuit_open: "Decisions are paused for up to 5 minutes after repeated failures.",
+  queue_full: "Too many decisions are waiting.",
+  limit: "This run has used its decision budget.",
+  spend_stopped: "The spend limit was reached.",
+  no_model: "No model is available to decide.",
+  unknown: "The main agent could not decide on it.",
+}
+
+/** A reason from the closed list, or `unknown`: a reason read back from anywhere else is never shown as it is. */
+export function escalationReason(reason: string | undefined): EscalationReason {
+  return (ESCALATION_REASONS as readonly string[]).includes(reason ?? "") ? (reason as EscalationReason) : "unknown"
+}
+
+/** 1.3.7 row 39 (C3a): what a subagent reads when the main agent could not decide on its call. */
+export function escalationNoAnswerText(reason: string | undefined) {
+  const r = escalationReason(reason)
+  return `${ESCALATION_NO_ANSWER} (${r}): This call did not run. ${ESCALATION_WHY[r]} Do not repeat it now. Carry on without it, and list the exact call in your final message so the agent that started you, or the person, can run it.`
+}
+
+/**
+ * 1.1.1 (S0.3): the main agent could not decide on a subagent's call; nothing is held, the call is refused. Since 1.3.7
+ * (row 39) the gate sends `escalationNoAnswerText(reason)`; this is its `unknown` form, kept for old imports.
+ */
+/** @internal test seam */
+export const MAIN_AGENT_UNAVAILABLE_TEXT = escalationNoAnswerText("unknown")
 
 export * as AutonomyTexts from "./autonomy-texts"

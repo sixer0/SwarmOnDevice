@@ -6,8 +6,12 @@ export * as Rehome from "./rehome"
 // runs; a failure undoes the done steps in reverse, and every undo re-checks that it overwrites nothing and follows no
 // symlink (SR8-18 c). The HTTP route, the desktop nonce and PERSON_ONLY_ROUTES are row 44b; this module trusts nothing
 // from its caller beyond the values in `Input`.
+// 1.3.7 row G-P1 (U14 item 2, U15 PD-2, C86 CD-4/CD-5; delta placement P-1..P-8, threat R-G13): a forward move also
+// copies R/docs/00_register/ to G/docs/00_register/ in the step `register` (origin kept, `carry.json` written last); a
+// group with its own register, or an origin holding a link, a special file or too much, keeps the move and skips the
+// copy with a finding (port `finding`); the data file is copied only under the quiet-file proof (P-4).
 
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { constants as fsConstants } from "node:fs"
 import fs from "node:fs/promises"
 import path from "node:path"
@@ -16,11 +20,25 @@ import { Flock } from "@opencode-ai/core/util/flock"
 import { Project } from "@opencode-ai/schema/project"
 import { ProjectMemory } from "@opencode-ai/schema/project-memory"
 import { Memory } from "@/memory/memory"
+import { REGISTER_FILE_READ_MAX_BYTES, RegisterPathCheck, rewriteRegisterBytes, type RegisterTextKind } from "./register-paths"
 
 /** One folder level, at most 60 characters, no leading dot, no slash (N8-150); see `groupNameOk` for the rest. */
 export const GROUP_NAME_PATTERN = /^[^./\\][^/\\]{0,59}$/
 /** Child folders of R that are never a group (N8-445), compared case-insensitively (APFS default). */
 export const RESERVED_GROUP_NAMES = ["docs"] as const
+
+/** Register G P-2: a register with more files or bytes than these is not carried (`too_large`). */
+export const CARRY_MAX_FILES = 2000
+export const CARRY_MAX_BYTES = 2 * 1024 * 1024 * 1024
+/** Register G P-4: attempts of the quiet-file proof of the data file, and the wait between them. */
+export const CARRY_QUIET_ATTEMPTS = 3
+export const CARRY_QUIET_WAIT_MS = 250
+
+const REGISTER_DIR = "00_register"
+const CARRY_RECORD = "carry.json"
+const DATA_FILE = "data/project.sqlite"
+/** Never copied (P-3): the live WAL side files, the origin's own pre-revert backups, and an origin's own carry record. */
+const CARRY_EXCLUDED = new Set([`${DATA_FILE}-wal`, `${DATA_FILE}-shm`, `${DATA_FILE}-journal`, "data/backups", CARRY_RECORD])
 
 /** `project.rehomed` (N8-131, R20-C28), published after a completed move (row 44b; the app follows it in row 44c). */
 export const Event = { Rehomed: Project.Event.Rehomed }
@@ -43,7 +61,13 @@ export type Code =
   | "REHOME_ROOT_UNKNOWN"
   | "REHOME_FOLDER_MISSING"
 
-type StepName = "backup" | "group" | "marker" | "docs" | "folder" | "memory" | "sessions"
+type StepName = "backup" | "group" | "marker" | "docs" | "folder" | "register" | "memory" | "sessions"
+
+/** Register G 12: what happened to R/docs/00_register; `none` is never sent (the reply field is then absent). */
+export type RegisterResult = "carried" | "skipped" | "none"
+export type RegisterReason = "target_exists" | "same_origin" | "link" | "special_file" | "too_large"
+/** P-8: the finding the route records through `studio_mission_record_finding`; it picks the rows. */
+export type CarryFinding = { id: string; title: string; evidence: string; status: "open" | "fixed" }
 
 export interface Input {
   missionId: string
@@ -62,8 +86,22 @@ export interface Input {
 }
 
 /** `renamed` (row 44g, R-02): old id -> new id of moved notes whose id the target store already used; only when any. */
-export type Moved = { folder: boolean; notes: number; sessions: number; renamed?: Record<string, string> }
-export type Planned = { folder: boolean; notes: number; sessions: number; createsGroup: boolean }
+export type Moved = {
+  folder: boolean
+  notes: number
+  sessions: number
+  renamed?: Record<string, string>
+  register?: RegisterResult
+  registerReason?: RegisterReason
+}
+export type Planned = {
+  folder: boolean
+  notes: number
+  sessions: number
+  createsGroup: boolean
+  register?: RegisterResult
+  registerReason?: RegisterReason
+}
 type Refused = { refused: Code; detail?: string; step?: StepName; journal?: string }
 export type Result = { journalId: string; moved: Moved; replayed?: boolean } | { planned: Planned } | Refused
 
@@ -89,6 +127,8 @@ export interface Journal {
   moved?: Moved
   failedStep?: StepName
   warnings?: string[]
+  /** G-P1: the carry findings this move recorded, so a compensation can mark them fixed. */
+  findings?: CarryFinding[]
 }
 
 /** What the primitive needs from the running server; the route (row 44b) supplies the real ones, tests fake them. */
@@ -119,6 +159,11 @@ export interface Ports {
    * through `studio_mission_get`). Asked before a real move only; absent means the answer cannot be checked.
    */
   decision?(mission: string, ref: string): Promise<DecisionRead>
+  /**
+   * 1.3.7 row G-P1 (P-8): records `finding` in `mission` through the built-in DATUM Studio. Asked after a completed move
+   * only; a rejection (its `code`, if any) becomes the journal warning `register finding: not recorded (<code>)`.
+   */
+  finding?(mission: string, finding: CarryFinding): Promise<void>
 }
 
 /**
@@ -320,6 +365,16 @@ type Plan = {
   stores: { from: string; to: string }
   sessions: string[]
   notes: number
+  register: RegisterPlan
+}
+
+/** G-P1 (P-2, P-3): `files` and `dirs` are relative to R/docs/00_register, parents before children. */
+type RegisterPlan = {
+  mode: "carry" | "skip" | "none"
+  reason?: RegisterReason
+  files: { path: string; bytes: number }[]
+  dirs: string[]
+  bytes: number
 }
 
 async function realRoot(ports: Ports) {
@@ -454,6 +509,10 @@ async function preflight(ports: Ports, input: Input): Promise<Plan> {
   if (toDocsStat?.isSymbolicLink() || (toDocsStat && !toDocsStat.isDirectory()))
     throw new Refusal("REHOME_SYMLINK", "to/docs")
   if (toStat && (await lstatOrUndefined(target))) throw new Refusal("REHOME_TARGET_EXISTS", "to/docs/<missionId>")
+  // G-P1: decided here, before sessions and terminals are read; the step checks again (N-4).
+  const register = compensating
+    ? NO_REGISTER
+    : await planRegister(input, fromDocs, toDocsStat ? path.join(toDocs, REGISTER_DIR) : undefined)
   if (sourceStat) {
     const device = (await fs.stat(fromDocs)).dev
     const targetDevice = (await fs.stat(toStat ? to : root.real)).dev
@@ -543,7 +602,74 @@ async function preflight(ports: Ports, input: Input): Promise<Plan> {
     stores,
     sessions: moving,
     notes,
+    register,
   }
+}
+
+const NO_REGISTER: RegisterPlan = { mode: "none", files: [], dirs: [], bytes: 0 }
+const skipRegister = (reason: RegisterReason): RegisterPlan => ({ ...NO_REGISTER, mode: "skip", reason })
+
+/**
+ * P-2: carry only a real R/docs/00_register into a group without one. Nothing is followed: a link (the folder itself or
+ * anything inside), a special file or a set above the caps skips the copy; the move goes ahead either way (U15 PD-2).
+ * `target` is G/docs/00_register when G/docs exists (else nothing can sit there).
+ */
+async function planRegister(input: Input, fromDocs: string, target: string | undefined): Promise<RegisterPlan> {
+  const source = path.join(fromDocs, REGISTER_DIR)
+  const stat = await lstatOrUndefined(source)
+  if (!stat) return NO_REGISTER
+  if (target && (await lstatOrUndefined(target)))
+    return skipRegister((await sameOrigin(target, input)) ? "same_origin" : "target_exists")
+  if (stat.isSymbolicLink()) return skipRegister("link")
+  if (!stat.isDirectory()) return skipRegister("special_file")
+  const plan: RegisterPlan = { mode: "carry", files: [], dirs: [], bytes: 0 }
+  const walk = async (rel: string): Promise<RegisterReason | undefined> => {
+    const entries = (await fs.readdir(path.join(source, rel), { withFileTypes: true })).toSorted((a, b) =>
+      a.name < b.name ? -1 : 1,
+    )
+    for (const entry of entries) {
+      const item = rel ? `${rel}/${entry.name}` : entry.name
+      if (CARRY_EXCLUDED.has(item)) continue
+      if (entry.isSymbolicLink()) return "link"
+      if (entry.isDirectory()) {
+        plan.dirs.push(item)
+        const found = await walk(item)
+        if (found) return found
+        continue
+      }
+      if (!entry.isFile()) return "special_file"
+      const bytes = (await fs.lstat(path.join(source, item))).size
+      plan.files.push({ path: item, bytes })
+      plan.bytes += bytes
+      if (plan.files.length > CARRY_MAX_FILES || plan.bytes > CARRY_MAX_BYTES) return "too_large"
+    }
+    return undefined
+  }
+  const reason = await walk("")
+  return reason ? skipRegister(reason) : plan
+}
+
+/** CD-4: the group's register is the copy a move of this same approval (one tidy list) made from this same root. */
+async function sameOrigin(target: string, input: Input) {
+  if (input.approvalMission === undefined) return false
+  const record = await readCarryRecord(path.join(target, CARRY_RECORD))
+  return (
+    record?.from === input.from &&
+    record.approvalRef === input.approvalRef &&
+    record.approvalMission === input.approvalMission
+  )
+}
+
+/** A regular `carry.json` (never through a link) that parses as an object; anything else is `undefined`. */
+async function readCarryRecord(file: string) {
+  const stat = await lstatOrUndefined(file)
+  if (!stat?.isFile()) return undefined
+  const parsed = await fs
+    .readFile(file, "utf8")
+    .then((text) => JSON.parse(text) as unknown)
+    .catch(() => undefined)
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined
+  return parsed as Record<string, unknown>
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -611,6 +737,8 @@ async function doStep(ports: Ports, journal: Journal, step: JournalStep, plan: P
       if (realTo !== plan.root && path.dirname(realTo) !== plan.root) throw new Error("moved folder left the Default Project")
       return
     }
+    case "register":
+      return carryRegister(ports, journal, step, plan)
     case "memory": {
       if (journal.stores.from === journal.stores.to) return
       const keys = [journal.stores.from, journal.stores.to].toSorted()
@@ -747,6 +875,11 @@ async function undoStep(ports: Ports, journal: Journal, step: JournalStep) {
       await fs.rename(target, source)
       return
     }
+    case "register": {
+      const changed = await removeCarry(journal, step.data, false)
+      if (changed.length) throw new UndoRefused("register copy changed")
+      return
+    }
     case "memory": {
       if (journal.stores.from === journal.stores.to) return
       const backupStep = journal.steps.find((s) => s.name === "backup")
@@ -785,6 +918,363 @@ async function undoStep(ports: Ports, journal: Journal, step: JournalStep) {
       return
     }
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 1.3.7 row G-P1: the register carry (delta placement P-3, P-4, P-6). Nothing is followed and nothing is overwritten:
+// sources open with O_NOFOLLOW (O_NONBLOCK so a FIFO swapped in never blocks), targets with O_EXCL; every folder and
+// file is in the journal before it exists, and the undo deletes only what still has the recorded hash.
+
+type CopiedFile = { file: string; bytes: number; sha256: string }
+
+const READ_NO_FOLLOW = fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK
+const CHUNK = 1024 * 1024
+
+async function carryRegister(ports: Ports, journal: Journal, step: JournalStep, plan: Plan) {
+  const source = path.join(plan.from, "docs", REGISTER_DIR)
+  const target = path.join(plan.to, "docs", REGISTER_DIR)
+  const created: string[] = []
+  const copied: CopiedFile[] = []
+  step.data.created = created
+  step.data.copied = copied
+  const save = () => writeJournal(ports, journal)
+  // Again at the step: the origin is still a real folder and G/docs is the real docs folder of the group.
+  const origin = await lstatOrUndefined(source)
+  if (!origin?.isDirectory() || origin.isSymbolicLink()) throw new Error("register origin changed")
+  if ((await fs.realpath(path.join(plan.to, "docs"))) !== path.join(await fs.realpath(plan.to), "docs"))
+    throw new Error("group docs is a link")
+  for (const dir of [target, ...plan.register.dirs.map((item) => path.join(target, item))]) {
+    created.push(dir)
+    await save()
+    // N-4: a folder planted since preflight is not ours; it leaves the journal before the step fails.
+    await fs.mkdir(dir, { mode: 0o755 }).catch(async (error: unknown) => {
+      created.pop()
+      await save()
+      throw error
+    })
+  }
+  // 1.3.8 row 78.1 (P-10): sources.md and digests/*.md are rewritten in flight, so `copied[]` holds the written bytes.
+  const paths: CarryPaths = {
+    ctx: {
+      missionId: journal.missionId,
+      group: path.basename(plan.to),
+      groupPrefix: path.dirname(path.resolve(plan.to)) === path.resolve(plan.from),
+    },
+    check: new RegisterPathCheck(plan.to, plan.from, CARRY_MAX_FILES),
+    rewritten: [],
+    originOnly: [],
+    warnings: [],
+  }
+  for (const file of plan.register.files.filter((item) => item.path !== DATA_FILE)) {
+    const kind = file.path === "sources.md" ? "sources" : /^digests\/[^/]+\.md$/.test(file.path) ? "digest" : undefined
+    const from = path.join(source, file.path)
+    const to = path.join(target, file.path)
+    if (kind) await copyRewritten(from, to, file.path, kind, paths, step.data, copied, save)
+    else await copyOne(from, to, step.data, copied, save)
+  }
+  if (paths.check.unchecked.size) paths.warnings.push(`register paths: ${paths.check.unchecked.size} not checked`)
+  if (paths.warnings.length) journal.warnings = [...(journal.warnings ?? []), ...paths.warnings]
+  if (plan.register.files.some((item) => item.path === DATA_FILE))
+    await carryDataFile(path.join(source, DATA_FILE), path.join(target, DATA_FILE), step.data, copied, save)
+
+  const record = path.join(target, CARRY_RECORD)
+  step.data.record = record
+  await save()
+  const body = {
+    version: 1,
+    from: plan.from,
+    to: plan.to,
+    journalId: journal.journalId,
+    missionId: journal.missionId,
+    approvalRef: journal.approvalRef,
+    ...(journal.approvalMission ? { approvalMission: journal.approvalMission } : {}),
+    carriedAt: new Date().toISOString(),
+    files: copied.map((item) => ({ path: path.relative(target, item.file), bytes: item.bytes, sha256: item.sha256 })),
+    // P-10 M-3: optional, version stays 1 (D-2); `files[].sha256` is the hash of the bytes in G.
+    ...(paths.rewritten.length ? { rewritten: paths.rewritten } : {}),
+    ...(paths.originOnly.length ? { originOnly: paths.originOnly } : {}),
+  }
+  await writeSynced(`${record}.${process.pid}.tmp`, record, JSON.stringify(body, null, 2) + "\n")
+}
+
+/** One file: the target is in the journal (`writing`) before it is created, and leaves it if it was not ours. */
+async function copyOne(
+  from: string,
+  to: string,
+  data: Record<string, unknown>,
+  copied: CopiedFile[],
+  save: () => Promise<void>,
+) {
+  data.writing = to
+  await save()
+  const output = await fs.open(to, "wx", 0o644).catch(async (error: unknown) => {
+    delete data.writing
+    await save()
+    throw error
+  })
+  const hash = createHash("sha256")
+  let bytes = 0
+  try {
+    const input = await fs.open(from, READ_NO_FOLLOW)
+    try {
+      if (!(await input.stat()).isFile()) throw new Error("register origin changed")
+      const buffer = Buffer.alloc(CHUNK)
+      for (;;) {
+        const read = await input.read(buffer, 0, CHUNK, null)
+        if (!read.bytesRead) break
+        hash.update(buffer.subarray(0, read.bytesRead))
+        await output.write(buffer, 0, read.bytesRead)
+        bytes += read.bytesRead
+      }
+    } finally {
+      await input.close()
+    }
+    await output.sync()
+  } finally {
+    await output.close()
+  }
+  const entry = { file: to, bytes, sha256: hash.digest("hex") }
+  copied.push(entry)
+  delete data.writing
+  await save()
+  return entry
+}
+
+type CarryPaths = {
+  ctx: { missionId: string; group: string; groupPrefix: boolean }
+  check: RegisterPathCheck
+  rewritten: { path: string; sha256Before: string; sha256After: string }[]
+  originOnly: { file: string; line: number; path: string }[]
+  warnings: string[]
+}
+
+/**
+ * P-10 M-2: `copyOne` with the path spans rewritten (register-paths.ts). Same journal protocol (`writing` before the
+ * `wx` create, source opened without following, fstat re-check). Read bounded: a file above 1 MiB is copied unchanged
+ * by `copyOne`, with a warning. The recorded hash and size are those of the bytes written.
+ */
+async function copyRewritten(
+  from: string,
+  to: string,
+  rel: string,
+  kind: RegisterTextKind,
+  paths: CarryPaths,
+  data: Record<string, unknown>,
+  copied: CopiedFile[],
+  save: () => Promise<void>,
+) {
+  const input = await fs.open(from, READ_NO_FOLLOW)
+  let before: Buffer | undefined
+  try {
+    const stat = await input.stat()
+    if (!stat.isFile()) throw new Error("register origin changed")
+    if (stat.size <= REGISTER_FILE_READ_MAX_BYTES) {
+      const buffer = Buffer.alloc(REGISTER_FILE_READ_MAX_BYTES + 1)
+      let length = 0
+      for (;;) {
+        const read = await input.read(buffer, length, buffer.length - length, null)
+        if (!read.bytesRead) break
+        length += read.bytesRead
+        if (length === buffer.length) break
+      }
+      if (length <= REGISTER_FILE_READ_MAX_BYTES) before = buffer.subarray(0, length)
+    }
+  } finally {
+    await input.close()
+  }
+  if (!before) {
+    paths.warnings.push(`register paths: ${rel} not rewritten (above 1 MiB)`)
+    return copyOne(from, to, data, copied, save)
+  }
+  const result = await rewriteRegisterBytes(before, kind, paths.ctx, paths.check)
+  data.writing = to
+  await save()
+  const output = await fs.open(to, "wx", 0o644).catch(async (error: unknown) => {
+    delete data.writing
+    await save()
+    throw error
+  })
+  try {
+    await output.writeFile(result.bytes)
+    await output.sync()
+  } finally {
+    await output.close()
+  }
+  const sha256 = createHash("sha256").update(result.bytes).digest("hex")
+  copied.push({ file: to, bytes: result.bytes.length, sha256 })
+  if (result.changed)
+    paths.rewritten.push({ path: rel, sha256Before: createHash("sha256").update(before).digest("hex"), sha256After: sha256 })
+  for (const item of result.originOnly) paths.originOnly.push({ file: rel, ...item })
+  delete data.writing
+  await save()
+}
+
+/**
+ * P-4 quiet-file proof: the data file is copied only while its WAL is empty and no rollback journal exists, and kept
+ * only when the main file kept its identity, size and mtime and a second read hashes the same. Else our copy goes and
+ * the proof is retried; after CARRY_QUIET_ATTEMPTS the step fails and the move is undone (REHOME_ROLLED_BACK).
+ */
+async function carryDataFile(
+  from: string,
+  to: string,
+  data: Record<string, unknown>,
+  copied: CopiedFile[],
+  save: () => Promise<void>,
+) {
+  for (let attempt = 1; ; attempt++) {
+    const before = await quietData(from)
+    if (before) {
+      const entry = await copyOne(from, to, data, copied, save)
+      const after = await quietData(from)
+      const again = await hashFile(from).catch(() => undefined)
+      if (
+        after &&
+        after.dev === before.dev &&
+        after.ino === before.ino &&
+        after.size === before.size &&
+        after.mtimeNs === before.mtimeNs &&
+        again === entry.sha256
+      )
+        return
+      await fs.unlink(to)
+      copied.splice(copied.indexOf(entry), 1)
+      await save()
+    }
+    if (attempt >= CARRY_QUIET_ATTEMPTS) throw new Error("data file busy")
+    await new Promise((resolve) => setTimeout(resolve, CARRY_QUIET_WAIT_MS))
+  }
+}
+
+/** The main file's stat when it is quiet: `-wal` absent or empty, no `-journal`; else `undefined`. */
+async function quietData(file: string) {
+  const main = await fs.lstat(file, { bigint: true }).catch(() => undefined)
+  if (!main?.isFile()) return undefined
+  const wal = await fs.lstat(`${file}-wal`, { bigint: true }).catch(() => undefined)
+  if (wal && (!wal.isFile() || wal.size !== 0n)) return undefined
+  if (await lstatOrUndefined(`${file}-journal`)) return undefined
+  return main
+}
+
+async function hashFile(file: string) {
+  const handle = await fs.open(file, READ_NO_FOLLOW)
+  try {
+    if (!(await handle.stat()).isFile()) throw new Error("not a regular file")
+    const hash = createHash("sha256")
+    const buffer = Buffer.alloc(CHUNK)
+    for (;;) {
+      const read = await handle.read(buffer, 0, CHUNK, null)
+      if (!read.bytesRead) return hash.digest("hex")
+      hash.update(buffer.subarray(0, read.bytesRead))
+    }
+  } finally {
+    await handle.close()
+  }
+}
+
+/**
+ * P-6: removes what `journal`'s register step wrote: its own `carry.json`, the copies that still hash as recorded, a
+ * half-written file, then the folders it created that are empty. Returns what it had to keep, relative to the register
+ * folder. `keepChanged` false (rollback): anything changed keeps everything, the caller refuses the undo. True
+ * (compensation cleanup): the unchanged part goes, the changed part stays.
+ */
+async function removeCarry(journal: Journal, data: Record<string, unknown>, keepChanged: boolean) {
+  const root = path.join(journal.to, "docs", REGISTER_DIR)
+  const created = Array.isArray(data.created) ? (data.created as unknown[]).filter((x) => typeof x === "string") : []
+  const copied = Array.isArray(data.copied) ? (data.copied as CopiedFile[]) : []
+  const changed: string[] = []
+  const gone: string[] = []
+  const record = typeof data.record === "string" ? data.record : undefined
+  if (record && (await lstatOrUndefined(record))) {
+    if ((await readCarryRecord(record))?.journalId === journal.journalId) gone.push(record)
+    else changed.push(record)
+  }
+  const writing = typeof data.writing === "string" ? data.writing : undefined
+  const half = writing && !copied.some((item) => item.file === writing) ? await lstatOrUndefined(writing) : undefined
+  if (writing && half) {
+    if (half.isFile()) gone.push(writing)
+    else changed.push(writing)
+  }
+  for (const item of copied) {
+    const stat = await lstatOrUndefined(item.file)
+    if (!stat) continue
+    const same =
+      stat.isFile() && stat.size === item.bytes && (await hashFile(item.file).catch(() => undefined)) === item.sha256
+    if (same) gone.push(item.file)
+    else changed.push(item.file)
+  }
+  if (changed.length && !keepChanged) return changed.map((file) => path.relative(root, file))
+  for (const file of gone) await fs.unlink(file)
+  for (const dir of created.toReversed()) {
+    const stat = await lstatOrUndefined(dir)
+    if (!stat) continue
+    if (stat.isSymbolicLink() || !stat.isDirectory() || (await fs.readdir(dir)).length) {
+      if (!keepChanged) changed.push(dir)
+      continue
+    }
+    await fs.rmdir(dir)
+  }
+  return changed.map((file) => path.relative(root, file) || REGISTER_DIR)
+}
+
+const REASON_WORDS: Record<Exclude<RegisterReason, "same_origin">, string> = {
+  target_exists: "grup sudah punya register sendiri",
+  link: "register asal berisi tautan",
+  special_file: "register asal berisi berkas khusus",
+  too_large: "register asal melebihi 2 000 berkas atau 2 GiB",
+}
+
+function registerFields(register: RegisterPlan): Pick<Moved, "register" | "registerReason"> {
+  if (register.mode === "carry") return { register: "carried" }
+  if (register.mode === "skip") return { register: "skipped", ...(register.reason ? { registerReason: register.reason } : {}) }
+  return {}
+}
+
+/** P-8: one finding per finding-worthy skip, written through the port; a failure is a journal warning. */
+async function recordCarryFinding(ports: Ports, journal: Journal, finding: CarryFinding) {
+  try {
+    if (!ports.finding) throw Object.assign(new Error("no finding port"), { code: "unavailable" })
+    await ports.finding(journal.missionId, finding)
+    return true
+  } catch (error) {
+    const code = (error as { code?: unknown } | undefined)?.code
+    journal.warnings = [
+      ...(journal.warnings ?? []),
+      `register finding: not recorded (${typeof code === "string" ? code : "unavailable"})`,
+    ]
+    await writeJournal(ports, journal)
+    return false
+  }
+}
+
+/**
+ * P-6 row 3: after a compensation completed, the original move's copy goes (unchanged files, then empty folders it
+ * created, then its carry.json) unless a later move of the same tidy approval uses it (CD-4); its findings are fixed.
+ * Derived: never undoes the compensation; what it keeps is a journal warning.
+ */
+async function cleanupCarry(ports: Ports, journal: Journal) {
+  const all = (await readJournals(ports)).map((item) => item.journal)
+  const original = all.find((item) => item.journalId === journal.compensates)
+  if (!original) return
+  const step = original.steps.find((item) => item.name === "register" && item.status === "done")
+  const warn = async (line: string) => {
+    journal.warnings = [...(journal.warnings ?? []), line]
+    await writeJournal(ports, journal)
+  }
+  if (step) {
+    const users = all.filter(
+      (item) =>
+        item.state === "complete" &&
+        !item.compensates &&
+        item.journalId !== original.journalId &&
+        item.to === original.to &&
+        item.moved?.registerReason === "same_origin" &&
+        !all.some((back) => back.state === "complete" && back.compensates === item.journalId),
+    )
+    const kept = users.length ? [] : await removeCarry(original, step.data, true)
+    if (users.length) await warn(`register cleanup: kept, used by ${users.map((item) => item.missionId).join(", ")}`)
+    if (kept.length) await warn(`register cleanup: kept changed ${kept.join(", ")}`)
+  }
+  for (const finding of original.findings ?? []) await recordCarryFinding(ports, journal, { ...finding, status: "fixed" })
 }
 
 const faults = new WeakMap<Journal, Options>()
@@ -842,7 +1332,13 @@ async function run(ports: Ports, input: Input, opts: Options): Promise<Result> {
     try {
       const plan = await preflight(ports, input)
       return {
-        planned: { folder: plan.folder, notes: plan.notes, sessions: plan.sessions.length, createsGroup: plan.createsGroup },
+        planned: {
+          folder: plan.folder,
+          notes: plan.notes,
+          sessions: plan.sessions.length,
+          createsGroup: plan.createsGroup,
+          ...registerFields(plan.register),
+        },
       }
     } catch (error) {
       if (error instanceof Refusal) return { refused: error.code, detail: error.detail }
@@ -920,6 +1416,8 @@ async function run(ports: Ports, input: Input, opts: Options): Promise<Result> {
       ...(plan.needsMarker ? (["marker"] as const) : []),
       ...(plan.needsDocs ? (["docs"] as const) : []),
       ...(plan.folder ? (["folder"] as const) : []),
+      // G-P1 (P-3): after `folder` (a failed move never leaves a copy behind), undone before `docs` (empty again).
+      ...(plan.register.mode === "carry" ? (["register"] as const) : []),
       "memory",
       ...(plan.sessions.length ? (["sessions"] as const) : []),
     ]
@@ -955,6 +1453,7 @@ async function run(ports: Ports, input: Input, opts: Options): Promise<Result> {
       notes: typeof memoryStep?.data.notes === "number" ? memoryStep.data.notes : 0,
       sessions: plan.sessions.length,
       ...(memoryStep?.data.renamed ? { renamed: memoryStep.data.renamed as Record<string, string> } : {}),
+      ...registerFields(plan.register),
     }
     journal.state = "complete"
     await writeJournal(ports, journal)
@@ -979,6 +1478,21 @@ async function run(ports: Ports, input: Input, opts: Options): Promise<Result> {
     )
     for (const key of new Set([journal.stores.from, journal.stores.to]))
       await warn(`mirror ${key}`, () => ports.refreshMirror?.(key))
+    // G-P1 (P-8, P-6): derived like the event and the mirror; they never undo the move.
+    const skipped = plan.register.mode === "skip" ? plan.register.reason : undefined
+    if (skipped && skipped !== "same_origin") {
+      const finding: CarryFinding = {
+        id: `rehome-register-${journal.journalId}`,
+        title: `Register proyek tidak ikut dipindah ke grup ${path.basename(journal.to)}: ${REASON_WORDS[skipped]}. Misi ini kini memakai docs/00_register milik grup; register asal tetap di folder asal.`,
+        evidence: `rehome journal ${journal.journalId}, reason ${skipped}`,
+        status: "open",
+      }
+      if (await recordCarryFinding(ports, journal, finding)) {
+        journal.findings = [finding]
+        await writeJournal(ports, journal)
+      }
+    }
+    if (journal.compensates) await warn("register cleanup", () => cleanupCarry(ports, journal))
 
     return { journalId: journal.journalId, moved: journal.moved }
   } finally {

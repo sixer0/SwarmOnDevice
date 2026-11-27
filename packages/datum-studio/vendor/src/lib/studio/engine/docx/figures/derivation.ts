@@ -28,6 +28,7 @@ import type {
   RenderContext,
   RunProps,
 } from "../../../contract";
+import { isPrintedMark } from "../../../contract/enums";
 import { BindDefect, buildDerivationBlock, isVerbatimReproduction, type DerivationBuild, type DerivationRow } from "../../bind";
 import { mmToTw } from "../../tokens";
 import { facesInXml, simpleTableXml } from "../package/xml";
@@ -125,7 +126,9 @@ function roles(ctx: RenderContext): Roles {
 }
 
 function glyphXml(mark: ProvenanceMark | undefined, ctx: RenderContext, r: Roles, base: RunProps): string {
-  if (!mark) return "";
+  // Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3; HTML twin html/tables/derivation.ts `markTag`): only PEMASOK and
+  // PUSTAKA print; an internal mark (TERUKUR, DITURUNKAN, ASUMSI) is omitted with the space before it.
+  if (!isPrintedMark(mark)) return "";
   // Swarm row 165P (C205, CP-29; ID p.38-39 Tabel 7.1 "■ TERUKUR, ◈ DITURUNKAN, ◇ PEMASOK, △ ASUMSI", each in its
   // Table 7.1 colour, research/14 CP-29 "glyph + label from Table 7.1 ... in its Table 7.1 colour"): the glyph takes its
   // mark colour (`marks.<m>.colour`, ◈ = signal #B45309; before: ink900 #101418) and is followed by a no-break space and
@@ -170,7 +173,7 @@ function nestedTableXml(b: DerivationBuild, d: DerivationBlock, ctx: RenderConte
         widthTw: valueTw,
         paragraphsXml: paragraphXml(
           mergePara(r.value.para),
-          textRun(row.mark ? `${row.value ?? ""} ` : (row.value ?? ""), valueRun, p) + glyphXml(row.mark, ctx, r, valueRun),
+          textRun(isPrintedMark(row.mark) ? `${row.value ?? ""} ` : (row.value ?? ""), valueRun, p) + glyphXml(row.mark, ctx, r, valueRun),
         ),
       },
     ]);
@@ -230,7 +233,7 @@ function monoLinesXml(b: DerivationBuild, d: DerivationBlock, ctx: RenderContext
     const mono = row.kind === "verdict" && row.tag ? row.mono.slice(0, row.mono.length - row.tag.length).trimEnd() : row.mono;
     xml += paragraphXml(
       mergePara(r.expr.para, rule, keep),
-      monoRunsXml(mono, exprRun, p) + (row.mark ? textRun(" ", exprRun, p) + glyphXml(row.mark, ctx, r, exprRun) : "") + verdictTagXml(row, exprRun, ctx),
+      monoRunsXml(mono, exprRun, p) + (isPrintedMark(row.mark) ? textRun(" ", exprRun, p) + glyphXml(row.mark, ctx, r, exprRun) : "") + verdictTagXml(row, exprRun, ctx),
     );
   }
   xml += paragraphXml(

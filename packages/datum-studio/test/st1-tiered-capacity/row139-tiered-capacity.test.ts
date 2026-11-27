@@ -13,7 +13,7 @@ import type { StudioDiagramV1 } from "@/lib/studio/contract";
 import { DIAGRAM_LAYOUTS } from "@/lib/studio/contract/dispatch";
 import { buildDiagramSvg, placeDiagram } from "@/lib/studio/engine/diagram/build";
 import { Sheet } from "@/lib/studio/engine/diagram/core";
-import { tierCapacity } from "@/lib/studio/engine/diagram/layout-a/layered";
+import { tierCapacity, tierCompactCapacity } from "@/lib/studio/engine/diagram/layout-a/layered";
 import { sldBranchCapacity } from "@/lib/studio/engine/diagram/layout-c/sld";
 
 useStudioEnv();
@@ -85,80 +85,104 @@ describe("row 139: the capacity numbers", () => {
     expect(tierCapacity(166 - 2 * LX, LX)).toBe(3);
   });
 
+  // Swarm 1.3.7 row 42b (C39, pin moved by delta): layered/topology compact a tier above `tierCapacity` to 2-column nodes,
+  // so their limit is `tierCompactCapacity`: 4 at 128 mm, 5 at 166 mm, one fewer right of a two-column band. Stack keeps
+  // `tierCapacity`.
+  it("row 42b: a layered/topology tier holds 4 nodes at 128 mm and 5 at 166 mm (2-column nodes); a two-column band takes one", () => {
+    expect(tierCompactCapacity(128, LX)).toBe(4);
+    expect(tierCompactCapacity(166, LX)).toBe(5);
+    expect(tierCompactCapacity(128 - 2 * LX, LX)).toBe(3);
+    expect(tierCompactCapacity(166 - 2 * LX, LX)).toBe(4);
+  });
+
   it("an sld rail holds 3 branches at 128 mm and 4 at 166 mm (rail span 128 and 160 mm)", () => {
     expect(sldBranchCapacity(128, LX)).toBe(3);
     expect(sldBranchCapacity(166, LX)).toBe(4);
   });
 });
 
+// Swarm 1.3.7 row 42b (C39, pins moved by delta): layered and topology compact a tier above the 3-column capacity to
+// 2-column nodes (layered.ts TIER_COMPACT_COLS), so their limits are 4 at 128 mm and 5 at 166 mm (were 3 and 4); the
+// refused figure is one node fuller (`over128`, `over166`) and the node floor of a passing compacted tier is 2 columns.
+// Stack keeps 3 / 4 and every 1.3.6 expectation. The E3 property (refused before placement, never on the edge) holds.
+const LIMITS = (family: string) =>
+  family === "stack" ? { cap128: 3, cap166: 4, floorCols: 3 } : { cap128: 4, cap166: 5, floorCols: 2 };
+
 describe("row 139 E3: tiered families, 4 per tier at 128 mm", () => {
   for (const [family, unit] of TIERED) {
+    const { cap128, cap166, floorCols } = LIMITS(family);
+    const over128 = cap128 + 1;
+    const over166 = cap166 + 1;
     it(`${family}: refused before placement with the two-width advice and no skeleton`, () => {
-      const e = caught(() => buildDiagramSvg(tiered(family, 128, 4), { release: true }));
+      const e = caught(() => buildDiagramSvg(tiered(family, 128, over128), { release: true }));
       expect(e.code).toBe("FIGURE_OVER_CAPACITY");
       expect(e.details.checkId).toBe("DATUM-37-sheet");
       expect(e.message).not.toContain("128.000..128.000");
       expect(e.message).not.toContain("keluar lebar lembar");
       expect(e.details.quantity).toBe(unit);
-      expect(e.details.limit).toBe(3);
-      expect(e.details.measured).toBe(4);
-      expect(e.details.suggestion).toContain(`muat 3 ${unit} pada 128 mm, 4 pada 166 mm; pilih width "full" (width_mm 166) atau pecah menjadi 2 diagram`);
+      expect(e.details.limit).toBe(cap128);
+      expect(e.details.measured).toBe(over128);
+      expect(e.details.suggestion).toContain(`muat ${cap128} ${unit} pada 128 mm, ${cap166} pada 166 mm; pilih width "full" (width_mm 166) atau pecah menjadi 2 diagram`);
       expect(e.details.suggestion).not.toContain("persingkat label");
       expect(e.details.split).toBeUndefined();
       expect(e.message).not.toContain("kerangka pecahan");
     });
 
     it(`${family}: placeDiagram refuses too (no node is ever placed on the edge)`, () => {
-      const e = caught(() => placeDiagram(tiered(family, 128, 4), new Sheet(128), DIAGRAM_LAYOUTS));
+      const e = caught(() => placeDiagram(tiered(family, 128, over128), new Sheet(128), DIAGRAM_LAYOUTS));
       expect(e.details?.checkId ?? e.checkId).toBe("DATUM-37-sheet");
-      expect(String(e.message)).toContain("maks 3");
+      expect(String(e.message)).toContain(`maks ${cap128}`);
     });
 
     it(`${family}: the same figure at 166 mm passes, every node inside the sheet with its full width`, () => {
-      const r = rects(buildDiagramSvg(tiered(family, 166, 4), { release: true }).svg);
-      expect(r.length).toBe(8);
+      const r = rects(buildDiagramSvg(tiered(family, 166, over128), { release: true }).svg);
+      expect(r.length).toBe(2 * over128);
       for (const n of r) {
         expect(n.x).toBeGreaterThanOrEqual(0);
         expect(n.x + n.w).toBeLessThanOrEqual(166 + 1e-6);
-        expect(n.w).toBeGreaterThan(3 * LX - 0.5);
+        expect(n.w).toBeGreaterThan(floorCols * LX - 0.5);
       }
     });
 
     it(`${family}: 5 per tier at 166 mm: full width already in use, the skeleton question is left to row 140`, () => {
-      const e = caught(() => buildDiagramSvg(tiered(family, 166, 5), { release: true }));
+      const e = caught(() => buildDiagramSvg(tiered(family, 166, over166), { release: true }));
       expect(e.code).toBe("FIGURE_OVER_CAPACITY");
-      expect(e.details.limit).toBe(4);
-      expect(e.details.measured).toBe(5);
-      expect(e.details.suggestion).toContain(`muat 3 ${unit} pada 128 mm, 4 pada 166 mm; width "full" sudah dipakai: pecah menjadi 2 diagram`);
+      expect(e.details.limit).toBe(cap166);
+      expect(e.details.measured).toBe(over166);
+      expect(e.details.suggestion).toContain(`muat ${cap128} ${unit} pada 128 mm, ${cap166} pada 166 mm; width "full" sudah dipakai: pecah menjadi 2 diagram`);
       expect(e.message).not.toContain("170.667..170.667");
     });
   }
 
   it("layered 5 per tier at 128 mm: neither width holds it (width full not enough)", () => {
-    const e = caught(() => buildDiagramSvg(tiered("layered", 128, 5), { release: true }));
-    expect(e.details.suggestion).toContain('muat 3 simpul per tingkat pada 128 mm, 4 pada 166 mm; width "full" tidak cukup: pecah menjadi 2 diagram');
+    // row 42b: 6 per tier (layered limits 4 at 128 mm, 5 at 166 mm)
+    const e = caught(() => buildDiagramSvg(tiered("layered", 128, 6), { release: true }));
+    expect(e.details.suggestion).toContain('muat 4 simpul per tingkat pada 128 mm, 5 pada 166 mm; width "full" tidak cukup: pecah menjadi 2 diagram');
     expect(e.details.suggestion).not.toContain('width "full" (width_mm');
   });
 });
 
+// Row 42b (C39, pins moved by delta): with the two-column band the compact limits are 3 at 128 mm and 4 at 166 mm (were
+// 2 and 3), so each case is one node fuller; the band still takes one node at either width.
 describe("row 139 E3 with labelled tiers (row 56 band: one node fewer per tier)", () => {
   it("layered 3 per tier at 128 mm with a band: muat 2 at 128, 3 at 166, width full offered", () => {
-    const e = caught(() => buildDiagramSvg(tiered("layered", 128, 3, BAND), { release: true }));
+    const e = caught(() => buildDiagramSvg(tiered("layered", 128, 4, BAND), { release: true }));
     expect(e.code).toBe("FIGURE_OVER_CAPACITY");
-    expect(e.details.limit).toBe(2);
-    expect(e.details.measured).toBe(3);
-    expect(e.details.suggestion).toContain('muat 2 simpul per tingkat pada 128 mm, 3 pada 166 mm; pilih width "full" (width_mm 166) atau pecah menjadi 2 diagram');
+    expect(e.details.limit).toBe(3);
+    expect(e.details.measured).toBe(4);
+    expect(e.details.suggestion).toContain('muat 3 simpul per tingkat pada 128 mm, 4 pada 166 mm; pilih width "full" (width_mm 166) atau pecah menjadi 2 diagram');
     expect(e.details.split).toBeUndefined();
   });
 
   it("the offer holds: the same figure at 166 mm renders", () => {
     expect(() => buildDiagramSvg(tiered("layered", 166, 3, BAND), { release: true })).not.toThrow();
+    expect(() => buildDiagramSvg(tiered("layered", 166, 4, BAND), { release: true })).not.toThrow(); // row 42b
   });
 
   it("layered 4 per tier at 166 mm with a band: limit 3, full width already in use", () => {
-    const e = caught(() => buildDiagramSvg(tiered("layered", 166, 4, BAND), { release: true }));
-    expect(e.details.limit).toBe(3);
-    expect(e.details.suggestion).toContain('muat 2 simpul per tingkat pada 128 mm, 3 pada 166 mm; width "full" sudah dipakai');
+    const e = caught(() => buildDiagramSvg(tiered("layered", 166, 5, BAND), { release: true }));
+    expect(e.details.limit).toBe(4);
+    expect(e.details.suggestion).toContain('muat 3 simpul per tingkat pada 128 mm, 4 pada 166 mm; width "full" sudah dipakai');
   });
 });
 

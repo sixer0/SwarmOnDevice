@@ -64,6 +64,8 @@ export function fakeBridge(options: { handler?: Handler; eventStatus?: number; e
     if (entry.path.endsWith("/prompt_async")) return { status: 204 }
     if (entry.path.endsWith("/abort")) return { status: 200, body: true }
     if (entry.path.endsWith("/message")) return { status: 200, body: [] }
+    // P9 (1.3.5 register §3.3): accepted.
+    if (entry.method === "POST" && /^\/swarm\/session\/[^/]+\/office\/action\/[^/]+$/.test(entry.path)) return { status: 204 }
     if (entry.path.startsWith("/swarm/session/")) return { status: 200, body: session(entry.path.split("/")[3] ?? "") }
     return { status: 404, body: { error: "ROUTE_NOT_ALLOWED" } }
   }
@@ -87,7 +89,29 @@ export function fakeBridge(options: { handler?: Handler; eventStatus?: number; e
     end() {
       for (const controller of streams.splice(0)) controller.close()
     },
+    // P9 posts recorded so far (1.3.5 row 36).
+    actionPosts() {
+      return requests.filter((entry) => entry.method === "POST" && entry.path.includes("/office/action/"))
+    },
   }
+}
+
+// 1.3.5 register §3.2 frames, as the sidecar publishes them (row 36).
+/** @internal test seam */
+export function actionRequested(properties: {
+  sessionID: string
+  requestID: string
+  callID: string
+  action: string
+  args: Record<string, unknown>
+  deadline: number
+}) {
+  return { id: `evt_${properties.requestID}`, type: "office.action.requested", properties }
+}
+
+/** @internal test seam */
+export function actionCancelled(properties: { sessionID: string; requestID: string; reason: "aborted" | "deadline" }) {
+  return { id: `evt_c_${properties.requestID}`, type: "office.action.cancelled", properties }
 }
 
 export function session(id: string) {

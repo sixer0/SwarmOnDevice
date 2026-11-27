@@ -16,6 +16,7 @@ import { CHART_BY_CODE } from "../../../registry/charts";
 import { isCustomChart, resolveCustomChart, type StudioChartInput } from "../../chart/core/custom";
 import { ESSENTIAL_KNOBS } from "../../../registry/essentials";
 import { isSlotSectionType } from "../../../registry/slots";
+import { nonSlotFillHint } from "../../../registry/lint-explain";
 import { PARAMS_BY_KEY } from "../../../params";
 import { columnRoles } from "./checks-a";
 import { findings, notRun, pBool, pNum, pStrList, pTierBool, type CheckOutcome, type Finding, type StructCtx } from "./context";
@@ -657,9 +658,14 @@ function d16(ctx: StructCtx): CheckOutcome {
   // Rel dimatikan lapis yang dapat diubah USER: aturan tetap ketat, alasannya ikut di pesan FAIL.
   const railWhy = (k: string) => (k === "evidenceRail" && authority && !authority.adminControlled ? `; ${authority.reason}` : "");
   const isSlotType = (k: string) => v2 !== undefined && isSlotSectionType(k);
+  // Swarm 1.3.5 row 27 (T-16): a missing key that has a fill route says how to fill it (register §10.8).
+  const fillWhy = (k: string) => {
+    const hint = nonSlotFillHint(k);
+    return hint === undefined ? "" : `; isi: ${hint}`;
+  };
   const f: Finding[] = [];
   for (const k of plan.required) {
-    if (!isSlotType(k) && !railNotApplicable(k) && !keys.has(k)) f.push({ detail: `section wajib tier ${ctx.tier} "${k}" tidak ada (Tabel 3.2)${railWhy(k)}` });
+    if (!isSlotType(k) && !railNotApplicable(k) && !keys.has(k)) f.push({ detail: `section wajib tier ${ctx.tier} "${k}" tidak ada (Tabel 3.2)${railWhy(k)}${fillWhy(k)}` });
   }
   for (const k of plan.forbidden) {
     if (!isSlotType(k) && !railNotApplicable(k) && keys.has(k)) f.push({ detail: `section "${k}" terlarang pada tier ${ctx.tier} (tidak aktif atau tidak dapat dirender)${railWhy(k)}` });
@@ -739,7 +745,8 @@ function d20(ctx: StructCtx): CheckOutcome {
   const used =
     scales.length > 0 ||
     ctx.walk.items.some((i) => i.block.type === "sourceRegister") ||
-    Object.values(ctx.register).some((e) => e?.mark === "PEMASOK") ||
+    // Swarm 1.3.5 (U16, spec 04 §2.2): a PUSTAKA entry carries a grade too, so it also uses the scale.
+    Object.values(ctx.register).some((e) => e?.mark === "PEMASOK" || e?.mark === "PUSTAKA") ||
     texts(ctx).some((t) => /\bAdmiralty\b/i.test(t.text));
   if (!used) return findings([], "tidak berlaku: skala Admiralty tidak dipakai");
   const f: Finding[] = [];

@@ -39,6 +39,60 @@ function pick(value: string | undefined): ModelInput | undefined {
   } as ModelInput
 }
 
+// What `swarm run` prints when the app server refuses a session create or lookup (1.3.9 row 77, register G4).
+// Built only from the HTTP status and the server's own error body: never from the credentials or the request.
+const FAILURE_BODY_MAX = 200
+const NO_ANSWER_TEXT = "Could not create a session: no answer from the app server"
+
+// The server's error text: a string as is (a JSON object string is read like an object); an object by its
+// `data.message`, else its `message`, else its JSON text; an empty object counts as an empty body.
+function failureBody(body: unknown): string {
+  let value = body
+  if (typeof value === "string") {
+    const text = value.trim()
+    if (!text.startsWith("{")) return text
+    try {
+      value = JSON.parse(text)
+    } catch {
+      return text
+    }
+  }
+  if (value === undefined || value === null) return ""
+  if (typeof value !== "object") return String(value).trim()
+  const record = value as { data?: { message?: unknown } | null; message?: unknown }
+  if (typeof record.data?.message === "string") return record.data.message.trim()
+  if (typeof record.message === "string") return record.message.trim()
+  if (Object.keys(value).length === 0) return ""
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return ""
+  }
+}
+
+// The server picks the body (`run --attach <url>`), so terminal control text is dropped before it is printed
+// (1.3.9 row 109e, ISSUE-106-4). Whole sequences go first so their parameters do not leak as text: OSC (to BEL or
+// ST), CSI, then any other ESC pair. Then single characters: C0 except tab and newline, DEL, C1, and the bidi
+// controls (ALM, LRM, RLM, LRE..RLO, LRI..PDI), written as escapes so a reviewer can read them (row 109n, 107R R1).
+// Last, every run of line breaks (LF, U+2028, U+2029; CR is already gone) with the blanks around it becomes one
+// space, so the server cannot add lines to the failure text (row 109n, ISSUE-106R-5).
+const ESCAPE_SEQUENCE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]?|\x1b[\s\S]?/g
+const CONTROL_CHAR = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+const LINE_BREAKS = /[ \t]*(?:[\n\u2028\u2029][ \t]*)+/g
+
+function stripControls(text: string): string {
+  return text.replace(ESCAPE_SEQUENCE, "").replace(CONTROL_CHAR, "").replace(LINE_BREAKS, " ")
+}
+
+/** @internal test seam */
+export function createFailureText(status: number, body: unknown): string {
+  if (status === 401) return "The app server answered 401 (credentials refused or missing)"
+  const text = stripControls(failureBody(body)).trim()
+  if (!text) return `The app server answered ${status}`
+  const cut = text.length > FAILURE_BODY_MAX ? text.slice(0, FAILURE_BODY_MAX) + "..." : text
+  return `The app server answered ${status}: ${cut}`
+}
+
 function resolveRunInput(value?: string, piped?: string): string | undefined {
   if (!value) {
     return piped
@@ -475,7 +529,9 @@ export const RunCommand = effectCmd({
             .catch(() => undefined)
 
           if (!current?.data) {
-            UI.error("Session not found")
+            // A 404 (or no status at all) keeps the old text; any other status says what the server answered.
+            const status = current?.response?.status
+            UI.error(status === undefined || status === 404 ? "Session not found" : createFailureText(status, current?.error))
             process.exit(1)
           }
 
@@ -535,7 +591,10 @@ export const RunCommand = effectCmd({
         })
         const id = result.data?.id
         if (!id) {
-          return
+          // Say what the server answered instead of the generic "Session not found" (1.3.9 row 77).
+          const status = result.response?.status
+          UI.error(status === undefined ? NO_ANSWER_TEXT : createFailureText(status, result.error))
+          process.exit(1)
         }
 
         return {

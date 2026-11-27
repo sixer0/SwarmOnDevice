@@ -536,7 +536,7 @@ describe("alugra: the in-folder reads and writes beyond the 29", () => {
           const grepping = yield* (yield* GrepTool).init()
           const shell = yield* (yield* ShellTool).init()
           const at = (relative: string) => path.join(test.directory, relative)
-          const notes = `${TASK}/notes.md`
+          const notes = `${TASK}/identification/notes.md`
           fs.writeFileSync(at(notes), "alpha\nbeta\n")
           fs.writeFileSync(at("alugra/prototype/src/a.ts"), "export const a = 1\n")
           counted.calls = 0
@@ -544,10 +544,10 @@ describe("alugra: the in-folder reads and writes beyond the 29", () => {
           const fileTools: [string, Effect.Effect<unknown, unknown>][] = [
             ["read tool, nested repository", reading.execute({ filePath: at("alugra/prototype/src/a.ts") }, ctx.sub2)],
             ["read tool, task folder", reading.execute({ filePath: at(notes) }, ctx.root)],
-            ["write tool, new file", writing.execute({ filePath: at(`${TASK}/new.md`), content: "new\n" }, ctx.root)],
+            ["write tool, new file", writing.execute({ filePath: at(`${TASK}/identification/new.md`), content: "new\n" }, ctx.root)],
             ["write tool, subagent", writing.execute({ filePath: at("alugra/prototype/src/b.ts"), content: "export const b = 2\n" }, ctx.sub1)],
             ["edit tool", editing.execute({ filePath: at(notes), oldString: "beta", newString: "gamma" }, ctx.root)],
-            ["apply_patch", patching.execute({ patchText: `*** Begin Patch\n*** Add File: ${at(`${TASK}/patched.md`)}\n+patched\n*** End Patch` }, ctx.root)],
+            ["apply_patch", patching.execute({ patchText: `*** Begin Patch\n*** Add File: ${at(`${TASK}/identification/patched.md`)}\n+patched\n*** End Patch` }, ctx.root)],
             ["glob tool", globbing.execute({ pattern: "**/*.md", path: at(TASK) }, ctx.sub1)],
             ["grep tool", grepping.execute({ pattern: "alpha", path: at(TASK) }, ctx.sub1)],
           ]
@@ -570,7 +570,7 @@ describe("alugra: the in-folder reads and writes beyond the 29", () => {
 
           // Writes through the shell are file operations the decider settles (P), or a deletion moved to the archive (A).
           // They are writes in the folder too, so the same hard line holds them: P is allowed, D is not.
-          const SHELL_WRITES = [`mkdir -p ${TASK}/out`, `touch ${TASK}/out/a.md`, `cp ${notes} ${TASK}/copy.md`, `mv ${TASK}/new.md ${TASK}/moved.md`, `rm ${TASK}/patched.md`,
+          const SHELL_WRITES = [`mkdir -p ${TASK}/out`, `touch ${TASK}/out/a.md`, `cp ${notes} ${TASK}/identification/copy.md`, `mv ${TASK}/identification/new.md ${TASK}/identification/moved.md`, `rm ${TASK}/identification/patched.md`,
             // The same outside the nested repositories, at the top of the folder.
             "mkdir -p top-out", "touch top-out/a.md", "cp top-out/a.md top-out/b.md", "mv top-out/b.md top-out/c.md"]
           const writes: [string, string, string][] = []

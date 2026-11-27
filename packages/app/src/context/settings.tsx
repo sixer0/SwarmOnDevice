@@ -82,6 +82,7 @@ export function isAppUpgrade(previous: string | undefined, current: string | und
   return comparison !== undefined && comparison > 0
 }
 
+/** @internal test seam */
 export function shouldDisplayTabsToast(
   previous: string | undefined,
   current: string | undefined,

@@ -1,11 +1,11 @@
 /**
- * The four builtin mission types (U20), as data (`studio.mission-type/v1`), copied from the row 118 file
+ * The five builtin mission types (U20; `design` added in 1.3.6, U5), as data (`studio.mission-type/v1`), copied from the row 118 file
  * /private/tmp/claude-501/row118/schema/types.json (spec §3.3, Appendix B). Canonical sha256 of the array is
  * BUILTIN_MISSION_TYPES_SHA256; the test checks it. A change to a type ships as version + 1 (spec §3.1 rule 4).
  */
 import type { MissionTypeDoc } from "./types.ts"
 
-export const BUILTIN_MISSION_TYPES_SHA256 = "f811045932f275204f5c909d07f36280e506ce6f5f19c80c73dc512c9f4b2ca3"
+export const BUILTIN_MISSION_TYPES_SHA256 = "59f5ff46fe7ba0ca6b5aa4d18dad89a9447bd3017ef7616364e5ae63a636c00c"
 
 export const BUILTIN_MISSION_TYPES: readonly MissionTypeDoc[] = [
   {
@@ -274,6 +274,88 @@ export const BUILTIN_MISSION_TYPES: readonly MissionTypeDoc[] = [
           "release",
           "report",
           "gate"
+        ]
+      }
+    ]
+  },
+  {
+    "$schema": "studio.mission-type/v1",
+    "id": "design",
+    "version": 1,
+    "name": {
+      "id": "Desain",
+      "en": "Design"
+    },
+    "phases": [
+      {
+        "id": "identification",
+        "name": {
+          "id": "Identifikasi",
+          "en": "Identification"
+        },
+        "order": 1,
+        "kinds": [
+          "intake",
+          "spec",
+          "gate"
+        ]
+      },
+      {
+        "id": "analysis",
+        "name": {
+          "id": "Analisis",
+          "en": "Analysis"
+        },
+        "order": 2,
+        "kinds": [
+          "research",
+          "synthesis",
+          "spec",
+          "gate"
+        ]
+      },
+      {
+        "id": "hld",
+        "name": {
+          "id": "Desain tingkat tinggi",
+          "en": "High-level design"
+        },
+        "order": 3,
+        "kinds": [
+          "spec",
+          "draft",
+          "synthesis",
+          "review",
+          "gate"
+        ]
+      },
+      {
+        "id": "lld",
+        "name": {
+          "id": "Desain tingkat rendah",
+          "en": "Low-level design"
+        },
+        "order": 4,
+        "kinds": [
+          "spec",
+          "draft",
+          "review",
+          "gate"
+        ]
+      },
+      {
+        "id": "review",
+        "name": {
+          "id": "Tinjauan",
+          "en": "Review"
+        },
+        "order": 5,
+        "kinds": [
+          "review",
+          "test",
+          "gate",
+          "report",
+          "publish"
         ]
       }
     ]

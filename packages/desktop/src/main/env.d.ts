@@ -15,6 +15,11 @@ declare module "virtual:opencode-server" {
   export namespace DesktopNonce {
     export const set: typeof import("../../../opencode/dist/types/src/node").DesktopNonce.set
   }
+  // 1.3.8 row 89 (R-16): the per-launch caller key, set by the sidecar before Server.listen (opencode
+  // server/caller-key.ts). Declared here, not taken from the built types, so a stale dist cannot hide it.
+  export namespace CallerKey {
+    export const set: (key: string | undefined) => void
+  }
   export namespace RunLease {
     export const host: typeof import("../../../opencode/dist/types/src/node").RunLease.host
     // 1.3.4 (T-12): restart with hand-over. Declared here, not taken from the built types, so a stale dist cannot hide it.

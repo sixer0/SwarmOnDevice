@@ -126,3 +126,13 @@ export function wordHost(): WordHost {
     release: (plan) => releaseAnchor(plan.anchor),
   }
 }
+
+// 1.3.5 row 38: the Office.js write primitives of the Word agent actions (actions/word.ts),
+// kept here so insertText stays in the adapter files (U-LINT-02). Plain text only (SEC-43):
+// no insertHtml, insertOoxml, fields, hyperlinks or content controls. The caller has set
+// changeTrackingMode to TrackAll in the same Word.run, so each call makes a tracked revision.
+export const wordEdit = {
+  insert: (target: Word.Range | Word.Paragraph, text: string, location: "Replace" | "Start" | "End") =>
+    target.insertText(text, location),
+  remove: (target: Word.Range | Word.Paragraph) => target.delete(),
+}

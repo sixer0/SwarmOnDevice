@@ -1,6 +1,6 @@
 // N8-356 (Swarm 1.2.8 row 47): the built-in skill pack and the rule texts it ships with.
 // - "MEM-f" (AC-MEMf, 01e section 6): the close order report -> index entry -> done in swarm-workflow and mission-control,
-//   remember.txt names kind "index", swarm-rules.txt stays 2213 B; skill_draft counts as a local tool for remember (C54).
+//   remember.txt names kind "index", swarm-rules.txt stays 2233 B; skill_draft counts as a local tool for remember (C54).
 // - "skill-authoring" (AC-SKi, 01b SK-i): a reserved built-in with the 01b section 3.4 triggers; the trigger suggests it
 //   and a person who turned it off in skills.disabled never gets it suggested (C36).
 // - "obsidian-memory" (AC-OBSg, 01c section 8.1 with the 01_specs section 5.2 link rule): required and reserved.
@@ -180,14 +180,14 @@ describe("MEM-f", () => {
     expect(missionControl).toContain(
       '- MEMORY_INDEX_MISSING: the project memory has no index entry for this mission. Write it with the remember tool (kind "index", missionId), then close again. Other clients get warning MEMORY_INDEX_UNCHECKED instead.',
     )
-    // register section 9: at most 180 lines and 24 000 bytes (was 120 lines)
+    // register section 9: at most 180 lines and 24 354 bytes (row 99) (was 120 lines)
     expect(missionControl.replace(/\n$/, "").split("\n").length).toBeLessThanOrEqual(180)
-    expect(Buffer.byteLength(missionControl)).toBeLessThanOrEqual(24_000)
+    expect(Buffer.byteLength(missionControl)).toBeLessThanOrEqual(24_354) // row 99: 24_000 -> 24_354 (O6)
   })
 
-  test('remember.txt names kind "index"; swarm-rules.txt stays 2213 B; obsidian-memory does not restate the format', () => {
+  test('remember.txt names kind "index"; swarm-rules.txt stays 2233 B; obsidian-memory does not restate the format', () => {
     expect(read(SRC, "tool", "remember.txt")).toContain('kind "index"')
-    expect(Buffer.byteLength(read(SRC, "session", "prompt", "swarm-rules.txt"))).toBe(2213)
+    expect(Buffer.byteLength(read(SRC, "session", "prompt", "swarm-rules.txt"))).toBe(2233)
     const obsidian = skillFile("obsidian-memory.md")
     expect(obsidian).toContain('`remember` with kind "index"')
     expect(obsidian).not.toContain("YYYY-MM-DD")
@@ -498,7 +498,10 @@ describe("swarm-whats-new", () => {
   // 1.3.1 row R1 (INTENT): the Obsidian hotfix brief is this build; 1.3.0 keeps its section.
   // 1.3.3 (owner standard 2026-11-18): 1.3.3 and 1.3.2 joined; the size cap follows check-whats-new.ts (16 KiB).
   // 1.3.4: memory, restart resume and consent carry.
-  const VERSIONS = ["1.3.4", "1.3.3", "1.3.2", "1.3.1", "1.3.0", "1.2.9", "1.2.8", "1.2.7", "1.2.6", "1.2.5", "1.2.4", "1.2.3", "1.2.2", "1.2.1", "1.2.0"]
+  // 1.3.5 row 48: Office add-in, studio_text_check, mission rows, skill drafts.
+  // 1.3.6: grading, role skills, team protocol.
+  // 1.3.7 row 115 (moved in row 116): the 1.3.7 heading joins the newest-first order check.
+  const VERSIONS = ["1.3.7", "1.3.6", "1.3.5", "1.3.4", "1.3.3", "1.3.2", "1.3.1", "1.3.0", "1.2.9", "1.2.8", "1.2.7", "1.2.6", "1.2.5", "1.2.4", "1.2.3", "1.2.2", "1.2.1", "1.2.0"]
 
   it.live("listed as a built-in with its description and English and Indonesian triggers", () =>
     provideTmpdirInstance(() =>
@@ -540,9 +543,13 @@ describe("swarm-whats-new", () => {
     ),
   )
 
-  test("text: built-in shape, at most 16 KB, one section per version newest first, nothing classified", () => {
+  // 1.3.7 row 123-E (senior SR-12, owner rule: size gates may be raised when the growth is explained): 16 -> 17 KiB for
+  // the agent-facing 1.3.7 lines (U9 key notice, framed sheets, PAGE_NEAR_EMPTY, merge check); follows check-whats-new.ts.
+  // 1.3.7 FX-10 (C80, C81; same owner rule): 17 -> 18 KiB for the C75/C77 agent-facing lines; follows check-whats-new.ts.
+  // 1.3.7 G-WN (U12, U16, U17; same owner rule): 18 -> 19 KiB for the group G project-database lines.
+  test("text: built-in shape, at most 22,132 B, one section per version newest first, nothing classified", () => {
     expectBuiltinShape(text)
-    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(16 * 1024)
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(22_132) // row 99: cap 19 KB -> 22_132 B (measured 21872 + 256)
     const at = VERSIONS.map((version) => text.indexOf(`\n## ${version}`))
     for (const [index, position] of at.entries()) expect(position > 0 ? VERSIONS[index] : `missing ${VERSIONS[index]}`).toBe(VERSIONS[index]!)
     expect(at).toEqual([...at].sort((a, b) => a - b))
@@ -644,8 +651,14 @@ describe("swarm-whats-new", () => {
       ),
       ...[...readOptional(PACKAGES, "datum-studio", "src", "mcp-host", "asset-tool.ts").matchAll(/"(studio_[a-z_]+)"/g)].map((m) => m[1]!),
       // 1.3.3 (KL-2, ST-9): host tools defined as constants outside the vendor tool files.
-      ...[["library-read.ts"], ["verify", "witness-list.ts"]].flatMap((parts) =>
+      // 1.3.5 row 48 (CS-7c): studio_text_check is defined in mcp-host/text-check.ts.
+      ...[["library-read.ts"], ["verify", "witness-list.ts"], ["text-check.ts"]].flatMap((parts) =>
         [...readOptional(PACKAGES, "datum-studio", "src", "mcp-host", ...parts).matchAll(/"(studio_[a-z_]+)"/g)].map((m) => m[1]!),
+      ),
+      // 1.3.7 G-WN: the seven studio_data_* host tools are keys of mcp-host/data/tool-schemas.ts (G-9a), read as in
+      // planner-roles-text.test.ts and analyst-roles.test.ts.
+      ...[...readOptional(PACKAGES, "datum-studio", "src", "mcp-host", "data", "tool-schemas.ts").matchAll(/^  (studio_data_[a-z]+): \{/gm)].map(
+        (m) => m[1]!,
       ),
     ])
     // The task tool defines its id in a constant (src/tool/task.ts), so the Tool.define scan does not see it.

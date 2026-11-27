@@ -44,6 +44,8 @@ const HEADER = "x-swarm-mission-control-key"
 const MISSION = "2026-11-14_syn129-c01-replay"
 const SESSION_EVENTS = new Set(["session_open", "session_closed", "tool_call"])
 
+// 1.3.8 row 90 (R-16): the host gets a caller key and Swarm's calls are signed (userQuote/autonomous need a proof).
+let proof: typeof import("../_rel138-caller-proof.ts")
 let mod: S
 let store: S
 let host: S
@@ -109,7 +111,8 @@ beforeAll(async () => {
   mod = await import("../../src/mcp-host/index.ts")
   store = await mod.openHostStore(STORE, { release: "1.2.9", logFile: LOG })
   mod.configureTemplateSource({ templatesDir: TEMPLATES, assetRepoRoot: VENDOR, release: "1.2.9" })
-  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: KEY, hostname: "127.0.0.1", port: 0, log, facts: FACTS } as never)
+  proof = await import("../_rel138-caller-proof.ts")
+  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: KEY, callerKey: proof.TEST_CALLER_KEY.toString("hex"), hostname: "127.0.0.1", port: 0, log, facts: FACTS } as never)
 })
 
 afterAll(async () => {
@@ -129,7 +132,7 @@ describe("N9-128 AC-C01 row 50b: S9-01 per-request key (case (d), host part)", (
     expect(attestedSid.length).toBeGreaterThan(0)
     const pv = mt.protocolVersion ?? "2025-06-18"
 
-    const create = await call(mc, "studio_mission_create", { mission: { id: MISSION, title: "Syn129 replay check", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [{ id: "1", phase: "implementation", kind: "implementation", title: "Row 1", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "implementation/1.md", verification: "tests pass" }] } })
+    const create = await call(mc, "studio_mission_create", { mission: { id: MISSION, title: "Syn129 replay check", type: "feature-release", owner: "master-controller", project: { dir: PROJECT }, rows: [{ id: "1", phase: "implementation", kind: "implementation", title: "Row 1", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "05_implementation/1.md", verification: "tests pass" }] } })
     expect(create.ok).toBe(true)
     const group = path.join(PROJECT, "Syn129Group")
     mkdirSync(path.join(group, ".swarm"), { recursive: true })
@@ -275,7 +278,7 @@ describe("N9-128 AC-C01 row 50b: S9-01 no attested session id in session_open / 
 const M50 = "2026-11-14_syn129-c01-refuse"
 const S9_02 =
   "only the person answers as the person, in Mission Control in the Swarm app: ask with studio_mission_request_decision and wait for the answer; only when Swarm's autonomous mode is on may you record your own C<n> decision (by: controller, autonomous: true)"
-const ROW1 = { id: "1", phase: "implementation", kind: "implementation", title: "Row 1", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "implementation/1.md", verification: "tests pass" }
+const ROW1 = { id: "1", phase: "implementation", kind: "implementation", title: "Row 1", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: "05_implementation/1.md", verification: "tests pass" }
 const OPTS = [
   { id: "A", label: "Option A", consequence: "a" },
   { id: "B", label: "Option B", consequence: "b" },
@@ -434,7 +437,7 @@ describe("N9-128 AC-C01 row 50: unattested by: user answers, decisions, create d
 
     // Autonomous C-decision: swarm session (unattested) with Swarm's autonomous-mode _meta.
     const { c: auto } = await client("swarm")
-    const ad = await auto.callTool({ name: "studio_mission_record_decision", arguments: { mission: cid, decision: { id: "C2", by: "controller", date: "2026-11-14", text: "self-approve" }, autonomous: true }, _meta: { "studio/autonomous": true } })
+    const ad = await auto.callTool({ name: "studio_mission_record_decision", arguments: { mission: cid, decision: { id: "C2", by: "controller", date: "2026-11-14", text: "self-approve" }, autonomous: true }, _meta: proof.signCallerMeta({ "studio/autonomous": true }, "studio_mission_record_decision") })
     expect((ad.structuredContent as S).ok, JSON.stringify((ad.structuredContent as S).error)).toBe(true)
 
     // Attested session (key on every request): by: user answer and record pass; approve with that U decision.
@@ -442,8 +445,9 @@ describe("N9-128 AC-C01 row 50: unattested by: user answers, decisions, create d
     const aid = "2026-11-14_syn129-c01-attested"
     expect((await call(mc, "studio_mission_create", { mission: missionDoc(aid, [{ id: "U1", by: "user", date: "2026-11-14", text: "go" }]) })).ok).toBe(true)
     expect((await call(mc, "studio_mission_record_decision", { mission: aid, decision: { id: "U2", by: "user", date: "2026-11-14", text: "also" } })).ok).toBe(true)
-    expect((await call(mc, "studio_mission_request_decision", { mission: aid, request: { id: "D-1", question: "Approve?", options: OPTS } })).ok).toBe(true)
-    const ans = await call(mc, "studio_mission_answer_decision", { mission: aid, request: "D-1", option: "A", by: "user", decisionId: "U3" })
+    expect((await call(mc, "studio_mission_request_decision", { mission: aid, request: { id: "D-1", question: "Approve?", options: [{ id: "approve", label: "Approve", consequence: "go" }, { id: "revise", label: "Revise", consequence: "again" }] } })).ok).toBe(true)
+    // 1.3.7 TM-1b (RC-1 R2): studio_mission_approve needs the person's answer to be an option whose id starts with approve.
+    const ans = await call(mc, "studio_mission_answer_decision", { mission: aid, request: "D-1", option: "approve", by: "user", decisionId: "U3" })
     expect(ans.ok).toBe(true)
     expect(ans.request.answer).toMatchObject({ by: "user", via: "swarm", attested: true })
     expect((await call(mc, "studio_mission_update_row", { mission: aid, messages: [{ from: "owner", to: "controller", kind: "instruction", text: "go on" }] })).ok).toBe(true)

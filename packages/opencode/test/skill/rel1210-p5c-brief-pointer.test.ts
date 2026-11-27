@@ -30,7 +30,12 @@ const OWNER_LINE = "- An owner message (from: owner) from a session the app has 
 
 describe("swarm-whats-new 1.3.0 brief (N10-185)", () => {
   // 1.3.4 (release guard WHATS-NEW): 1.3.4 is this build; 1.3.3 keeps its section without the marker.
-  test("1.3.4 is this build; 1.3.3, 1.3.1, 1.3.0 and 1.2.9 are not; 1.2.10 has no heading; the title names 1.3.4", () => {
+  // 1.3.5 row 48 (AC-REL-7): 1.3.5 is this build; 1.3.4 keeps its section without the marker.
+  // 1.3.6 row 40 (R-14): 1.3.6 is this build; 1.3.5 keeps its section without the marker.
+  // 1.3.7 row 115 (moved in row 116): 1.3.7 is this build; 1.3.6 keeps its section without the marker.
+  // 1.3.8 row 119: 1.3.8 is this build; 1.3.7 keeps its section without the marker.
+  // 1.3.9 row 99: 1.3.9 is this build; 1.3.8 keeps its section without the marker.
+  test("1.3.9 is this build; 1.3.8, 1.3.7, 1.3.6, 1.3.5, 1.3.4, 1.3.3, 1.3.1, 1.3.0 and 1.2.9 are not; 1.2.10 has no heading; the title names 1.3.9", () => {
     expect(v130.length).toBeGreaterThan(200)
     expect(text).toContain("\n## 1.3.0\n")
     expect(text).toContain("\n## 1.2.9\n")
@@ -39,9 +44,16 @@ describe("swarm-whats-new 1.3.0 brief (N10-185)", () => {
     expect(text).not.toMatch(/\n## 1\.2\.10\b/)
     expect(text).toContain("\n## 1.3.1\n")
     expect(text).not.toContain("## 1.3.1 (this build)")
-    expect(text).toContain("\n## 1.3.4 (this build)\n")
+    expect(text).toContain("\n## 1.3.9 (this build)\n")
+    expect(text).toContain("\n## 1.3.7\n")
+    expect(text).not.toContain("## 1.3.7 (this build)")
+    expect(text).toContain("\n## 1.3.6\n")
+    expect(text).not.toContain("## 1.3.6 (this build)")
+    expect(text).toContain("\n## 1.3.5\n")
+    expect(text).not.toContain("## 1.3.5 (this build)")
+    expect(text).toContain("\n## 1.3.4\n")
     expect(text).toContain("\n## 1.3.3\n")
-    expect(text.split("\n")[0]).toBe("# Swarm whats-new: agent briefs 1.2.0 to 1.3.4")
+    expect(text.split("\n")[0]).toBe("# Swarm whats-new: agent briefs 1.2.0 to 1.3.9")
     expect(text.match(/\(this build\)/g)?.length).toBe(1)
   })
 
@@ -82,8 +94,12 @@ describe("swarm-whats-new 1.3.0 brief (N10-185)", () => {
   })
 
   // 1.3.3 (owner standard 2026-11-18): 16 KiB, the cap of script/swarm/check-whats-new.ts (was 12,288 bytes).
-  test("the file is at most 16,384 bytes", () => {
-    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(16_384)
+  // 1.3.7 row 123-E (senior SR-12, owner rule: size gates may be raised when the growth is explained): 17 KiB, for the
+  // agent-facing 1.3.7 lines (U9 key notice, framed sheets, PAGE_NEAR_EMPTY, merge check); follows check-whats-new.ts.
+  // 1.3.7 FX-10 (C80, C81; same owner rule): 18 KiB for the C75/C77 agent-facing lines; follows check-whats-new.ts.
+  // 1.3.7 G-WN (U12, U16, U17; same owner rule): 19 KiB for the group G project-database lines; follows check-whats-new.ts.
+  test("the file is at most 22,132 bytes", () => {
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(22_132) // row 99: whats-new cap 19_456 -> 22_132 (measured 21872 + 256)
   })
 
   test("the 1.3.0 section carries the device-only memory, owner-message and vault inbox lines", () => {

@@ -3,7 +3,8 @@
  * render pertama ditolak DATUM-37 (`diagramFitCapacity`). Dua mode, dicoba berurutan oleh build:
  *  - "time": kolom waktu bersama (lapis longest-path dari tepi), dibungkus per pita `k` kolom;
  *    tiap lajur mendapat satu baris per pita yang berisi simpulnya;
- *  - "pack": simpul per lajur berurutan, dibungkus ke baris berikutnya dalam lajur.
+ *  - "pack": simpul per lajur berurutan, dibungkus ke baris berikutnya dalam lajur; baris bungkus ganjil
+ *    berjalan kanan ke kiri (ular, row 42c `packCol`).
  * Lebar simpul 3 kisi (label dibungkus <= 3 baris lewat `fit/text`, tinggi tumbuh).
  */
 import type { DiagramBox, DiagramNode, DiagramSheet, StudioDiagramV1 } from "../../../contract";
@@ -75,7 +76,7 @@ export function layoutSwimCapacity(
       const rh = Math.max(...inRow.map(size));
       for (const n of inRow) {
         const nh = size(n);
-        nodes[n.id] = { x: x0 + slot.get(n.id)!.col * pitch, y: snap(ly + (rh - nh) / 2.0, L.y), w, h: nh };
+        nodes[n.id] = { x: x0 + packCol(mode, slot.get(n.id)!, perRow) * pitch, y: snap(ly + (rh - nh) / 2.0, L.y), w, h: nh };
       }
       ly += rh + (ri + 1 < rows.length ? L.y : 0);
     });
@@ -86,4 +87,16 @@ export function layoutSwimCapacity(
     y += lh + laneStep;
   }
   return { nodes, laneBoxes, laneList, heightMm: sheetHeight(L, Object.values(nodes), laneList), perRow };
+}
+
+/**
+ * Swarm 1.3.7 row 42c (F10a/C21, owner sample 18.2): "pack" wraps a lane snake-wise (boustrophedon). An odd wrap row runs
+ * right to left, so the node after a wrap sits directly under the node before it and the wrap connector is one short
+ * vertical link instead of a return across the whole lane (the return ran along the outlines and collinear with the
+ * branch connectors; both wrapped layouts of 18.2 scored 1 and the row 158 clean rule, U24 B, refused them). Lattice,
+ * node width (3 columns), gap and rows are unchanged. "time" keeps its columns: they are shared time slots across
+ * lanes, and capacity.ts tries "time" first, so a figure whose time layout is clean today keeps its bytes.
+ */
+function packCol(mode: SwimCapMode, slot: { row: number; col: number }, perRow: number): number {
+  return mode === "pack" && slot.row % 2 === 1 ? perRow - 1 - slot.col : slot.col;
 }

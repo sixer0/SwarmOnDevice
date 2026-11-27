@@ -10,6 +10,8 @@ import path from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { PERSON_KEY } from "./_attested-person.ts"
+import { writeRowOutput } from "./_row-output.ts"
+import { signCallerMeta, TEST_CALLER_KEY } from "../_rel138-caller-proof.ts"
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -85,6 +87,16 @@ const EXPECTED_TOOLS = [
   "studio_mission_place", // 1.2.8 row 45 (PROJ-b, INTENT 40 -> 41)
   "studio_witness_list", // 1.3.3 row 59 (ST-9, INTENT 41 -> 42)
   "studio_library_read", // 1.3.3 row 100 (KL-2, INTENT 42 -> 43)
+  "studio_text_check", // 1.3.5 CS-7c (free-text prose check, INTENT 43 -> 44)
+  // 1.3.7 row G-PIN (C120, decision G-9a): the seven data tools, listed after studio_text_check and before studio_asset_put (toolset missions, C83 CD-1)
+  "studio_data_open",
+  "studio_data_import",
+  "studio_data_concept",
+  "studio_data_migrate",
+  "studio_data_upsert",
+  "studio_data_query",
+  "studio_data_check",
+  "studio_data_backfill", // 1.3.8 row 79b: + studio_data_backfill (LISTED_DATA_TOOLS, after the seven)
   // Row 50c (1.2.6, W-13): host built-in, last
   "studio_asset_put",
 ]
@@ -129,8 +141,12 @@ type S = Record<string, any>
 // 1.2.8 row 31 (INTENT, C10 OP13-2): a call that passes an explicit session ref also names the caller session in
 // _meta, the way Swarm does; an explicit ref with no caller session known is SESSION_UNKNOWN (H-N12).
 const CALLER = { "studio/callerSession": SES }
+// 1.3.8 row 93b (RC-2, row 93): a Swarm-held mission refuses an unproven Swarm call or one with no caller session
+// (MISSION_HELD caller-unproven). Swarm's OC side names its session and signs every call, so the `swarm` client's
+// calls carry the caller session and a valid `studio/callerProof` (test signer, host started with the test key).
 async function call(c: Client, name: string, args: Record<string, unknown>, meta?: Record<string, unknown>): Promise<S> {
-  const r = await c.callTool({ name, arguments: args, ...(meta ? { _meta: meta } : {}) })
+  const m = c === swarm ? signCallerMeta({ ...CALLER, ...meta }, name) : meta
+  const r = await c.callTool({ name, arguments: args, ...(m ? { _meta: m } : {}) })
   return { ...((r.structuredContent ?? {}) as S), _isError: r.isError === true, _text: (r.content as Array<{ text?: string }>).map((x) => x.text ?? "").join("\n") }
 }
 const code = (r: S) => (r.ok === false ? r.code : "OK")
@@ -140,7 +156,7 @@ async function sql<T = S>(q: string, p: unknown[] = []): Promise<T[]> {
 }
 
 function row(id: string, phase: string, kind: string, deps: string[] = [], over: S = {}) {
-  return { id, phase, kind, title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps, size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate", ...over }
+  return { id, phase, kind, title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps, size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate", ...over }
 }
 
 function report(o: { mission?: string | null; docKey?: string | null; status?: string; taskRef?: string | null; owner?: string; title?: string }): string {
@@ -196,7 +212,8 @@ beforeAll(async () => {
   // I-2: start.ts registers the mission tools by default (with row 120's renderer). A caller's own mission instance
   // replaces the default group: this host passes `exporter: null` (row 120 claim) so the "no renderer" case stays
   // provable; the second host passes the fake renderer.
-  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: KEY, hostname: "127.0.0.1", port: 0, log, facts: FACTS, extensions: mod.missionHostExtension(store, { log, exporter: null }) })
+  // 1.3.8 row 93b: the host gets the test caller key so the signed Swarm calls are proven (R-16).
+  host = await mod.startStudioHostServer({ store, token: TOKEN, missionControlKey: KEY, callerKey: TEST_CALLER_KEY.toString("hex"), hostname: "127.0.0.1", port: 0, log, facts: FACTS, extensions: mod.missionHostExtension(store, { log, exporter: null }) })
   // A second host with a fake /docs renderer (row 120 seam) to prove the export write rules.
   const exporter = async ({ mission, files }: { mission: string; files: readonly string[] }) => files.map((f) => ({ path: f === "blueprint" ? "identification/02_structured_rows.md" : `${f}.md`, markdown: `# ${f} of ${mission}\n` }))
   hostExp = await mod.startStudioHostServer({ store, token: TOKEN, hostname: "127.0.0.1", port: 0, log, facts: FACTS, extensions: mod.missionHostExtension(store, { log, exporter }) })
@@ -218,12 +235,12 @@ afterAll(async () => {
 })
 
 describe("row 119b: tool list and the wrapper seam", () => {
-  test("tools/list = the exact 41 names in order (23 kept + 5 template + 12 mission + studio_asset_put); wrappers keep their slot", async () => {
+  test("tools/list = the exact 52 names in order (23 kept + 5 template + 19 mission + studio_asset_put); wrappers keep their slot", async () => {
     const tools = (await swarm.listTools()).tools
     const names = tools.map((t) => t.name)
     quote("tool count", names.length)
     expect(names).toEqual(EXPECTED_TOOLS)
-    expect(names.length).toBe(43) // W-13 / row 50c: +studio_asset_put; 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list (row 59), studio_library_read (row 100)
+    expect(names.length).toBe(52) // 1.3.8 row 79b (row 123b): + studio_data_backfill; 1.3.7 row G-PIN (C120): 44 -> 51, +7 studio_data_* (G-9a); before: W-13 / row 50c: +studio_asset_put; 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list (row 59), studio_library_read (row 100); 1.3.5 CS-7c: + studio_text_check
     const props = (n: string) => Object.keys((tools.find((t) => t.name === n)!.inputSchema as S).properties ?? {})
     expect(props("studio_report_template")).toContain("row")
     expect(props("studio_report_check")).toContain("row")
@@ -365,6 +382,7 @@ describe("row 119b: report tools with mission semantics", () => {
   })
 
   test("controller accepts row 1 (done); row 2 then reports; update with blocked moves it to blocked; a done row is ROW_CLOSED", async () => {
+    writeRowOutput(PROJECT, M1, "1") // 1.3.7 TM-1b: the declared output exists (row 1 started with its first report) before the row closes
     expect((await call(swarm, "studio_mission_update_row", { mission: M1, rows: [{ id: "1", status: "done" }] })).ok).toBe(true)
     const r2 = await call(swarm, "studio_report_submit", { markdown: report({ mission: M1, taskRef: "2", status: "partial" }), row: "2" })
     expect(r2.mission).toMatchObject({ row: "2", rowStatus: "needs-review" })
@@ -492,9 +510,12 @@ describe("row 119b: export seam (row 120 renderer)", () => {
     try {
       const preview = await call(c, "studio_mission_export", { mission: M1, files: ["decisions"] })
       expect(preview.written).toBe(false)
-      expect(existsSync(path.join(PROJECT, "docs"))).toBe(false)
+      // 1.3.7 TM-1b: docs/<mission>/ now holds the fixture's own row output (05_implementation); the preview must add nothing to it.
+      expect(readdirSync(path.join(PROJECT, "docs")).sort()).toEqual([M1])
+      expect(readdirSync(path.join(PROJECT, "docs", M1)).sort()).toEqual(["05_implementation"])
       const w = await call(c, "studio_mission_export", { mission: M1, write: true })
-      expect(w.files.map((f: S) => f.path)).toEqual([`docs/${M1}/identification/02_structured_rows.md`, `docs/${M1}/status.md`, `docs/${M1}/decisions.md`, `docs/${M1}/delegation.md`])
+      // 1.3.7 row 123-A (SR-2): the default file set gains `readme` (row 66, SD-8, EXPORT_PATHS.readme); the fake renderer names it readme.md.
+      expect(w.files.map((f: S) => f.path)).toEqual([`docs/${M1}/identification/02_structured_rows.md`, `docs/${M1}/status.md`, `docs/${M1}/decisions.md`, `docs/${M1}/delegation.md`, `docs/${M1}/readme.md`])
       for (const f of w.files) exportedFiles.push(f.path)
       expect(readFileSync(path.join(PROJECT, "docs", M1, "decisions.md"), "utf8")).toBe(`# decisions of ${M1}\n`)
       expect(code(await call(c, "studio_mission_export", { mission: M1, write: true }))).toBe("FILE_EXISTS")

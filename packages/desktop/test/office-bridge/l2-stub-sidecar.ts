@@ -7,6 +7,9 @@
 // (method, path, query, headers in arrival order). `failWith` makes every route answer a 5xx with a leaky body.
 // In-memory only; nothing is logged.
 
+// 1.3.5 row 46: default port from the harness (SWARM_OFFICE_IT_SIDECAR_PORT, default 55317).
+import { L2_SIDECAR_PORT } from "./l2-harness"
+
 export const STUB_LEAK_BODY = "internal error at /Users/stub/secret/path sidecar-port-55317"
 
 /** Headers the stub adds to every response; none may reach the bridge's client (SD-AC-6). */
@@ -47,7 +50,7 @@ function sessionId() {
   return "ses_" + Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("")
 }
 
-export function startStubSidecar(port = 55317): StubSidecar {
+export function startStubSidecar(port = L2_SIDECAR_PORT): StubSidecar {
   const requests: StubRecorded[] = []
   const eventCancels: number[] = []
   const sessions = new Map<string, Record<string, unknown>>()

@@ -29,13 +29,13 @@ import {
   CREDENTIAL_CHANGE_TEXT,
   DELETE_COMPOUND_TEXT,
   IRREVERSIBLE_ARCHIVE_TEXT,
-  MAIN_AGENT_UNAVAILABLE_TEXT,
   OUTSIDE_WRITE_TEXT,
   OWN_API_TEXT,
   PROTECTED_PATH_TEXT,
   SPEND_STOPPED_TEXT,
   UNJUDGED_TEXT,
   checkpointFailedText,
+  escalationNoAnswerText,
   mainAgentDeclined,
   subagentStoppedMessage,
 } from "../../src/permission/autonomy-texts"
@@ -664,7 +664,8 @@ describe("1.1.3 matrix rows 40-49: decider outcomes", () => {
         // 1.2.7 U-7 (INTENT): `not_routine` and (row 29c, C41) `check` run like the root's for a subagent now, so a decided
         // category (`system_service`) is used.
         yield* check(`row ${40 + index} subagent`, bash("launchctl list"), {
-          answer: MAIN_AGENT_UNAVAILABLE_TEXT,
+          // 1.3.7 row 39 (C3a): ESCALATION_NO_ANSWER with this row's reason (was MAIN_AGENT_UNAVAILABLE_TEXT).
+          answer: escalationNoAnswerText(reason),
           line: { class: "A", category: "by_main_agent", bypassed: "system_service", decision: "reject", decidedBy: "system:main_agent_unavailable" },
           sections: ["I"],
         }, { caller: "subagent" })

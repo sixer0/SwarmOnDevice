@@ -357,6 +357,8 @@ export interface ControlFieldExtras {
   geodeticDatum?: string;
   /** VERIFIKASI: summary of the control-sheet verification chain (`verificationSummaryText`). */
   verification?: string;
+  /** REVISI: 1.3.5 RV-1b face code `C.012` (`faceRevisionCode`); absent = the stored letter, as before. */
+  revisionCode?: string;
 }
 
 /** Plain text of one table cell (text, runs, or paragraphs of runs). */
@@ -679,7 +681,7 @@ function controlFieldValues(meta: DocMeta, params: ParamMap, lang: WrapperLang, 
     "DATUM GEODETIK": extras.geodeticDatum ?? coverGeodeticDatum(params),
     VERIFIKASI: extras.verification,
     "NOMOR DOKUMEN": meta.docNumber,
-    REVISI: `${meta.rev} · ${longDate(meta.issueDate, lang)}`,
+    REVISI: `${extras.revisionCode ?? meta.rev} · ${longDate(meta.issueDate, lang)}`,
     PENYUSUN: coverPreparerText(meta, params),
     KUSTODIAN: meta.custodian,
     "DITUJUKAN KEPADA": meta.audience,
@@ -789,13 +791,13 @@ export const ORG_ENTITY_DEFAULT = "PT GEMILANG SATRIA PERKASA";
  * (`html/blocks/device.ts` `spineText`); bulan = angka Romawi seperti DOCX sebelumnya (DOCX byte-identik),
  * bukan nama bulan. Huruf kapital tampilan = format peran (`caps`), bukan teks sumber (D-46).
  */
-export function spineTextOf(meta: DocMeta, params: ParamMap): string {
+export function spineTextOf(meta: DocMeta, params: ParamMap, revisionCode?: string): string {
   const d = dateParts(meta.issueDate);
   const values: Record<string, string | undefined> = {
     jenis: meta.typeCode,
     subjek: meta.subject,
     bahasa: meta.language,
-    revisi: `REV ${meta.rev}`,
+    revisi: `REV ${revisionCode ?? meta.rev}`, // 1.3.5 RV-1b: `REV C.012` with a stored revision number
     bulan: d ? ROMAN_MONTHS[d.m - 1] : undefined,
     tahun: d ? String(d.y) : undefined,
   };
@@ -905,7 +907,7 @@ export function defaultPartLabelText(partId: string, lang: WrapperLang): string 
 export const APPARATUS_TEXT = {
   source: { ID: "Sumber", EN: "Source" },
   provenance: { ID: "Provenans", EN: "Provenance" },
-  key: { ID: "Kunci", EN: "Key" },
+  key: { ID: "Keterangan", EN: "Key" }, // Swarm 1.3.7 row 142 (RC-19, OQ-1/U7): ID label KETERANGAN, as the owner's corpus and 003-GSP-STD; was "Kunci"
   derivation: { ID: "Turunan", EN: "Derivation" },
   table: { ID: "Tabel", EN: "Table" },
   figure: { ID: "Gambar", EN: "Figure" },
@@ -971,6 +973,8 @@ export const PROVENANCE_MARK_TEXT = {
   DITURUNKAN: { ID: "DITURUNKAN", EN: "DERIVED" },
   PEMASOK: { ID: "PEMASOK", EN: "VENDOR" },
   ASUMSI: { ID: "ASUMSI", EN: "ASSUMED" },
+  // Swarm 1.3.5 (U16, spec 04 §2.1): sumber terbit untuk publik (buku, artikel, standar, laporan publik).
+  PUSTAKA: { ID: "PUSTAKA", EN: "PUBLISHED" },
 } as const satisfies Readonly<Record<ProvenanceMark, Readonly<Record<WrapperLang, string>>>>;
 
 /** Label tanda provenans `mark` untuk bahasa `lang`; kode di luar enum keluar apa adanya. */

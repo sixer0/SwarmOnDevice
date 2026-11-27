@@ -1,0 +1,483 @@
+{
+  "$schema": "studio.diagram/v1",
+  "family": "relmatrix",
+  "id": "21.7",
+  "title": "Relasi sub-pita mengumpul di dalam pita; relasi lintas pita jarang.",
+  "classification": "BIASA",
+  "width_mm": 166,
+  "labels_verified": true,
+  "sources": [
+    "Data rekaan untuk pengajaran; pola Gambar 21.7 DSM Relasi Sub-pita ADINT"
+  ],
+  "nodes": [
+    {
+      "id": "hf1",
+      "label": "1. HF pantai",
+      "class": {}
+    },
+    {
+      "id": "hf2",
+      "label": "2. HF maritim",
+      "class": {}
+    },
+    {
+      "id": "hf3",
+      "label": "3. HF udara",
+      "class": {}
+    },
+    {
+      "id": "hf4",
+      "label": "4. HF amatir",
+      "class": {}
+    },
+    {
+      "id": "hf5",
+      "label": "5. HF siaran",
+      "class": {}
+    },
+    {
+      "id": "vhf1",
+      "label": "6. VHF darat",
+      "class": {}
+    },
+    {
+      "id": "vhf2",
+      "label": "7. VHF laut",
+      "class": {}
+    },
+    {
+      "id": "vhf3",
+      "label": "8. VHF udara",
+      "class": {}
+    },
+    {
+      "id": "vhf4",
+      "label": "9. VHF taktis",
+      "class": {}
+    },
+    {
+      "id": "vhf5",
+      "label": "10. VHF siaran",
+      "class": {}
+    },
+    {
+      "id": "uhf1",
+      "label": "11. UHF seluler",
+      "class": {}
+    },
+    {
+      "id": "uhf2",
+      "label": "12. UHF trunking",
+      "class": {}
+    },
+    {
+      "id": "uhf3",
+      "label": "13. UHF satelit",
+      "class": {}
+    },
+    {
+      "id": "uhf4",
+      "label": "14. UHF taktis",
+      "class": {}
+    },
+    {
+      "id": "uhf5",
+      "label": "15. UHF telemetri",
+      "class": {}
+    },
+    {
+      "id": "shf1",
+      "label": "16. SHF radar",
+      "class": {}
+    },
+    {
+      "id": "shf2",
+      "label": "17. SHF tautan",
+      "class": {}
+    },
+    {
+      "id": "shf3",
+      "label": "18. SHF satelit",
+      "class": {}
+    },
+    {
+      "id": "shf4",
+      "label": "19. SHF cuaca",
+      "class": {}
+    },
+    {
+      "id": "shf5",
+      "label": "20. SHF navigasi",
+      "class": {}
+    }
+  ],
+  "zones": [
+    {
+      "id": "hf",
+      "label": "Pita HF",
+      "members": [
+        "hf1",
+        "hf2",
+        "hf3",
+        "hf4",
+        "hf5"
+      ]
+    },
+    {
+      "id": "vhf",
+      "label": "Pita VHF",
+      "members": [
+        "vhf1",
+        "vhf2",
+        "vhf3",
+        "vhf4",
+        "vhf5"
+      ]
+    },
+    {
+      "id": "uhf",
+      "label": "Pita UHF",
+      "members": [
+        "uhf1",
+        "uhf2",
+        "uhf3",
+        "uhf4",
+        "uhf5"
+      ]
+    },
+    {
+      "id": "shf",
+      "label": "Pita SHF",
+      "members": [
+        "shf1",
+        "shf2",
+        "shf3",
+        "shf4",
+        "shf5"
+      ]
+    }
+  ],
+  "cells": [
+    {
+      "row": "hf1",
+      "col": "hf2",
+      "value": 4
+    },
+    {
+      "row": "hf1",
+      "col": "hf3",
+      "value": 7
+    },
+    {
+      "row": "hf1",
+      "col": "hf5",
+      "value": 13
+    },
+    {
+      "row": "hf2",
+      "col": "hf1",
+      "value": 8
+    },
+    {
+      "row": "hf2",
+      "col": "hf3",
+      "value": 14
+    },
+    {
+      "row": "hf2",
+      "col": "hf4",
+      "value": 3
+    },
+    {
+      "row": "hf3",
+      "col": "hf1",
+      "value": 1
+    },
+    {
+      "row": "hf3",
+      "col": "hf2",
+      "value": 4
+    },
+    {
+      "row": "hf3",
+      "col": "hf4",
+      "value": 10
+    },
+    {
+      "row": "hf3",
+      "col": "hf5",
+      "value": 13
+    },
+    {
+      "row": "hf4",
+      "col": "hf2",
+      "value": 11
+    },
+    {
+      "row": "hf4",
+      "col": "hf3",
+      "value": 14
+    },
+    {
+      "row": "hf4",
+      "col": "hf5",
+      "value": 6
+    },
+    {
+      "row": "hf5",
+      "col": "hf1",
+      "value": 1
+    },
+    {
+      "row": "hf5",
+      "col": "hf3",
+      "value": 7
+    },
+    {
+      "row": "hf5",
+      "col": "hf4",
+      "value": 10
+    },
+    {
+      "row": "vhf1",
+      "col": "vhf3",
+      "value": 1
+    },
+    {
+      "row": "vhf1",
+      "col": "vhf4",
+      "value": 4
+    },
+    {
+      "row": "vhf2",
+      "col": "vhf1",
+      "value": 2
+    },
+    {
+      "row": "vhf2",
+      "col": "vhf4",
+      "value": 11
+    },
+    {
+      "row": "vhf2",
+      "col": "vhf5",
+      "value": 14
+    },
+    {
+      "row": "vhf3",
+      "col": "vhf2",
+      "value": 12
+    },
+    {
+      "row": "vhf3",
+      "col": "vhf5",
+      "value": 7
+    },
+    {
+      "row": "vhf4",
+      "col": "vhf1",
+      "value": 2
+    },
+    {
+      "row": "vhf4",
+      "col": "vhf3",
+      "value": 8
+    },
+    {
+      "row": "vhf5",
+      "col": "vhf1",
+      "value": 9
+    },
+    {
+      "row": "vhf5",
+      "col": "vhf2",
+      "value": 12
+    },
+    {
+      "row": "vhf5",
+      "col": "vhf4",
+      "value": 4
+    },
+    {
+      "row": "uhf1",
+      "col": "uhf2",
+      "value": 6
+    },
+    {
+      "row": "uhf1",
+      "col": "uhf4",
+      "value": 12
+    },
+    {
+      "row": "uhf1",
+      "col": "uhf5",
+      "value": 1
+    },
+    {
+      "row": "uhf2",
+      "col": "uhf3",
+      "value": 2
+    },
+    {
+      "row": "uhf2",
+      "col": "uhf5",
+      "value": 8
+    },
+    {
+      "row": "uhf3",
+      "col": "uhf1",
+      "value": 3
+    },
+    {
+      "row": "uhf3",
+      "col": "uhf4",
+      "value": 12
+    },
+    {
+      "row": "uhf4",
+      "col": "uhf1",
+      "value": 10
+    },
+    {
+      "row": "uhf4",
+      "col": "uhf2",
+      "value": 13
+    },
+    {
+      "row": "uhf4",
+      "col": "uhf5",
+      "value": 8
+    },
+    {
+      "row": "uhf5",
+      "col": "uhf2",
+      "value": 6
+    },
+    {
+      "row": "uhf5",
+      "col": "uhf3",
+      "value": 9
+    },
+    {
+      "row": "shf1",
+      "col": "shf2",
+      "value": 14
+    },
+    {
+      "row": "shf1",
+      "col": "shf3",
+      "value": 3
+    },
+    {
+      "row": "shf1",
+      "col": "shf5",
+      "value": 9
+    },
+    {
+      "row": "shf2",
+      "col": "shf1",
+      "value": 4
+    },
+    {
+      "row": "shf2",
+      "col": "shf3",
+      "value": 10
+    },
+    {
+      "row": "shf2",
+      "col": "shf4",
+      "value": 13
+    },
+    {
+      "row": "shf3",
+      "col": "shf1",
+      "value": 11
+    },
+    {
+      "row": "shf3",
+      "col": "shf2",
+      "value": 14
+    },
+    {
+      "row": "shf3",
+      "col": "shf4",
+      "value": 6
+    },
+    {
+      "row": "shf3",
+      "col": "shf5",
+      "value": 9
+    },
+    {
+      "row": "shf4",
+      "col": "shf2",
+      "value": 7
+    },
+    {
+      "row": "shf4",
+      "col": "shf3",
+      "value": 10
+    },
+    {
+      "row": "shf4",
+      "col": "shf5",
+      "value": 2
+    },
+    {
+      "row": "shf5",
+      "col": "shf1",
+      "value": 11
+    },
+    {
+      "row": "shf5",
+      "col": "shf3",
+      "value": 3
+    },
+    {
+      "row": "shf5",
+      "col": "shf4",
+      "value": 6
+    },
+    {
+      "row": "vhf2",
+      "col": "hf2",
+      "value": 2
+    },
+    {
+      "row": "uhf3",
+      "col": "vhf3",
+      "value": 11
+    },
+    {
+      "row": "shf4",
+      "col": "uhf4",
+      "value": 5
+    },
+    {
+      "row": "shf2",
+      "col": "hf4",
+      "mark": "full"
+    },
+    {
+      "row": "uhf5",
+      "col": "vhf4",
+      "mark": "half"
+    },
+    {
+      "row": "shf5",
+      "col": "hf3",
+      "value": 3,
+      "mark": "half"
+    },
+    {
+      "row": "hf3",
+      "col": "shf3",
+      "value": "R"
+    }
+  ],
+  "edges": [],
+  "notes": [
+    "Kotak penuh = relasi terkonfirmasi; setengah = relasi diduga; R = relasi rahasia",
+    "Sel kosong = tidak ada relasi tercatat"
+  ]
+}

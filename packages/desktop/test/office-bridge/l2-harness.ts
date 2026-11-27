@@ -27,14 +27,33 @@ import { runOfficeBridge, type OfficeBridgeParentPort } from "../../src/main/off
 import { createCa, issueLeaf } from "../../src/main/office-addin/certs"
 import type { BridgeCommand, BridgeMessage, LeafTls, PairRequest } from "../../src/main/office-bridge/protocol"
 
-export const L2_BRIDGE_PORT = 47317
-export const L2_SQUAT_PORT = 47318
-export const L2_SIDECAR_PORT = 55317
-export const L2_PORTS = [L2_BRIDGE_PORT, L2_SQUAT_PORT, L2_SIDECAR_PORT, 55318] as const
+/**
+ * 1.3.5 row 46: every L2 port can be moved through the environment, so a run never has to bind a port the installed,
+ * running Swarm (or another agent) may own. Unset keeps the register §10 test ports (47317, 47318, 55317, 55318).
+ * `SWARM_OFFICE_IT_BRIDGE_PORT`, `SWARM_OFFICE_IT_SQUAT_PORT`, `SWARM_OFFICE_IT_SIDECAR_PORT`, `SWARM_OFFICE_IT_LLM_PORT`.
+ * The production bridge port 46317 is refused outright.
+ */
+function l2Port(name: string, fallback: number) {
+  const raw = process.env[name]
+  if (raw === undefined || raw === "") return fallback
+  const port = Number(raw)
+  if (!Number.isInteger(port) || port < 1024 || port > 65535 || port === 46317)
+    throw new Error(`${name} must be a free unprivileged port other than 46317, got ${JSON.stringify(raw)}`)
+  return port
+}
+
+export const L2_BRIDGE_PORT = l2Port("SWARM_OFFICE_IT_BRIDGE_PORT", 47317)
+export const L2_SQUAT_PORT = l2Port("SWARM_OFFICE_IT_SQUAT_PORT", 47318)
+export const L2_SIDECAR_PORT = l2Port("SWARM_OFFICE_IT_SIDECAR_PORT", 55317)
+export const L2_LLM_PORT = l2Port("SWARM_OFFICE_IT_LLM_PORT", 55318)
+export const L2_PORTS = [L2_BRIDGE_PORT, L2_SQUAT_PORT, L2_SIDECAR_PORT, L2_LLM_PORT] as const
+if (new Set(L2_PORTS).size !== L2_PORTS.length) throw new Error(`L2 ports must be distinct: ${L2_PORTS.join(", ")}`)
 export const L2_ENABLED = process.env.SWARM_OFFICE_IT === "1"
 export const L2_USERNAME = "opencode"
 
 const OPENCODE_DIR = resolve(import.meta.dir, "../../../opencode")
+/** 1.3.5 F-14: the desktop-mode sidecar launcher (holds a desktop nonce, which `opencode serve` never does). */
+const DESKTOP_SIDECAR = resolve(import.meta.dir, "l2-desktop-sidecar.ts")
 
 // ── Run directory ──
 
@@ -106,6 +125,8 @@ export type SidecarOptions = {
   config?: Record<string, unknown>
   /** M5-05/M6-02: env overrides over the §7.1 set; `undefined` removes a variable (sd1-profile loads project files). */
   env?: Record<string, string | undefined>
+  /** 1.3.5 F-14: start in desktop mode holding this nonce (l2-desktop-sidecar.ts) instead of `opencode serve`. */
+  desktopNonce?: string
 }
 
 export type Sidecar = {
@@ -216,12 +237,20 @@ export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
   }
   const logPath = join(run.logs, "sidecar.log")
   const out = createWriteStream(logPath, { flags: "a" })
+  const desktop = options.desktopNonce !== undefined
   const child = spawn(
     process.execPath,
-    ["run", "./src/index.ts", "serve", "--hostname", "127.0.0.1", "--port", String(L2_SIDECAR_PORT)],
-    { cwd: OPENCODE_DIR, env, detached: true, stdio: ["ignore", "pipe", "pipe"] },
+    desktop
+      ? ["run", DESKTOP_SIDECAR]
+      : ["run", "./src/index.ts", "serve", "--hostname", "127.0.0.1", "--port", String(L2_SIDECAR_PORT)],
+    { cwd: OPENCODE_DIR, env, detached: true, stdio: [desktop ? "pipe" : "ignore", "pipe", "pipe"] },
   )
   if (child.pid !== undefined) liveGroups.add(child.pid)
+  // F-14: the desktop nonce goes in on stdin only (never argv or env), like the in-memory start message.
+  if (desktop)
+    child.stdin?.end(
+      JSON.stringify({ hostname: "127.0.0.1", port: L2_SIDECAR_PORT, password, desktopNonce: options.desktopNonce }),
+    )
   child.stdout?.pipe(out)
   child.stderr?.pipe(out)
 
@@ -244,7 +273,9 @@ export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
   await waitFor(
     async () => {
       if (child.exitCode !== null) throw new Error(`sidecar exited early (${child.exitCode}); see ${logPath}`)
-      const response = await call("/global/health").catch(() => undefined)
+      // F-14: each probe is bounded. The desktop-mode sidecar (l2-desktop-sidecar.ts) builds its app services on the
+      // first request, and an early probe can stall there; an unbounded fetch would then never be retried.
+      const response = await call("/global/health", { signal: AbortSignal.timeout(5_000) }).catch(() => undefined)
       return response?.status === 200 ? true : undefined
     },
     120_000,
@@ -297,6 +328,8 @@ export type BridgeOptions = {
   decisions?: DecisionMode
   /** M5-05 (I-BR-16): copy this built pane (`packages/office-addin/dist/pane`) instead of the stub page. */
   paneDir?: string
+  /** 1.3.5 F-14: the `start` desktop nonce main hands the bridge when the sidecar was started with one. */
+  desktopNonce?: string
 }
 
 export async function startBridge(options: BridgeOptions): Promise<Bridge> {
@@ -357,6 +390,7 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
     port: L2_BRIDGE_PORT,
     cert: options.tls.leaf.cert,
     key: options.tls.leaf.key,
+    ...(options.desktopNonce === undefined ? {} : { desktopNonce: options.desktopNonce }),
   })
 
   const first = await Promise.race([

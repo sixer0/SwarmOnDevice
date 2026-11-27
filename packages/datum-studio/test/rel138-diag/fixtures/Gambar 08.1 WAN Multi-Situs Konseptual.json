@@ -1,0 +1,155 @@
+{
+ "family": "layered",
+ "id": "8.1",
+ "lang": "id",
+ "width_mm": 166,
+ "apparatus": "figure",
+ "title": "Pos terpencil hanya terjangkau microwave atau VSAT, sedangkan hub regional memegang dua jalur MPLS ke pusat dan ke situs DR.",
+ "source": "Contoh ilustrasi GSP, data rekaan untuk pengajaran. Tingkat situs dan jenis transport mengikuti R1 §2.1 dan §2.8.",
+ "provenance": "jumlah situs [ASUMSI] · kapasitas tautan [DITURUNKAN]",
+ "tiers": [
+  {
+   "id": "t1",
+   "label": "1 · PUSAT",
+   "note": "2 situs"
+  },
+  {
+   "id": "t2",
+   "label": "2 · REGIONAL",
+   "note": "6 hub"
+  },
+  {
+   "id": "t3",
+   "label": "3 · LOKAL",
+   "note": "48 situs"
+  },
+  {
+   "id": "t4",
+   "label": "4 · POS",
+   "note": "120 pos terpencil"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "dc",
+   "label": "Data Center Primer",
+   "sub": "JKT01 · NOC",
+   "tier": "t1",
+   "col": 0
+  },
+  {
+   "id": "dr",
+   "label": "Situs DR",
+   "sub": "SBY01",
+   "tier": "t1",
+   "col": 2
+  },
+  {
+   "id": "hub",
+   "label": "Hub Regional",
+   "sub": "contoh MKS01",
+   "tier": "t2",
+   "col": 1,
+   "accent": true
+  },
+  {
+   "id": "hubsat",
+   "label": "Hub VSAT",
+   "sub": "teleport Ku-band",
+   "tier": "t2",
+   "col": 0
+  },
+  {
+   "id": "lok",
+   "label": "Situs Lokal Tipikal",
+   "sub": "contoh MKS-L07",
+   "tier": "t3",
+   "col": 1
+  },
+  {
+   "id": "rel",
+   "label": "Menara Relai",
+   "sub": "repeater MW",
+   "tier": "t3",
+   "col": 2
+  },
+  {
+   "id": "posmw",
+   "label": "Pos Tipe A",
+   "sub": "terjangkau MW",
+   "tier": "t4",
+   "col": 2
+  },
+  {
+   "id": "possat",
+   "label": "Pos Tipe B",
+   "sub": "hanya VSAT",
+   "tier": "t4",
+   "col": 0
+  }
+ ],
+ "edges": [
+  {
+   "from": "hub",
+   "to": "dc",
+   "label": "MPLS 1 Gbps primer",
+   "kind": "data"
+  },
+  {
+   "from": "hub",
+   "to": "dr",
+   "label": "MPLS 500 Mbps cadangan",
+   "kind": "data"
+  },
+  {
+   "from": "dc",
+   "to": "dr",
+   "label": "replikasi 10 Gbps",
+   "kind": "data"
+  },
+  {
+   "from": "hubsat",
+   "to": "dc",
+   "label": "terestrial 1 Gbps",
+   "kind": "data"
+  },
+  {
+   "from": "lok",
+   "to": "hub",
+   "label": "fiber 100 Mbps",
+   "kind": "data"
+  },
+  {
+   "from": "rel",
+   "to": "hub",
+   "label": "MW 400 Mbps",
+   "kind": "control"
+  },
+  {
+   "from": "posmw",
+   "to": "rel",
+   "label": "MW 100 Mbps",
+   "kind": "control"
+  },
+  {
+   "from": "possat",
+   "to": "hubsat",
+   "label": "VSAT 8/2 Mbps",
+   "kind": "sync"
+  }
+ ],
+ "legend": [
+  {
+   "symbol": "data",
+   "label": "fiber atau sirkuit terestrial"
+  },
+  {
+   "symbol": "control",
+   "label": "microwave point-to-point"
+  },
+  {
+   "symbol": "sync",
+   "label": "satelit VSAT, GEO"
+  }
+ ]
+}

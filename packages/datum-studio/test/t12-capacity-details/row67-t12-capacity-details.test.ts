@@ -93,7 +93,10 @@ describe("row 67 T-12: rev-198-shaped figure, stand-alone vs inline parity", () 
   it("the engine draws the rev-198 shape with apparatus figure (stand-alone) as it does with apparatus page (inline)", () => {
     const page = buildDiagramSvg(rev198("page"), { release: false });
     expect(page.heightMm).toBeGreaterThan(85);
-    expect(page.heightMm).toBeLessThan(95);
+    // 1.3.7 row 116 (W3F-3, C53): + one lattice row (4.7625 mm) for the automatic key line "KEY  aliran data · kendali"
+    // (2 unlabelled edge kinds); drawing 90.4875 mm as in 1.3.6, band costs unchanged: 90.4875 -> 95.25 (bound < 95 -> < 100)
+    expect(page.heightMm).toBeLessThan(100);
+    expect(page.heightMm).toBeCloseTo(95.25, 2);
     const err = caught(() => buildDiagramSvg(rev198("figure"), { release: false }));
     expect(err?.message ?? "").toBe("");
     const figure = buildDiagramSvg(rev198("figure"), { release: false });

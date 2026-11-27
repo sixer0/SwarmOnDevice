@@ -39,6 +39,41 @@ export function cells(line: string): string[] {
     .map((c) => c.replace(/\\\|/g, "|"))
 }
 
+/**
+ * 1.3.7 TM-1b (PV-09, PV-07): the hand-written blueprint is a 1.2.0 document. Its Expected Output cells name unnumbered
+ * folders (`research/04_x.md`) that PV-09 cannot resolve, and its gate rows name master-controller / verifier as agent,
+ * which PV-07 refuses. The mission rows are built from the same lines with the numbered folder and the controller as the
+ * gate's agent; `expectedBpLine` gives the hand-written line the same two edits, so the byte-equality tests still compare
+ * the generated table against the hand-written content (the precedent is `gspTiers` for the profile lines).
+ */
+const FOLDER_NN: Record<string, string> = {
+  identification: "01_identification",
+  research: "02_research",
+  masterplan: "03_masterplan",
+  initialization: "04_initialization",
+  implementation: "05_implementation",
+  gateway_check: "06_gateway_check",
+  test: "07_test",
+  verification: "08_verification",
+  decisions: "09_decisions",
+  report: "10_report",
+  memory: "12_memory",
+}
+export function numberedOutput(output: string): string {
+  const slash = output.indexOf("/")
+  const nn = slash > 0 ? FOLDER_NN[output.slice(0, slash)] : undefined
+  return nn ? nn + output.slice(slash) : output
+}
+const isGateLabel = (label: string) => LABEL_TO_KIND[label] === "gate"
+/** A blueprint table line as the 1.3.7 mission shows it: numbered Expected Output folder, controller on a gate row. */
+export function expectedBpLine(line: string): string {
+  const parts = line.replace(/^\| /, "").replace(/ \|$/, "").split(/(?<!\\) \| /)
+  if (parts.length !== 7) return line
+  if (isGateLabel(parts[6]!)) parts[2] = "controller"
+  parts[3] = numberedOutput(parts[3]!)
+  return `| ${parts.join(" | ")} |`
+}
+
 export interface HandLine {
   line: string
   lineNo: number
@@ -164,13 +199,13 @@ export function toMissionRow(r: HandRow, notes: ImportNote[]): Record<string, un
     phase: phaseOf(kind, r.id),
     kind,
     title,
-    agent,
+    agent: kind === "gate" ? "controller" : agent,
     model,
     ...(ownership ? { ownership } : {}),
     deps,
     size,
     status: "pending",
-    output,
+    output: numberedOutput(output),
     verification,
     resources,
     ...(checks ? { checks } : {}),

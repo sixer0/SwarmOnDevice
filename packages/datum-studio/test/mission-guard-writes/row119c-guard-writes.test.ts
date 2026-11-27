@@ -94,7 +94,7 @@ async function counts() {
 }
 
 function row(id: string, phase: string, kind: string, deps: string[] = []) {
-  return { id, phase, kind, title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps, size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" }
+  return { id, phase, kind, title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps, size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate" }
 }
 
 const SECTIONS = [
@@ -147,11 +147,11 @@ afterAll(async () => {
 })
 
 describe("row 119c: the wrappers and the report-kind rule", () => {
-  test("default host: 43 tools, studio_document_create / studio_write keep their slot and carry the row 119c guard", async () => {
+  test("default host: 52 tools, studio_document_create / studio_write keep their slot and carry the row 119c guard", async () => {
     const tools = (await swarm.listTools()).tools
     const names = tools.map((t) => t.name)
     quote("tool count", names.length)
-    expect(names.length).toBe(43) // W-13 / row 50c: +studio_asset_put; 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list (row 59), studio_library_read (row 100)
+    expect(names.length).toBe(52) // 1.3.8 row 79b (row 123b): + studio_data_backfill; 1.3.7 row G-PIN (C120): 44 -> 51, +7 studio_data_* (G-9a); before: W-13 / row 50c: +studio_asset_put; 1.2.8 row 45: + studio_mission_place; 1.3.3: + studio_witness_list (row 59), studio_library_read (row 100); 1.3.5 CS-7c: + studio_text_check
     expect(names.indexOf("studio_document_create")).toBe(3)
     expect(names.indexOf("studio_write")).toBe(16)
     for (const n of ["studio_document_create", "studio_write"]) {

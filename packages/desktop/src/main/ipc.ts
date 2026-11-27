@@ -394,8 +394,8 @@ export function registerIpcHandlers(deps: Deps) {
   )
 
   // 1.3.3 row 72 (MC-8 item 5, U16): "Open" on a Mission Control deliverable. Only a document that is exactly
-  // <a folder this window listed in Mission Control>/deliverables/<mission>/<name> (open-deliverable.ts); the home
-  // folder is not a root here. The shell gets the checked realpath as one argument; the generic open channel above is
+  // <a folder this window listed in Mission Control>/docs/<mission>/11_deliverables/<name> (1.3.7 row 81, B9) or the
+  // legacy <folder>/deliverables/<mission>/<name> (open-deliverable.ts); the home folder is not a root here. The shell gets the checked realpath as one argument; the generic open channel above is
   // untouched.
   ipcMain.handle("open-deliverable", async (event: IpcMainInvokeEvent, path: unknown) =>
     openDeliverable(path, [...(listedFolders.get(event.sender) ?? [])], {

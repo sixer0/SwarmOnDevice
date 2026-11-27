@@ -14,6 +14,8 @@ import { TaskTool } from "./task"
 import { Database } from "@opencode-ai/core/database/database"
 import { TodoWriteTool } from "./todo"
 import { RememberTool } from "./remember"
+import { InitCheckTool } from "./init-check"
+import { InitCheck } from "@/command/init-check"
 import { SkillDraftTool } from "./skill_draft"
 import { Memory } from "@/memory/memory"
 import { WebFetchTool } from "./webfetch"
@@ -59,6 +61,8 @@ import { ModelV2 } from "@opencode-ai/core/model"
 import { MCP } from "@/mcp"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { McpCatalog } from "@/mcp/catalog"
+import { OfficePending } from "@/office/pending"
+import { OfficeTool, OfficeTools } from "./office"
 
 export function webSearchEnabled(providerID: ProviderV2.ID, flags = { exa: false, parallel: false }) {
   return (
@@ -88,6 +92,8 @@ export interface Interface {
     modelID: ModelV2.ID
     agent: Agent.Info
     permission?: PermissionV1.Ruleset
+    /** 1.3.5 register 4 (SEC-12): the calling session, for the Office gate. Without it no Office tool is offered. */
+    session?: OfficeTool.OfficeGateInput
   }) => Effect.Effect<Tool.Def[]>
 }
 
@@ -109,6 +115,7 @@ const layer = Layer.effect(
     const question = yield* QuestionTool
     const todo = yield* TodoWriteTool
     const remember = yield* RememberTool
+    const initCheck = yield* InitCheckTool
     const skillDraft = yield* SkillDraftTool
     const memory = yield* Memory.Service
     const lsptool = yield* LspTool
@@ -123,6 +130,7 @@ const layer = Layer.effect(
     const gittool = yield* GitTool
     const patchtool = yield* ApplyPatchTool
     const skilltool = yield* SkillTool
+    const officeTools = yield* OfficeTools
     const agent = yield* Agent.Service
     const codeMode = flags.experimentalCodeMode ? yield* Effect.promise(() => import("./code-mode")) : undefined
     const codeModeTool = codeMode ? yield* codeMode.CodeModeTool : undefined
@@ -230,11 +238,13 @@ const layer = Layer.effect(
           search: Tool.init(websearch),
           skill: Tool.init(skilltool),
           remember: Tool.init(remember),
+          initCheck: Tool.init(initCheck),
           skillDraft: Tool.init(skillDraft),
           patch: Tool.init(patchtool),
           question: Tool.init(question),
           lsp: Tool.init(lsptool),
           plan: Tool.init(plan),
+          office: Effect.forEach(officeTools, Tool.init),
           ...(codeModeTool ? { execute: Tool.init(codeModeTool) } : {}),
         })
 
@@ -254,6 +264,7 @@ const layer = Layer.effect(
             tool.fetch,
             tool.todo,
             tool.remember,
+            tool.initCheck,
             tool.search,
             tool.skill,
             tool.skillDraft,
@@ -261,6 +272,7 @@ const layer = Layer.effect(
             ...(tool.execute ? [tool.execute] : []),
             ...(flags.experimentalLspTool ? [tool.lsp] : []),
             ...(flags.experimentalPlanMode && flags.client === "cli" ? [tool.plan] : []),
+            ...tool.office,
           ],
           task: tool.task,
           read: tool.read,
@@ -278,7 +290,8 @@ const layer = Layer.effect(
     })
 
     const describeTask = Effect.fn("ToolRegistry.describeTask")(function* (agent: Agent.Info) {
-      const items = (yield* agents.list()).filter((item) => item.mode !== "primary")
+      // 1.3.5 IN-5: a hidden built-in subagent (init-check) is started by name from its command, never chosen from this list.
+      const items = (yield* agents.list()).filter((item) => item.mode !== "primary" && !(item.native && item.hidden))
       const filtered = items.filter(
         (item) => Permission.evaluate("task", item.name, agent.permission).action !== "deny",
       )
@@ -305,9 +318,16 @@ const layer = Layer.effect(
 
     const tools: Interface["tools"] = Effect.fn("ToolRegistry.tools")(function* (input) {
       const remembering = !process.env.SWARM_DISABLE_MEMORY && (yield* memory.get()).enabled
+      // 1.3.5 register 4 (C6 PD-6, SEC-7, SEC-12): Office tools only for a session that passes the gate on its own
+      // metadata, own ruleset and no parent, whatever the agent or config allows; and such a session gets nothing else.
+      const office = OfficeTool.officeGate(input.session)
       const filtered = (yield* all()).filter((tool) => {
+        if (OfficeTool.OFFICE_TOOL_IDS.has(tool.id)) return office
+        if (office) return false
         // Primary agents only: a subagent is where raw pages and files get read, and notes outlive the session.
         if (tool.id === RememberTool.id) return remembering && input.agent.mode !== "subagent"
+        // 1.3.5 IN-5: the /init check is the init-check subagent's tool only.
+        if (tool.id === InitCheckTool.id) return input.agent.name === InitCheck.AGENT
         // 01b section 6.2: an agent that may not load skills does not draft them either.
         if (tool.id === SkillDraftTool.id)
           return !Permission.disabled(["skill"], Permission.merge(input.agent.permission, input.permission ?? [])).has(
@@ -466,6 +486,7 @@ export const node = LayerNode.make({
     Instruction.node,
     FSUtil.node,
     EventV2Bridge.node,
+    OfficePending.node,
     httpClient,
     CrossSpawnSpawner.node,
     Format.node,

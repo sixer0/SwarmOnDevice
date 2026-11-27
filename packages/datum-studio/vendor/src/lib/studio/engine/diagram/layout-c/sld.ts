@@ -28,6 +28,7 @@
 import type { DiagramBox, DiagramNode, DiagramSheet, LayoutResult, StudioDiagramV1 } from "../../../contract";
 import { DiagramDefect } from "../core/defect";
 import { baselineStepMm, diagramDefect, latticeOf, nodeGet, nodeSize, sheetHeight, snap, snapFloor, type Lattice } from "./geometry";
+import { layoutSldRanked, sldRanked, sldRankedLoad } from "./sld-ranked"; // Swarm 1.3.8 row 61a (F11-A 3.2)
 
 export interface SldBus {
   y: number;
@@ -81,6 +82,11 @@ export function sldBranchCapacity(widthMm: number, latX: number): number {
 
 /** Row 139: the fullest rail row of `s` (rail id and its branch count), rows assigned as the layout assigns them. */
 export function sldBranchLoad(s: StudioDiagramV1): { bus: string; count: number } {
+  // Swarm 1.3.8 row 61a (F11-A 3.2 rule 6): a ranked sld counts the columns of its fullest section.
+  if (sldRanked(s)) {
+    const r = sldRankedLoad(s);
+    if (r) return r;
+  }
   const buses = s.nodes.filter(isBus);
   if (buses.length === 0) return { bus: "", count: 0 };
   return [...assignBranches(s, buses)].reduce((a, [bus, g]) => (g.length > a.count ? { bus, count: g.length } : a), { bus: buses[0].id, count: 0 });
@@ -177,6 +183,8 @@ function firstUnfedBus(s: StudioDiagramV1, buses: DiagramNode[], groups: Map<str
 }
 
 export function layoutSldDetail(s: StudioDiagramV1, sheet: DiagramSheet, options: SldLayoutOptions = {}): SldDetail {
+  // Swarm 1.3.8 row 61a: ranked mode only from spec content (F11-A 3.2); every other spec keeps the legacy layout.
+  if (sldRanked(s)) return layoutSldRanked(s, sheet);
   const L = latticeOf(sheet);
   const buses = s.nodes.filter(isBus);
   if (buses.length === 0) {

@@ -12,6 +12,7 @@
 // A path with any `%`, `\`, `;`, empty segment (`//`), dot segment, or other character is not canonical and is
 // rejected rather than normalised. Matching is exact and case-sensitive.
 import {
+  OFFICE_ACTION_POST_MAX_BYTES,
   OFFICE_BODY_LIMIT_BYTES,
   OFFICE_CSRF_HEADER,
   OFFICE_CSRF_HEADER_VALUE,
@@ -24,6 +25,7 @@ import {
   OFFICE_ERROR_TOKEN_INVALID,
   OFFICE_HISTORY_LIMIT,
   OFFICE_PATH_PANE_PAGE,
+  OFFICE_REQUEST_ID_PATTERN,
   OFFICE_TITLE_MAX_CHARS,
   OFFICE_TOKEN_HEADER,
 } from "@swarm/office-addin/constants"
@@ -31,6 +33,11 @@ import { OFFICE_HOSTS, type OfficeHost } from "./protocol"
 
 /** Session ids are `ses_` + 12 hex time digits + 14 base62 characters (`packages/opencode/src/id/id.ts` `create`). */
 const OFFICE_SESSION_ID_PATTERN = /^ses_[0-9A-Za-z]{26}$/
+/**
+ * The P9 path shape, used only to pick the tighter body cap before the token and allow-list stages run (1.3.5 SEC-14:
+ * the cap precedes the token). Looser than the allow-list on purpose; it never admits anything by itself.
+ */
+const OFFICE_ACTION_PATH = /^\/swarm\/session\/[^/?#]+\/office\/action\/[^/?#]+$/
 /** Pairing request ids: 16 random bytes, base64url, no padding (spec §11.1). */
 const OFFICE_PAIR_REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/
 /** P3 `limit` range upper bound (REG §7.3: 1-50). */
@@ -83,8 +90,19 @@ export type Admission =
   | (Proxied & { route: "P6"; sessionID: string; parts: AdmitTextPart[] })
   | (Proxied & { route: "P7"; sessionID: string })
   | (Proxied & { route: "P8" })
+  | (Proxied & { route: "P9"; sessionID: string; requestID: string; result: Record<string, unknown> })
 
 type AdmitReject = Extract<Admission, { kind: "reject" }>
+
+/**
+ * Body cap for one request: `OFFICE_ACTION_POST_MAX_BYTES` for a POST on the P9 path shape (1.3.5 register §7, SEC-14),
+ * else `base`. Both admit (stage 8) and the routes body reader use it, so a P9 body past its cap is never buffered.
+ */
+export function admitBodyLimit(method: string, target: string, base: number) {
+  const path = target.split(/[?#]/, 1)[0]
+  if (method.toUpperCase() === "POST" && OFFICE_ACTION_PATH.test(path)) return Math.min(base, OFFICE_ACTION_POST_MAX_BYTES)
+  return base
+}
 
 /** Converts Node's flat `rawHeaders` (`[name, value, name, value, ...]`) into pairs. */
 export function headerPairs(raw: readonly string[]) {
@@ -231,7 +249,8 @@ export async function admit(request: AdmitRequest, config: AdmitConfig): Promise
     return field()
 
   // Stage 8: body size (413 when the declared length or the bytes read pass the limit).
-  const limit = config.bodyLimit ?? OFFICE_BODY_LIMIT_BYTES
+  // P9 (1.3.5) has its own, smaller cap, still checked here, before the token (SEC-14).
+  const limit = admitBodyLimit(method, request.target, config.bodyLimit ?? OFFICE_BODY_LIMIT_BYTES)
   if (declared > limit || request.bodyOverflow === true || (request.body?.length ?? 0) > limit)
     return reject(413, OFFICE_ERROR_BODY_TOO_LARGE)
 
@@ -287,7 +306,16 @@ export async function admit(request: AdmitRequest, config: AdmitConfig): Promise
   const shape = parts.slice(1).join("/")
   const sessionID = parts[1] === "session" && parts.length >= 3 ? parts[2] : undefined
   if (sessionID !== undefined && !OFFICE_SESSION_ID_PATTERN.test(sessionID)) return route()
-  const pattern = sessionID === undefined ? shape : ["session", ":id", ...parts.slice(3)].join("/")
+  // P9 (1.3.5): `session/:id/office/action/:requestID`; a malformed request id is ROUTE_NOT_ALLOWED (SEC-14).
+  const action = sessionID !== undefined && parts.length === 6 && parts[3] === "office" && parts[4] === "action"
+  const requestID = action ? parts[5] : undefined
+  if (requestID !== undefined && !OFFICE_REQUEST_ID_PATTERN.test(requestID)) return route()
+  const pattern =
+    sessionID === undefined
+      ? shape
+      : requestID !== undefined
+        ? "session/:id/office/action/:requestID"
+        : ["session", ":id", ...parts.slice(3)].join("/")
   const matched = (() => {
     if (method === "GET" && pattern === "global/health") return "P1" as const
     if (method === "POST" && pattern === "session") return "P2" as const
@@ -297,6 +325,7 @@ export async function admit(request: AdmitRequest, config: AdmitConfig): Promise
     if (method === "POST" && pattern === "session/:id/prompt_async") return "P6" as const
     if (method === "POST" && pattern === "session/:id/abort") return "P7" as const
     if (method === "GET" && pattern === "event") return "P8" as const
+    if (method === "POST" && pattern === "session/:id/office/action/:requestID") return "P9" as const
     return
   })()
   if (!matched) return route()
@@ -330,6 +359,8 @@ export async function admit(request: AdmitRequest, config: AdmitConfig): Promise
     const title = parsed.value.title
     if (title !== undefined && (typeof title !== "string" || title.length > OFFICE_TITLE_MAX_CHARS)) return field()
     if (!isHost(parsed.value.host)) return field()
+    // 1.3.5 CS-7: the session host is the token's paired host. Refused, not rewritten, so a pane bug stays visible.
+    if (parsed.value.host !== verified.host) return field()
     return { ...base, route: "P2", host: parsed.value.host, ...(title === undefined ? {} : { title }) }
   }
   if (matched === "P6") {
@@ -342,6 +373,13 @@ export async function admit(request: AdmitRequest, config: AdmitConfig): Promise
       sessionID: sessionID ?? "",
       parts: list.map((part: AdmitTextPart) => ({ type: "text" as const, text: part.text })),
     }
+  }
+  if (matched === "P9") {
+    // `{ result }` only (SEC-14). The result's own schema and its id echoes are the sidecar's to check (SEC-16).
+    if (!parsed || !isRecord(parsed.value) || !onlyKeys(parsed.value, ["result"])) return field()
+    const result = parsed.value.result
+    if (!isRecord(result)) return field()
+    return { ...base, route: "P9", sessionID: sessionID ?? "", requestID: requestID ?? "", result }
   }
   if (matched === "P7") {
     if (parsed && (!isRecord(parsed.value) || Object.keys(parsed.value).length > 0)) return field()

@@ -1,0 +1,24 @@
+{
+  "$schema": "studio.diagram/v1",
+  "family": "timeline",
+  "id": "15.2",
+  "title": "Kontak B-C muncul tiga setengah hari setelah kontak A-B.",
+  "classification": "BIASA",
+  "width_mm": 166,
+  "labels_verified": true,
+  "sources": ["Fiktif; dibentuk ulang dari Gambar 15.2 Garis Waktu Peristiwa (data rekaan)"],
+  "time_axis": { "kind": "absolute", "start": "2026-03-01", "end": "2026-03-10", "zone": "WIB" },
+  "nodes": [
+    { "id": "e1a", "label": "E1 panggilan A-B", "at": "2026-03-01T21:40", "class": { "lane": "Orang A" } },
+    { "id": "e1b", "label": "E1", "at": "2026-03-01T21:40", "class": { "lane": "Orang B" } },
+    { "id": "e2", "label": "E2 unggahan 2-4 Mar", "start": "2026-03-02T08:00", "end": "2026-03-04T20:00", "uncertain": true, "class": { "lane": "Orang C" } },
+    { "id": "e3b", "label": "E3 panggilan B-C", "at": "2026-03-05T09:15", "class": { "lane": "Orang B", "accent": true } },
+    { "id": "e3c", "label": "E3", "at": "2026-03-05T09:15", "class": { "lane": "Orang C" } },
+    { "id": "e4", "label": "E4 A di Lokasi X", "start": "2026-03-06T06:00", "end": "2026-03-07T22:00", "uncertain": true, "class": { "lane": "Orang A" } },
+    { "id": "e5", "label": "E5 sita ponsel", "at": "2026-03-09T14:00", "class": { "lane": "Orang B" } }
+  ],
+  "edges": [
+    { "from": "e1a", "to": "e1b", "kind": "control", "label": "4 mnt", "dash": "solid", "arrow_end": "none" },
+    { "from": "e3b", "to": "e3c", "kind": "control", "label": "11 mnt", "dash": "solid", "arrow_end": "none" }
+  ]
+}

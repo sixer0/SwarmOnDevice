@@ -264,7 +264,7 @@ describe("UM-04 / UM-24 path refusals", () => {
         title: "desktop.menu.updateFromFile",
         message: "desktop.patch.invalid.message",
         detail: usageDetail(h),
-        buttons: ["desktop.patch.cancel"],
+        buttons: ["desktop.patch.ok"],
       })
       // No PII: the refused path is never logged.
       expect(JSON.stringify(h.logs)).not.toContain(HOME)
@@ -423,7 +423,7 @@ describe("UM-07 new_key=yes", () => {
         title: "desktop.menu.updateFromFile",
         message: "desktop.patch.newKey.message",
         detail: "desktop.patch.newKey.detail",
-        buttons: ["desktop.patch.cancel"],
+        buttons: ["desktop.patch.ok"],
         defaultId: 0,
         cancelId: 0,
         noLink: true,

@@ -1,7 +1,7 @@
 // Unit tests for the upstream builder and response filter (plan M5-02): U-BR-09 (forwarded headers and request build),
 // U-BR-10 (response headers), U-BR-12 (ownership decision), plus SC-35, P2/P3 rules and the 401 -> 503 mapping.
 import { describe, expect, test } from "bun:test"
-import { OFFICE_SESSION_RULESET } from "@swarm/office-addin/constants"
+import { OFFICE_SESSION_RULESET, OFFICE_SESSION_RULESET_LEGACY } from "@swarm/office-addin/constants"
 import { admit, type AdmitRequest } from "./admit"
 import {
   buildUpstreamRequest,
@@ -91,7 +91,13 @@ const text = (result: UpstreamResult) =>
   result.kind === "buffered" ? new TextDecoder().decode(result.body) : "<stream>"
 
 /** A well-formed pane request through admit(), with extra headers the pane might add or an attacker might set. */
-async function admitted(target: string, method: string, headers: Record<string, string>, body?: unknown) {
+async function admitted(
+  target: string,
+  method: string,
+  headers: Record<string, string>,
+  body?: unknown,
+  tokenHost: "Word" | "Excel" = "Word",
+) {
   const raw = body === undefined ? undefined : new TextEncoder().encode(JSON.stringify(body))
   const request: AdmitRequest = {
     method,
@@ -106,7 +112,7 @@ async function admitted(target: string, method: string, headers: Record<string, 
     }),
     ...(raw ? { body: raw } : {}),
   }
-  const admission = await admit(request, { port: PORT, verifyToken: (token) => (token === TOKEN ? "Word" : undefined) })
+  const admission = await admit(request, { port: PORT, verifyToken: (token) => (token === TOKEN ? tokenHost : undefined) })
   if (admission.kind !== "proxy") throw new Error(`not proxied: ${JSON.stringify(admission)}`)
   return admission
 }
@@ -228,7 +234,8 @@ describe("U-BR-09: upstream request build (allow-listed headers, query, body)", 
   })
 
   test("P2 body is forced to title + ruleset + metadata, re-serialised", async () => {
-    const admission = await admitted("/swarm/session", "POST", {}, { title: "Q3 plan", host: "Excel" })
+    // 1.3.5 CS-7: an Excel session needs an Excel token (admit refuses a host other than the token's).
+    const admission = await admitted("/swarm/session", "POST", {}, { title: "Q3 plan", host: "Excel" }, "Excel")
     const sidecar = stub(ok)
     await upstream(sidecar.fetch).forward(admission)
     const body = JSON.parse(new TextDecoder().decode(sidecar.calls[0].init.body))
@@ -253,7 +260,10 @@ describe("U-BR-09: upstream request build (allow-listed headers, query, body)", 
       { ...base, route: "P6", sessionID: SID, parts: [{ type: "text", text: "ctx" }, { type: "text", text: "ask" }] },
       config,
     )
-    expect(new TextDecoder().decode(p6?.init.body)).toBe('{"parts":[{"type":"text","text":"ctx"},{"type":"text","text":"ask"}]}')
+    // 1.3.8 R-08: part 0 of a two-part body carries the office-context app origin (SEC 5.1).
+    expect(new TextDecoder().decode(p6?.init.body)).toBe(
+      '{"parts":[{"type":"text","text":"ctx","metadata":{"swarmAppOrigin":"office-context"}},{"type":"text","text":"ask"}]}',
+    )
     for (const route of ["P1", "P3", "P4", "P5", "P7", "P8"]) {
       const admission = ADMISSIONS.find((item) => item.route === route)
       if (!admission) throw new Error(route)
@@ -530,5 +540,280 @@ describe("M5-02a: every upstream 5xx becomes the bridge's own 503 (CP-M5 M5-F2)"
   test("4xx other than 401 still passes through (not a sidecar failure)", async () => {
     const result = await upstream(stub(() => json({ name: "BadRequest" }, { status: 400 })).fetch).forward(ADMISSIONS[0])
     expect(result.status).toBe(400)
+  })
+})
+
+// 1.3.5 row 42: ruleset change (register §4), P9 forwarding and ownership (SEC-15), legacy sessions (SEC-41).
+describe("1.3.5 ruleset, P9 and legacy sessions", () => {
+  const RID = "ofa_0123456789abABCDEFGHIJKLMN"
+  const result = { ok: true, action: "office_word_read", requestID: RID, callID: "call_1" }
+  const p9 = (tokenHost: "Word" | "Excel" = "Word"): ProxyAdmission => ({
+    ...base,
+    tokenHost,
+    route: "P9",
+    sessionID: SID,
+    requestID: RID,
+    result,
+  })
+  const legacy = () => owned({ permission: OFFICE_SESSION_RULESET_LEGACY.map((rule) => ({ ...rule })) })
+  const sessionRoutes = ADMISSIONS.filter((admission) => ["P4", "P5", "P6", "P7"].includes(admission.route))
+
+  test("AC-PERM-3: the P2 body always carries the new 15-rule ruleset, never the legacy one", () => {
+    for (const host of ["Word", "Excel"] as const) {
+      const built = buildUpstreamRequest({ ...base, route: "P2", host }, { serverUrl: SERVER, username: "opencode", password: PASSWORD, workspace: WORKSPACE })
+      const body = JSON.parse(new TextDecoder().decode(built!.init.body))
+      expect(body.permission).toEqual(OFFICE_SESSION_RULESET)
+      expect(body.permission).toHaveLength(15)
+      expect(body.permission).not.toEqual(OFFICE_SESSION_RULESET_LEGACY)
+      expect(body.metadata["swarm.office.host"]).toBe(host)
+    }
+  })
+
+  test("isOfficeSession accepts the new and the frozen legacy ruleset, nothing in between", () => {
+    expect(isOfficeSession(owned(), WORKSPACE)).toBe(true)
+    expect(isOfficeSession(legacy(), WORKSPACE)).toBe(true)
+    // The legacy seven plus some, but not all, of the eight allows.
+    expect(isOfficeSession(owned({ permission: OFFICE_SESSION_RULESET.slice(0, 8) }), WORKSPACE)).toBe(false)
+    expect(isOfficeSession(owned({ permission: OFFICE_SESSION_RULESET.slice(0, 14) }), WORKSPACE)).toBe(false)
+    expect(isOfficeSession(owned({ permission: OFFICE_SESSION_RULESET_LEGACY.slice(0, 6) }), WORKSPACE)).toBe(false)
+    expect(isOfficeSession(legacy(), "/elsewhere")).toBe(false)
+  })
+
+  test.each(sessionRoutes.map((admission) => [admission.route, admission] as const))(
+    "AC-LEG-1 / T-SEC-41: %s forwards for a legacy-ruleset session",
+    async (route, admission) => {
+      const sidecar = stub((call) => (new URL(call.url).pathname === `/session/${SID}` ? json(legacy()) : ok(call)))
+      const answer = await upstream(sidecar.fetch).forward(admission)
+      expect(answer.status).toBe(route === "P6" ? 204 : 200)
+      expect(sidecar.calls).toHaveLength(route === "P4" ? 1 : 2)
+    },
+  )
+
+  test("AC-LEG-1: P3 lists legacy and new Office sessions, drops a near-miss ruleset", async () => {
+    const old = { ...legacy(), id: "ses_lllllllllllllllllllllllll1" }
+    const nearMiss = owned({ id: "ses_mmmmmmmmmmmmmmmmmmmmmmmmm1", permission: OFFICE_SESSION_RULESET.slice(0, 10) })
+    const answer = await upstream(stub(() => json([owned(), old, nearMiss])).fetch).forward(ADMISSIONS[2])
+    expect(JSON.parse(text(answer)).map((item: { id: string }) => item.id)).toEqual([SID, old.id])
+  })
+
+  test("T-SEC-15: an owned session with the token's host is forwarded as POST /session/:id/office/action/:requestID", async () => {
+    const sidecar = stub((call) =>
+      new URL(call.url).pathname === `/session/${SID}` ? json(owned()) : new Response(null, { status: 204, headers: hostile }),
+    )
+    const answer = await upstream(sidecar.fetch).forward(p9("Word"))
+    expect(answer.status).toBe(204)
+    expect(sidecar.calls).toHaveLength(2)
+    expect(sidecar.calls[0].init.method).toBe("GET")
+    const forwarded = new URL(sidecar.calls[1].url)
+    expect(forwarded.origin).toBe(SERVER)
+    expect(forwarded.pathname).toBe(`/session/${SID}/office/action/${RID}`)
+    expect([...forwarded.searchParams.keys()]).toEqual(["directory"])
+    expect(forwarded.searchParams.get("directory")).toBe(WORKSPACE)
+    expect(sidecar.calls[1].init.method).toBe("POST")
+    expect(sidecar.calls[1].init.redirect).toBe("error")
+    expect(sidecar.calls[1].init.headers).toEqual({
+      authorization: AUTH,
+      accept: "application/json",
+      "accept-encoding": "identity",
+      "content-type": "application/json",
+    })
+    expect(JSON.parse(new TextDecoder().decode(sidecar.calls[1].init.body))).toEqual({ result })
+  })
+
+  test.each([
+    ["Word token on an Excel session", "Word", owned({ metadata: { "swarm.origin": "office-addin", "swarm.office.host": "Excel" } })],
+    ["Excel token on a Word session", "Excel", owned()],
+    ["session without a host", "Word", owned({ metadata: { "swarm.origin": "office-addin" } })],
+    ["legacy-ruleset session", "Word", legacy()],
+    ["session in another directory", "Word", owned({ directory: "/Users/someone/project" })],
+    ["non-Office origin", "Word", owned({ metadata: { "swarm.origin": "desktop", "swarm.office.host": "Word" } })],
+    ["ordinary ruleset", "Word", owned({ permission: [] })],
+  ] as const)("T-SEC-15: %s -> 404 ROUTE_NOT_ALLOWED, never forwarded", async (_name, host, session) => {
+    const sidecar = stub(() => json(session))
+    const answer = await upstream(sidecar.fetch).forward(p9(host))
+    expect(answer.status).toBe(404)
+    expect(text(answer)).toBe('{"error":"ROUTE_NOT_ALLOWED"}')
+    expect(sidecar.calls).toHaveLength(1)
+  })
+
+  test.each([
+    [404, '{"error":"OFFICE_REQUEST_NOT_PENDING"}'],
+    [410, '{"error":"OFFICE_REQUEST_CLOSED"}'],
+    [400, '{"error":"OFFICE_INVALID_RESULT"}'],
+    [413, '{"error":"BODY_TOO_LARGE"}'],
+  ])("P9 sidecar status %i passes through with its body", async (status, body) => {
+    const sidecar = stub((call) =>
+      new URL(call.url).pathname === `/session/${SID}`
+        ? json(owned())
+        : new Response(body, { status, headers: { ...hostile, "content-type": "application/json" } }),
+    )
+    const answer = await upstream(sidecar.fetch).forward(p9())
+    expect(answer.status).toBe(status)
+    expect(text(answer)).toBe(body)
+    expect(Object.keys(answer.headers).some((name) => name.startsWith("access-control-"))).toBe(false)
+  })
+
+  test("P9 upstream 5xx or 401 becomes 503 SWARM_UNAVAILABLE", async () => {
+    for (const status of [401, 500, 503]) {
+      const sidecar = stub((call) =>
+        new URL(call.url).pathname === `/session/${SID}` ? json(owned()) : new Response("secret", { status }),
+      )
+      const answer = await upstream(sidecar.fetch).forward(p9())
+      expect(answer.status).toBe(503)
+      expect(text(answer)).toBe('{"error":"SWARM_UNAVAILABLE"}')
+    }
+  })
+
+  test("end to end through admit: P9 re-serialises { result } only", async () => {
+    const admission = await admitted(`/swarm/session/${SID}/office/action/${RID}`, "POST", { accept: "application/json" }, { result })
+    expect(admission.route).toBe("P9")
+    const built = buildUpstreamRequest(admission, { serverUrl: SERVER, username: "opencode", password: PASSWORD, workspace: WORKSPACE })
+    expect(new URL(built!.url).pathname).toBe(`/session/${SID}/office/action/${RID}`)
+    expect(JSON.parse(new TextDecoder().decode(built!.init.body))).toEqual({ result })
+  })
+})
+
+// 1.3.5 BK-B2 (CS-2 bridge side): the P9 result route is bridge-only on a desktop-launched sidecar. The bridge adds the
+// per-launch desktop nonce as `x-swarm-desktop-nonce` on the P9 forward only: never on P1-P8, never on the P9 ownership
+// read, and never in a log record. Without a nonce in `start` (serve mode, L2) nothing is added.
+describe("BK-B2 CS-2: desktop nonce on P9 only", () => {
+  const NONCE = "N".repeat(21) + "_-" + "n".repeat(20)
+  const RID = "ofa_0123456789abABCDEFGHIJKLMN"
+  const result = { ok: true, action: "office_word_read", requestID: RID, callID: "call_1" }
+  const p9: ProxyAdmission = { ...base, route: "P9", sessionID: SID, requestID: RID, result }
+  const p9ok = (call: Call) =>
+    new URL(call.url).pathname === `/session/${SID}` ? json(owned()) : new Response(null, { status: 204 })
+
+  test("P9 forward carries the nonce; its ownership read does not", async () => {
+    const logged: unknown[] = []
+    const sidecar = stub(p9ok)
+    const answer = await createUpstream({
+      serverUrl: SERVER,
+      username: "opencode",
+      password: PASSWORD,
+      desktopNonce: NONCE,
+      workspace: WORKSPACE,
+      fetch: sidecar.fetch,
+      log: (...args) => logged.push(args),
+    }).forward(p9)
+    expect(answer.status).toBe(204)
+    expect(sidecar.calls).toHaveLength(2)
+    expect(sidecar.calls[0].init.headers).not.toHaveProperty("x-swarm-desktop-nonce")
+    expect(sidecar.calls[1].init.headers).toEqual({
+      authorization: AUTH,
+      accept: "application/json",
+      "accept-encoding": "identity",
+      "content-type": "application/json",
+      "x-swarm-desktop-nonce": NONCE,
+    })
+    expect(JSON.stringify(logged)).not.toContain(NONCE)
+  })
+
+  test.each(ADMISSIONS.map((admission) => [admission.route, admission] as const))(
+    "%s never carries the nonce (forward and ownership read)",
+    async (_route, admission) => {
+      const sidecar = stub(ok)
+      await createUpstream({
+        serverUrl: SERVER,
+        username: "opencode",
+        password: PASSWORD,
+        desktopNonce: NONCE,
+        workspace: WORKSPACE,
+        fetch: sidecar.fetch,
+      }).forward(admission)
+      expect(sidecar.calls.length).toBeGreaterThan(0)
+      for (const call of sidecar.calls) expect(Object.keys(call.init.headers)).not.toContain("x-swarm-desktop-nonce")
+    },
+  )
+
+  test("serve mode (no nonce in start): P9 is sent without the header", async () => {
+    const sidecar = stub(p9ok)
+    expect((await upstream(sidecar.fetch).forward(p9)).status).toBe(204)
+    expect(Object.keys(sidecar.calls[1].init.headers)).not.toContain("x-swarm-desktop-nonce")
+  })
+
+  test("buildUpstreamRequest adds the header for P9 only", () => {
+    const config = { serverUrl: SERVER, username: "opencode", password: PASSWORD, desktopNonce: NONCE, workspace: WORKSPACE }
+    expect(buildUpstreamRequest(p9, config)!.init.headers["x-swarm-desktop-nonce"]).toBe(NONCE)
+    for (const admission of ADMISSIONS)
+      expect(buildUpstreamRequest(admission, config)!.init.headers).not.toHaveProperty("x-swarm-desktop-nonce")
+  })
+})
+
+describe("1.3.8 R-08/R-16: Office turns carry office-context on part one, never the typed mark", () => {
+  const NONCE = "N".repeat(21) + "_-" + "n".repeat(20)
+  const config = { serverUrl: SERVER, username: "opencode", password: PASSWORD, workspace: WORKSPACE, desktopNonce: NONCE }
+  const target = `/swarm/session/${SID}/prompt_async`
+  const bodyOf = (admission: ProxyAdmission) =>
+    JSON.parse(new TextDecoder().decode(buildUpstreamRequest(admission, config)!.init.body)) as {
+      parts: { type: string; text: string; metadata?: Record<string, unknown> }[]
+    }
+
+  test("rel138_r08_office_context_on_part_one_only", async () => {
+    const admission = await admitted(target, "POST", {}, {
+      parts: [
+        { type: "text", text: "<document>outline</document>" },
+        { type: "text", text: "summarise it" },
+      ],
+    })
+    const { parts } = bodyOf(admission)
+    expect(parts).toEqual([
+      { type: "text", text: "<document>outline</document>", metadata: { swarmAppOrigin: "office-context" } },
+      { type: "text", text: "summarise it" },
+    ])
+  })
+
+  test("a one-part Office turn gets no origin mark (spec: part 0 of a two-part body only)", async () => {
+    const admission = await admitted(target, "POST", {}, { parts: [{ type: "text", text: "hello" }] })
+    expect(bodyOf(admission).parts).toEqual([{ type: "text", text: "hello" }])
+  })
+
+  test("rel138_r16_office_p6_never_typed: no nonce on P6, no swarmPersonTyped on any part", async () => {
+    for (const parts of [
+      [{ type: "text", text: "only" }],
+      [
+        { type: "text", text: "ctx" },
+        { type: "text", text: "ask" },
+      ],
+    ]) {
+      const admission = await admitted(target, "POST", {}, { parts })
+      const request = buildUpstreamRequest(admission, config)!
+      expect(request.init.headers).not.toHaveProperty("x-swarm-desktop-nonce")
+      const raw = new TextDecoder().decode(request.init.body)
+      expect(raw).not.toContain("swarmPersonTyped")
+      expect(raw).not.toContain(NONCE)
+    }
+  })
+
+  test("a pane cannot send its own marks: parts with metadata are refused at admit", async () => {
+    for (const metadata of [{ swarmPersonTyped: true }, { swarmAppOrigin: "mc-answer" }, { swarmReplayOf: "msg_x" }]) {
+      const raw = new TextEncoder().encode(
+        JSON.stringify({ parts: [{ type: "text", text: "ctx", metadata }, { type: "text", text: "ask" }] }),
+      )
+      const admission = await admit(
+        {
+          method: "POST",
+          target,
+          headers: Object.entries({
+            host: `localhost:${PORT}`,
+            origin: `https://localhost:${PORT}`,
+            "x-swarm-office": "1",
+            "x-swarm-office-token": TOKEN,
+            "content-type": "application/json",
+            "content-length": String(raw.length),
+          }),
+          body: raw,
+        },
+        { port: PORT, verifyToken: (token) => (token === TOKEN ? "Word" : undefined) },
+      )
+      expect(admission.kind).not.toBe("proxy")
+    }
+  })
+
+  test("origin key and value equal the OC catalog constants (APP_ORIGIN_META, APP_ORIGINS)", async () => {
+    const catalog = await Bun.file(new URL("../../../../opencode/src/mcp/catalog.ts", import.meta.url)).text()
+    expect(catalog).toContain('export const APP_ORIGIN_META = "swarmAppOrigin"')
+    const origins = catalog.match(/export const APP_ORIGINS[^=]*=\s*\[([^\]]*)\]/)?.[1] ?? ""
+    expect(origins).toContain('"office-context"')
   })
 })

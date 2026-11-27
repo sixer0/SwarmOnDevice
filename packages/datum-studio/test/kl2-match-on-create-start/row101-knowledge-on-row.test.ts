@@ -84,15 +84,29 @@ describe("row 101: store matches again at row start", () => {
     expect(knowledgeOf(MI, "2")).toBeUndefined()
   })
 
-  test("a changed title is matched again at start; consulted marks of a remaining domain survive", async () => {
-    M.setKnowledgeMatcher(rowKnowledgeMatcher({ libraryRoot: SCRIPTS }))
+  test("a changed match is made again at start; consulted marks of a remaining domain survive", async () => {
+    // 1.3.7 (TM-1a, B5): a title is locked after approval, so the 1.3.6 trigger of this case (set a new title on the
+    // blocked row, then start it) is refused ROW_REWRITE_REFUSED (asserted below). The store path under test is the
+    // same rematch at start: the match result changes between two starts (here the library index gained the
+    // NETWORKING card), the new domain is added and the consulted mark of the remaining FIBER-OPTIC domain survives.
+    const full = rowKnowledgeMatcher({ libraryRoot: SCRIPTS })
+    M.setKnowledgeMatcher((text) => {
+      const m = full(text)
+      return { ...m, domains: m.domains.filter((d) => d.domain === "FIBER-OPTIC") }
+    })
     const MI = "2026-11-17_row101-rematch"
-    await approved(MI, [row("1", "hitung redaman serat optik dengan OTDR")])
+    await approved(MI, [row("1", "hitung redaman serat optik dan konfigurasi VLAN switch")])
     await store.transaction(async (t) => M.updateRows(t, MI, [{ id: "1", status: "running" }]))
+    expect(knowledgeOf(MI, "1")!.domains.map((d) => d.domain)).toEqual(["FIBER-OPTIC"])
     await store.transaction(async (t) => M.markKnowledgeConsulted(t, MI, "1", { path: "04_KNOWLEDGE-CARDS/FIBER-OPTIC/REF-FO-001.md" }))
     await store.transaction(async (t) => M.updateRows(t, MI, [{ id: "1", status: "blocked", note: "waiting for the survey" }]))
     await store.transaction(async (t) => M.recordDecision(t, MI, { id: "C1", by: "controller", date: "2026-11-17", text: "Row 1 also covers the switch configuration" } as never))
-    await store.transaction(async (t) => M.updateRows(t, MI, [{ id: "1", set: { title: "hitung redaman serat optik dan konfigurasi VLAN switch" }, status: "running", decision: "C1" }]))
+    const rewrite = await store
+      .transaction(async (t) => M.updateRows(t, MI, [{ id: "1", set: { title: "konfigurasi VLAN switch" }, status: "running", decision: "C1" }]))
+      .then(() => null, (e: { code?: string }) => e.code)
+    expect(rewrite).toBe("ROW_REWRITE_REFUSED")
+    M.setKnowledgeMatcher(full)
+    await store.transaction(async (t) => M.updateRows(t, MI, [{ id: "1", status: "running" }]))
     const k = knowledgeOf(MI, "1")!
     expect(k.domains.map((d) => d.domain).sort()).toEqual(["FIBER-OPTIC", "NETWORKING"])
     expect(k.domains.find((d) => d.domain === "FIBER-OPTIC")!.consulted).toEqual(["04_KNOWLEDGE-CARDS/FIBER-OPTIC/REF-FO-001.md"])

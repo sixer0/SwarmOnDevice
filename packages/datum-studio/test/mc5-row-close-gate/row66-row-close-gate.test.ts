@@ -13,7 +13,7 @@ import { afterAll, describe, expect, test } from "bun:test"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { isStoreError, type StoreErrorCode } from "../../src/store/index.ts"
-import { rowCloseGate, rowAwaitingHumanCheckOf, readWitnessFacts } from "../../src/store/mission/output-gate.ts"
+import { rowCloseGate, rowAwaitingHumanCheckOf, readWitnessFacts, type RowCloseNote } from "../../src/store/mission/output-gate.ts"
 import { outputGateFindings } from "../../src/mcp-host/verify/client-findings.ts"
 import { readWitnessManifest, VERIFY_WITNESS_SCHEMA } from "../../src/mcp-host/verify/verify-outputs.ts"
 import { awaitingHumanCheckOf } from "../../vendor/src/lib/studio/services/render/figures.ts"
@@ -44,6 +44,16 @@ async function refusedWith(label: string, p: Promise<unknown>, code: StoreErrorC
 }
 const outputsOf = (details: Rec) => (details.deliverables as Rec[]).flatMap((d) => d.outputs as Rec[])
 const reasons = (details: Rec) => outputsOf(details).map((o) => `${o.format ?? "-"}:${o.reason}`)
+// 1.3.7 (TM-1a, pin_debt l.81): every close of these seeded rows now carries two more reply lines, neither about the
+// deliverables under test. The rows declare the prose output `implementation/<id>.md` (_seed.ts row()), which no
+// longer resolves to a checkable file, so the close notes OUTPUT_UNRESOLVED; and each row closes moments after it was
+// started, so the message flags fastClose (its seconds vary, hence the pattern). The deliverable facts stay exact.
+const unresolved = (id: string) => `OUTPUT_UNRESOLVED: row ${id} declares no file or document this mission can check; closed unproven`
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+const fastClose = (id: string, before = "") =>
+  expect.stringMatching(new RegExp(`^${esc(before)}row ${id} closed \\d+\\.\\d s after it started \\(flagged fastClose\\); ${esc(unresolved(id))}$`))
+/** The close reply of row `id` under 1.3.7: the 1.3.6 `closed` entries (if any) plus the two new lines. */
+const closedOk = (id: string, closed: Array<string | RowCloseNote> = []) => ({ id, ok: true, closed: [...closed, unresolved(id)], message: fastClose(id) })
 
 /** A lint report as the render stores it on the revision (`revision.lint_report`). */
 function lint(o: { labels?: string[]; notRun?: Rec[]; tier?: string } = {}): Rec {
@@ -82,7 +92,7 @@ describe("R2: labels_verified false closes the row with the marker", () => {
     const res = r.results[0]!
     expect(res.ok).toBe(true)
     expect(res.awaitingHumanCheck).toEqual({ checks: ["labels_verified"], since: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/), figures: ["2.1.2", "2.2.2"] })
-    expect(res.message).toBe("row 1 is done, awaiting human check: a person has not yet checked the figure labels (labels_verified) of 2 figures; only the person clears this, in Mission Control")
+    expect(res.message).toEqual(fastClose("1", "row 1 is done, awaiting human check: a person has not yet checked the figure labels (labels_verified) of 2 figures; only the person clears this, in Mission Control; "))
     console.log(`[row66] closed with marker: ${JSON.stringify(res)}`)
     const row = rowOf("1")
     expect(row.status).toBe("done")
@@ -91,7 +101,8 @@ describe("R2: labels_verified false closes the row with the marker", () => {
     const events = await tx((t) => t.all<{ verb: string; to_status: string | null; detail: string }>("SELECT verb, to_status, detail FROM mission_event WHERE mission_id = ? AND row_id = '1' ORDER BY seq DESC LIMIT 2", [M]))
     expect(events.map((e) => [e.verb, e.to_status, JSON.parse(e.detail)])).toEqual([
       ["row-change", null, { fields: ["awaitingHumanCheck"] }],
-      ["row-status", "done", { cause: "update_row", awaitingHumanCheck: ["labels_verified"] }],
+      // 1.3.7 (TM-1a): `unproven` records the OUTPUT_UNRESOLVED close of the prose-output seed row (see closedOk).
+      ["row-status", "done", { cause: "update_row", awaitingHumanCheck: ["labels_verified"], unproven: true }],
     ])
   })
 
@@ -120,8 +131,9 @@ describe("R2: labels_verified false closes the row with the marker", () => {
 
   test("the awaiting deliverable does not hide a refused one: refused, no marker written", async () => {
     await deliverable("6", "label", { lint: lint({ labels: ["2.1.2"] }) })
-    await deliverable("6", "belum", { checks: null })
-    const d = await refusedWith("one awaiting + one not checked", done("6"), "OUTPUT_UNVERIFIED")
+    // 1.3.7 FX-7 (C77): a never-checked deliverable closes on its write checks now, so the refused one is a failed check.
+    await deliverable("6", "belum", { checks: [{ id: "OVERLAP_CLIP", status: "FAIL", findings: [{ code: "OVERLAP", page: 3, address: null, label: null, detail: "x" }] }] })
+    const d = await refusedWith("one awaiting + one failed check", done("6"), "OUTPUT_UNVERIFIED")
     expect((d.deliverables as Rec[]).map((x) => x.docKey)).toEqual(["row-6-belum"])
     expect(rowOf("6").awaitingHumanCheck).toBeUndefined()
   })
@@ -176,7 +188,7 @@ describe("R3: no layout witness is demanded of a verified file", () => {
     // The strict "Final" of the panel still says NO_LAYOUT_WITNESS; the close gate does not refuse for it.
     expect((await store.revisionVerification(d.documentId, "latest")).reasons).toEqual(["NO_LAYOUT_WITNESS"])
     const r = await done("8")
-    expect(r.results[0]).toEqual({ id: "8", ok: true, closed: [{ docKey: "row-8-docx", documentId: d.documentId, revisionNo: 1, layoutWitness: false }] })
+    expect(r.results[0]).toEqual(closedOk("8", [{ docKey: "row-8-docx", documentId: d.documentId, revisionNo: 1, layoutWitness: false }]))
     expect(rowOf("8").status).toBe("done")
     expect(rowOf("8").awaitingHumanCheck).toBeUndefined()
   })
@@ -191,7 +203,7 @@ describe("R3: no layout witness is demanded of a verified file", () => {
     // Same reading as the host's reader (row 58): page 5 has no file, page 9 was never imaged.
     expect(readWitnessFacts(ROOT, html.id)).toEqual({ htmlOutputId: html.id, missing: readWitnessManifest(ROOT, html.id)!.missing, unplaced: ["Gambar 4.1"] })
     const r = await done("9")
-    expect(r.results[0]).toEqual({ id: "9", ok: true, closed: [{ docKey: "row-9-saksi", documentId: d.documentId, revisionNo: 1, layoutWitness: true, witnessMissingPages: [5, 9] }] })
+    expect(r.results[0]).toEqual(closedOk("9", [{ docKey: "row-9-saksi", documentId: d.documentId, revisionNo: 1, layoutWitness: true, witnessMissingPages: [5, 9] }]))
   })
 })
 
@@ -205,7 +217,7 @@ describe("R1: lint rules that did not run", () => {
 
   test("rules not run for cause tier / not-applicable do not block", async () => {
     await deliverable("10", "tier", { lint: lint({ notRun: [TIER, NA] }) })
-    expect((await done("10")).results[0]).toEqual({ id: "10", ok: true })
+    expect((await done("10")).results[0]).toEqual(closedOk("10"))
   })
 
   test("a rule the tier requires that could not run blocks; the refusal names it and the staged ones, not the tier ones", async () => {
@@ -233,7 +245,7 @@ describe("R1: lint rules that did not run", () => {
     // Decision recorded in implementation/66: every report of a tier lists its staged rules; refusing for them would
     // make the gate impossible to satisfy. They are named in a refusal that exists for another cause (test above).
     await deliverable("13", "staged", { lint: lint({ notRun: [STAGED, HUMAN] }) })
-    expect((await done("13")).results[0]).toEqual({ id: "13", ok: true })
+    expect((await done("13")).results[0]).toEqual(closedOk("13"))
   })
 })
 
@@ -244,6 +256,9 @@ describe("R4: everything else still refuses", () => {
       const old = t.get<{ id: string }>("SELECT id FROM revision WHERE document_id = ? AND revision_no = 1", [d.documentId])!
       const out = seedOutput(t, ROOT, { documentId: d.documentId, revisionId: old.id }, { format: "PDF" })
       seedRecord(t, out, { revisionId: old.id }, PASS)
+      // 1.3.7 FX-7 (C77): an unrendered current revision closes on its write checks (output-gate C5); a failed release
+      // lint fails them, so the old NOT_RENDERED refusal is what the gate gives.
+      t.run("UPDATE revision SET release_status = 'FAIL' WHERE id = ?", [d.revisionId])
     })
     const d = await refusedWith("older revision only", done("14"), "OUTPUT_UNVERIFIED")
     expect(reasons(d)).toEqual(["-:NOT_RENDERED"])
@@ -304,7 +319,8 @@ describe("R5: a row without a declared output keeps today's behaviour", () => {
   test("running -> done needs the note; with it the row closes, without marker or close notes", async () => {
     const d = await refusedWith("no note", tx((t) => store.missions.updateRows(t, M, [{ id: "18", status: "done" }])), "SCHEMA_INVALID")
     expect(d).toMatchObject({ row: "18", field: "note", from: "running", to: "done" })
-    expect((await done("18", "checked by hand: file list in the note")).results[0]).toEqual({ id: "18", ok: true })
+    // 1.3.7: no marker and no deliverable close note; only the output-resolution line and the fastClose flag (closedOk).
+    expect((await done("18", "checked by hand: file list in the note")).results[0]).toEqual(closedOk("18"))
     expect(rowOf("18").awaitingHumanCheck).toBeUndefined()
   })
 
@@ -314,7 +330,7 @@ describe("R5: a row without a declared output keeps today's behaviour", () => {
       const a = seedDocument(t, { mission: M, docKey: "row-19-arsip" })
       t.run("UPDATE document SET archived = 1 WHERE id = ?", [a.documentId])
     })
-    expect((await done("19")).results[0]).toEqual({ id: "19", ok: true })
+    expect((await done("19")).results[0]).toEqual(closedOk("19"))
   })
 })
 
@@ -328,7 +344,7 @@ describe("gate off (store opened without missionGuard)", () => {
       seedOutput(t, off.rootDir, d, { format: "DOCX" })
     })
     const r = await off.transaction(async (t) => off.missions.updateRows(t, MO, [{ id: "1", status: "done", note: "n" }]))
-    expect(r.results[0]).toEqual({ id: "1", ok: true })
+    expect(r.results[0]).toEqual(closedOk("1"))
     expect(off.missions.get(MO)!.mission.rows[0]!.awaitingHumanCheck).toBeUndefined()
   })
 })

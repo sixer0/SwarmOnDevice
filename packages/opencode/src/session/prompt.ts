@@ -56,14 +56,15 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { Database } from "@opencode-ai/core/database/database"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { ProviderV2 } from "@opencode-ai/core/provider"
-import { eq } from "drizzle-orm"
-import { SessionTable } from "@opencode-ai/core/session/sql"
+import { eq, inArray } from "drizzle-orm"
+import { MessageTable, PartTable, SessionTable } from "@opencode-ai/core/session/sql"
 import { SessionReminders } from "./reminders"
 import { SessionTools } from "./tools"
 import { detectTextCall, type TextCallTool } from "./text-call"
 import { MissionBinding } from "./mission-binding"
 import { OfficeProfile } from "./office-profile"
 import { TurnFacts } from "./turn-facts"
+import { MissionFacts } from "./mission-facts"
 import { LLMEvent } from "@opencode-ai/llm"
 
 // @ts-ignore
@@ -211,6 +212,17 @@ const layer = Layer.effect(
     const flags = yield* RuntimeFlags.Service
     const database = yield* Database.Service
     const { db } = database
+    // 1.3.8 row 86b (RC-1): second layer under the routes' BadRequest pre-check, for every writer of a caller-chosen id
+    // (createUserMessage, shellImpl, command). Runs before the first write; a hit is a defect, nothing is stored.
+    const refuseReused = (input: { readonly messageID?: string; readonly parts?: readonly object[] }) =>
+      reusedId(input).pipe(
+        Effect.provideService(Database.Service, database),
+        Effect.flatMap((kind) =>
+          kind
+            ? Effect.die(new NamedError.Unknown({ message: `Refused: this ${kind} id is already stored (RC-1).` }))
+            : Effect.void,
+        ),
+      )
     const ops = Effect.fn("SessionPrompt.ops")(function* () {
       return {
         cancel: (sessionID: SessionID) => cancel(sessionID),
@@ -524,6 +536,7 @@ const layer = Layer.effect(
         Effect.gen(function* () {
           const markReady = ready ? ready.open.pipe(Effect.asVoid) : Effect.void
           const { msg, part, cwd } = yield* Effect.gen(function* () {
+            yield* refuseReused({ messageID: input.messageID })
             const ctx = yield* InstanceState.context
             const session = yield* sessions.get(input.sessionID).pipe(Effect.orDie)
             if (session.revert) {
@@ -706,6 +719,7 @@ const layer = Layer.effect(
     })
 
     const createUserMessage = Effect.fn("SessionPrompt.createUserMessage")(function* (input: PromptInput) {
+      yield* refuseReused(input)
       const agentName = input.agent
       const ag = agentName ? yield* agents.get(agentName) : yield* agents.defaultInfo()
       if (!ag) {
@@ -1444,14 +1458,70 @@ const layer = Layer.effect(
           // one-line prefix (SD-1) and get no block.
           const newestUser = msgs.findLast((item) => item.info.id === lastUser.id)
           if (newestUser && !OfficeProfile.isOfficeSession(session) && !TurnFacts.has(newestUser)) {
-            const [routing, tools, mcpText] = yield* Effect.all([
-              routingNow(agent),
-              sys.installed(),
-              sys.mcp(agent, session.permission),
-            ])
+            const [routing, tools, mcpText, openRequests, revAsk, backfill] = yield* Effect.all(
+              [
+                routingNow(agent),
+                sys.installed(),
+                sys.mcp(agent, session.permission),
+                // Row 109 (SB2 2.5, B8): root sessions only, one Studio list call over the root and its children
+                // (STUDIO_FACTS_TIMEOUT_MS); a failure or timeout gives no line. Ids only, no agent-written text.
+                session.parentID
+                  ? Effect.succeed(undefined)
+                  : Effect.gen(function* () {
+                      const children = yield* sessions.children(session.id)
+                      return yield* MissionFacts.openDecisionsFact({
+                        rootID: session.id,
+                        childIDs: children.map((child) => child.id),
+                        call: (name, args) =>
+                          MissionFacts.studioCall(name, args).pipe(
+                            Effect.provideService(MCP.Service, mcp),
+                            Effect.provideService(Config.Service, config),
+                          ),
+                      })
+                    }),
+                // Row 110 (SB2 4.1, B10): the person's newest message asks for Rev B/C -> the host files ONE
+                // issue-letter request through request.docRevIssue (DS builds it; a repeat reuses it; the person still
+                // answers it on the card). Root sessions only, the person's own non-synthetic text only.
+                session.parentID
+                  ? Effect.succeed(undefined)
+                  : Effect.gen(function* () {
+                      const text = MissionFacts.personTextOf(newestUser)
+                      if (!text || !MissionFacts.revAskOf(text)) return undefined
+                      const children = yield* sessions.children(session.id)
+                      return yield* MissionFacts.revAskFact({
+                        text,
+                        rootID: session.id,
+                        childIDs: children.map((child) => child.id),
+                        boundMission: MissionBinding.get(session.id)?.missionID,
+                        call: (name, args, meta, timeoutMs) =>
+                          MissionFacts.studioCall(name, args, meta, timeoutMs).pipe(
+                            Effect.provideService(MCP.Service, mcp),
+                            Effect.provideService(Config.Service, config),
+                          ),
+                      })
+                    }),
+                // 1.3.8 row 82 (H138-09, U23): the session-start historical-data check, a Volatile key (written once,
+                // again only on change). Root sessions only; one quick status call (BACKFILL_FACT_TIMEOUT_MS).
+                session.parentID
+                  ? Effect.succeed(undefined)
+                  : MissionFacts.backfillFact({
+                      sessionID: session.id,
+                      seen: TurnFacts.seen(msgs).backfill,
+                      call: (name, args, meta, timeoutMs) =>
+                        MissionFacts.studioCall(name, args, meta, timeoutMs).pipe(
+                          Effect.provideService(MCP.Service, mcp),
+                          Effect.provideService(Config.Service, config),
+                        ),
+                    }),
+              ],
+              { concurrency: "unbounded" },
+            )
+            // Per-message lines after the context line: open requests (row 109), then the rev-ask outcome (row 110).
+            const decisions = [openRequests, revAsk].filter((line): line is string => !!line).join("\n")
             const facts = TurnFacts.render({
               seen: TurnFacts.seen(msgs),
-              now: { date: new Date().toDateString(), routing, tools, mcp: mcpText },
+              // Row 35 (C1a): the session directory, the same value memory uses below.
+              now: { date: new Date().toDateString(), folder: session.directory, routing, tools, mcp: mcpText, backfill },
               line: TurnFacts.contextLine(
                 TurnFacts.context({
                   cfg: yield* config.get(),
@@ -1462,6 +1532,7 @@ const layer = Layer.effect(
                   priceTargetOff,
                 }),
               ),
+              extra: decisions ? [decisions] : undefined,
             })
             const part = yield* sessions.updatePart({
               id: PartID.ascending(),
@@ -1546,6 +1617,9 @@ const layer = Layer.effect(
               Effect.provideService(RuntimeFlags.Service, flags),
               // SK-g: the mission-type suggestion line on `studio_mission_create` (N8-048) reads the agent's skills.
               Effect.provideService(Skill.Service, skill),
+              // 1.3.8 row 130b (SEC L-3): the chat-quote proof reads the stored `time_created` column; without the
+              // database it gives no proof (tools.ts chatQuoteMeta), so it is provided here, not left to the caller.
+              Effect.provideService(Database.Service, database),
               // MC-2 (rows 7, 11): a server that had tools has none now. `mcp.tools()` raises it as a defect; it comes
               // back as a value here so the step ends with the named reason. Every other cause is re-raised unchanged.
               Effect.catchCause((cause) => {
@@ -1585,8 +1659,8 @@ const layer = Layer.effect(
               // The session's first message, fixed for the session (prompt cache, P-05): memory ranks on its text and
               // `<suggested_skills>` matches its text and file parts (SK-g, R20-C08).
               const firstParts = msgs.find((msg) => msg.info.role === "user")?.parts ?? []
-              // SD-1: an Office add-in session gets one date line and none of the producers below run (no files read,
-              // no remote instruction URLs fetched).
+              // SD-1: an Office add-in session gets a date line plus OFFICE_INSTRUCTIONS (1.3.5 row 44) and none of the
+              // producers below run (no files read, no remote instruction URLs fetched).
               // SB-2 (row 112): MCP instructions are in the turn facts block now; the Office prefix never had them.
               const [skills, env, instructions, remembered, , delegation] =
                 OfficeProfile.isOfficeSession(session)
@@ -1738,6 +1812,7 @@ const layer = Layer.effect(
     })
 
     const command = Effect.fn("SessionPrompt.command")(function* (input: CommandInput) {
+      yield* refuseReused(input)
       yield* Effect.logInfo("command", {
         "session.id": input.sessionID,
         command: input.command,
@@ -1913,6 +1988,41 @@ export const PromptInput = Schema.Struct({
   ),
 })
 export type PromptInput = Schema.Schema.Type<typeof PromptInput>
+
+/**
+ * 1.3.8 row 86b (RC-1, finding F-1 "re-date door"): which caller-chosen id is already stored, or undefined. The message
+ * and part stores upsert on the id alone (CORE session/projector.ts:260-271, 316-320), so a caller that names an
+ * existing message id rewrites that message's stored data, `time.created` included, in any session, and an existing
+ * part id rewrites that part. A message id that is already stored, a part id that is already stored, or the same part id
+ * twice in one request is refused before anything is written. Ids the caller leaves out are made fresh and never hit.
+ */
+export const reusedId = Effect.fn("SessionPrompt.reusedId")(function* (input: {
+  readonly messageID?: string
+  readonly parts?: readonly object[]
+}) {
+  const partIDs = (input.parts ?? []).flatMap((part) =>
+    "id" in part && typeof part.id === "string" && part.id !== "" ? [part.id] : [],
+  )
+  if (new Set(partIDs).size !== partIDs.length) return "part" as const
+  const { db } = yield* Database.Service
+  if (input.messageID) {
+    const row = yield* db
+      .select({ id: MessageTable.id })
+      .from(MessageTable)
+      .where(eq(MessageTable.id, MessageID.make(input.messageID)))
+      .get()
+      .pipe(Effect.orDie)
+    if (row) return "message" as const
+  }
+  if (partIDs.length === 0) return undefined
+  const row = yield* db
+    .select({ id: PartTable.id })
+    .from(PartTable)
+    .where(inArray(PartTable.id, partIDs.map((id) => PartID.make(id))))
+    .get()
+    .pipe(Effect.orDie)
+  return row ? ("part" as const) : undefined
+})
 
 export class LoopInput extends Schema.Class<LoopInput>("SessionPrompt.LoopInput")({
   sessionID: SessionID,

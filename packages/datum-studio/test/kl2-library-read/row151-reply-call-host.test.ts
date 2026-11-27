@@ -15,6 +15,7 @@ import path from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import type { SqliteStudioStore } from "../../src/store/index.ts"
+import { writeRowOutput } from "../mission-tools/_row-output.ts"
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -66,7 +67,7 @@ let store: Awaited<ReturnType<Mod["openHostStore"]>>
 let host: Awaited<ReturnType<Mod["startStudioHostServer"]>>
 let c: Client
 const MID = "2026-11-18_row151-reply-call"
-const row = (id: string, title: string) => ({ id, title, phase: "implementation", kind: "implementation", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string, title: string) => ({ id, title, phase: "implementation", kind: "implementation", agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass" })
 const call = async (name: string, args: Record<string, unknown>) => (await c.callTool({ name, arguments: args })) as Reply
 const text = (r: Reply) => r.content.map((x) => x.text).join("\n")
 const READ_TOOL = "datum-studio_studio_library_read"
@@ -136,6 +137,7 @@ describe("row 151: the reply's example call, made as written in the real host, r
     await s.transaction(async (t) => M.recordDecision(t, MID, { id: "U1", by: "user", date: "2026-11-18", text: "User approves" } as never, { attested: true } as never))
     await s.transaction(async (t) => M.approve(t, MID, "U1"))
     const started = await call("studio_mission_update_row", { mission: MID, rows: [{ id: "1", status: "running" }, { id: "2", status: "running" }, { id: "3", status: "running" }] })
+    for (const id of ["1", "2", "3"]) writeRowOutput(PROJECT, MID, id) // 1.3.7 TM-1b: the declared outputs exist (after the start) before the rows close
     const startText = text(started)
     console.log(`[row151] start reply:\n${startText}`)
     expect(started.isError, startText).not.toBe(true)
@@ -157,8 +159,9 @@ describe("row 151: the reply's example call, made as written in the real host, r
     console.log(`[row151] done reply:\n${text(closed)}`)
     expect(closed.isError, text(closed)).not.toBe(true)
     expect(closed.structuredContent?.results).toEqual([
-      { id: "1", ok: true },
-      { id: "2", ok: true },
+      // 1.3.7: a row closed within seconds of its start carries the fastClose flag and its reply line (the fixture closes at once).
+      { id: "1", ok: true, message: expect.stringMatching(/^row 1 closed \d+\.\d s after it started \(flagged fastClose\)$/) },
+      { id: "2", ok: true, message: expect.stringMatching(/^row 2 closed \d+\.\d s after it started \(flagged fastClose\)$/) },
     ])
     const rows = M.get(MID)!.mission.rows
     expect(rows.find((r) => r.id === "1")!.status).toBe("done")
@@ -178,7 +181,7 @@ describe("row 151: the reply's example call, made as written in the real host, r
     expect(named(text(refused), read3)).toBe(true)
     expect((await call(hostName(READ_TOOL), read3)).structuredContent).toMatchObject({ ok: true, recorded: true })
     const closed3 = await call("studio_mission_update_row", { mission: MID, rows: [{ id: "3", status: "done", note: "installed" }] })
-    expect(closed3.structuredContent?.results, text(closed3)).toEqual([{ id: "3", ok: true }])
+    expect(closed3.structuredContent?.results, text(closed3)).toEqual([{ id: "3", ok: true, message: expect.stringMatching(/^row 3 closed \d+\.\d s after it started \(flagged fastClose\)$/) }])
   })
 })
 

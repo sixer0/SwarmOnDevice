@@ -19,7 +19,10 @@
 import type { ParamMap, ProvenanceMark, RoleFormat, RoleKey, Run, RunProps } from "../../../contract";
 import { PROVENANCE_GLYPHS } from "../../../contract/enums";
 
-/** Glif provenans -> tanda (U+25A0 TERUKUR, U+25C8 DITURUNKAN, U+25C7 PEMASOK, U+25B3 ASUMSI). */
+/**
+ * Glif provenans -> tanda (U+25A0 TERUKUR, U+25C8 DITURUNKAN, U+25C7 PEMASOK, U+25B3 ASUMSI, U+25EB PUSTAKA sejak
+ * Swarm 1.3.5). Dibangun dari PROVENANCE_GLYPHS, jadi tanda baru ikut otomatis.
+ */
 export const GLYPH_MARK: ReadonlyMap<string, ProvenanceMark> = new Map(
   (Object.entries(PROVENANCE_GLYPHS) as Array<[ProvenanceMark, string]>).map(([m, g]) => [g, m]),
 );

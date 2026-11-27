@@ -150,11 +150,16 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   // outside the permission system.
   /(?:^|\/)session\/[^/]+\/(?:revert|unrevert)(?:\/|$)/,
   /(?:^|\/)experimental\/workspace\/warp(?:\/|$)/,
-  /(?:^|\/)sync\/steal(?:\/|$)/,
+  // 1.3.8 row 86c (S-1 Fix-2, C18): `sync/replay` writes messages and parts straight into the store; person only too.
+  /(?:^|\/)sync\/(?:steal|replay)(?:\/|$)/,
   /(?:^|\/)mcp\/[^/]+\/connect(?:\/|$)/,
   // 1.2.8 row 28 (P-3, AC-PROJi, R20-C13): moving the project's folder (`POST /project/rehome`, N8-130) is the person's
   // click only, whatever the method; the route also needs the desktop nonce.
   /(?:^|\/)project\/rehome(?:\/|$)/,
+  // 1.3.5 row F-1 (C17; SEC-16, SEC-17, RR-4): an Office action's result (`POST /session/:id/office/action/:requestID`,
+  // `session.officeActionResult`) is the document pane's answer, posted through the desktop bridge (P9). An agent that
+  // read a pending request id could otherwise forge a pane result to its own or another session, whatever the method.
+  /(?:^|\/)session\/[^/]+\/office\/action(?:\/|$)/,
 ]
 /**
  * 1.2.7 row 47k (U10-1): routes whose writes only the person makes: configuration (`/config`, `/global/config`, the lane
@@ -813,8 +818,17 @@ function judgeOwnServer(text: string, cwd: string, listeners: readonly SelfAddre
  * (no reason).
  */
 export function ownServerCall(input: Input): OwnApiHit | undefined {
+  const hits = ownServerHits(input)
+  if (hits.some((hit) => hit.route !== undefined && personOnlyRoute(hit.route))) return {}
+  const refused = hits.filter((hit) => hit.route === undefined)
+  if (refused.length === 0) return undefined
+  return refused.find((hit) => hit.reason === undefined) ?? refused.find((hit) => hit.reason === "config_file") ?? refused[0]
+}
+
+/** The requests one call makes of Swarm's own running server, read from its webfetch URL and its shell text. */
+function ownServerHits(input: Pick<Input, "metadata" | "cwd">): OwnApiHit[] {
   const listeners = SelfAddress.list()
-  if (listeners.length === 0) return undefined
+  if (listeners.length === 0) return []
   const hits: OwnApiHit[] = []
   const url = input.metadata.url
   if (typeof url === "string") {
@@ -825,10 +839,25 @@ export function ownServerCall(input: Input): OwnApiHit | undefined {
   }
   const command = input.metadata.command
   if (typeof command === "string") hits.push(...judgeOwnServer(command, input.cwd, listeners))
-  if (hits.some((hit) => hit.route !== undefined && personOnlyRoute(hit.route))) return {}
-  const refused = hits.filter((hit) => hit.route === undefined)
-  if (refused.length === 0) return undefined
-  return refused.find((hit) => hit.reason === undefined) ?? refused.find((hit) => hit.reason === "config_file") ?? refused[0]
+  return hits
+}
+
+/**
+ * 1.3.5 row F-8 (C30, F46-3; SEC-16, RR-4): an agent's call that is one only the person makes, read the way the table
+ * reads it: a request of Swarm's own server whose route `personOnlyRoute` names (the Office result route among them), or
+ * a shell's `swarm autonomy` (reason `person_only`). `Permission.ask` (permission/index.ts) reads it only for a call that
+ * no rule would ask about (an allow rule, a grant or an "always" settled it; before F-8 a person's `"*": "allow"` let such
+ * a call through before the table was asked) and refuses that call, in the mode or not. A call that does ask is not
+ * refused here: in the mode the gate refuses it (X `own_api`), with the mode off the person is asked (U10, rel127-47k).
+ * Undefined for every other call, own-server forms whose route cannot be read included; those keep their verdicts (the
+ * table's, or a person's rule). Row F-10 (review 47 N10) corrected this comment to match F-8's placement.
+ */
+export function personOnlyCall(
+  input: Pick<Input, "permission" | "metadata" | "cwd">,
+): { readonly reason?: OwnApiReason } | undefined {
+  const shell = input.permission === "bash" || input.permission === "external_directory"
+  if (shell && runsAutonomyCommand(input.metadata.command)) return { reason: "person_only" }
+  return ownServerHits(input).some((hit) => hit.route !== undefined && personOnlyRoute(hit.route)) ? {} : undefined
 }
 
 /** Whether a call to Swarm's own running server is refused, by `ownServerCall` (1.2.7 row 47k: a readable, not person-only route is not). */
@@ -1166,6 +1195,72 @@ export function runsAutoApproveRun(command: unknown, depth = 0): boolean {
       if (SWARM_CLI.test(path.basename(program))) return carriesAutoApprove(rest)
       if (program.startsWith("$")) return rest.find((word) => !word.startsWith("-")) === "run" && carriesAutoApprove(rest)
       return AUTONOMY_RUNNERS.has(path.basename(program)) && AUTO_APPROVE_IN_TEXT.test(` ${rest.join(" ")}`)
+    }),
+  )
+}
+
+/** 1.3.8 row 91: the Studio launcher by every name it ships under (DT scripts, the `~/.local/bin/datum-studio` wrapper). */
+const STUDIO_LAUNCHER = /^datum-studio(?:-launcher(?:\.sh|\.cmd)?)?$/i
+/** The Studio bridge script, run by a JavaScript runtime. */
+const STUDIO_BRIDGE = /^datum-studio-bridge\.[cm]?[jt]s$/i
+/** Inside another program's code: the launcher file or the bridge script named (not the bare `datum-studio` folder name). */
+const STUDIO_LAUNCHER_IN_TEXT = /(?:^|[^\w.-])datum-studio-(?:launcher(?:\.sh|\.cmd)?|bridge\.[cm]?[jt]s)(?![\w.-])/i
+/** Inside another program's code: STUDIO_AGENT_ID given a value (`os.environ["STUDIO_AGENT_ID"] =`, `{STUDIO_AGENT_ID: …}`). */
+const STUDIO_AGENT_ID_IN_TEXT = /\bSTUDIO_AGENT_ID\b['"\]\s]*(?:=(?!=)|:)|SetEnvironmentVariable\s*\(\s*['"]STUDIO_AGENT_ID/i
+/** Words that run the command after them for this guard: the client wrappers, every shell, and cmd's own. */
+const LAUNCHER_WRAPPERS: ReadonlySet<string> = new Set([
+  ...CLIENT_WRAPPERS, ...DeletionWords.SHELLS, "cmd", "cmd.exe", "start", "call", "source", ".",
+])
+/** Programs that set a variable named in their words (`export`, cmd's `set`, `setx`). */
+const VARIABLE_SETTERS: ReadonlySet<string> = new Set(["export", "declare", "typeset", "local", "readonly", "set", "setx"])
+const namesStudioAgentId = (word: string) => /^STUDIO_AGENT_ID(?:=|$)/i.test(word)
+
+/**
+ * 1.3.8 row 91 (H138-11 R-16, D-SEC-8): a shell command that starts DATUM Studio's launcher (`datum-studio-launcher`,
+ * `.sh`, `.cmd`, or the `datum-studio` wrapper), runs the bridge script with a runtime, or sets STUDIO_AGENT_ID (an
+ * assignment word, `export`, `env`, cmd `set`, `setx`, PowerShell `$env:`), read past assignments and wrappers, through a
+ * shell's `-c`, `cmd /c` or `eval` two deep, and inside a program that runs other code. Reading those files (`cat`,
+ * `grep`) or `$STUDIO_AGENT_ID`, and test runs that do not name the launcher, are not this rule. A second layer only: it
+ * is lexical and an obfuscated command passes it; the caller key (studio/callerProof) is the control.
+ */
+export function runsStudioLauncher(command: unknown, depth = 0): boolean {
+  if (typeof command !== "string") return false
+  return liftSubstitutions(command).some((part) =>
+    shellSegments(substituteAssignments(part)).some((words) => {
+      let index = 0
+      while (index < words.length) {
+        const word = words[index]!
+        if (/^[A-Za-z_]\w*=/.test(word)) {
+          if (namesStudioAgentId(word)) return true
+          index++
+          continue
+        }
+        const name = path.basename(word).toLowerCase()
+        if (!LAUNCHER_WRAPPERS.has(name)) break
+        index++
+        const cmdLike = name === "cmd" || name === "cmd.exe" || name === "start" || name === "call"
+        while (
+          index < words.length &&
+          (words[index]!.startsWith("-") || /^\d+[smhd]?$/.test(words[index]!) || (cmdLike && /^\/[a-z?]+$/i.test(words[index]!)))
+        )
+          index++
+        if (name === "eval" || DeletionWords.SHELLS.has(name) || cmdLike || name === "source" || name === ".")
+          return depth < 2 && runsStudioLauncher(words.slice(index).join(" "), depth + 1)
+      }
+      const program = words[index]
+      if (program === undefined) return false
+      const rest = words.slice(index + 1)
+      const base = path.basename(program)
+      if (STUDIO_LAUNCHER.test(base)) return true
+      if (/^\$env:STUDIO_AGENT_ID(?:=|$)/i.test(program)) return program.includes("=") || (rest[0] ?? "").startsWith("=")
+      if (VARIABLE_SETTERS.has(base.toLowerCase()))
+        return rest.some((word) => !word.startsWith("-") && namesStudioAgentId(word))
+      // The bundled `swarm` runtime runs a script too; only its script word is read, never a prompt's text.
+      if (SWARM_CLI.test(base)) return rest.some((word) => STUDIO_BRIDGE.test(path.basename(word)))
+      if (!AUTONOMY_RUNNERS.has(base)) return false
+      if (rest.some((word) => STUDIO_BRIDGE.test(path.basename(word)))) return true
+      const text = ` ${rest.join(" ")}`
+      return STUDIO_LAUNCHER_IN_TEXT.test(text) || STUDIO_AGENT_ID_IN_TEXT.test(text)
     }),
   )
 }

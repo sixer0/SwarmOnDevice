@@ -5822,6 +5822,131 @@
         ]
       }
     },
+    "/session/{sessionID}/office/action/{requestID}": {
+      "post": {
+        "tags": ["office"],
+        "operationId": "session.officeActionResult",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^ses"
+            },
+            "required": true
+          },
+          {
+            "name": "requestID",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "x-swarm-desktop-nonce",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "directory",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "workspace",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Result accepted"
+          },
+          "400": {
+            "description": "OfficeInvalidResultError | InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OfficeInvalidResultError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OfficeRequestNotPendingError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeRequestNotPendingError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "OfficeRequestClosedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeRequestClosedError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "OfficeResultTooLargeError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeResultTooLargeError"
+                }
+              }
+            }
+          }
+        },
+        "description": "The Office pane's result for one pending office.action.requested event, bridge-only: on a server the desktop app started, taken only with the desktop nonce the bridge adds, else 404 as for an unknown id. Accepted once, only for its own session; 404 when nothing is pending under this id in this session, 410 after Stop or the deadline.",
+        "summary": "Answer an Office action",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "result": {
+                    "$ref": "#/components/schemas/OfficeActionResult"
+                  }
+                },
+                "required": ["result"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "js",
+            "source": "import { createOpencodeClient } from \"@opencode-ai/sdk\n\nconst client = createOpencodeClient()\nawait client.session.officeActionResult({\n  ...\n})"
+          }
+        ]
+      }
+    },
     "/saved-command": {
       "get": {
         "tags": ["savedCommand"],
@@ -18813,6 +18938,12 @@
             "$ref": "#/components/schemas/EventAutonomyModeChanged"
           },
           {
+            "$ref": "#/components/schemas/EventOfficeActionRequested"
+          },
+          {
+            "$ref": "#/components/schemas/EventOfficeActionCancelled"
+          },
+          {
             "$ref": "#/components/schemas/Event.tui.prompt.append"
           },
           {
@@ -24073,6 +24204,78 @@
                   },
                   "type": {
                     "type": "string",
+                    "enum": ["office.action.requested"]
+                  },
+                  "properties": {
+                    "type": "object",
+                    "properties": {
+                      "sessionID": {
+                        "type": "string"
+                      },
+                      "requestID": {
+                        "type": "string"
+                      },
+                      "callID": {
+                        "type": "string"
+                      },
+                      "action": {
+                        "type": "string"
+                      },
+                      "args": {
+                        "type": "object"
+                      },
+                      "deadline": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": ["sessionID", "requestID", "callID", "action", "args", "deadline"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["id", "type", "properties"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^evt_"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": ["office.action.cancelled"]
+                  },
+                  "properties": {
+                    "type": "object",
+                    "properties": {
+                      "sessionID": {
+                        "type": "string"
+                      },
+                      "requestID": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": ["aborted", "deadline"]
+                      }
+                    },
+                    "required": ["sessionID", "requestID", "reason"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["id", "type", "properties"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^evt_"
+                  },
+                  "type": {
+                    "type": "string",
                     "enum": ["tui.prompt.append"]
                   },
                   "properties": {
@@ -27897,6 +28100,152 @@
         "required": ["name", "data"],
         "additionalProperties": false
       },
+      "OfficeActionResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "action": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "location": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object"
+          },
+          "undoGroup": {
+            "type": "boolean"
+          },
+          "snapshotID": {
+            "type": "string"
+          },
+          "requestID": {
+            "type": "string"
+          },
+          "callID": {
+            "type": "string"
+          },
+          "spilled": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["ok", "action", "requestID", "callID"],
+        "additionalProperties": false
+      },
+      "OfficeInvalidResultError": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["OfficeInvalidResultError"]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": ["OFFICE_INVALID_RESULT"]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": ["code", "message"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["name", "data"],
+        "additionalProperties": false
+      },
+      "OfficeRequestNotPendingError": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["OfficeRequestNotPendingError"]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": ["OFFICE_REQUEST_NOT_PENDING"]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": ["code", "message"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["name", "data"],
+        "additionalProperties": false
+      },
+      "OfficeRequestClosedError": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["OfficeRequestClosedError"]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": ["OFFICE_REQUEST_CLOSED"]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": ["code", "message"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["name", "data"],
+        "additionalProperties": false
+      },
+      "OfficeResultTooLargeError": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["OfficeResultTooLargeError"]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": ["BODY_TOO_LARGE"]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": ["code", "message"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["name", "data"],
+        "additionalProperties": false
+      },
       "SavedCommandItem": {
         "type": "object",
         "properties": {
@@ -28171,6 +28520,14 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "register": {
+                "type": "string",
+                "enum": ["carried", "skipped", "none"]
+              },
+              "registerReason": {
+                "type": "string",
+                "enum": ["target_exists", "same_origin", "link", "special_file", "too_large"]
               }
             },
             "required": ["folder", "notes", "sessions"],
@@ -28240,6 +28597,14 @@
               },
               "createsGroup": {
                 "type": "boolean"
+              },
+              "register": {
+                "type": "string",
+                "enum": ["carried", "skipped", "none"]
+              },
+              "registerReason": {
+                "type": "string",
+                "enum": ["target_exists", "same_origin", "link", "special_file", "too_large"]
               }
             },
             "required": ["folder", "notes", "sessions", "createsGroup"],
@@ -30016,6 +30381,12 @@
           },
           {
             "$ref": "#/components/schemas/AutonomyModeChanged"
+          },
+          {
+            "$ref": "#/components/schemas/OfficeActionRequested"
+          },
+          {
+            "$ref": "#/components/schemas/OfficeActionCancelled"
           },
           {
             "$ref": "#/components/schemas/TuiPromptAppend"
@@ -38741,6 +39112,122 @@
         "required": ["id", "type", "data"],
         "additionalProperties": false
       },
+      "OfficeActionRequested": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^evt_"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["office.action.requested"]
+          },
+          "durable": {
+            "type": "object",
+            "properties": {
+              "aggregateID": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": ["aggregateID", "seq", "version"],
+            "additionalProperties": false
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationRef"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "type": "string"
+              },
+              "requestID": {
+                "type": "string"
+              },
+              "callID": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "args": {
+                "type": "object"
+              },
+              "deadline": {
+                "type": "integer"
+              }
+            },
+            "required": ["sessionID", "requestID", "callID", "action", "args", "deadline"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "type", "data"],
+        "additionalProperties": false
+      },
+      "OfficeActionCancelled": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^evt_"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["office.action.cancelled"]
+          },
+          "durable": {
+            "type": "object",
+            "properties": {
+              "aggregateID": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": ["aggregateID", "seq", "version"],
+            "additionalProperties": false
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationRef"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "type": "string"
+              },
+              "requestID": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string",
+                "enum": ["aborted", "deadline"]
+              }
+            },
+            "required": ["sessionID", "requestID", "reason"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "type", "data"],
+        "additionalProperties": false
+      },
       "TuiPromptAppend": {
         "type": "object",
         "properties": {
@@ -42364,6 +42851,78 @@
         "required": ["id", "type", "properties"],
         "additionalProperties": false
       },
+      "EventOfficeActionRequested": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^evt_"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["office.action.requested"]
+          },
+          "properties": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "type": "string"
+              },
+              "requestID": {
+                "type": "string"
+              },
+              "callID": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "args": {
+                "type": "object"
+              },
+              "deadline": {
+                "type": "integer"
+              }
+            },
+            "required": ["sessionID", "requestID", "callID", "action", "args", "deadline"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "type", "properties"],
+        "additionalProperties": false
+      },
+      "EventOfficeActionCancelled": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^evt_"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["office.action.cancelled"]
+          },
+          "properties": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "type": "string"
+              },
+              "requestID": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string",
+                "enum": ["aborted", "deadline"]
+              }
+            },
+            "required": ["sessionID", "requestID", "reason"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "type", "properties"],
+        "additionalProperties": false
+      },
       "EventMcpToolsChanged": {
         "type": "object",
         "properties": {
@@ -43086,6 +43645,10 @@
     {
       "name": "memory",
       "description": "Project memory routes."
+    },
+    {
+      "name": "office",
+      "description": "Office add-in round-trip routes."
     },
     {
       "name": "savedCommand",

@@ -18,6 +18,7 @@ import { Secrets } from "./secrets"
 import { assertExternalDirectoryEffect } from "./external-directory"
 import { Reach } from "./reach"
 import * as Bom from "@/util/bom"
+import { InitBlock } from "../command/init-block"
 
 const MAX_PROJECT_DIAGNOSTICS_FILES = 5
 
@@ -56,6 +57,9 @@ export const WriteTool = Tool.define(
           if ([filepath, target.landing].some((file) => Reach.vaultMirror(file, instance))) throw new Reach.VaultMirrorRefused()
           // 1.3.0 row 147 (AC-S6-INBOX): the vault inbox likewise; notes go through swarm-web_vault_inbox.
           if ([filepath, target.landing].some((file) => Reach.vaultInbox(file, instance))) throw new Reach.VaultInboxRefused()
+          // 1.3.7 row 65 (B9, SD-10): a mission folder's root and its 11_deliverables/ likewise, before any prompt.
+          const missionRoot = Reach.missionRootRefusal([filepath, target.landing], instance)
+          if (missionRoot) throw missionRoot
           yield* assertExternalDirectoryEffect(followedByEdit(ctx, [label]), filepath)
           if (target.landing !== filepath) yield* assertExternalDirectoryEffect(followedByEdit(ctx, [label]), target.landing)
 
@@ -64,7 +68,9 @@ export const WriteTool = Tool.define(
           const next = Bom.split(params.content)
           const desiredBom = source.bom || next.bom
           const contentOld = source.text
-          const contentNew = next.text
+          // 1.3.5 row IN-1 (U20, spec 05 G1-G9): a write touching the /init block keeps the person's text; the checksum is
+          // stamped here, before the prompt, so the person approves the exact bytes.
+          const contentNew = InitBlock.guard(exists ? contentOld : undefined, next.text, label)
 
           const diff = trimDiff(createTwoFilesPatch(filepath, filepath, contentOld, contentNew))
           Secrets.assertNoPlaceholder(contentNew, contentOld, label)
@@ -90,10 +96,14 @@ export const WriteTool = Tool.define(
               const current = (yield* fs.existsSafe(filepath)) ? (yield* Bom.readFile(fs, filepath)).text : undefined
               const decision = FileSeen.decide({ session: ctx.sessionID, file: filepath, label, current, next: contentNew })
               if ("refused" in decision) throw new Error(Secrets.scrub(decision.refused, instance.worktree))
+              // Again on what is there now: a merge with another writer's change must keep the block rules too.
+              const text = InitBlock.guard(current, decision.text, label)
               // 1.2.6 row 37b (U6): an existing file no Undo covers is checkpointed first, or not written.
               saved = yield* checkpointBefore(ctx, instance, filepath, "write")
-              yield* fs.writeWithDirs(filepath, Bom.join(decision.text, desiredBom))
-              const final = (yield* format.file(filepath)) ? yield* Bom.syncFile(fs, filepath, desiredBom) : decision.text
+              yield* fs.writeWithDirs(filepath, Bom.join(text, desiredBom))
+              // G10: a file holding the /init block is not formatted, so no formatter rewrites the person's bytes.
+              const final =
+                !InitBlock.holds(text) && (yield* format.file(filepath)) ? yield* Bom.syncFile(fs, filepath, desiredBom) : text
               FileSeen.wrote(ctx.sessionID, filepath, final)
               return decision.merged
             }).pipe(ActionCheckpoint.checkpointWriteHold(instance.directory)),

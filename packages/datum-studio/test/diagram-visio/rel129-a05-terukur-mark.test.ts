@@ -27,13 +27,26 @@ const compose = (await import("../../vendor/src/lib/studio/services/compose/inde
 
 /** N9-050: one lattice step, LATTICE_Y (13.5 pt). */
 const MARK_CIRCLE_GAP_MAX_MM: number = tokens.LATTICE_Y
-const GLYPH = "■" // tokens marks.TERUKUR
+// 1.3.5 F-18 (U12, U16, spec 04 section 2.3): only PEMASOK and PUSTAKA print. TERUKUR (■), DITURUNKAN (◈) and ASUMSI (△)
+// stay in the data and are not drawn on nodes. The geometry rules of AC-A05 (gap to the circle, off the connector axes) now
+// guard the printed mark that sits on a circle, PEMASOK ◇; the TERUKUR node of the fixture must draw no glyph at all.
+const GLYPH = "◇" // tokens marks.PEMASOK
+const INTERNAL_GLYPHS = ["■", "◈", "△"] // TERUKUR, DITURUNKAN, ASUMSI
 
 const PARITY = path.join(import.meta.dir, "..", "ported", "_fixtures", "tests", "parity", "fixtures", "diagram")
 const fx = (file: string): J => JSON.parse(readFileSync(path.join(PARITY, file), "utf8"))
+/** dg_topology with s1 carrying PEMASOK (a printed mark) and its key row, so the circle mark is drawn (DATUM-34). */
+const topoPrinted = (): J => {
+  const s = fx("dg_topology.json")
+  const n = s.nodes.find((x: J) => x.id === "s1")
+  expect(n.mark).toBe("TERUKUR")
+  n.mark = "PEMASOK"
+  s.legend = [...s.legend, "PEMASOK"]
+  return s
+}
 
 const num = (tag: string, k: string): number => Number(new RegExp(`\\b${k}="(-?[\\d.]+)"`).exec(tag)?.[1])
-const markTexts = (svg: string): string[] => [...svg.matchAll(new RegExp(`<text [^>]*text-anchor="end"[^>]*>${GLYPH}</text>`, "g"))].map((m) => m[0])
+const markTexts = (svg: string, glyph: string = GLYPH): string[] => [...svg.matchAll(new RegExp(`<text [^>]*text-anchor="end"[^>]*>${glyph}</text>`, "g"))].map((m) => m[0])
 
 /** Gap from the mark's ink box to the circle outline of node `id` (0 when the box straddles the rim). */
 function markGap(svg: string, id: string): { gap: number; over: number; marks: number } {
@@ -61,13 +74,39 @@ async function preview(spec: J, widthMm: number): Promise<string> {
   return r.svg as string
 }
 
-describe("AC-A05: TERUKUR mark within one lattice step of its circle (dg_topology s1)", () => {
+describe("AC-A05 (1.3.5 F-18): an internal mark is not drawn, the printed mark is (mark pipeline stays proven)", () => {
+  test("dg_topology s1 is TERUKUR: no internal glyph on any node, @rel and @draft", () => {
+    for (const release of [true, false]) {
+      const svg = build.buildDiagramSvg(fx("dg_topology.json"), { release }).svg as string
+      for (const g of INTERNAL_GLYPHS) expect(markTexts(svg, g).length, `${g} @${release}`).toBe(0)
+      expect(markTexts(svg).length).toBe(0)
+    }
+  })
+  test("the same node carrying PEMASOK draws exactly one ◇ on s1's circle, and none of the internal glyphs", () => {
+    for (const release of [true, false]) {
+      const svg = build.buildDiagramSvg(topoPrinted(), { release }).svg as string
+      expect(markTexts(svg).length).toBe(1)
+      for (const g of INTERNAL_GLYPHS) expect(markTexts(svg, g).length).toBe(0)
+    }
+  })
+  test("PUSTAKA also draws (◫), and the preview of the TERUKUR spec draws no glyph", async () => {
+    const s = topoPrinted()
+    s.nodes.find((x: J) => x.id === "s1").mark = "PUSTAKA"
+    s.legend = [...s.legend, "PUSTAKA"]
+    const svg = build.buildDiagramSvg(s, { release: true }).svg as string
+    expect(markTexts(svg, "◫").length).toBe(1)
+    const pv = await preview(fx("dg_topology.json"), 128)
+    for (const g of [...INTERNAL_GLYPHS, GLYPH]) expect(markTexts(pv, g).length, g).toBe(0)
+  })
+})
+
+describe("AC-A05: printed mark (PEMASOK) within one lattice step of its circle (dg_topology s1)", () => {
   test("N9-050 MARK_CIRCLE_GAP_MAX_MM = LATTICE_Y = 4.7625 mm", () => {
     expect(MARK_CIRCLE_GAP_MAX_MM).toBeCloseTo(4.7625, 6)
   })
   for (const release of [true, false]) {
     test(`@${release ? "rel" : "draft"}: gap <= 4.7625 mm and no textOverNode on the mark`, () => {
-      const r = build.buildDiagramSvg(fx("dg_topology.json"), { release })
+      const r = build.buildDiagramSvg(topoPrinted(), { release })
       const m = markGap(r.svg, "s1")
       expect(m.marks).toBe(1)
       expect(m.gap).toBeLessThanOrEqual(MARK_CIRCLE_GAP_MAX_MM)
@@ -76,7 +115,7 @@ describe("AC-A05: TERUKUR mark within one lattice step of its circle (dg_topolog
   }
   for (const w of [128, 166]) {
     test(`preview at ${w} mm: gap <= 4.7625 mm and no textOverNode on the mark`, async () => {
-      const svg = await preview(fx("dg_topology.json"), w)
+      const svg = await preview(topoPrinted(), w)
       expect(Number(/viewBox="0 0 ([\d.]+)/.exec(svg)![1])).toBe(w)
       const m = markGap(svg, "s1")
       expect(m.marks).toBe(1)
@@ -131,7 +170,7 @@ function markAxisClear(svg: string, id: string): number {
 describe("AC-A05 (row 66a): the mark of s1 is off every connector axis that meets its circle", () => {
   for (const release of [true, false]) {
     test(`@${release ? "rel" : "draft"}: ink centre >= 1 mm from every connector segment and end axis, gap still <= 4.7625 mm`, () => {
-      const svg = build.buildDiagramSvg(fx("dg_topology.json"), { release }).svg as string
+      const svg = build.buildDiagramSvg(topoPrinted(), { release }).svg as string
       expect(markAxisClear(svg, "s1")).toBeGreaterThanOrEqual(MARK_AXIS_CLEAR_MIN_MM)
       const m = markGap(svg, "s1")
       expect(m.gap).toBeLessThanOrEqual(MARK_CIRCLE_GAP_MAX_MM)
@@ -140,7 +179,7 @@ describe("AC-A05 (row 66a): the mark of s1 is off every connector axis that meet
   }
   for (const w of [128, 166]) {
     test(`preview at ${w} mm: ink centre >= 1 mm from every connector segment and end axis, gap still <= 4.7625 mm`, async () => {
-      const svg = await preview(fx("dg_topology.json"), w)
+      const svg = await preview(topoPrinted(), w)
       expect(markAxisClear(svg, "s1")).toBeGreaterThanOrEqual(MARK_AXIS_CLEAR_MIN_MM)
       const m = markGap(svg, "s1")
       expect(m.gap).toBeLessThanOrEqual(MARK_CIRCLE_GAP_MAX_MM)
@@ -155,7 +194,7 @@ describe("AC-A05 (row 66a): any slot holding a circle of the dg_topology size, n
   test("ink centre >= 1 mm from the axis, gap <= 4.7625 mm and no textOverNode for every slot", () => {
     const misses: string[] = []
     for (let w = 16; w <= 64; w += 2) {
-      const nd = { id: "s1", x: 10, y: 10, w, h: 14.29, spec: { id: "s1", label: "x", shape: "circle", mark: "TERUKUR" } }
+      const nd = { id: "s1", x: 10, y: 10, w, h: 14.29, spec: { id: "s1", label: "x", shape: "circle", mark: "PEMASOK" } }
       const r = Math.min(nd.w, nd.h) / 2
       const [cx, cy] = [nd.x + nd.w / 2, nd.y + nd.h / 2]
       const plain = `<svg viewBox="0 0 100 50">${svgCore.shapeSvg(nd, "ink700", "none")}${svgCore.markGlyphSvg(nd)}</svg>`
@@ -181,7 +220,7 @@ describe("AC-A05: any circle slot (the row 61b size sweep), not only dg_topology
     const misses: string[] = []
     for (const w of WIDTHS) {
       for (const h of HEIGHTS) {
-        const nd = { id: "s1", x: 10, y: 10, w, h, spec: { id: "s1", label: "x", shape: "circle", mark: "TERUKUR" } }
+        const nd = { id: "s1", x: 10, y: 10, w, h, spec: { id: "s1", label: "x", shape: "circle", mark: "PEMASOK" } }
         const svg = `<svg viewBox="0 0 100 50">${svgCore.shapeSvg(nd, "ink700", "none")}${svgCore.markGlyphSvg(nd)}</svg>`
         const m = markGap(svg, "s1")
         if (!(m.gap <= MARK_CIRCLE_GAP_MAX_MM) || m.over) misses.push(`${w}x${h}: ${m.gap.toFixed(2)} mm`)
@@ -193,19 +232,19 @@ describe("AC-A05: any circle slot (the row 61b size sweep), not only dg_topology
 
 describe("AC-A05 negative control: marks on other shapes keep their anchors", () => {
   // Anchors at BASE d4282fcfd8 (text x, y of the mark glyph); only the circle branch changes.
-  const KEEP: Array<[string, string, string, number, number]> = [
-    ["dg_graph.json", "log (cylinder)", "◈", 138.14, 9.64],
+  const KEEP: Array<[string, string, string, number, number, boolean]> = [
+    ["dg_graph.json", "log (cylinder)", "◈", 138.14, 9.64, false], // DITURUNKAN: internal, not drawn (1.3.5)
     // Swarm 1.3.3 row 47 (ST-3 item 7): `sensor` is alone on its tier and now has the default width (x 64..96, was
     // 32..138.67); the mark keeps the same 0.53 mm inset from the right edge, so its x moves 138.14 -> 95.47. y unchanged.
-    ["dg_layered_good.json", "sensor (box)", "■", 95.47, 12.21],
-    ["dg_sld_good.json", "load (box)", "◇", 116.8, 31.26],
+    ["dg_layered_good.json", "sensor (box)", "■", 95.47, 12.21, false], // TERUKUR: internal, not drawn (1.3.5)
+    ["dg_sld_good.json", "load (box)", "◇", 116.8, 31.26, true], // PEMASOK: printed, anchor unchanged
   ]
-  for (const [file, node, glyph, x, y] of KEEP) {
+  for (const [file, node, glyph, x, y, printed] of KEEP) {
     for (const release of [true, false]) {
-      test(`${file} ${node} @${release ? "rel" : "draft"} keeps x ${x} y ${y}`, () => {
+      test(`${file} ${node} @${release ? "rel" : "draft"} ${printed ? `keeps x ${x} y ${y}` : `draws no ${glyph} (internal mark)`}`, () => {
         const svg = build.buildDiagramSvg(fx(file), { release }).svg as string
-        const tags = [...svg.matchAll(/<text [^>]*text-anchor="end"[^>]*>([■◈◇△])<\/text>/g)]
-        expect(tags.map((m) => [m[1], num(m[0], "x"), num(m[0], "y")])).toEqual([[glyph, x, y]])
+        const tags = [...svg.matchAll(/<text [^>]*text-anchor="end"[^>]*>([■◈◇△◫])<\/text>/g)]
+        expect(tags.map((m) => [m[1], num(m[0], "x"), num(m[0], "y")])).toEqual(printed ? [[glyph, x, y]] : [])
       })
     }
   }

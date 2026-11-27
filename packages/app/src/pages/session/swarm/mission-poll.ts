@@ -115,8 +115,11 @@ export type MissionControlState = {
 /**
  * live = Agents view visible (3 s, list + get); background = Agents view open in a hidden window (15 s, list + get;
  * row 173, F146b-1); discover = map open, other filter (15 s, list only); stopped.
+ * 1.3.7 row 138 (RC-20): decisions = map closed, visible window, a linked mission has an open request (list every
+ * 15 s; `get` of that one mission every 5 s, no folder lookups). discover also runs with the map closed when alerts
+ * are on or the session has linked missions (see pollModeOf).
  */
-export type PollMode = "live" | "background" | "discover" | "stopped"
+export type PollMode = "live" | "background" | "discover" | "decisions" | "stopped"
 
 export const LIVE_MS = 3000
 export const SLOW_LIVE_MS = 5000
@@ -181,6 +184,13 @@ export function createMissionPoller(input: {
   let slow = false
   let seen: { directory?: string; key?: string; selected?: string } = {}
   let disposed = false
+  /**
+   * 1.3.7 row 138 (RC-20): the last list answer. Only `decisions` mode reuses it (its `get` runs every 5 s, its list
+   * every DISCOVER_MS); every other mode lists on each tick as before. refresh() drops it.
+   */
+  let lastList: { at: number; key: string; items: MissionListItemWire[] } | undefined
+  /** decisions mode: the last list held an open request, so the next tick comes after SLOW_LIVE_MS */
+  let decisionOpen = false
 
   const emit = (next: Partial<MissionControlState>) => {
     state = { ...state, ...next }
@@ -214,6 +224,7 @@ export function createMissionPoller(input: {
     if (failures > 0) return BACKOFF_MS[Math.min(failures - 1, BACKOFF_MS.length - 1)]
     if (mode === "live") return slow ? SLOW_LIVE_MS : LIVE_MS
     if (mode === "background") return BACKGROUND_MS
+    if (mode === "decisions" && decisionOpen) return SLOW_LIVE_MS
     return DISCOVER_MS
   }
 
@@ -264,16 +275,30 @@ export function createMissionPoller(input: {
       emit({ ...emptyMissionState(), listed: true })
       return
     }
-    const listed = await within(() => input.source.list({ directory, sessions }))
-    if (current() === "stopped" || disposed || directory !== input.directory()) return
-    if (!listed || !listed.ok) {
-      emit({ unavailable: listed?.code === "HOST_UNAVAILABLE" })
-      return fail()
+    // 1.3.7 row 138 (RC-20): decisions mode lists every DISCOVER_MS only; between lists it reuses the last answer.
+    const listKey = `${directory}\n${sessions.join(",")}`
+    const listedAt = timers.now()
+    const reuse =
+      mode === "decisions" && lastList && lastList.key === listKey && listedAt - lastList.at < DISCOVER_MS
+        ? lastList.items
+        : undefined
+    let items: MissionListItemWire[]
+    if (reuse) items = reuse
+    else {
+      const listed = await within(() => input.source.list({ directory, sessions }))
+      if (current() === "stopped" || disposed || directory !== input.directory()) return
+      if (!listed || !listed.ok) {
+        lastList = undefined
+        emit({ unavailable: listed?.code === "HOST_UNAVAILABLE" })
+        return fail()
+      }
+      if (state.unavailable) emit({ unavailable: false })
+      items = listed.data.items
+      lastList = { at: listedAt, key: listKey, items }
     }
-    if (state.unavailable) emit({ unavailable: false })
-    const items = listed.data.items
     const selected = pickSelected(items, state.selected)
     const options = missionOptions(items)
+    decisionOpen = items.some((it) => it.openRequests.length > 0)
     // First answer for this directory: publish the options with it, so `listed` never shows with stale options.
     if (!state.listed) emit({ options, listed: true })
     if (!selected) {
@@ -282,6 +307,7 @@ export function createMissionPoller(input: {
       emit({ options, selected: undefined, mission: null, readFailed: false })
       return
     }
+    if (current() === "decisions") return readDecision(directory, items, options, selected)
     if (!reading()) {
       failures = 0
       emit({ options, selected, readFailed: false })
@@ -341,7 +367,38 @@ export function createMissionPoller(input: {
     emit({ options, selected, mission, readFailed: false, deliverablesFolder })
   }
 
+  /**
+   * 1.3.7 row 138 (RC-20, SB2 2.6): map closed, window visible, a linked mission waits for the person. Only that
+   * mission is read (`get`), so the composer card and indicator have its request; no folder lookups and no Studio
+   * output registration (nothing shows deliverables with the map closed). `seen.key` stays unset, so the next live
+   * read fetches the mission again with its deliverables.
+   */
+  async function readDecision(
+    directory: string,
+    items: MissionListItemWire[],
+    options: MissionOption[],
+    selected: string,
+  ) {
+    const target = decisionTargetOf(items, selected)
+    if (!target) {
+      failures = 0
+      emit({ options, selected, readFailed: false })
+      return
+    }
+    const got = await within(() => input.source.get({ mission: target }))
+    if (disposed || current() !== "decisions" || directory !== input.directory()) return
+    if (!got || !got.ok) {
+      emit({ options, selected })
+      return fail()
+    }
+    failures = 0
+    seen = { directory }
+    const mission = buildMission(got.data, input.lang(), new Set(), new Set())
+    emit({ options, selected: target, mission, readFailed: false, deliverablesFolder: undefined })
+  }
+
   const refresh = () => {
+    lastList = undefined
     seen = { ...seen, key: undefined }
     if (mode === "stopped") return
     if (inFlight) force = true
@@ -361,7 +418,8 @@ export function createMissionPoller(input: {
         return
       }
       // Becoming visible reads at once; dropping from live to discover just waits for its next tick.
-      if (was === "stopped" || next === "live") {
+      // 1.3.7 row 138: entering decisions reads at once too (its list is reused when it is under DISCOVER_MS old).
+      if (was === "stopped" || next === "live" || next === "decisions") {
         if (inFlight) force = true
         else void tick()
       } else schedule()
@@ -382,16 +440,68 @@ export function createMissionPoller(input: {
   }
 }
 
-/** §4.2: which poll runs, from what the user can see. */
-export function pollModeOf(view: { docVisible: boolean; watching: boolean; mapOpen: boolean }): PollMode {
+/**
+ * 1.3.7 row 138 (RC-20): the mission a `decisions` read fetches: the selected one when it has an open request, else
+ * the first listed mission with one (list order). `undefined` when no listed mission waits for the person.
+ * @internal test seam
+ */
+export function decisionTargetOf(
+  items: readonly Pick<MissionListItemWire, "id" | "openRequests">[],
+  selected: string | undefined,
+): string | undefined {
+  const open = items.filter((it) => it.openRequests.length > 0)
+  return (open.find((it) => it.id === selected) ?? open[0])?.id
+}
+
+/**
+ * 1.3.7 row 138 (RC-20): what the last list says about this window's linked missions, for pollModeOf. The list holds
+ * only missions linked to the window's sessions (1.2.7 U-1), so every option is a linked mission.
+ */
+/** @internal test seam */
+export function missionPollFacts(options: readonly Pick<MissionOption, "openDecisions">[]): {
+  linked: boolean
+  openRequest: boolean
+} {
+  return { linked: options.length > 0, openRequest: options.some((option) => option.openDecisions > 0) }
+}
+
+/**
+ * §4.2: which poll runs, from what the user can see.
+ *
+ * 1.3.7 row 138 (RC-20 truth table, map closed; the map-open rows are 1.3.6 unchanged):
+ * | window  | open request (linked) | alerts / linked missions             | mode      |
+ * | visible | yes                   | any                                  | decisions |
+ * | visible | no                    | alerts, or the session has linked    | discover  |
+ * | hidden  | any                   | alerts, or open requests exist       | discover  |
+ * | any     | no                    | alerts false and no linked mission   | stopped   |
+ * A hidden window with linked missions but no alerts and no open request matches no "discover" row: stopped (C, row
+ * 138 note). The new inputs are optional; left out they are false, which gives the 1.3.6 answers.
+ */
+export function pollModeOf(view: {
+  docVisible: boolean
+  watching: boolean
+  mapOpen: boolean
+  /** notifications on, or the composer indicator is shown (session.tsx, SD N-02) */
+  alerts?: boolean
+  /** a mission linked to this window has an open request (missionPollFacts) */
+  openRequest?: boolean
+  /** the window's sessions have linked missions (missionPollFacts) */
+  linked?: boolean
+}): PollMode {
   // Row 173 (F146b-1): a hidden window (display off, screen locked, another window on top) no longer freezes the
   // Agents view at its last state; it reads at the slow cadence and at once when the window is visible again.
   // 1.2.7 row 58d (F-6): with the map open but another filter shown, a hidden window still lists (discover: list only,
   // 15 s). After a restart the window can start hidden; without the first list the Agents entry, which needs a known
   // mission (offersAgentsView), was never offered for a one-agent session with missions.
-  if (!view.docVisible) return view.watching ? "background" : view.mapOpen ? "discover" : "stopped"
+  if (!view.docVisible) {
+    if (view.watching) return "background"
+    if (view.mapOpen) return "discover"
+    return view.alerts || view.openRequest ? "discover" : "stopped"
+  }
   if (view.watching) return "live"
   if (view.mapOpen) return "discover"
+  if (view.openRequest) return "decisions"
+  if (view.alerts || view.linked) return "discover"
   return "stopped"
 }
 
@@ -406,6 +516,11 @@ export function createMissionControl(input: {
   watching: Accessor<boolean>
   /** the session map is open (any filter) */
   mapOpen: Accessor<boolean>
+  /**
+   * 1.3.7 row 138 (SD N-01/N-02): notifications on, or the composer indicator is shown. With the map closed it keeps
+   * the list running (discover) for the indicator and mission notices. Absent = false (1.3.6 behaviour).
+   */
+  alerts?: Accessor<boolean>
   listFiles?: (path: string, directory: string) => Promise<MissionFileEntry[]>
   /** 1.2.9 row 56: the folders the app already has open (deliverablesDir) */
   openFolders?: () => readonly string[]
@@ -425,12 +540,23 @@ export function createMissionControl(input: {
   })
 
   const docVisible = () => typeof document === "undefined" || document.visibilityState === "visible"
+  // 1.3.7 row 138 (RC-20): the alerts input and what the last list said about linked missions also pick the mode.
   const apply = () =>
-    poller.setMode(pollModeOf({ docVisible: docVisible(), watching: input.watching(), mapOpen: input.mapOpen() }))
+    poller.setMode(
+      pollModeOf({
+        docVisible: docVisible(),
+        watching: input.watching(),
+        mapOpen: input.mapOpen(),
+        alerts: input.alerts?.() ?? false,
+        ...missionPollFacts(state.options),
+      }),
+    )
   let lastDirectory: string | undefined
   createEffect(() => {
     input.watching()
     input.mapOpen()
+    input.alerts?.()
+    missionPollFacts(state.options)
     const directory = input.directory()
     apply()
     if (lastDirectory !== undefined && directory !== lastDirectory) poller.refresh()

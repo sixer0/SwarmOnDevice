@@ -224,13 +224,17 @@ describe("VIS-1b geometry per 01f §1.1 (G-1 outline primitives, G-2 decorations
     })
   }
 
-  test("hatched (accent) document and offpage clip the hatch with their own outline", () => {
+  test("hatched (secondary; accent until 1.3.7 FX-9) document and offpage clip the hatch with their own outline", () => {
+    // Swarm 1.3.7 row FX-9 (C75/C78, F119-2): an accent node is outline-only since FX-5; the hatched fixture is secondary.
     const s = clone(FX.gallery)
-    for (const n of s.nodes as J[]) if (n.shape === "document" || n.shape === "offpage") n.class = { ...n.class, accent: true }
-    // one accent per figure is the DATUM-26 rule: keep only the document accented, then only the offpage
+    for (const n of s.nodes as J[]) if (n.shape === "document" || n.shape === "offpage") n.class = { ...n.class, secondary: true }
+    // keep only the document hatched, then only the offpage (the first clipPath is then that node's)
     for (const shape of ["document", "offpage"]) {
       const t = clone(s)
-      for (const n of t.nodes as J[]) if (n.shape !== shape && n.class) delete n.class.accent
+      for (const n of t.nodes as J[]) if (n.shape !== shape && n.class) { delete n.class.accent; delete n.class.secondary }
+      const acc = clone(t)
+      for (const n of acc.nodes as J[]) if (n.shape === shape) { delete n.class.secondary; n.class.accent = true }
+      expect(((buildMod as J).buildDiagramSvg(acc, O).svg as string).includes("datum-hatch-clip"), `${shape} accent`).toBe(false)
       const svg = (buildMod as J).buildDiagramSvg(t, O).svg as string
       const clip = /<clipPath id="datum-hatch-clip-[^"]+">(<[^>]+>)<\/clipPath>/.exec(svg)
       expect(clip, shape).not.toBeNull()

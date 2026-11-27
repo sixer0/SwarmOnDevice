@@ -123,11 +123,14 @@ describe("row 48: an end that is not on a lifeline is still refused", () => {
     const d = endDefects(clean.replace('d="M 42.67 47.62 L 85.33 47.62"', 'd="M 42.67 5.00 L 95.33 5.00"'));
     expect(d.map((x) => x.text)).toContain("konektor 1");
   });
-  // Not built in row 48 (layout, outside fit/lint.ts): the sequence layout draws a self-message as a straight stub to
-  // x + 2 lattice columns, which ends on no lifeline; the lint is right to refuse it until the layout folds it back.
-  test("a self-message stub ends on no lifeline and stays refused (layout gap, gap matrix line 87)", () => {
+  // Row 48 left this gap open (gap matrix line 87): a self-message was a straight stub to x + 2 lattice columns.
+  // Swarm 1.3.8 row 130h (F126-1) folds it back onto its own lifeline, so the end lint accepts it as a lifeline end.
+  test("a self-message folds back onto its own lifeline and passes the end lint (row 130h)", () => {
     const edges = [{ from: "a0", to: "a1", kind: "data", label: "x()" }, { from: "a1", to: "a1", kind: "data", label: "diri()" }];
-    const d = endDefects(svgOf(seq(3, edges), 166));
-    expect(d.map((x) => x.text)).toEqual(["konektor 1"]);
+    const svg = svgOf(seq(3, edges), 166);
+    expect(endDefects(svg)).toEqual([]);
+    const loop = /<path d="M ([-\d.]+) ([-\d.]+) L [^"]+ L [^"]+ L ([-\d.]+) ([-\d.]+)"[^>]*data-index="1"/.exec(svg);
+    expect(loop).not.toBeNull();
+    expect(Number(loop![3])).toBe(Number(loop![1]));
   });
 });

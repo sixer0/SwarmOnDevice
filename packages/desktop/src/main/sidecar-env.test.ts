@@ -31,12 +31,22 @@ describe("createSidecarEnv", () => {
       XDG_STATE_HOME: "/state",
       DATUM_RENDER_SOCKET: render.DATUM_RENDER_SOCKET,
       DATUM_RENDER_TOKEN: TOKEN,
+      OPENCODE_EXPERIMENTAL_WORKSPACES: "false",
     })
+  })
+
+  // 1.3.8 row 130c (L-2, C41): the spawned env pins the workspaces flag off even when the login shell turned it on.
+  test("rel138_l2_workspaces_flag_pinned_off: parent env says true, sidecar env says false", () => {
+    for (const parent of ["true", "1", "false", undefined]) {
+      const env = createSidecarEnv({ PATH: "/bin", OPENCODE_EXPERIMENTAL_WORKSPACES: parent }, render, "darwin")
+      expect(env.OPENCODE_EXPERIMENTAL_WORKSPACES).toBe("false")
+    }
+    expect(createSidecarEnv({ PATH: "/bin" }, undefined, "darwin").OPENCODE_EXPERIMENTAL_WORKSPACES).toBe("false")
   })
 
   test("an inherited pair (login shell) is dropped, with and without a bridge", () => {
     const stale = { DATUM_RENDER_SOCKET: "/elsewhere/render.sock", DATUM_RENDER_TOKEN: "cd".repeat(32), PATH: "/bin" }
-    expect(createSidecarEnv(stale, undefined, "darwin")).toEqual({ PATH: "/bin" })
+    expect(createSidecarEnv(stale, undefined, "darwin")).toEqual({ PATH: "/bin", OPENCODE_EXPERIMENTAL_WORKSPACES: "false" })
     expect(createSidecarEnv(stale, render, "darwin").DATUM_RENDER_SOCKET).toBe(render.DATUM_RENDER_SOCKET)
     expect(createSidecarEnv(stale, render, "darwin").DATUM_RENDER_TOKEN).toBe(TOKEN)
   })
@@ -56,8 +66,8 @@ describe("createSidecarEnv", () => {
   })
 
   test("LD_PRELOAD is dropped on linux only (unchanged behaviour)", () => {
-    expect(createSidecarEnv({ LD_PRELOAD: "x" }, undefined, "linux")).toEqual({})
-    expect(createSidecarEnv({ LD_PRELOAD: "x" }, undefined, "darwin")).toEqual({ LD_PRELOAD: "x" })
+    expect(createSidecarEnv({ LD_PRELOAD: "x" }, undefined, "linux")).toEqual({ OPENCODE_EXPERIMENTAL_WORKSPACES: "false" })
+    expect(createSidecarEnv({ LD_PRELOAD: "x" }, undefined, "darwin")).toEqual({ LD_PRELOAD: "x", OPENCODE_EXPERIMENTAL_WORKSPACES: "false" })
   })
 
   test("the parent env object is not changed", () => {

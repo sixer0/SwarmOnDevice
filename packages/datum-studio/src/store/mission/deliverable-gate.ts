@@ -3,7 +3,9 @@
  *
  * A row whose outputs are Studio documents may go `needs-review` or `done` only when, per document, the project copy of
  * the document's CURRENT revision is listed in the row's `deliverables` (row 68 writes them after a verified render),
- * is a regular file in `<project>/deliverables/<mission id>/` and has the recorded sha256. A decision request that
+ * is a regular file in `<project>/docs/<mission id>/11_deliverables/` (1.3.7 row 63, B9, spec D G-01..G-04; a stored item
+ * of the 1.3.6 folder `<project>/deliverables/<mission id>/` is checked by its stored path and stays valid; a missing copy
+ * is always named in the new folder) and has the recorded sha256. A decision request that
  * names a document (the `document=<id>` token of its context line; row 62's labels-check line is the carrier today) is
  * held to the same rule, with the copies of every row of the mission.
  *
@@ -16,7 +18,8 @@
  *
  * Causes (register): `missing` (no item, no file, a link or another kind of entry at the path, a path outside the
  * folder), `sha-mismatch` (the bytes differ from the recorded sha256: hashed here, at gate time) and
- * `PROJECT_UNWRITABLE` (something is missing and the project folder, or `deliverables/<mission id>`, cannot be written,
+ * `PROJECT_UNWRITABLE` (something is missing and the project folder, or `docs`, `docs/<mission id>` or
+ * `docs/<mission id>/11_deliverables` under it, cannot be written,
  * so a render could not make the copy: only the person can fix that). A folder that cannot be written while every copy
  * is present and equal is not a refusal: nothing has to be written.
  *
@@ -26,7 +29,7 @@
 import { accessSync, constants, lstatSync, readFileSync, statSync, type Stats } from "node:fs"
 import path from "node:path"
 import { sha256Hex } from "../ids.ts"
-import { deliverableFileName, deliverablePath, deliverableRelPath, parseRowDeliverables, PROJECT_DELIVERABLES_DIR } from "./deliverable-path.ts"
+import { deliverableFileName, deliverablePath, MISSION_DELIVERABLES_FOLDER, MISSION_DOCS_DIR, missionDeliverableRelPath, parseRowDeliverables } from "./deliverable-path.ts"
 import { ROW_DELIVERABLE_KEY } from "./output-gate.ts"
 import type { MissionReader } from "./mission-store.ts"
 import type { RowDeliverable } from "./types.ts"
@@ -39,7 +42,11 @@ const COPY_FORMATS = ["PDF", "DOCX", "HTML"] as const
 type DeliverableGateCause = "missing" | "sha-mismatch" | "PROJECT_UNWRITABLE"
 
 interface ExpectedProjectFile {
-  /** Project-relative, `/` separators: `deliverables/<mission id>/<doc number> Rev<letter> rev<N>.<ext>`. */
+  /**
+   * Project-relative, `/` separators: `docs/<mission id>/11_deliverables/<doc number> Rev <letter>.<NNN>.<ext>` (1.3.7
+   * row 63; 1.3.5 RV-2 name). A recorded path of an old form (`deliverables/<mission id>/...`, `Rev<letter> rev<N>`)
+   * stays valid: recorded items are checked by their stored path.
+   */
   path: string
   /** The recorded sha256, or the store output's sha256 when nothing is recorded yet; null when neither exists. */
   sha256: string | null
@@ -68,6 +75,14 @@ export interface GateDocument {
   docRev: string
   revisionNo: number
   revisionId: string
+  /** 1.3.5 BK-G3 (N15): the document's `mission_doc_key` (null when it has none); the NOT_BOUND gate compares it with the row's own keys. */
+  docKey: string | null
+  /**
+   * 1.3.7 FX-7 (C77): false only on a row's document whose current revision has no checked output yet (nobody rendered
+   * it; the output gate closes it on its write checks, output-gate.ts C5): no copy is due before the render gate, so a
+   * missing one is not named. Copies already recorded for the revision are still checked. Absent = a copy is due.
+   */
+  copyDue?: boolean
 }
 
 /** The documents a row's outputs reference: the ones the done gate binds to it by docKey. */
@@ -83,6 +98,18 @@ export function rowDocuments(q: MissionReader, mission: string, rowId: string, w
     )
     .filter((d) => ROW_DELIVERABLE_KEY.exec(d.mission_doc_key)?.[1] === rowId)
     .map(gateDocument)
+    .map((d) => ({ ...d, copyDue: revisionChecked(q, d) }))
+}
+
+/** True when some output of the document's current revision carries a verification record (a render was checked). */
+function revisionChecked(q: MissionReader, d: GateDocument): boolean {
+  return (
+    q.get<{ x: number }>(
+      `SELECT 1 AS x FROM output_file o JOIN output_verification v ON v.output_file_id = o.id
+        WHERE o.document_id = ? AND o.revision_id = ? AND o.kind = 'document' AND o.scope_kind = 'DOCUMENT' AND o.draft = 0 LIMIT 1`,
+      [d.id, d.revisionId],
+    ) !== undefined
+  )
 }
 
 /** The ids named by `document=<id>` tokens of a decision request's context line. */
@@ -95,8 +122,8 @@ export function requestDocumentIds(context: unknown): string[] {
 export function namedDocuments(q: MissionReader, mission: string, ids: readonly string[], workReportKind: string): GateDocument[] {
   if (ids.length === 0) return []
   return q
-    .all<{ id: string; doc_number: string; revision_id: string; revision_no: number; doc_rev: string }>(
-      `SELECT d.id, d.doc_number, r.id AS revision_id, r.revision_no, r.doc_rev
+    .all<{ id: string; doc_number: string; mission_doc_key: string | null; revision_id: string; revision_no: number; doc_rev: string }>(
+      `SELECT d.id, d.doc_number, d.mission_doc_key, r.id AS revision_id, r.revision_no, r.doc_rev
          FROM document d JOIN revision r ON r.document_id = d.id AND r.revision_no = d.current_revision_no
         WHERE d.id IN (${ids.map(() => "?").join(", ")}) AND d.mission_folder = ? AND d.archived = 0 AND (d.contract_kind IS NULL OR d.contract_kind <> ?)
         ORDER BY d.id`,
@@ -145,8 +172,8 @@ export function missionDeliverables(q: MissionReader, mission: string): RowDeliv
   return q.all<{ deliverables: string | null }>("SELECT deliverables FROM mission_row WHERE mission_id = ? ORDER BY ord", [mission]).flatMap((r) => parseRowDeliverables(r.deliverables))
 }
 
-function gateDocument(d: { id: string; doc_number: string; revision_id: string; revision_no: number; doc_rev: string }): GateDocument {
-  return { id: d.id, docNumber: d.doc_number, docRev: d.doc_rev, revisionNo: Number(d.revision_no), revisionId: d.revision_id }
+function gateDocument(d: { id: string; doc_number: string; mission_doc_key: string | null; revision_id: string; revision_no: number; doc_rev: string }): GateDocument {
+  return { id: d.id, docNumber: d.doc_number, docRev: d.doc_rev, revisionNo: Number(d.revision_no), revisionId: d.revision_id, docKey: d.mission_doc_key ?? null }
 }
 
 function expectedOf(q: MissionReader, mission: string, projectDir: string, d: GateDocument, items: readonly RowDeliverable[]): ExpectedProjectFile[] {
@@ -158,6 +185,8 @@ function expectedOf(q: MissionReader, mission: string, projectDir: string, d: Ga
       return cause ? [{ path: it.path, sha256: it.sha256, documentId: d.id, revisionNo: d.revisionNo, format: it.format, cause }] : []
     })
   }
+  // 1.3.7 FX-7 (C77): no checked render of this revision yet, so no copy is due before the render gate.
+  if (d.copyDue === false) return []
   // Nothing recorded for the current revision: name the files a verified render of it would copy.
   const older = mine.reduce<number | undefined>((n, it) => (typeof it.revisionNo === "number" && (n === undefined || it.revisionNo > n) ? it.revisionNo : n), undefined)
   const outputs = q.all<{ format: string; sha256: string }>(
@@ -167,7 +196,7 @@ function expectedOf(q: MissionReader, mission: string, projectDir: string, d: Ga
   )
   const formats = COPY_FORMATS.filter((f) => outputs.some((o) => o.format === f))
   return (formats.length > 0 ? formats : (["PDF"] as const)).map((format) => ({
-    path: deliverableRelPath(mission, deliverableFileName(d.docNumber, d.docRev, d.revisionNo, format)),
+    path: expectedRelPath(mission, deliverableFileName(d.docNumber, d.docRev, d.revisionNo, format)),
     sha256: outputs.find((o) => o.format === format)?.sha256 ?? null,
     documentId: d.id,
     revisionNo: d.revisionNo,
@@ -179,7 +208,9 @@ function expectedOf(q: MissionReader, mission: string, projectDir: string, d: Ga
 
 /**
  * null = the recorded file is there with the recorded bytes. Row 147 (S9): the one containment rule
- * (deliverable-path.ts): a symbolic link at `deliverables`, `<mission>` or the name is `missing`, like no file.
+ * (deliverable-path.ts): a symbolic link at any folder of the stored path or at the name is `missing`, like no file.
+ * 1.3.7 row 63 (G-02): `deliverablePath` accepts both `docs/<m>/11_deliverables/...` and a stored legacy
+ * `deliverables/<m>/...`, so a 1.3.6 item passes by its stored path; any other shape is `missing`.
  */
 function fileCause(projectDir: string, mission: string, it: RowDeliverable): DeliverableGateCause | null {
   const at = deliverablePath(projectDir, mission, it.path)
@@ -191,12 +222,30 @@ function fileCause(projectDir: string, mission: string, it: RowDeliverable): Del
   }
 }
 
-/** Why a render could not write the copy, or null when it could (row 68's PROJECT_UNWRITABLE conditions, probed). */
+/**
+ * 1.3.7 row 63 (G-01): the path a missing copy is named by, `docs/<mission>/11_deliverables/<name>`. The gate never
+ * throws: a name `missionDeliverableRelPath` refuses (a stored document number with `\` or a control character) is
+ * still named in the same folder; the copier refuses to write it, so it stays `missing`.
+ */
+function expectedRelPath(mission: string, name: string): string {
+  try {
+    return missionDeliverableRelPath(mission, name)
+  } catch {
+    return `${MISSION_DOCS_DIR}/${mission}/${MISSION_DELIVERABLES_FOLDER}/${name}`
+  }
+}
+
+/**
+ * Why a render could not write the copy, or null when it could (row 68's PROJECT_UNWRITABLE conditions, probed).
+ * 1.3.7 row 63 (G-03): the new folder chain `project`, `docs`, `docs/<m>`, `docs/<m>/11_deliverables`; the first
+ * missing folder below the project ends the probe (the copier makes it).
+ */
 function unwritableReason(projectDir: string, mission: string): string | null {
   if (!path.isAbsolute(projectDir)) return "the mission's project folder is not an absolute path"
-  const dirs = [projectDir, path.join(projectDir, PROJECT_DELIVERABLES_DIR), path.join(projectDir, PROJECT_DELIVERABLES_DIR, mission)]
+  const docs = path.join(projectDir, MISSION_DOCS_DIR)
+  const dirs = [projectDir, docs, path.join(docs, mission), path.join(docs, mission, MISSION_DELIVERABLES_FOLDER)]
   for (const [i, dir] of dirs.entries()) {
-    // The project folder may be reached through a link (row 68 resolves it); its two children may not.
+    // The project folder may be reached through a link (row 68 resolves it); the folders below it may not.
     const st = statOf(dir, i === 0)
     if (st === "error") return `${dir} cannot be read`
     if (!st) return i === 0 ? "the mission's project folder does not exist" : null

@@ -205,7 +205,7 @@ export function buildDocxPackage(i: DocxPackageInput): Uint8Array {
   const entries: ZipEntry[] = [
     { path: "[Content_Types].xml", data: enc.encode(contentTypesXml(defaults, overrides)) },
     { path: "_rels/.rels", data: enc.encode(relsXml(rootRels)) },
-    { path: "docProps/core.xml", data: enc.encode(corePropsXmlImpl(i.meta)) },
+    { path: "docProps/core.xml", data: enc.encode(corePropsXmlImpl(i.meta, i.revisionNo)) },
     { path: "docProps/app.xml", data: enc.encode(appPropsXml(i.tpl)) },
     { path: "word/document.xml", data: enc.encode(withPageBackground(i.documentXml, pageBackgroundColour(i.tpl))) },
     { path: "word/_rels/document.xml.rels", data: enc.encode(relsXml(docRels)) },
@@ -241,6 +241,6 @@ export function settingsXml(tpl: ResolvedTemplate): string {
   return settingsXmlImpl(tpl);
 }
 
-export function corePropsXml(meta: DocMeta): string {
-  return corePropsXmlImpl(meta);
+export function corePropsXml(meta: DocMeta, revisionNo?: number): string {
+  return corePropsXmlImpl(meta, revisionNo);
 }

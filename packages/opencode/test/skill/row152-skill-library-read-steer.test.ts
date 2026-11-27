@@ -53,12 +53,12 @@ describe("row 152: Mission Control skill names the recording call", () => {
     expect(text).not.toMatch(/library[^\n]*(read, grep and glob|read tool)/i)
     expect(text).not.toMatch(/(?<!datum-studio_)studio_library_read/)
     expect(text).not.toMatch(/studio_\w+ \{/)
-    // Coordinator add-on: final files go to <project>/deliverables/<mission-id>/; 11_deliverables is only the export folder.
-    expect(text).toContain("Final files live in <project>/deliverables/<mission-id>/, copied there by datum-studio_studio_render after a verified render")
-    expect(text).toContain("11_deliverables/ is an export folder, not where final files go")
+    // 1.3.7 row 111 (SD T-02, T-03): final files live in docs/<mission-id>/11_deliverables/; the export never writes there.
+    expect(text).toContain("Final files live in docs/<mission-id>/11_deliverables/, copied there by datum-studio_studio_render after a verified render; the export never touches that folder")
+    expect(text).not.toContain("11_deliverables/ is an export folder")
     for (const line of text.split("\n").filter((l) => l.includes("11_deliverables")))
       expect(line).not.toMatch(/(save|keep) final|final deliverables with/i)
     expect(text.split("\n").length).toBeLessThanOrEqual(180)
-    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(24000)
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(24354) // row 99 (O6)
   })
 })

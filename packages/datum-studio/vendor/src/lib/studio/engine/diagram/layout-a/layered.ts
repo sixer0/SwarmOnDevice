@@ -69,11 +69,36 @@ export function tierWidthMm(m: number, W: number, lat: Pick<Lattice, "x">, lone?
  * Swarm 1.3.3 row 139 (ST-1, E3 of row 36): the most nodes one tier holds on `W` mm (the sheet width, or the width right
  * of a tier label band): m nodes of the 3-column floor of `tierWidthMm` plus m - 1 one-column gaps. At 128 mm 3, at
  * 166 mm 4; a band takes one node at either width (row 56). `layoutLayered` refuses a fuller tier before it places a
- * node, so the plain placement never anchors a node on (or past) the right edge.
+ * node, so the plain placement never anchors a node on (or past) the right edge. Row 42b: that refusal is now the
+ * stack family's only; layered/topology compact a fuller tier to 2-column nodes (`tierCompactCapacity`).
  */
 /** @internal test seam */
 export function tierCapacity(W: number, latX: number): number {
   return Math.max(1, Math.floor((W / latX + 1 + 1e-9) / 4));
+}
+
+/**
+ * Swarm 1.3.7 row 42b (F10a, C21, controller decision C39): node width, in lattice columns, of a tier that holds more
+ * nodes than `tierCapacity` (the 3-column floor). Such a tier is no longer refused: its nodes narrow to 2 columns (the
+ * width the corpus draws samples 12.3 and 20.4 with) and their labels wrap (at most 3 lines, the row grows). A tier
+ * within `tierCapacity` is placed exactly as before, so every figure that built in 1.3.6 keeps its bytes.
+ */
+/** @internal test seam */
+export const TIER_COMPACT_COLS = 2;
+
+/**
+ * Row 42b: the most nodes one tier of `layered` or `topology` holds on `W` mm: m nodes of `TIER_COMPACT_COLS` columns
+ * plus m - 1 one-column gaps. At 128 mm 4, at 166 mm 5; right of the 32 mm tier band of 12.3 (134 mm) 4. `stack` keeps
+ * `tierCapacity` (a stack layer is a band, never compacted).
+ */
+/** @internal test seam */
+export function tierCompactCapacity(W: number, latX: number): number {
+  return Math.max(1, Math.floor((W / latX + 1 + 1e-9) / (TIER_COMPACT_COLS + 1)));
+}
+
+/** Row 42b: nodes per tier `layoutLayered` places for family `family` on `W` mm (the refusal limit). */
+function tierLimit(family: unknown, W: number, latX: number): number {
+  return family === "stack" ? tierCapacity(W, latX) : tierCompactCapacity(W, latX);
 }
 
 /** Row 139: families `layoutLayered` places (contract dispatch DIAGRAM_LAYOUTS). */
@@ -87,7 +112,9 @@ export function tierLoad(s: StudioDiagramV1, widthMm: number, latX: number): { t
   const per = new Map<string, number>();
   for (const n of s.nodes ?? []) per.set(tierKey(n), (per.get(tierKey(n)) ?? 0) + 1);
   const [tier, count] = [...per].reduce((a, b) => (b[1] > a[1] ? b : a), ["", 0] as [string, number]);
-  return { tier, count, perTier: tierCapacity(widthMm - (tierLabelBand(s, latX)?.widthMm ?? 0), latX) };
+  // Row 42b: the limit `layoutLayered` refuses at (compact capacity; stack: the 3-column capacity), so the capacity
+  // message and its two-width advice (build/capacity.ts) state the real limit.
+  return { tier, count, perTier: tierLimit(s.family, widthMm - (tierLabelBand(s, latX)?.widthMm ?? 0), latX) };
 }
 
 /**
@@ -116,12 +143,74 @@ const TIER_LABEL_MAX_LINES = 3;
 /** Row 56: line step of a wrapped tier label, in label sizes. */
 const TIER_LABEL_LEADING = 1.25;
 
+/**
+ * Swarm 1.3.7 row 98 (F8, spec F section 10): the note line under a tier label (`tiers[].note`, <= 32 characters,
+ * contract row 31). Role `evidence_rail` printed with `upper: false`: IBM Plex Mono 5.9 pt (2.081 mm), weight 400, ink400,
+ * the face, size and ink of the note `perangkat ujung` in corpus sample 12.3.
+ */
+/** @internal test seam */
+export const TIER_NOTE_ROLE = "evidence_rail";
+
+/**
+ * Row 98: baseline step (mm) from the last label line to the note, and between two note lines. Measured on sample 12.3:
+ * label `1 · LAPANGAN` at y 14.29, note `perangkat ujung` at y 17.49 (3.20 mm).
+ */
+/** @internal test seam */
+export const TIER_NOTE_STEP_MM = 3.2;
+
+/** Row 98: a note wider than the band wraps to at most this many lines, or is refused (`P1-tiers`). */
+const TIER_NOTE_MAX_LINES = 2;
+
+/** Row 98: a label that already starts with its own number (`1 · LAPANGAN`, `2· X`) is printed once, unnumbered. */
+const TIER_NUMBERED_RE = /^\s*\d+\s*·/;
+
+/**
+ * Row 98 (F8): the printed label of the tier at 1-based position `n` from the top: `<n> · <label>`, unless the label
+ * already starts with a number followed by `·` (the corpus labels carry their own number).
+ */
+/** @internal test seam */
+export function numberedTierLabel(label: string, n: number): string {
+  return TIER_NUMBERED_RE.test(label) ? label : `${n} · ${label}`;
+}
+
+function tierNoteFont() {
+  const r = role(TIER_NOTE_ROLE);
+  return { pt: r.size, face: "data" as const, bold: (r.weight ?? 400) >= 600, trackMm: pt2mm(r.size) * (r.track_em ?? 0) };
+}
+
 /** Row 56: the tier label band a layout reserved (absent when the spec has no `tiers[]` entry). */
 interface TierLabelBand {
   /** Band width (mm) at the left edge of the sheet: nodes of every tier start at or right of it. */
   widthMm: number;
-  /** One entry per labelled tier: the tier key (`tierKey`) and the label lines, letter case as written. */
-  labels: Array<{ tier: string; lines: string[] }>;
+  /**
+   * One entry per labelled tier: the tier key (`tierKey`) and the label lines, letter case as written (row 98: with
+   * its number), plus the note lines (row 98; empty when the entry has no `note`).
+   */
+  labels: Array<{ tier: string; lines: string[]; notes: string[] }>;
+  /**
+   * Row 98b (C21): the `<n> · ` numbers were left out of every label because they would have widened the band (or
+   * wrapped a label onto more lines) beyond what the labels as written need, i.e. cost tier capacity. Absent = numbered.
+   */
+  numberingDropped?: true;
+}
+
+/** Row 98b (C21): check id of the REPORT line raised when tier numbering is dropped (a notice, never a refusal). */
+/** @internal test seam */
+export const TIER_NUMBER_DROPPED = "TIER_NUMBER_DROPPED";
+
+/**
+ * Row 98b (C21): the REPORT line for a figure whose tier numbers were dropped so that numbering does not reduce the
+ * 1.3.6 tier capacity, or `undefined`. Same shape as `flowSerialisedNote` (a `report.geometry` line; the figure is drawn).
+ * Read from the band the layout reserved (`TierLabelLayoutExtras.tierBand`), since a drop can be decided at layout time.
+ */
+export function tierNumberingNote(band: TierLabelBand | undefined): { checkId: string; status: "REPORT"; detail: string; suggest: string } | undefined {
+  if (!band?.numberingDropped) return undefined;
+  return {
+    checkId: TIER_NUMBER_DROPPED,
+    status: "REPORT",
+    detail: `nomor tingkat ("<n> · ") tidak dicetak pada label tingkat gambar ini: dengan nomor, pita label tingkat melebar atau label tingkat lebih tinggi dari baris simpulnya, sehingga kapasitas gambar berkurang; label dicetak seperti ditulis`,
+    suggest: 'tulis nomor sendiri di awal label (mis. "1·A") bila nomor harus tampil, atau pakai label yang lebih pendek',
+  };
 }
 
 /** Row 56: what `layoutLayered` adds to its `LayoutResult` when a band is reserved. */
@@ -174,31 +263,71 @@ export function assertTierLabels(s: StudioDiagramV1): void {
  * Band = the widest label on one line (capped at `TIER_LABEL_MAX_COLS` columns, longer labels wrap) plus half a lattice
  * column of clearance, rounded up to whole lattice columns so every node stays on the lattice.
  */
-function tierLabelBand(s: StudioDiagramV1, latX: number): TierLabelBand | undefined {
+function tierLabelBand(s: StudioDiagramV1, latX: number, numbers = true): TierLabelBand | undefined {
   if (!Array.isArray(s.tiers) || s.tiers.length === 0 || !TIER_LABEL_FAMILIES.has(String(s.family))) return undefined;
   const font = tierLabelFont();
+  const noteFont = tierNoteFont();
+  // Row 98: tiers are numbered by their position from the top, which is the order in which `layoutLayered` meets
+  // them in `nodes` (ELK reorders nodes inside a tier, never the tiers).
+  const order = [...new Set((s.nodes ?? []).map(tierKey))];
+  const asWritten = s.tiers.map((t) => String(t.label));
+  const numbered = s.tiers.map((t, i) => numberedTierLabel(asWritten[i], order.indexOf(pyStr(t.tier)) + 1));
+  const notes = s.tiers.map((t) => (typeof t.note === "string" && t.note.trim() ? t.note : undefined));
   const cap = TIER_LABEL_MAX_COLS * latX - latX / 2;
-  const text = Math.min(cap, Math.max(...s.tiers.map((t) => measure(String(t.label), font.pt, "struct", font))));
-  const widthMm = Math.ceil((text + latX / 2 - 1e-9) / latX) * latX;
+  const noteWidths = notes.filter((n): n is string => n !== undefined).map((n) => measure(n, noteFont.pt, "data", noteFont));
+  // Row 98: the band is sized from both lines (label and note) BEFORE any node is placed, so no note reaches a node.
+  const bandFor = (labels: string[]) => {
+    const text = Math.min(cap, Math.max(...labels.map((l) => measure(l, font.pt, "struct", font)), ...noteWidths));
+    return Math.ceil((text + latX / 2 - 1e-9) / latX) * latX;
+  };
+  const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
+  // Row 98b (C21): numbering must not cost 1.3.6 capacity. The band the labels as written (plus notes) need is the
+  // 1.3.6 band; when the numbered labels need a wider band, or a numbered label no longer fits its
+  // `TIER_LABEL_MAX_LINES` lines where the label as written does, the numbers are left out of the whole figure (every
+  // tier alike). A numbered label that only wraps onto one more line is kept; `layoutLayered` drops the numbers
+  // (`numbers` false) when that extra line would make a label row taller than its node row. `tierNumberingNote`
+  // reports the drop.
+  const fitsLines = (l: string, w: number) => {
+    const r = wrap(l, w - latX / 2, TIER_LABEL_MAX_LINES, font);
+    return r.fits && same(r.lines.join(" "), l);
+  };
+  const plainMm = bandFor(asWritten);
+  const numberedMm = bandFor(numbered);
+  const dropped =
+    numbered.some((l, i) => l !== asWritten[i]) &&
+    (!numbers || numberedMm > plainMm + 1e-6 || numbered.some((l, i) => !fitsLines(l, numberedMm) && fitsLines(asWritten[i], plainMm)));
+  const printed = dropped ? asWritten : numbered;
+  const widthMm = dropped ? plainMm : numberedMm;
   const labels = s.tiers.map((t, i) => {
-    const r = wrap(String(t.label), widthMm - latX / 2, TIER_LABEL_MAX_LINES, font);
-    const joined = r.lines.join(" ").replace(/\s+/g, " ").trim();
-    if (!r.fits || joined !== String(t.label).replace(/\s+/g, " ").trim()) {
+    const r = wrap(printed[i], widthMm - latX / 2, TIER_LABEL_MAX_LINES, font);
+    if (!r.fits || !same(r.lines.join(" "), printed[i])) {
       throw new DiagramDefect(
         `tiers[${i}]: label tingkat ${pyStr(t.tier)} tidak muat dalam ${TIER_LABEL_MAX_LINES} baris selebar ${(widthMm - latX / 2).toFixed(1)} mm; persingkat label`,
         { checkId: TIER_LABEL_CHECK, pointer: `/tiers/${i}/label` },
       );
     }
-    return { tier: pyStr(t.tier), lines: r.lines };
+    const note = notes[i];
+    if (note === undefined) return { tier: pyStr(t.tier), lines: r.lines, notes: [] };
+    const nr = wrap(note, widthMm - latX / 2, TIER_NOTE_MAX_LINES, noteFont);
+    if (!nr.fits || !same(nr.lines.join(" "), note)) {
+      throw new DiagramDefect(
+        `tiers[${i}]: catatan tingkat terlalu panjang: catatan tingkat ${pyStr(t.tier)} tidak muat dalam ${TIER_NOTE_MAX_LINES} baris selebar ${(widthMm - latX / 2).toFixed(1)} mm; persingkat catatan`,
+        { checkId: TIER_LABEL_CHECK, pointer: `/tiers/${i}/note` },
+      );
+    }
+    return { tier: pyStr(t.tier), lines: r.lines, notes: nr.lines };
   });
-  return { widthMm, labels };
+  return dropped ? { widthMm, labels, numberingDropped: true } : { widthMm, labels };
 }
 
-/** Row 56: line step (mm) of a tier label and the height its `n` lines take (first cap top to last baseline). */
-function tierLabelMetrics(n: number): { size: number; step: number; height: number } {
+/**
+ * Row 56: line step (mm) of a tier label and the height its `n` lines take (first cap top to last baseline).
+ * Row 98: with `notes` note lines the height runs on to the last note baseline (`TIER_NOTE_STEP_MM` per note line).
+ */
+function tierLabelMetrics(n: number, notes = 0): { size: number; step: number; height: number } {
   const size = pt2mm(role(TIER_LABEL_ROLE).size);
   const step = size * TIER_LABEL_LEADING;
-  return { size, step, height: (n - 1) * step + size * 0.72 };
+  return { size, step, height: (n - 1) * step + size * 0.72 + notes * TIER_NOTE_STEP_MM };
 }
 
 /**
@@ -217,9 +346,16 @@ export function tierLabelSvgs(s: StudioDiagramV1, band: TierLabelBand | undefine
   for (const l of band.labels) {
     const r = rows.get(l.tier);
     if (!r) continue; // refused before layout (assertTierLabels)
-    const m = tierLabelMetrics(l.lines.length);
+    const notes = l.notes ?? [];
+    const m = tierLabelMetrics(l.lines.length, notes.length);
     const top = (r.y0 + r.y1) / 2 - m.height / 2;
-    out.push(svgTextLines({ x: 0, y: top + m.size * 0.72, lines: l.lines, lineMm: m.step }, { role: TIER_LABEL_ROLE, upper: false, anchor: "start" }));
+    const base = top + m.size * 0.72;
+    out.push(svgTextLines({ x: 0, y: base, lines: l.lines, lineMm: m.step }, { role: TIER_LABEL_ROLE, upper: false, anchor: "start" }));
+    // Row 98 (F8): the note under the label, one note step below the last label baseline (sample 12.3).
+    if (notes.length) {
+      const y = base + (l.lines.length - 1) * m.step + TIER_NOTE_STEP_MM;
+      out.push(svgTextLines({ x: 0, y, lines: notes, lineMm: TIER_NOTE_STEP_MM }, { role: TIER_NOTE_ROLE, upper: false, anchor: "start" }));
+    }
   }
   return out;
 }
@@ -294,11 +430,12 @@ function zoneTierWidth(
   return w;
 }
 
-export function layoutLayered(s: StudioDiagramV1, sheet: DiagramSheet): LayoutResult & TierLabelLayoutExtras {
+export function layoutLayered(s: StudioDiagramV1, sheet: DiagramSheet, tierNumbers = true): LayoutResult & TierLabelLayoutExtras {
   const lat = latticeOf(sheet);
   // Swarm 1.3.3 row 56 (ST-5): a spec with `tiers[]` (layered, topology) reserves the label band at the left edge: the
   // tiers are laid out on the width right of it (`W`) and moved right by the band (`bandMm`). No band = 0 = as before.
-  const band = tierLabelBand(s, lat.x);
+  // Row 98b (C21): `tierNumbers` false = the labels as written (internal retry below; callers pass two arguments).
+  const band = tierLabelBand(s, lat.x, tierNumbers);
   const bandMm = band?.widthMm ?? 0;
   const W = sheet.widthMm - bandMm;
   const tiers: DiagramNode[][] = [];
@@ -316,7 +453,11 @@ export function layoutLayered(s: StudioDiagramV1, sheet: DiagramSheet): LayoutRe
   // Swarm 1.3.3 row 139 (ST-1, E3): capacity before placement. A tier fuller than the width holds is refused here as a
   // capacity refusal (DATUM-37-sheet, measured in nodes per tier by build/capacity.ts), never placed with its last node
   // on the right edge. A tier within capacity is placed exactly as before.
-  const cap = tierCapacity(W, lat.x);
+  // Row 42b (C39): layered/topology refuse only above the 2-column capacity; a tier above `plainCap` is compacted in
+  // `tierRow` below. Stack keeps the 3-column capacity (`compact` false = the 1.3.6 rule).
+  const plainCap = tierCapacity(W, lat.x);
+  const compact = s.family !== "stack";
+  const cap = tierLimit(s.family, W, lat.x);
   const axis = s.family === "stack" ? "lapis" : "tingkat";
   const full = tiers.findIndex((t) => t.length > cap);
   if (full >= 0) {
@@ -343,9 +484,14 @@ export function layoutLayered(s: StudioDiagramV1, sheet: DiagramSheet): LayoutRe
     const m = group.length;
     const gap = lat.x;
     let w = tierWidthMm(m, W, lat, lone ? group[0] : undefined);
+    // Row 42b (C39): a tier above the 3-column capacity takes the widest whole-column width that fits m nodes and m - 1
+    // gaps, never below TIER_COMPACT_COLS; its floor below is then 2 columns. Every other tier: unchanged.
+    const squeeze = compact && m > plainCap;
+    if (squeeze) w = Math.max(lat.x * TIER_COMPACT_COLS, Math.floor((W - (m - 1) * gap) / m / lat.x + 1e-9) * lat.x);
+    const floorCols = squeeze ? TIER_COMPACT_COLS : 3;
     // Row 56: right of a label band the shared width (rounded to the lattice) may overshoot the width left; narrow it
     // one lattice column at a time, down to the 3-column floor (a tier that still does not fit is refused below).
-    if (bandMm > 0) while (m * w + (m - 1) * gap > W + 1e-6 && w - lat.x >= lat.x * 3 - 1e-6) w = snap(w - lat.x, lat.x);
+    if (bandMm > 0) while (m * w + (m - 1) * gap > W + 1e-6 && w - lat.x >= lat.x * floorCols - 1e-6) w = snap(w - lat.x, lat.x);
     let hmax = -Infinity;
     for (const n of group) {
       const [, h] = nodeSize(n, lat, group);
@@ -353,7 +499,8 @@ export function layoutLayered(s: StudioDiagramV1, sheet: DiagramSheet): LayoutRe
     }
     if (diagramFitActive()) {
       // FIG-02b P1-10: lebar berbasis label (bungkus <= 3 baris), tinggi tumbuh per baris.
-      const wMax = Math.max(w, Math.floor((W - (m - 1) * gap) / m / lat.x + 1e-9) * lat.x);
+      // Row 42b: a compacted tier is already at its widest width that fits (labels wrap, the row grows).
+      const wMax = squeeze ? w : Math.max(w, Math.floor((W - (m - 1) * gap) / m / lat.x + 1e-9) * lat.x);
       w = fitTierWidth(group, w, wMax, lat.x, hmax).w;
     }
     // Swarm 1.2.9 row 29 (AC-A06): a tier holding a zone member narrows (before the text plan below sees its width).
@@ -403,8 +550,13 @@ export function layoutLayered(s: StudioDiagramV1, sheet: DiagramSheet): LayoutRe
     });
     // Row 56: a labelled tier's label lines fit inside its node row (no overprint of the gap above or below).
     const lab = band?.labels.find((l) => l.tier === keys[ti]);
-    if (lab && tierLabelMetrics(lab.lines.length).height > row.h + 1e-6) {
-      throw new DiagramDefect(`tiers: label tingkat ${lab.tier} (${lab.lines.length} baris) lebih tinggi dari baris simpulnya (${row.h.toFixed(1)} mm); persingkat label`, {
+    // Row 98: the note lines count in that height.
+    if (lab && tierLabelMetrics(lab.lines.length, lab.notes.length).height > row.h + 1e-6) {
+      // Row 98b (C21): a label row made taller by its number is laid out again with the labels as written (same band
+      // width, so the same node placement); a label too tall as written is refused there, exactly as in 1.3.6.
+      if (tierNumbers && !band?.numberingDropped) return layoutLayered(s, sheet, false);
+      const what = lab.notes.length ? `${lab.lines.length} baris label dan ${lab.notes.length} baris catatan` : `${lab.lines.length} baris`;
+      throw new DiagramDefect(`tiers: label tingkat ${lab.tier} (${what}) lebih tinggi dari baris simpulnya (${row.h.toFixed(1)} mm); persingkat label`, {
         checkId: TIER_LABEL_CHECK,
         pointer: "/tiers",
       });

@@ -203,7 +203,7 @@ export const fromWebSocket = (
     }
   })
 
-export const messageText = (message: string | Uint8Array, decoder: TextDecoder) =>
+const messageText = (message: string | Uint8Array, decoder: TextDecoder) =>
   typeof message === "string" ? message : decoder.decode(message)
 
 export interface JsonPrepared {
@@ -261,7 +261,7 @@ export const json = <Body, Message>(input: JsonInput<Body, Message>): JsonTransp
   },
 })
 
-export const jsonTransport = {
+const jsonTransport = {
   id: "websocket-json",
   with: json,
 } as const

@@ -277,7 +277,7 @@ function figureFields(b: { caption: ChartBlock["caption"]; source: ChartBlock["s
 
 /** `StudioDiagramV1` → `DiagramSpecV2` (T2-27). */
 export function adaptDiagramSpec(s: StudioDiagramV1, p: string, rec: AdaptRecorder): DiagramSpecV2 {
-  rec.rest(s, ["$schema", "family", "classification", "labels_verified", "sources", "nodes", "edges", "zones", "legend", "notes", "tiers", "per_row", "direction", "lane_orientation", "phases", "pools", "jumps"], p);
+  rec.rest(s, ["$schema", "family", "classification", "labels_verified", "sources", "nodes", "edges", "zones", "legend", "notes", "tiers", "title", "sheet", "per_row", "direction", "lane_orientation", "phases", "pools", "jumps", "interlocks", "number_messages", "fragments", "units", "rack_face", "cells", "time_axis", "status_at", "scale_denominator", "extent_m", "view", "north_deg", "north_ref", "crs", "grid_m"], p);
   const out: DiagramSpecV2 = { family: s.family, nodes: s.nodes };
   if (s.classification !== undefined) out.classification = s.classification;
   if (s.labels_verified !== undefined) out.labels_verified = s.labels_verified;
@@ -287,6 +287,13 @@ export function adaptDiagramSpec(s: StudioDiagramV1, p: string, rec: AdaptRecord
   if (s.legend !== undefined) out.legend = s.legend;
   if (s.notes !== undefined) out.notes = s.notes;
   if (s.tiers !== undefined) out.tiers = s.tiers; // Swarm 1.3.3 row 56 (contract row 26, ST-5): carried, printed or refused by the engine
+  // Swarm 1.3.7 row 31b (C13; SF 6.1, 11): v1 `title` (required there) is now also the official v2 `title`, and the
+  // framed `sheet` travels unchanged. C13 also asks for an internal mark `titleSource: "caption"` here so DATUM-41
+  // (row 97) skips converted documents; it is NOT set yet: the adapted document is validated against the v2 schema
+  // (ingest/v2.ts:1000) and DiagramSpecV2 is closed (`additionalProperties: false`, no `titleSource`), so the mark
+  // would refuse every converted v1 diagram. See file_requests.md "row 31b -> controller (decision) titleSource".
+  if (s.title !== undefined) out.title = s.title;
+  if (s.sheet !== undefined) out.sheet = s.sheet;
   if (s.per_row !== undefined) out.per_row = s.per_row;
   if (s.direction !== undefined) out.direction = s.direction; // Swarm 1.2.6 row 45 (T-11)
   // Swarm 1.2.8 row 58a (C132; schema row 52, C30): the four spec-level F-VISIO fields of DiagramSpecV2. Before, a v1
@@ -296,6 +303,25 @@ export function adaptDiagramSpec(s: StudioDiagramV1, p: string, rec: AdaptRecord
   if (s.phases !== undefined) out.phases = s.phases;
   if (s.pools !== undefined) out.pools = s.pools;
   if (s.jumps !== undefined) out.jumps = s.jumps;
+  // Swarm 1.3.8 row 54b2 (C19; contract row 54b, F11): the 15 F11 spec-level fields of the v2 schema travel unchanged;
+  // absent stays absent. u_height_mm/rack_width_mm stay v1-only display sizes and are still counted as stripped.
+  // DiagramSpecV2 (types/v2/doc.ts) does not list them yet, so they are written through the v1 field types.
+  const f11 = out as DiagramSpecV2 & Pick<StudioDiagramV1, "interlocks" | "number_messages" | "fragments" | "units" | "rack_face" | "cells" | "time_axis" | "status_at" | "scale_denominator" | "extent_m" | "view" | "north_deg" | "north_ref" | "crs" | "grid_m">;
+  if (s.interlocks !== undefined) f11.interlocks = s.interlocks;
+  if (s.number_messages !== undefined) f11.number_messages = s.number_messages;
+  if (s.fragments !== undefined) f11.fragments = s.fragments;
+  if (s.units !== undefined) f11.units = s.units;
+  if (s.rack_face !== undefined) f11.rack_face = s.rack_face;
+  if (s.cells !== undefined) f11.cells = s.cells;
+  if (s.time_axis !== undefined) f11.time_axis = s.time_axis;
+  if (s.status_at !== undefined) f11.status_at = s.status_at;
+  if (s.scale_denominator !== undefined) f11.scale_denominator = s.scale_denominator;
+  if (s.extent_m !== undefined) f11.extent_m = s.extent_m;
+  if (s.view !== undefined) f11.view = s.view;
+  if (s.north_deg !== undefined) f11.north_deg = s.north_deg;
+  if (s.north_ref !== undefined) f11.north_ref = s.north_ref;
+  if (s.crs !== undefined) f11.crs = s.crs;
+  if (s.grid_m !== undefined) f11.grid_m = s.grid_m;
   return out;
 }
 

@@ -7,7 +7,7 @@
 //   against a real store on a temp folder through the host's mission tools. None may be refused.
 // datum-studio sources are imported read-only; non-literal specifiers keep the opencode typecheck out of that package.
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { Skill } from "../../src/skill"
@@ -86,14 +86,18 @@ describe("row 100 G-03: mission-control names the fixed behaviour", () => {
   })
 
   // 1.2.10 row 49a (N10-057, INTENT of 1.2.6 row 100: the skill names derived.drift; it now also names row changes).
-  test("1.2.10 N10-057: the derived.drift line names row changes in place, file is 177 lines", () => {
+  test("1.2.10 N10-057: the derived.drift line names row changes in place, file is 179 lines", () => {
     const line = TEXT.split("\n").find((l) => l.includes("derived.drift"))
     expect(line).toBe(
       "Rows added or dropped after approval, and changes to a row's deps, agent, phase, kind, size, model tier, output or verification, show in datum-studio_studio_mission_get as derived.drift, each with its decision id. docs/<mission>/09_decisions/decisions.md is an export of that register (datum-studio_studio_mission_export), never a second place to write decisions.",
     )
     // 1.3.3 row 14 (MC-3): the rewritten skill is 177 lines (register section 9 cap: 180 lines, 24 000 bytes)
-    expect(TEXT.replace(/\n$/, "").split("\n").length).toBe(177)
-    expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_000)
+    // 1.3.6 row 22 (spec D P10): E1-E4 extend existing lines; still 177 lines, 23 584 bytes, cap unchanged.
+    // 1.3.7 row 149 (moved in row 116): +2 lines to 179, +345 B to 23 929, two pointer lines to studio://skema/mission
+    // (B1 chat answer and no self-approve, B10 doc_rev_issue); caps 180 lines and 24 000 bytes unchanged.
+    expect(TEXT.replace(/\n$/, "").split("\n").length).toBe(179)
+    expect(Buffer.byteLength(TEXT)).toBe(24_027)
+    expect(Buffer.byteLength(TEXT)).toBeLessThanOrEqual(24_354) // row 99: cap 24_000 -> 24_354 (O6)
   })
 
   test("autonomous self-approval quotes the top-level autonomous field", () => {
@@ -116,7 +120,8 @@ describe("row 100 S-03b: delegation rules", () => {
   })
 
   test("subagent Studio access follows S-02: reads allowed, row writes ask, answer_decision denied", () => {
-    expect(flat).toContain("planner and document-writer may read missions")
+    // 1.3.6 row 22 (spec D E2): analyst and architect read like planner (AGENT_BASELINE N3).
+    expect(flat).toContain("planner, analyst, architect and document-writer may read missions")
     expect(flat).toContain("datum-studio_studio_mission_update_row included, ask the person first")
     expect(flat).toContain("datum-studio_studio_mission_answer_decision is denied to every agent")
   })
@@ -171,7 +176,8 @@ describe("row 100 G-03 shape test: every quoted call runs against the store", ()
     await store.open(path.join(RUN, "store"), { release: "1.2.6", log: () => {}, agentClock: () => ++tick })
     opened = store
     const tools = missionTools(store, { log: () => {}, exporter: missionDocsExporter }) as S[]
-    const session = { sessionId: "mcp-row100", agentId: "swarm", fileRoot: PROJECT, autonomousMode: true }
+    // 1.3.8 row 90 (R-16): the autonomous mark is honoured only on a proven call (callerProven).
+    const session = { sessionId: "mcp-row100", agentId: "swarm", fileRoot: PROJECT, autonomousMode: true, callerProven: true }
     // 1.2.9 row 50d (C46, C72): the person's answer comes from an attested session (Mission Control key on the
     // request, as the host marks it); the agent's calls keep the unattested session.
     const person = { ...session, attested: true as const }
@@ -180,6 +186,18 @@ describe("row 100 G-03 shape test: every quoted call runs against the store", ()
       const text = res.content?.[0]?.text ?? ""
       expect(res.isError ? `${tool} refused: ${text}` : "ok").toBe("ok")
       return (res.structuredContent?.data ?? res.structuredContent) as S
+    }
+    // 1.3.7 TM-1c (C51, OUTPUT_MISSING): a row closes done only when its declared file output exists, is non-empty and
+    // was written after the row started. Before any done (quoted or the fill-up below), write each closing row's output
+    // under the project folder, dated just after the store clock (the store's dispatch time is `agentClock`).
+    const writeOutputs = async (mission: string, ids: string[]) => {
+      const rows = (await call("studio_mission_get", { mission, include: ["rows"] })).mission.rows as S[]
+      for (const r of rows.filter((r) => ids.includes(r.id) && typeof r.output === "string" && /\.[a-z0-9]+$/i.test(r.output))) {
+        const file = path.join(PROJECT, r.output.startsWith("docs/") ? r.output : `docs/${mission}/${r.output}`)
+        mkdirSync(path.dirname(file), { recursive: true })
+        writeFileSync(file, `output of row ${r.id}, example run`)
+        utimesSync(file, (tick + 2000) / 1000, (tick + 2000) / 1000)
+      }
     }
 
     const create = JSON.parse(TEXT.match(/```json\n([\s\S]*?)```/)![1]) as S
@@ -217,9 +235,12 @@ describe("row 100 G-03 shape test: every quoted call runs against the store", ()
         // Finish whatever rows the examples left open, with the same one-call done shape, before the quoted close.
         for (const r of (await call("studio_mission_get", { mission: A, include: ["rows"] })).mission.rows as S[]) {
           if (r.status === "pending") await call("studio_mission_update_row", { mission: A, rows: [{ id: r.id, status: "running" }] })
-          if (r.status !== "done" && r.status !== "dropped") await call("studio_mission_update_row", { mission: A, rows: [{ id: r.id, status: "done", note: "check: example run, result in the test log" }] })
+          if (r.status === "done" || r.status === "dropped") continue
+          await writeOutputs(A, [r.id])
+          await call("studio_mission_update_row", { mission: A, rows: [{ id: r.id, status: "done", note: "check: example run, result in the test log" }] })
         }
       }
+      if (tool === "studio_mission_update_row") await writeOutputs(target, (args.rows ?? []).filter((p: S) => p.status === "done").map((p: S) => p.id))
       const data = await call(tool, { ...args, mission: target })
       ran.push(tool)
       if (tool === "studio_mission_record_decision" && args.autonomous === true) {

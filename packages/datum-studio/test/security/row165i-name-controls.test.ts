@@ -21,7 +21,7 @@ const fig = (svg: string, png = svg.replace(/\.svg$/, ".png")) => ({ standalone:
 
 describe("row 165I L2: DATUM_FILENAME_PATTERN and safeDatumName refuse control/bidi/zero-width names", () => {
   test("clean names still pass (no regression)", () => {
-    for (const n of ["Gambar 4.1 Alur data.png", "Gambar 4.1 Alur data.svg", "Laporan akhir 012-GSP-KT-XI-2026 RevA.docx", "Lembar bukti 2026-11-02.pdf", "Gambar 4.1 Bagan ā é.svg"]) {
+    for (const n of ["Gambar 4.1 Alur data.png", "Gambar 4.1 Alur data.svg", "Laporan akhir 012-GSP-KT-XI-2026 RevA.docx", "Laporan akhir 012-GSP-KT-XI-2026 Rev C.012.docx", "Lembar bukti 2026-11-02.pdf", "Gambar 4.1 Bagan ā é.svg"]) {
       expect({ n, pattern: DATUM.test(n), safe: safeDatumName(n) }).toEqual({ n, pattern: true, safe: true })
     }
   })
@@ -36,7 +36,7 @@ describe("row 165I L2: DATUM_FILENAME_PATTERN and safeDatumName refuse control/b
     test(`U+${cp.toString(16).toUpperCase().padStart(4, "0")} (${label}) is refused in every name form`, () => {
       const c = String.fromCharCode(cp)
       expect(DATUM_NAME_UNSAFE_CHARS.test(c)).toBe(true)
-      for (const n of [`Gambar 4.1 Alur${c}gnp.exe.png`, `Laporan${c} 012-GSP-KT-XI-2026 RevA.html`, `Lembar ${c}bukti 2026-11-02.pdf`]) {
+      for (const n of [`Gambar 4.1 Alur${c}gnp.exe.png`, `Laporan${c} 012-GSP-KT-XI-2026 RevA.html`, `Laporan${c} 012-GSP-KT-XI-2026 Rev C.012.html`, `Laporan 012-GSP-KT-XI-2026 Rev C.0${c}12.html`, `Lembar ${c}bukti 2026-11-02.pdf`]) {
         expect({ n, pattern: DATUM.test(n), safe: safeDatumName(n) }).toEqual({ n, pattern: false, safe: false })
       }
     })

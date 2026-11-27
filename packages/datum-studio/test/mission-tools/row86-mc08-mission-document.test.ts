@@ -73,7 +73,7 @@ const sql = <T = S>(q: string, p: unknown[] = []) => bridge.withStudioTx(async (
 const currentRev = async (id: string) => Number((await sql<{ n: number }>("SELECT current_revision_no AS n FROM document WHERE id = ?", [id]))[0]!.n)
 
 function row(id: string) {
-  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" }
+  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate" }
 }
 
 /** A work report of row `taskRef` that names `refs` (documentId, revisionNo) as its outputs in `## Rujukan`. */
@@ -227,7 +227,8 @@ describe("row 86 MC-08: a document owned by mission A and revised under mission 
     expect(status!.markdown).toContain("## Deliverables")
     const line = status!.markdown.split("\n").find((l) => l.includes(`linked from ${MA}`))
     expect(line).toBeTruthy()
-    expect(line).toContain(`rev ${await currentRev(docA)} (`)
+    // 1.3.5 RV-2 (register 14.1): the Rev cell is the one label `Rev <letter>.<NNN>` (was `rev <n> (<letter>)`).
+    expect(line).toMatch(new RegExp(`\\| Rev [A-Z]{1,2}\\.${String(await currentRev(docA)).padStart(3, "0")} \\|`))
     expect(line).toContain("| 2 |")
     // A fresh mission with nothing: no Deliverables part at all.
     const id = "2026-11-12_m86-empty"

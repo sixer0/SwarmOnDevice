@@ -82,7 +82,7 @@ export const MCP_DOC_RECIPE = [
   "",
   "Markdown bab (md/v1): `# Judul bab`, `## Section`, `### Subsection`, paragraf, daftar, tabel, gambar. Tabel wajib",
   "diikuti baris `Sumber: ...` (selain itu BY_CONSTRUCTION_FAILED). Peran paragraf: komentar `<!-- role: identity -->` tepat",
-  "sebelum paragrafnya; rel bukti: penanda awal paragraf `[TERUKUR]`, `[SUMBER: x]`. HTML, gaya, dan konstruk tak dikenal",
+  "sebelum paragrafnya; rel bukti: penanda awal paragraf `[TERUKUR]`, `[PUSTAKA]`, `[SUMBER: x]`; `[PUBLIC-SOURCE]` is mapped to `PUSTAKA` (since 1.3.5; before, `TERUKUR`). HTML, gaya, dan konstruk tak dikenal",
   "dibuang dan dilaporkan di `importSummary.dropped`; baca juga `warnings`. Bab pertama ke dokumen yang BELUM ada boleh",
   "memakai mission+docKey+template+docTitle sebagai pengganti langkah 3; sesudahnya selalu documentId.",
   "",

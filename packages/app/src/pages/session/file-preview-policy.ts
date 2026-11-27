@@ -43,9 +43,11 @@ const STUDIO_FINAL_NAME = new RegExp(STUDIO_FINAL_NAME_PATTERN)
  * verbatim from packages/datum-studio/vendor/src/lib/studio/contract/env.ts `DATUM_FILENAME_PATTERN` (a unit test pins
  * the copy). One path segment only: separators, control/bidi characters and a leading dot or space never match.
  * Row 165I (C196, L2): C1 controls, ALM, zero-width, LS/PS, WJ and BOM never match either (same rule as Studio).
+ * Swarm 1.3.5 row RV-3 (U14, C53; spec 04 §1.4): new names carry one label `Rev <X>.<NNN>`
+ * (`<Judul> 012-GSP-KT-XI-2026 Rev D.256.pdf`, or `Rev <X>` without a number); every older form above stays valid.
  */
 export const STUDIO_DATUM_NAME_PATTERN =
-  "^(?=[^\\u0000-\\u001f]{1,255}$)(?![ .])(?:(?:[^\\u0000-\\u001f\\u007f<>:\"/\\\\|?*_\\u0080-\\u009f\\u061c\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]+ )?(?:[0-9A-Za-z][0-9A-Za-z.-]* Rev[0-9A-Za-z]{1,8}(?: rev(?:0|[1-9][0-9]{0,5}))?|[0-9]{4}-[0-9]{2}-[0-9]{2})|(?:Gambar|Figure) [0-9A-Za-z]+(?:\\.[0-9A-Za-z]+)* [^\\u0000-\\u001f\\u007f<>:\"/\\\\|?*_\\u0080-\\u009f\\u061c\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]+)(?: (?:[0-9a-f]{8}|[0-9a-f]{16}|[0-9a-f]{64}))?\\.(docx|pdf|html|svg|png)$"
+  "^(?=[^\\u0000-\\u001f]{1,255}$)(?![ .])(?:(?:[^\\u0000-\\u001f\\u007f<>:\"/\\\\|?*_\\u0080-\\u009f\\u061c\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]+ )?(?:[0-9A-Za-z][0-9A-Za-z.-]* (?:Rev [A-Z]{1,2}(?:\\.(?:[0-9]{3}|[1-9][0-9]{3,5}))?|Rev[0-9A-Za-z]{1,8}(?: rev(?:0|[1-9][0-9]{0,5}))?)|[0-9]{4}-[0-9]{2}-[0-9]{2})|(?:Gambar|Figure) [0-9A-Za-z]+(?:\\.[0-9A-Za-z]+)* [^\\u0000-\\u001f\\u007f<>:\"/\\\\|?*_\\u0080-\\u009f\\u061c\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]+)(?: (?:[0-9a-f]{8}|[0-9a-f]{16}|[0-9a-f]{64}))?\\.(docx|pdf|html|svg|png)$"
 const STUDIO_DATUM_NAME = new RegExp(STUDIO_DATUM_NAME_PATTERN)
 
 /** Row 165D: a Studio output file name, final (C51) or delivered DATUM title name. */

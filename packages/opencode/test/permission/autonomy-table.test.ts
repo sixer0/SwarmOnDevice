@@ -1090,6 +1090,8 @@ describe("an edit nothing can undo", () => {
       [".swarm/rules.md", HELD("sensitive_file")],
       [".husky/pre-commit", HELD("sensitive_file")],
       ["AGENTS.md", HELD("sensitive_file")],
+      // 1.3.5 IN-4 (SI-7, AC-INI-10): the first project instruction file is held like AGENTS.md.
+      ["SWARM.md", HELD("sensitive_file")],
       ["Makefile", HELD("sensitive_file")],
       [".env", HELD("secret_file")],
       [".env.local", HELD("secret_file")],

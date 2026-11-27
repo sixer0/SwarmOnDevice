@@ -1,0 +1,33 @@
+{
+  "$schema": "studio.diagram/v1",
+  "family": "timeline",
+  "id": "29.6",
+  "title": "Jalur kritis berjalan dengan jeda dua minggu antartahap; status minggu ke-8 tepat di awal pekerjaan sipil.",
+  "classification": "BIASA",
+  "width_mm": 128,
+  "labels_verified": true,
+  "sources": ["Fiktif; dibentuk dari M603 Gambar 29.6 (Gantt dengan konektor ketergantungan), diringkas"],
+  "time_axis": {"kind": "relative", "start": 0, "end": 20, "unit": "week", "origin": "minggu 0 = tanda tangan kontrak"},
+  "status_at": 8,
+  "nodes": [
+    {"id": "m1", "label": "Kontrak", "at": 0, "shape": "diamond", "class": {"lane": "Tonggak"}},
+    {"id": "t1", "label": "Survei", "start": 0, "end": 1, "class": {"lane": "Survei", "accent": true}},
+    {"id": "t2", "label": "Desain", "start": 3, "end": 6, "class": {"lane": "Desain", "accent": true}},
+    {"id": "t5", "label": "Sipil", "start": 8, "end": 12, "class": {"lane": "Sipil", "accent": true}},
+    {"id": "t7", "label": "Pasang", "start": 14, "end": 17, "class": {"lane": "Pasang", "accent": true}},
+    {"id": "t9", "label": "Uji", "start": 19, "end": 20, "class": {"lane": "Uji", "accent": true}},
+    {"id": "t3", "label": "Izin", "start": 1, "end": 4, "class": {"lane": "Izin"}},
+    {"id": "t4", "label": "Pengadaan", "start": 3, "end": 8, "class": {"lane": "Pengadaan"}},
+    {"id": "m2", "label": "Desain final", "at": 6, "shape": "diamond", "class": {"lane": "Tonggak"}},
+    {"id": "t6", "label": "Kabel", "start": 9, "end": 13, "class": {"lane": "Kabel"}},
+    {"id": "t8", "label": "Pelatihan", "start": 14, "end": 17, "class": {"lane": "Pelatihan"}},
+    {"id": "t10", "label": "Dokumen", "start": 15, "end": 19, "class": {"lane": "Dokumen"}},
+    {"id": "m3", "label": "Serah terima", "at": 20, "shape": "diamond", "class": {"lane": "Tonggak"}}
+  ],
+  "edges": [
+    {"from": "t1", "to": "t2", "kind": "data", "label": "FS+2"},
+    {"from": "t2", "to": "t5", "kind": "data", "label": "FS+2"},
+    {"from": "t5", "to": "t7", "kind": "data", "label": "FS+2"},
+    {"from": "t7", "to": "t9", "kind": "data", "label": "FS+2"}
+  ]
+}

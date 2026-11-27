@@ -274,24 +274,32 @@ describe.skipIf(!L2_ENABLED)("SD-1 I-BR-20 through the bridge and a real sidecar
     const expected = [
       GLOBAL_MARK,
       PROJECT_MARK,
-      MCP_MARK,
       AGENT_MARK,
       SKILL_NAME,
       "<agent_routing>",
       "<auto_workflow>",
       "<gsp_workflow>",
-      "<mcp_instructions>",
       "<available_skills>",
       "<env>",
       workspace,
     ]
     expect(expected.filter((marker) => !controlSystem.includes(marker))).toEqual([])
+    // SB-2 (row 112, opencode/src/session/prompt.ts): MCP instructions travel in the `<turn_facts>` block of the user
+    // message, not in the system text (finding F46-2, 1.3.5 row F-7).
+    const controlMessages = Array.isArray(controlRequest.body.messages) ? controlRequest.body.messages : []
+    const facts = controlMessages
+      .filter((message: { role?: unknown }) => message.role !== "system")
+      .map((message: unknown) => JSON.stringify(message))
+      .filter((text: string) => text.includes("<turn_facts>"))
+    expect(facts.length).toBeGreaterThanOrEqual(1)
+    expect([MCP_MARK, "<mcp_instructions>"].filter((marker) => !facts.some((text: string) => text.includes(marker)))).toEqual([])
+    expect([MCP_MARK, "<mcp_instructions>"].filter((marker) => controlSystem.includes(marker))).toEqual([])
     await sidecar!.call(`/session/${controlID}/abort?${q(workspace)}`, { method: "POST" })
   }, 120_000)
 
   test("I-BR-20 an untitled Office session's title call carries none of the markers (U-SD-04 over the wire)", async () => {
     const workspace = bridge!.workspace
-    const created = await authed({ method: "POST", path: "/swarm/session", body: { host: "Excel" } })
+    const created = await authed({ method: "POST", path: "/swarm/session", body: { host: "Word" } }) // 1.3.5 CS-7: the token is a Word pairing
     expect(created.status).toBe(200)
     const office = (created.json() as { id: string }).id
     const stream = await openEvents(tls, { token })

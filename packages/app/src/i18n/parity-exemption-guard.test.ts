@@ -139,6 +139,7 @@ const APPROVED_EXEMPT_KEYS = [
   "desktop.patch.picker.title",
   "desktop.patch.picker.filter",
   "desktop.patch.cancel",
+  "desktop.patch.ok",
   "desktop.patch.invalid.message",
   "desktop.patch.invalid.detail",
   "desktop.patch.newKey.message",
@@ -199,6 +200,17 @@ const APPROVED_EXEMPT_KEYS = [
   "session.mission.decision.more",
   "session.mission.decision.failed",
   "session.mission.dock.decisions",
+  "session.mission.head.finalFile",
+  "session.mission.status.waitingForYou",
+  "session.mission.row.lastActivity",
+  "notification.mission.done.title",
+  "notification.mission.done.description",
+  "notification.mission.waiting.title",
+  "notification.mission.waiting.description",
+  "notification.mission.reopened.title",
+  "notification.mission.reopened.description",
+  "session.mission.decision.fromChat",
+  "session.mission.extension.reopenedFromChat",
   "session.mission.dock.files",
   "session.mission.command",
   "session.mission.command.onTrack",
@@ -222,6 +234,8 @@ const APPROVED_EXEMPT_KEYS = [
   "session.mission.deliverable.final",
   "session.mission.deliverable.verified",
   "session.mission.deliverable.unverified",
+  "session.mission.deliverable.changed",
+  "session.mission.deliverable.notChecked",
   "session.mission.deliverable.notInProject",
   "session.mission.deliverable.open",
   "session.mission.prompt.answer",
@@ -392,6 +406,7 @@ const APPROVED_EXEMPT_KEYS = [
   "desktop.officeAddin.error.uninstallFailed",
   "desktop.officeAddin.error.notInstalled",
   "desktop.officeAddin.error.certRemovalFailed",
+  "session.mission.line.data",
 ]
 
 function arrayLiteral(name: string) {
@@ -412,10 +427,13 @@ describe("i18n parity exemption guard", () => {
   // 349 + 17 = 366: the Office Add-in desktop strings, decision C13 of docs/2026-11-16_swarm_office_addin (row 45, M1-04);
   // 366 + 1 = 367: `desktop.officeAddin.error.uninstallFailed`, decision C49 of the same task (M1-04b);
   // 367 + 2 = 369: `desktop.officeAddin.error.notInstalled` and `.certRemovalFailed`, decision C65 of the same task (M1-04c).
-  test("the exemption holds exactly the three-hundred-and-sixty-nine approved keys and nothing else", () => {
+  // 380 + 1 = 381: 1.3.7 G-10c (C91), session.mission.line.data.
+  // 369 + 11 = 380: 1.3.7 row 34 (moved in row 116), eleven new keys approved into the exemption list (see rows/34.md).
+  // 381 + 3 = 384: 1.3.8 row 53, three keys (desktop.patch.ok, session.mission.deliverable.changed, .notChecked)
+  test("the exemption holds exactly the three-hundred-and-eighty-four approved keys and nothing else", () => {
     expect([...exemptKeys].sort()).toEqual([...APPROVED_EXEMPT_KEYS].sort())
-    expect(exemptKeys.length).toBe(369)
-    expect(new Set(exemptKeys).size).toBe(369)
+    expect(exemptKeys.length).toBe(384)
+    expect(new Set(exemptKeys).size).toBe(384)
   })
 
   test("every exemption entry is a literal dotted key, never a wildcard or pattern", () => {
@@ -569,6 +587,7 @@ describe("i18n parity exemption guard", () => {
           "desktop.patch.picker.title",
           "desktop.patch.picker.filter",
           "desktop.patch.cancel",
+          "desktop.patch.ok",
           "desktop.patch.invalid.message",
           "desktop.patch.invalid.detail",
           "desktop.patch.newKey.message",
@@ -629,6 +648,17 @@ describe("i18n parity exemption guard", () => {
           "session.mission.decision.more",
           "session.mission.decision.failed",
           "session.mission.dock.decisions",
+          "session.mission.head.finalFile",
+          "session.mission.status.waitingForYou",
+          "session.mission.row.lastActivity",
+          "notification.mission.done.title",
+          "notification.mission.done.description",
+          "notification.mission.waiting.title",
+          "notification.mission.waiting.description",
+          "notification.mission.reopened.title",
+          "notification.mission.reopened.description",
+          "session.mission.decision.fromChat",
+          "session.mission.extension.reopenedFromChat",
           "session.mission.dock.files",
           "session.mission.command",
           "session.mission.command.onTrack",
@@ -652,6 +682,8 @@ describe("i18n parity exemption guard", () => {
           "session.mission.deliverable.final",
           "session.mission.deliverable.verified",
           "session.mission.deliverable.unverified",
+          "session.mission.deliverable.changed",
+          "session.mission.deliverable.notChecked",
           "session.mission.deliverable.notInProject",
           "session.mission.deliverable.open",
           "session.mission.prompt.answer",

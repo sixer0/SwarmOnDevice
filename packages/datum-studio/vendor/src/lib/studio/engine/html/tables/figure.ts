@@ -23,6 +23,7 @@ import type {
   DiagramBlock,
   FigureCommon,
   ImageBlock,
+  Inline,
   NormBlock,
   RenderContext,
   SymbolSheetBlock,
@@ -33,7 +34,7 @@ import { baselineSnapTw } from "../../docx/blocks/rhythm";
 import { type FigureAltInput, figureAltText, stripSourceLabel } from "../../front/alt-text";
 import { classDerivedWidth, rasterPlacedWidthMm } from "../../tokens/raster-width";
 import { symbolSheetSvg, type SymbolSheetOptions } from "../../symbols";
-import { artifactLabel, captionHtml, keyRowHtml, sourceParagraphHtml } from "./apparatus";
+import { artifactLabel, captionHtml, keyEntriesOf, keyRowHtml, sourceParagraphHtml } from "./apparatus";
 import { artifactLabelText, wrapperLangOf } from "../../front/texts";
 import { attr, escText, safeIdent } from "./escape";
 import { inlinePlain } from "./inline";
@@ -201,6 +202,31 @@ function sheetAria(fb: FigureBlock, ctx: RenderContext, label: string, index: nu
   return figureAltText({ ...htmlAltInput(fb, ctx, label), sheet: { index, count } }).descr;
 }
 
+/**
+ * Swarm 1.3.7 row 84 (spec F 6.2, owner decision OQ-4 / D-F4 option A): the printed figure title line. Where the
+ * author wrote a figure title, the caption line above the figure prints `<label> <title>` instead of the caption
+ * text; the block caption stays the short entry for the list of figures, the alt text and file names.
+ * Source, in order: the internal block field `titleLine` (string or inline; never agent input), else the composed
+ * diagram spec's `title` when compose did not take it from the caption (`titleSource: "caption"`, row 72).
+ * undefined = print the caption as before (also when the title equals the caption text, so older snapshots whose
+ * v1 title was the caption print byte-identical).
+ */
+export function figureTitleLine(fb: FigureBlock): Inline | undefined {
+  const captionText = inlinePlain(fb.caption?.inline).trim();
+  const own = (fb as { titleLine?: unknown }).titleLine;
+  let line: Inline | undefined;
+  if (typeof own === "string") line = { text: own };
+  else if (own && typeof own === "object" && ("text" in own || "runs" in own)) line = own as Inline;
+  else if (fb.type === "diagram" && fb.spec && typeof fb.spec === "object" && !("artifactId" in fb.spec)) {
+    const spec = fb.spec as { title?: unknown; titleSource?: unknown };
+    if (typeof spec.title === "string" && spec.titleSource !== "caption") line = { text: spec.title };
+  }
+  if (!line) return undefined;
+  const text = inlinePlain(line).trim();
+  if (text === "" || text === captionText) return undefined;
+  return line;
+}
+
 /** Renderer HtmlBlockRenderer untuk chart/diagram/image/symbolSheet. */
 export function renderFigureBlock(block: NormBlock, ctx: RenderContext): string {
   const fb = block.content as FigureBlock | null;
@@ -223,11 +249,13 @@ export function renderFigureBlock(block: NormBlock, ctx: RenderContext): string 
     attr("data-graphic-source", g.source);
   // C22b / GF-21 (R-74): caption, KUNCI dan SUMBER figur dikunci ke garis dasar (= DOCX figure.ts `apparatusAdjust`).
   const base = baselineSnapTw((k) => ctx.tpl?.params?.[k]);
+  // Row 84 (OQ-4 A): an authored title replaces the printed caption line; label, separator and format stay.
+  const titleLine = common.caption ? figureTitleLine(fb) : undefined;
   return (
     `<figure class="st-figure st-figure-${escText(fb.type)}"${attrs} style="${escText(figStyle)}">` +
-    captionHtml(common.caption, label, ctx, "margin-bottom:2.2mm", base) +
+    captionHtml(titleLine ? { ...common.caption, inline: titleLine } : common.caption, label, ctx, "margin-bottom:2.2mm", base) +
     `<div class="st-figure-graphic" style="${escText(graphicStyle)}">${g.html}</div>` +
-    keyRowHtml(common.keyRow, ctx, base) +
+    keyRowHtml(common.keyRow, ctx, base, keyEntriesOf(fb)) +
     sourceParagraphHtml(common.source, ctx, "figure.source", true, base) +
     `</figure>`
   );

@@ -58,7 +58,7 @@ test("the pinned list equals core STUDIO_SUBAGENT_TOOLS", () => {
 })
 
 const FIGURE_PREVIEW = "datum-studio_studio_figure_preview"
-const SUBAGENTS = ["planner", "document-writer"] as const
+const SUBAGENTS = ["planner", "document-writer", "analyst", "architect"] as const
 const BUILTIN = DatumStudioMcp.entry("/Applications/Swarm.app/Contents/Resources/datum-studio/datum-studio-launcher")
 
 afterEach(async () => {
@@ -191,7 +191,7 @@ function decisionsInApp(base: string, globalConfig?: unknown): { mcp: unknown; d
     const program = Effect.gen(function* () {
       const mcp = (yield* (yield* Config.Service).get()).mcp
       const decisions = {}
-      for (const name of ["planner", "document-writer", "build", "data-collector"]) {
+      for (const name of ${JSON.stringify([...SUBAGENTS, "build", "data-collector"])}) {
         const agent = yield* Agent.Service.use((svc) => svc.get(name))
         if (!agent) continue
         decisions[name] = Object.fromEntries(keys.map((k) => [k, Permission.evaluate(k, "*", agent.permission).action]))

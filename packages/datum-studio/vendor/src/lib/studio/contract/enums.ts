@@ -43,15 +43,34 @@ export type StudioNumberSource = (typeof STUDIO_NUMBER_SOURCES)[number];
 
 // ── E12-E25: hanya TypeScript ────────────────────────────────────────────
 
-/** E12 — tanda provenans; glif U+25A0, U+25C8, U+25C7, U+25B3 (research/03:141). */
-export const PROVENANCE_MARKS = ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI"] as const;
+/**
+ * E12 — tanda provenans; glif U+25A0, U+25C8, U+25C7, U+25B3 (research/03:141).
+ * Swarm 1.3.5 (U16, spec 04 §2.1): PUSTAKA ◫ (U+25EB) = angka/pernyataan dari sumber yang terbit untuk publik
+ * (buku, artikel, standar, laporan publik); ditambahkan TERAKHIR agar urutan nilai tersimpan tetap.
+ */
+export const PROVENANCE_MARKS = ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI", "PUSTAKA"] as const;
 export type ProvenanceMark = (typeof PROVENANCE_MARKS)[number];
 export const PROVENANCE_GLYPHS: Readonly<Record<ProvenanceMark, string>> = {
   TERUKUR: "■",
   DITURUNKAN: "◈",
   PEMASOK: "◇",
   ASUMSI: "△",
+  PUSTAKA: "◫",
 };
+
+/**
+ * Swarm 1.3.5 (U12, U16, spec 04 S4-9): tanda yang DICETAK — hanya sumber luar (klaim pemasok, pustaka terbit).
+ * TERUKUR, DITURUNKAN dan ASUMSI tetap wajib sebagai data (DATUM-11) tetapi tidak dicetak. Satu predikat untuk
+ * semua renderer (HTML, DOCX, diagram) dan lint, agar keduanya sepakat. Produksi membaca `isPrintedMark`; daftar
+ * ini dibaca uji (test/v135-pustaka).
+ * @internal test seam
+ */
+export const PRINTED_PROVENANCE_MARKS = ["PEMASOK", "PUSTAKA"] as const satisfies readonly ProvenanceMark[];
+
+/** True bila tanda `m` dicetak (PEMASOK atau PUSTAKA); nilai di luar enum = false. */
+export function isPrintedMark(m: unknown): m is (typeof PRINTED_PROVENANCE_MARKS)[number] {
+  return (PRINTED_PROVENANCE_MARKS as readonly unknown[]).includes(m);
+}
 
 /** E13 */
 export const LINT_CHECK_STATUSES = ["PASS", "FAIL", "NOT_RUN", "REPORT"] as const;
@@ -147,8 +166,8 @@ export const UNDRAWN_CHART_CODES: readonly UndrawnChartCode[] = codeRange<Undraw
 /** E18 — semua 76 kode. */
 export const CHART_CODES: readonly ChartCode[] = [...DRAWN_CHART_CODES, ...UNDRAWN_CHART_CODES];
 
-/** E19 */
-export const DIAGRAM_FAMILIES = ["layered", "topology", "stack", "flow", "swimlane", "sequence", "sld", "rack", "graph"] as const;
+/** E19. Swarm 1.3.8 row 54a (F11, register section 3): four new ids appended, so existing indexes keep their place. */
+export const DIAGRAM_FAMILIES = ["layered", "topology", "stack", "flow", "swimlane", "sequence", "sld", "rack", "graph", "gatetree", "relmatrix", "timeline", "scaleplan"] as const;
 export type DiagramFamily = (typeof DIAGRAM_FAMILIES)[number];
 
 /** E20 */
@@ -392,6 +411,10 @@ export const STUDIO_ERROR_CODES = [
   "CHART_CUSTOM_FORM_UNSUPPORTED",
   // Swarm patch (row 69a, C78; templates spec §4): new document on an archived template. 403.
   "TEMPLATE_ARCHIVED",
+  // Swarm 1.3.5 row 26 (T-14): the D-258 guard refused a write because the revision does not reconstruct from its
+  // rows (a server defect, not the agent's content). 500, with details.differingBlocks. Placed before
+  // FIGURE_OVER_CAPACITY, which row 158's test pins as the last entry.
+  "STRUCTURE_INTEGRITY_REFUSED",
   // Swarm patch (row 158, U24 B): a diagram/chart over engine capacity is refused, not squeezed. 422.
   "FIGURE_OVER_CAPACITY",
 ] as const;

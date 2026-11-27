@@ -28,6 +28,7 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { StoreError } from "../store/index.ts"
 import type { StudioTx } from "./db.ts"
+import type { DocRevRefusal } from "./doc-rev.ts"
 
 export const LABELS_VERIFIED_FIELD = "labels_verified"
 export const LABELS_VERIFIED_PERSON_ONLY = "LABELS_VERIFIED_PERSON_ONLY"
@@ -47,8 +48,11 @@ export interface LabelsVerifiedRefusal {
 
 interface AgentWriteScope {
   readonly agentId: string
-  /** Set by the guard when it refuses; the router answers from it. */
-  refusal?: LabelsVerifiedRefusal
+  /**
+   * Set by the guard when it refuses; the router answers from it. 1.3.5 row RV-4: the labels refusal or the issue
+   * letter refusal of doc-rev.ts (`field` tells them apart); the first refusal of a request is kept.
+   */
+  refusal?: LabelsVerifiedRefusal | DocRevRefusal
 }
 
 const agentWrite = new AsyncLocalStorage<AgentWriteScope>()
@@ -59,8 +63,7 @@ export function runAsAgentWrite<T>(agentId: string, fn: (scope: AgentWriteScope)
   return agentWrite.run(scope, () => fn(scope))
 }
 
-/** The agent write scope this async context runs in, if any. */
-/** @internal test seam */
+/** The agent write scope this async context runs in, if any (read by doc-rev.ts, 1.3.5 row RV-4). */
 export function agentWriteScope(): AgentWriteScope | undefined {
   return agentWrite.getStore()
 }

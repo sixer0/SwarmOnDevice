@@ -86,9 +86,10 @@ describe("migration 0009: mission row contract columns", () => {
   test("0009 has seq 9; 0011 (row 144) is the last migration and nothing stays reserved", () => {
     // 1.3.3 row 82: 0010 landed after 0009, so the "last migration" pin moved by one and the reservation is empty.
     // 1.3.3 row 144: 0011 landed after 0010, the pin moved by one more.
-    expect([MIGRATIONS.at(-3)!.seq, MIGRATIONS.at(-3)!.id]).toEqual([9, MIGRATION_0009_ID])
+    // 1.3.7 row 33 (moved in row 116): 0012 landed after 0011, the pin moved by one more.
+    expect([MIGRATIONS.at(-4)!.seq, MIGRATIONS.at(-4)!.id]).toEqual([9, MIGRATION_0009_ID])
     expect(MIGRATION_0009_ID).toBe("20261117000000_datum_mission_row_contract")
-    expect([MIGRATIONS.at(-1)!.seq, latestSchemaId()]).toEqual([11, "20261117180000_datum_purge_fk_indexes"])
+    expect([MIGRATIONS.at(-1)!.seq, latestSchemaId()]).toEqual([12, "20261123000000_datum_mission_integrity"])
     expect(Object.keys(RESERVED_MIGRATIONS)).toEqual([])
   })
 
@@ -120,7 +121,7 @@ describe("migration 0009: mission row contract columns", () => {
     const db2 = openSqlite(file)
     try {
       db2.exec("PRAGMA foreign_keys = ON")
-      expect(applyMigrations(db2, { release: "1.3.3", now: clock })).toEqual([MIGRATION_0009_ID, "20261117120000_datum_revision_retention", "20261117180000_datum_purge_fk_indexes"]) // 1.3.3 row 82: + 0010, row 144: + 0011
+      expect(applyMigrations(db2, { release: "1.3.3", now: clock })).toEqual([MIGRATION_0009_ID, "20261117120000_datum_revision_retention", "20261117180000_datum_purge_fk_indexes", "20261123000000_datum_mission_integrity"]) // 1.3.3 row 82: + 0010, row 144: + 0011, 1.3.7 row 33: + 0012 (moved in row 116)
       expect(applyMigrations(db2, { release: "1.3.3", now: clock })).toEqual([])
       expect(db2.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'schema_version'")!.value).toBe(latestSchemaId())
       const cols = db2.all<{ name: string; type: string; notnull: number; dflt_value: string | null }>("PRAGMA table_info(mission_row)").filter((c) => ["deliverables", "knowledge", "awaiting_human_check"].includes(c.name))

@@ -121,7 +121,7 @@ const COPYRIGHT = "Copyright (c) 2025 opencode (MIT). Swarm modifications Copyri
 // Swarm release number (SP-BC 4.1, S6, G1c). It fills only Info.plist SwarmRelease, which the
 // swarm-patch applier reads with plutil. Since 1.2.0 (U4) CFBundleShortVersionString and
 // package.json carry the same number as the release.
-export const SWARM_RELEASE = "1.3.4"
+export const SWARM_RELEASE = "1.3.9"
 
 // osx-sign tests each regex against the absolute path of every file it would sign (MacTargetHelper.js:52-70, :90-98).
 export const DATUM_RUNTIME_SIGN_IGNORE = "\\.app/Contents/Resources/datum-runtime/"
@@ -309,7 +309,12 @@ const getBase = (appId: string): Configuration => ({
     enableNodeCliInspectArguments: false,
     enableEmbeddedAsarIntegrityValidation: true,
     onlyLoadAppFromAsar: true,
-    enableCookieEncryption: true,
+    // 1.3.8 row 115a (H138-19 B1, owner U29, RC-13): off on macOS only. On darwin the fuse makes
+    // Chromium read the "Swarm Safe Storage" Keychain item at every start (the prompts) to guard a
+    // cookie store no Swarm code uses (RC-14). safeStorage (add-in CA key custody) does not depend on
+    // this fuse. An existing encrypted Cookies file is left in place, never deleted. Windows (DPAPI)
+    // and Linux (keyring) keep encryption: no prompt there, so B1 would only weaken storage.
+    enableCookieEncryption: !isMac,
   },
   mac: {
     category: "public.app-category.developer-tools",

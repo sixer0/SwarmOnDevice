@@ -10,13 +10,17 @@
  * diterapkan ke seluruh lapisan prosa dokumen; detail menyebut hal ini.
  */
 import type { LintIssue, NormDocSnapshot } from "../../../contract";
-import { PROVENANCE_GLYPHS, PROVENANCE_MARKS } from "../../../contract/enums";
+import { PROVENANCE_GLYPHS } from "../../../contract/enums";
 import type { ParamMap } from "../../../contract";
 import { fmtFixed, numberConvention } from "../../bind/format";
+import { schemaIdentifiers } from "./comm-kitchen";
+import { blacklistA4, forbiddenClasses } from "./comm-lexicon";
+import { numberConventions } from "./comm-numbers";
 import { internalAbbreviation } from "./internal-abbreviation";
 import { lowercaseAfterStop } from "./lowercase-after-stop";
 import { numberParam, stringParam } from "./params";
 import type { Layers, TextUnit } from "./prose";
+import { sentenceLength } from "./sentence-length";
 import { sentenceWithoutPredicate } from "./sentence-without-predicate";
 import { countSemicolons, countSentenceCommas, countWords, opener, splitSentences, wholeWordRe } from "./tokenize";
 
@@ -176,8 +180,12 @@ const c26c: Scanner = (ctx) => {
 
 // ── C-31 Densitas tanda provenans sebaris ─────────────────────────────────
 
+// Swarm 1.3.5 (spec 04 S4-11): the glyphs of all five marks count (◫ PUSTAKA included), but the capital label words
+// of the original four only. "PUSTAKA" is the ordinary Indonesian bibliography heading ("DAFTAR PUSTAKA"); counting
+// it would move release verdicts of stored documents. A frozen list, not PROVENANCE_MARKS.
 const GLYPHS = Object.values(PROVENANCE_GLYPHS);
-const MARK_WORD_RES = PROVENANCE_MARKS.map((m) => wholeWordRe(m, "gu"));
+const C31_LABEL_WORDS = ["TERUKUR", "DITURUNKAN", "PEMASOK", "ASUMSI"] as const;
+const MARK_WORD_RES = C31_LABEL_WORDS.map((m) => wholeWordRe(m, "gu"));
 
 function countMarks(text: string): number {
   let n = 0;
@@ -259,6 +267,11 @@ export const LANGUAGE_SCANNERS: Readonly<Record<string, Scanner>> = {
   "C-35": lowercaseAfterStop, // Swarm 1.3.3 row 84 (ST-12); row 85 menambah "C-36" di bawah baris ini
   "C-36": sentenceWithoutPredicate, // Swarm 1.3.3 row 85 (ST-12)
   "C-37": internalAbbreviation, // Swarm 1.3.3 row 103 (KL-3)
+  "C-30": schemaIdentifiers, // Swarm 1.3.5 CS-7a (port I-44, R-06, C-02, C-07, CR-19; REPORT)
+  "C-33": numberConventions, // Swarm 1.3.5 CS-7a (port I-31..I-33, U-04; REPORT)
+  "C-38": sentenceLength, // Swarm 1.3.5 CS-7a (port I-01, I-03, S-01; REPORT)
+  "C-A4": blacklistA4, // Swarm 1.3.5 CS-7b (port I-10, I-12, I-25..I-29, I-36; G-12, G-22, W-01; REPORT)
+  "C-16.6": forbiddenClasses, // Swarm 1.3.5 CS-7b (kelas 3 dan 7: I-15..I-22, I-42; P-02, P-05, P-06, V-02, W-05, W-06, CR-22; REPORT)
 };
 
 /** Butir yang leksikonnya khusus bahasa Indonesia (tidak dijalankan pada meta.language EN). */

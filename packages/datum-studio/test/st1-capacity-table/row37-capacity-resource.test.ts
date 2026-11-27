@@ -41,7 +41,8 @@ describe("row 37: capacity resource", () => {
   })
 
   test("headline cells (row 36 data after rows 138-142)", () => {
-    expect(fresh).toContain("| layered | nodes per tier | 2 tiers | 3 | 4 | DATUM-37-sheet |")
+    // 1.3.7 row 42b (C39): tiers above the 3-column capacity compact to 2-column nodes, limits 3/4 -> 4/5.
+    expect(fresh).toContain("| layered | nodes per tier | 2 tiers | 4 | 5 | DATUM-37-sheet |")
     expect(fresh).toContain("| rack | devices of 1U | 1 rack, one connector | 23 | 23 | DATUM-33 + split skeleton |")
     expect(fresh).toContain("Labelled tiers")
     expect(fresh).not.toMatch(/\bPDS|pustaka|\bKL\b/)

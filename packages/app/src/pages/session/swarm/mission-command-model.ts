@@ -36,6 +36,21 @@ export function missionWriterOf(platform: object): MissionWriter | undefined {
   return missions as MissionWriter
 }
 
+/**
+ * 1.3.8 row 85 (R-08, SEC 5.1): the deny-only origin mark on an app-made prompt's text part. Copy of OC
+ * mcp/catalog.ts `APP_ORIGIN_META` / `APP_ORIGINS`, pinned equal by rel138-r08-origin.test.ts. A marked part never
+ * counts as the person's words; person sends carry no origin.
+ */
+export const APP_ORIGIN_META = "swarmAppOrigin"
+export const APP_ORIGINS = ["mc-answer", "mc-instruction", "office-context"] as const
+export type AppOrigin = (typeof APP_ORIGINS)[number]
+
+/** The `session.prompt` input of a Mission Control prompt: with an origin, one marked text part (`legacyParts`). */
+export function missionPromptInput(sessionID: string, text: string, origin?: AppOrigin) {
+  if (!origin) return { sessionID, text }
+  return { sessionID, text, legacyParts: [{ type: "text" as const, text, metadata: { [APP_ORIGIN_META]: origin } }] }
+}
+
 /** UI cap (§3.3): below the store's 8000; main checks the same rule again. */
 export const INSTRUCTION_MAX = 2000
 
@@ -265,8 +280,8 @@ export function createCommandController(input: {
   writer: MissionWriter
   /** force a read now (row 129 `refresh`) */
   refresh: () => void
-  /** a normal prompt to the open session's root (§2); rejects on failure */
-  prompt: (text: string) => Promise<unknown>
+  /** a normal prompt to the open session's root (§2); rejects on failure. 1.3.8 row 85: `origin` marks it app-made */
+  prompt: (text: string, origin?: AppOrigin) => Promise<unknown>
   t: Translate
   /** 1.2.9 rows 24a/24b: `language.plural` for the tidy result (required: product code never builds plural-category keys) */
   plural: Plural
@@ -323,7 +338,7 @@ export function createCommandController(input: {
     })
     // The store record stays when the prompt fails; the write is not retried (§2).
     await input
-      .prompt(text)
+      .prompt(text, "mc-answer")
       .catch((error) => emit({ decisionError: input.t("session.mission.input.failed", { reason: errorText(error) }) }))
     return true
   }
@@ -416,7 +431,7 @@ export function createCommandController(input: {
     emit(fromDraft ? { busy: false, draft: "" } : { busy: false })
     input.refresh()
     await input
-      .prompt(input.t("session.mission.prompt.instruction", { mission, text: check.text }))
+      .prompt(input.t("session.mission.prompt.instruction", { mission, text: check.text }), "mc-instruction")
       .catch((error) => emit({ inputError: input.t("session.mission.input.failed", { reason: errorText(error) }) }))
     return true
   }

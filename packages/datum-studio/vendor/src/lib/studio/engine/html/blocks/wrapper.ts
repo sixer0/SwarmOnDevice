@@ -60,6 +60,7 @@ import {
   // Swarm row 165P (C205): kicker from the type code when nothing else gives one.
   coverKickerText,
 } from "../../front/texts";
+import { faceRevisionCode } from "../../front/revision-face";
 import { DEFAULT_LOGO_WIDTH_MM } from "../../docx/wrapper/media";
 import { railK2ReserveOf } from "../../docx/blocks/rail";
 import { coverTitleIndentTw, coverTitleLineTw } from "../../docx/wrapper/formats";
@@ -308,6 +309,12 @@ const COVER_ORDER_DEFAULT = [
 
 const runText = (t: string): Inline => ({ runs: [{ t }] });
 
+/** 1.3.5 RV-1b (spec 04 §1.3): REVISI prints the face code `C.012` when the render carries the stored number. */
+const faceRevisionExtras = (ctx: RenderContext): { revisionCode?: string } => {
+  const revisionCode = ctx.snapshot?.doc?.meta ? faceRevisionCode(ctx) : undefined;
+  return revisionCode ? { revisionCode } : {};
+};
+
 /** Blok kendali sampul auto (FIX-2 O-3): teks = DOCX `autoControlBlock` lewat sumber bersama engine/front/texts. */
 function autoControlBlock(ctx: RenderContext): ControlBlock | undefined {
   const meta = ctx.snapshot?.doc?.meta;
@@ -320,7 +327,7 @@ function autoControlBlock(ctx: RenderContext): ControlBlock | undefined {
   const verification = verificationSummaryText(cs?.verificationChain);
   // Wave 165 row 165A (C188 F113-3): HALAMAN is printed as in the DOCX. Its value is a NUMPAGES field span; the PDF
   // print (services/render/pdf.ts) fills it with the printed page count, the DOCX NUMPAGES meaning.
-  const rows = controlBlockRowsText(meta, ctx.tpl?.params ?? {}, language(ctx), { sheets: CONTROL_FIELD_SHEETS_FIELD, ...(verification ? { verification } : {}) });
+  const rows = controlBlockRowsText(meta, ctx.tpl?.params ?? {}, language(ctx), { sheets: CONTROL_FIELD_SHEETS_FIELD, ...(verification ? { verification } : {}), ...faceRevisionExtras(ctx) });
   const cell = (t: string): Inline => (t === CONTROL_FIELD_SHEETS_FIELD ? { runs: [{ field: "NUMPAGES" }] } : runText(t));
   return rows ? { type: "controlBlock", rows: rows.map((r) => [cell(r[0]), cell(r[1]), cell(r[2]), cell(r[3])]) } : undefined;
 }
@@ -345,7 +352,7 @@ function withClassificationLine(ctx: RenderContext, cb: ControlBlock): ControlBl
   // values, the same extras the auto block uses (= DOCX `withClassificationLine`).
   const cs = ctx.snapshot?.doc?.front?.controlSheet?.data as ControlSheetData | undefined;
   const verification = verificationSummaryText(cs?.verificationChain);
-  const out = controlRowsWithClassificationLine(rows, meta, ctx.tpl?.params ?? {}, language(ctx), { sheets: CONTROL_FIELD_SHEETS_FIELD, ...(verification ? { verification } : {}) });
+  const out = controlRowsWithClassificationLine(rows, meta, ctx.tpl?.params ?? {}, language(ctx), { sheets: CONTROL_FIELD_SHEETS_FIELD, ...(verification ? { verification } : {}), ...faceRevisionExtras(ctx) });
   const changed = out.length !== given.length || out.some((r, i) => r.some((c, j) => c !== rows[i]?.[j]));
   return changed ? { ...cb, rows: out as ControlBlock["rows"] } : cb;
 }

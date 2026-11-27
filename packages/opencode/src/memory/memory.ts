@@ -81,12 +81,14 @@ export interface Interface {
     untrusted?: boolean
     /**
      * "index": a mission index entry (1.2.8 F-MEM). The line must follow ProjectMemory.INDEX_TEXT_PATTERN; one entry
-     * per mission, a second write replaces the first. Any other value is refused `index_format`.
+     * per mission, a second write replaces the first. "init" (1.3.5, spec 05 §2.4): a note /init writes, line
+     * ProjectMemory.INIT_TEXT_PATTERN, replaced by its key; a note of that key the person edited is kept (`kept`).
+     * Any other value is refused `index_format`.
      */
     kind?: string
-    /** Required with kind "index": the mission id, equal to the id in the line. */
+    /** Required with kind "index": the mission id, equal to the id in the line. Ignored with kind "init". */
     missionId?: string
-  }) => Effect.Effect<Result>
+  }) => Effect.Effect<Result & { readonly kept?: true }>
   readonly update: (
     id: string,
     input: {
@@ -350,6 +352,67 @@ export const layer = Layer.effect(
       return { item: result.item } satisfies Result
     })
 
+    /**
+     * 1.3.5 (spec 05 §2.4, SI-4, U20): a note /init writes. Checked whole before anything is written: line format
+     * (`index_format`), line over INIT_LIMITS.text (`long`), body over INIT_LIMITS.body (`body_long`), then the ordinary
+     * refs and secret rules. Under the lock only live "init" items are read: the agent note of the same key is replaced
+     * in place (same id, fresh time, deviceOnly OR-ed, export flag dropped, as addIndex); a note of that key the person
+     * edited (`source: "user"`) is returned unchanged with `kept`; a new key past INIT_LIMITS.entries is `full`.
+     * Ordinary notes, index entries and roll-ups are never read for replacement and never written; init notes do not
+     * count against the live index (liveIndex), so they never cause a roll-up.
+     */
+    const addInit = Effect.fnUntraced(function* (
+      input: Parameters<Interface["add"]>[0],
+      text: string,
+      body: string | undefined,
+      refs: MemoryRef[],
+    ) {
+      const key = ProjectMemory.INIT_TEXT_PATTERN.exec(text)?.[1]
+      if (!key) return { refused: "index_format" } satisfies Result
+      if (text.length > ProjectMemory.INIT_LIMITS.text) return { refused: "long" } satisfies Result
+      if (body && body.length > ProjectMemory.INIT_LIMITS.body) return { refused: "body_long" } satisfies Result
+      const refused = refusal({ text, body, refs })
+      if (refused) return { refused } satisfies Result
+      const target = yield* file()
+      type Outcome = { item: Item; fresh?: boolean; kept?: true } | { refused: ProjectMemory.Refusal }
+      const result = yield* change(target, (store): { store?: Stored; value: Outcome } => {
+        const same = store.items.filter((item) => isInit(item) && initKey(item) === key)
+        const found = same.find((item) => item.source !== "user")
+        if (!found) {
+          const theirs = same.find((item) => item.source === "user")
+          if (theirs) return { value: { item: theirs, kept: true } }
+          if (store.items.filter(isInit).length >= ProjectMemory.INIT_LIMITS.entries) return { value: { refused: "full" } }
+        }
+        const used = new Set(store.items.map((item) => item.id))
+        const freshId = (): string => {
+          const id = randomBytes(3).toString("hex")
+          return used.has(id) ? freshId() : id
+        }
+        // Built field by field, never from `...found`: a replacement is agent text and drops the export flag (S-2).
+        const item: Item = {
+          id: found ? found.id : freshId(),
+          text,
+          source: input.source,
+          deviceOnly: (found?.deviceOnly ?? false) || (input.deviceOnly ?? false),
+          time: Date.now(),
+          ...(input.sessionID ? { sessionID: input.sessionID } : {}),
+          ...(body ? { body } : {}),
+          ...(refs.length ? { refs } : {}),
+          ...(input.untrusted ? { untrusted: true } : {}),
+          kind: "init",
+        }
+        const items = found
+          ? store.items.map((existing) => (existing.id === found.id ? item : existing))
+          : [...store.items, item]
+        return { store: { ...store, items }, value: { item, fresh: !found } }
+      })
+      if ("refused" in result) return { refused: result.refused } satisfies Result
+      if (result.kept) return { item: result.item, kept: true } as const
+      // A replacement is no new note: no toast, as for index entries.
+      yield* publish(result.fresh && input.source !== "user" ? result.item : undefined)
+      return { item: result.item } satisfies Result
+    })
+
     const add: Interface["add"] = Effect.fn("ProjectMemory.add")(function* (input) {
       const text = input.text.replace(/\s+/g, " ").trim()
       const body = input.body?.trimEnd() || undefined
@@ -357,6 +420,7 @@ export const layer = Layer.effect(
       const refs = uniqueRefs((input.refs ?? []).map((ref) => normaliseRef(ref, base)))
       if (input.kind !== undefined) {
         if (!text) return { refused: "empty" }
+        if (input.kind === "init") return yield* addInit(input, text, body, refs)
         return yield* addIndex(input, text, body, refs)
       }
       const refused = refusal({ text, body, refs })
@@ -673,6 +737,10 @@ function refusal(input: {
 // other value is an ordinary note.
 
 const isIndex = (item: Item) => item.kind === "index"
+
+/** 1.3.5 (spec 05 §2.4): a note /init wrote, and its key from the line (undefined when the person removed the prefix). */
+const isInit = (item: Item) => item.kind === "init" && item.rolledInto === undefined
+const initKey = (item: Item) => ProjectMemory.INIT_TEXT_PATTERN.exec(item.text)?.[1]
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Vault export flag (1.2.10, N10-061 `vaultAllowed`, N10-074 `vaultReportSha256`; 01d §3.1, §3.5). Stored only as true,

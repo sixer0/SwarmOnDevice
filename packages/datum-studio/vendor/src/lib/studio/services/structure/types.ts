@@ -122,9 +122,16 @@ export class StructureRowsInvalidError extends Error {
   }
 }
 
-/** Rekonstruksi snapshot dari baris tidak menghasilkan sha tersimpan. */
+/**
+ * Rekonstruksi snapshot dari baris tidak menghasilkan sha tersimpan.
+ * Swarm 1.3.5 row 26 (T-14): carries the contract code `STRUCTURE_INTEGRITY_REFUSED` (HTTP 500). It stays a plain
+ * `Error` (not a `StudioEngineError`) so the submit/structure logs keep it at error level with its stack;
+ * `http/errors.ts` `failure()` maps it to `{ code, error, details }` instead of the generic "Internal error".
+ */
 export class StructureIntegrityError extends Error {
   readonly details: Record<string, unknown>;
+  readonly code = "STRUCTURE_INTEGRITY_REFUSED" as const;
+  readonly httpStatus = 500;
   constructor(message: string, details: Record<string, unknown>) {
     super(message);
     this.name = "StructureIntegrityError";

@@ -11,8 +11,11 @@
  *   undo   `restoreRevisionBackup` puts the rows of a backup file back
  *
  * Nothing here runs by itself: no timer, no call from `open`, no tool. The callers are the methods of
- * `SqliteStudioStore` with the same purpose; a test pins that nothing under `src/` or `vendor/scripts/` outside
- * `src/store/` calls them. Nothing here runs VACUUM (row 83) and nothing rewrites a kept revision: the mark lives
+ * `SqliteStudioStore` with the same purpose. 1.3.7 row 40 (C4 40a, SEC ruling d, owner consent OQ-3): exactly one
+ * caller outside `src/store/` exists, the studio_render wrapper (`src/mcp-host/verify/render-wrapper.ts`), which asks
+ * the store's markRevisionsForRetention after a verified whole-document render, at most once per 10 minutes. The purge
+ * and the restores stay operator requests: a test (`rel137_retention_no_purge_caller`) pins that nothing else under
+ * `src/` or `vendor/scripts/` outside `src/store/` calls any of them. Nothing here runs VACUUM (row 83) and nothing rewrites a kept revision: the mark lives
  * in a side table, so `revision_immutable` (0001) is neither dropped nor altered, and the snapshot of a kept
  * revision, which the derived block read of row 80 depends on, is never touched.
  */
@@ -31,8 +34,12 @@ export const RETENTION_KEEP_RECENT = 10
 /** Soft-delete window of decision C6: days a revision stays marked before a purge may remove it. */
 /** @internal test seam */
 export const RETENTION_SOFT_WINDOW_DAYS = 14
-/** Version of the keep rule, stored with every mark. Raise it when a clause of `revisionKeepSet` changes. */
-const RETENTION_RULE_VERSION = 1
+/**
+ * Version of the keep rule, stored with every mark. Raise it when a clause of `revisionKeepSet` changes.
+ * 2 (1.3.7 row 40): clause 10 also reads the 0012 prose columns `mission_row_child.output`, `mission_open_item.text`
+ * and `mission_extension.reason`. It only keeps more: a version 2 mark set is a subset of a version 1 mark set.
+ */
+const RETENTION_RULE_VERSION = 2
 /** `store_meta` key of the retention record: a JSON array, one entry per purge or restore, oldest first. */
 const RETENTION_LOG_KEY = "revision_retention_log"
 const RETENTION_BACKUP_FORMAT = "datum-studio.revision-backup/v1"
@@ -133,13 +140,18 @@ export function revisionKeepSet(q: RetentionReader, keepRecent: number = RETENTI
   //   (document.mission_folder), links (mission_document), reports through (mission_report), or names in the same
   //   text by id or document number. A text whose number can be tied to no document protects that number in every
   //   document of the store. A heuristic on purpose: it only ever keeps more.
+  //   Rule version 2 (1.3.7 row 40, migration 0012): also a fan-out child's output, an open item's text and an
+  //   extension's reason.
   const texts = q.all<{ mission_id: string; text: string }>(
     `SELECT mission_id, text FROM mission_decision WHERE text LIKE '%rev%'
      UNION ALL SELECT mission_id, output || ' ' || verification || ' ' || coalesce(checks, '') || ' ' || coalesce(note, '') FROM mission_row
                 WHERE output LIKE '%rev%' OR verification LIKE '%rev%' OR checks LIKE '%rev%' OR note LIKE '%rev%'
      UNION ALL SELECT mission_id, title || ' ' || coalesce(evidence, '') FROM mission_finding WHERE title LIKE '%rev%' OR evidence LIKE '%rev%'
      UNION ALL SELECT mission_id, text FROM mission_message WHERE text LIKE '%rev%'
-     UNION ALL SELECT mission_id, question || ' ' || coalesce(context, '') FROM mission_decision_request WHERE question LIKE '%rev%' OR context LIKE '%rev%'`,
+     UNION ALL SELECT mission_id, question || ' ' || coalesce(context, '') FROM mission_decision_request WHERE question LIKE '%rev%' OR context LIKE '%rev%'
+     UNION ALL SELECT mission_id, output FROM mission_row_child WHERE output LIKE '%rev%'
+     UNION ALL SELECT mission_id, text FROM mission_open_item WHERE text LIKE '%rev%'
+     UNION ALL SELECT mission_id, reason FROM mission_extension WHERE reason LIKE '%rev%'`,
   )
   const mentions = texts.map((t) => ({ mission: t.mission_id, text: t.text, numbers: revisionNumbersIn(t.text) })).filter((t) => t.numbers.length > 0)
   if (mentions.length === 0) return keep

@@ -8,6 +8,7 @@
 import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from "node:fs"
 import { dirname, isAbsolute } from "node:path"
 import { SqliteStudioStore, setStudioStore, type StoreLogEntry, type StoreLogger, type StoreOpenOptions } from "../store/index.ts"
+import { sweepRenderWorkdirs } from "../../vendor/src/lib/studio/engine/browser/runtime"
 
 export interface FileLoggerOptions {
   /** rotate when the file reaches this size (default 5 MiB) */
@@ -63,9 +64,12 @@ export interface HostStoreOptions extends Omit<StoreOpenOptions, "log"> {
 export async function openHostStore(root: string, opts: HostStoreOptions): Promise<SqliteStudioStore> {
   const { logFile, logOptions, ...open } = opts
   const store = new SqliteStudioStore()
-  await store.open(root, { ...open, log: createStoreFileLogger(logFile, logOptions) })
+  const log = createStoreFileLogger(logFile, logOptions)
+  await store.open(root, { ...open, log })
   // 1.3.4 (T-10): renders a previous process left running cannot finish any more; close them before the first job.
   await store.failInterruptedRenderJobs()
+  // 1.3.5 (T-13): and remove the render work folders such a process left in the temp root (dead owners only).
+  sweepRenderWorkdirs((level, message, context) => log({ level, source: "datum-studio.render-sweep", message, context, timestamp: Date.now() }))
   setStudioStore(store)
   return store
 }

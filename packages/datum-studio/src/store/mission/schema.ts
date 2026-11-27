@@ -11,9 +11,15 @@
  * Exception, 1.3.3 row 5 (register section 1): $defs/Row gains the optional host fields `deliverables`, `knowledge`,
  * `awaitingHumanCheck` with the new $defs RowDeliverable, RowKnowledge, RowAwaitingHumanCheck; additive, every document
  * valid before stays valid; edited in place, id kept, sha updated; migration 0009.
+ * Exception, 1.3.7 row 145 (reconciliation register 1.2 "Schema", RC-9, SEC R-01): additive, id kept, sha updated once;
+ * migration 0012. $defs/MissionDoc gains the optional `parent`, `targetRev`, `extensions`, `openItems` with the new
+ * $defs Extension and OpenItem; $defs/Decision gains the optional `provenance: "chat"` (only with by: user);
+ * $defs/RowDeliverable path accepts `docs/<m>/11_deliverables/<name>` beside the 1.3.6 `deliverables/<m>/<name>` (the
+ * name part keeps `[^\\]+`, so no stored item becomes invalid). Row is unchanged (children, flags and start_revision
+ * live outside Row). Every document valid before stays valid.
  */
 export const MISSION_SCHEMA_V1_ID = "studio.mission/v1"
-export const MISSION_SCHEMA_V1_SHA256 = "1a9c24adbeaf8fed09be2d52211fe0d2d132c248cb4baccfd03f2aad34c70560"
+export const MISSION_SCHEMA_V1_SHA256 = "6febf39781a8fc0977dd4f44a73e124ae6708616b22568d2d2b13e09c969dc8e"
 
 export const MISSION_SCHEMA_V1: Record<string, unknown> = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -404,7 +410,7 @@ export const MISSION_SCHEMA_V1: Record<string, unknown> = {
             },
             {
               "type": "string",
-              "pattern": "^deliverables/[^/\\\\]+/[^\\\\]+$"
+              "pattern": "^(?:deliverables/[^/\\\\]+|docs/[^/\\\\]+/11_deliverables)/[^\\\\]+$"
             }
           ]
         },
@@ -731,9 +737,31 @@ export const MISSION_SCHEMA_V1: Record<string, unknown> = {
         },
         "autonomous": {
           "const": true
+        },
+        "provenance": {
+          "const": "chat"
         }
       },
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "provenance": {
+                "const": "chat"
+              }
+            },
+            "required": [
+              "provenance"
+            ]
+          },
+          "then": {
+            "properties": {
+              "by": {
+                "const": "user"
+              }
+            }
+          }
+        },
         {
           "if": {
             "properties": {
@@ -904,6 +932,200 @@ export const MISSION_SCHEMA_V1: Record<string, unknown> = {
         }
       }
     },
+    "Extension": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "kind",
+        "decision",
+        "reason",
+        "outcome",
+        "openedAt"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kind": {
+          "enum": [
+            "revise",
+            "extend",
+            "heal"
+          ]
+        },
+        "decision": {
+          "$ref": "#/$defs/DecisionId"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[^\\u0000-\\u001f]+$"
+        },
+        "targetRev": {
+          "type": "string",
+          "pattern": "^[A-Z]$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "outcome": {
+          "enum": [
+            "open",
+            "closed",
+            "abandoned"
+          ]
+        },
+        "openedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "closedAt": {
+          "$ref": "#/$defs/Instant"
+        }
+      },
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "open"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "closedAt"
+          ],
+          "properties": {
+            "closedAt": true
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "closedAt"
+        ],
+        "properties": {
+          "closedAt": true
+        }
+      }
+    },
+    "OpenItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text",
+        "owner",
+        "status",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^I-[1-9][0-9]{0,4}$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[^\\u0000-\\u001f]+$"
+        },
+        "owner": {
+          "enum": [
+            "row",
+            "owner"
+          ]
+        },
+        "row": {
+          "$ref": "#/$defs/RowId"
+        },
+        "finding": {
+          "$ref": "#/$defs/FindingId"
+        },
+        "status": {
+          "enum": [
+            "open",
+            "closed"
+          ]
+        },
+        "note": {
+          "$ref": "#/$defs/Cell"
+        },
+        "decision": {
+          "$ref": "#/$defs/DecisionId"
+        },
+        "carriedFrom": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "closedAt": {
+          "$ref": "#/$defs/Instant"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "owner": {
+                "const": "row"
+              }
+            },
+            "required": [
+              "owner"
+            ]
+          },
+          "then": {
+            "required": [
+              "row"
+            ],
+            "properties": {
+              "row": true
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "closed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "closedAt"
+            ],
+            "properties": {
+              "closedAt": true
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "closedAt"
+              ],
+              "properties": {
+                "closedAt": true
+              }
+            }
+          }
+        }
+      ]
+    },
     "MissionDoc": {
       "type": "object",
       "additionalProperties": false,
@@ -995,6 +1217,27 @@ export const MISSION_SCHEMA_V1: Record<string, unknown> = {
           "maxItems": 256,
           "items": {
             "$ref": "#/$defs/Lock"
+          }
+        },
+        "parent": {
+          "$ref": "#/$defs/MissionId"
+        },
+        "targetRev": {
+          "type": "string",
+          "pattern": "^[A-Z]$"
+        },
+        "extensions": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/Extension"
+          }
+        },
+        "openItems": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/OpenItem"
           }
         }
       },

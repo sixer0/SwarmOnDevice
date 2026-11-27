@@ -58,7 +58,8 @@ const scopeBase = (scope: SkillManage.WriteScope, place: SkillManage.Place) =>
 /**
  * Step 8 and the write: no link from the scope base down to the draft's files, and the real path of each lies inside
  * the scope base (SkillManage.pathSafe, checked again before each file). The cap (RA-9) counts the other drafts of the
- * scope. Returns the refusal code, or whether an earlier draft of this name was replaced.
+ * scope. Returns the refusal code, or whether an earlier draft of this name was replaced and, when a draft of the same
+ * name waits in the other scope, that scope's name (`otherScope`).
  */
 async function writeDraft(input: {
   scope: SkillManage.WriteScope
@@ -66,7 +67,7 @@ async function writeDraft(input: {
   name: string
   content: string
   record: DraftRecord
-}): Promise<{ refused: keyof typeof REFUSED } | { replaced: boolean }> {
+}): Promise<{ refused: keyof typeof REFUSED } | { replaced: boolean; otherScope?: SkillManage.WriteScope }> {
   const unsafe = { refused: SkillManage.SKILL_PATH_UNSAFE } as const
   const base = scopeBase(input.scope, input.place)
   const root = SkillManage.draftsRoot(input.scope, input.place)
@@ -90,7 +91,28 @@ async function writeDraft(input: {
     if (!(await SkillManage.pathSafe(base, file))) return unsafe
     await SkillManage.writeAtomic(file, texts[index]!)
   }
-  return { replaced: !!existing }
+  // 1.3.5 T-04: a draft of the same name in the other scope is a separate draft that also waits; one lstat, no read.
+  const other = input.scope === "project" ? "global" : "project"
+  const twin = await fs.lstat(path.join(SkillManage.draftsRoot(other, input.place), input.name)).catch(() => undefined)
+  return { replaced: !!existing, ...(twin?.isDirectory() ? { otherScope: other } : {}) }
+}
+
+/**
+ * 1.3.5 T-04 (register section 10.4): the success text. A replace says so, because storage keeps one draft per scope
+ * and name (verdict: overwrite by design); a same-name draft in the other scope is named at the end.
+ */
+const savedText = (
+  name: string,
+  scope: SkillManage.WriteScope,
+  replaced: boolean,
+  otherScope: SkillManage.WriteScope | undefined,
+) => {
+  const head = `Draft "${name}" saved for the person's approval in Settings > Skills (${scope})`
+  const middle = replaced
+    ? "; it replaced your earlier draft of the same name in this scope, so only this text waits."
+    : "."
+  const tail = otherScope ? ` A draft of the same name also waits in ${otherScope} scope.` : ""
+  return `${head}${middle} It is not loaded or offered until the person approves it. Tell the person it is waiting.${tail}`
 }
 
 // One draft write at a time in this process, so two calls cannot both pass the cap.
@@ -158,7 +180,7 @@ export const SkillDraftTool = Tool.define<typeof Parameters, Metadata, never>(
           if ("refused" in result) return refuse(result.refused, REFUSED[result.refused])
           return {
             title: `Drafted skill ${params.name}`,
-            output: `Draft "${params.name}" saved for the person's approval in Settings > Skills (${params.scope}). It is not loaded or offered until the person approves it. Tell the person it is waiting.`,
+            output: savedText(params.name, params.scope, result.replaced, result.otherScope),
             metadata: { ...base, untrusted, runsCommands, replaced: result.replaced },
           }
         }),

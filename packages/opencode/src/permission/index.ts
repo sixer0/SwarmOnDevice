@@ -14,6 +14,8 @@ import type { SessionID } from "@/session/schema"
 import { Autonomy } from "./autonomy"
 import { AutonomyDecider } from "./autonomy-decider"
 import { AutonomyTable } from "./autonomy-table"
+// 1.3.5 row F-8: from its part, so the table barrel keeps the export list R-1 pins (rel128-r1-split-exports).
+import { personOnlyCall } from "./autonomy-parts/own-api"
 import { OutwardKnown } from "./outward-known"
 import { ScriptScreen } from "./script-screen"
 import { Unattended } from "./unattended"
@@ -21,13 +23,13 @@ import { Reach } from "../tool/reach"
 import { Risk } from "../tool/risk"
 import { Secrets } from "@/tool/secrets"
 import {
-  MAIN_AGENT_UNAVAILABLE_TEXT,
   REFUSED_TEXT,
   ROLE_SHELL_OUTSIDE_READ_TEXT,
   SPEND_STOPPED_TEXT,
   UNJUDGED_TEXT,
   checkpointFailedText,
   consentedRefusalText,
+  escalationNoAnswerText,
   mainAgentDeclined,
   ownApiText,
   subagentStoppedMessage,
@@ -301,7 +303,7 @@ export interface Decided {
 }
 
 /**
- * 1.2.7 U4 (N7-054): a read role (`READ_SHELL_ROLES`: planner, data-collector) ran a shell command outside the read class.
+ * 1.2.7 U4 (N7-054): a read role (`READ_SHELL_ROLES`: planner, analyst, architect, data-collector) ran a shell command outside the read class.
  * Shipped and final: the text names the final-message route (N8-391), so the agent lists the command for its caller.
  */
 export class RoleShellRefusedError extends PermissionV1.DeniedError {
@@ -1156,7 +1158,8 @@ const layer = Layer.effect(
       const refusal =
         forSubagent && decision === "reject"
           ? decided?.decidedBy === "system:main_agent_unavailable"
-            ? MAIN_AGENT_UNAVAILABLE_TEXT
+            ? // 1.3.7 row 39 (C3a): the named result with its reason, so a timeout reads apart from an unreadable answer.
+              escalationNoAnswerText(decided?.reason)
             : mainAgentDeclined(decided?.reason || "no reason given.")
           : undefined
       return { class: verdict.class, decision, category, into, refusal, consented: bypass !== undefined, reason: verdict.reason }
@@ -1212,7 +1215,7 @@ const layer = Layer.effect(
       input: PermissionV1.AskInput,
       // E2 (C100): settled by an allow or deny rule, a person's or one Swarm ships. The rule's answer stands, and the line
       // says whose rule it was.
-      rule?: { action: "allow" | "deny"; shipped: boolean },
+      rule?: { action: "allow" | "deny"; shipped: boolean; category?: "own_api" },
     ) {
       const instance = yield* InstanceState.context
       const root = yield* rootOf(input.sessionID)
@@ -1231,6 +1234,7 @@ const layer = Layer.effect(
           permission: input.permission,
           patterns: input.patterns,
           class: rule?.action === "deny" ? "X" : "A",
+          ...(rule?.category && { category: rule.category }),
           risk: typeof input.metadata.risk === "string" ? input.metadata.risk : null,
           canUndo: input.canUndo ?? false,
           decidedBy: rule ? (rule.shipped ? "system:shipped_rule" : "person") : "gate",
@@ -1318,6 +1322,38 @@ const layer = Layer.effect(
         if (harmless && isShippedCatchAll(rule)) continue
         if (rule.permission === "*" && rule.pattern === "*" && !isShippedCatchAll(rule)) userCatchAll = true
         needsAsk = true
+      }
+
+      // 1.3.5 row F-8 (C30, F46-3; SEC-16, RR-4): a route of Swarm's own server only the person calls (the Office result
+      // route, a permission reply, the mode, consent, ...) or `swarm autonomy` never runs on a rule or an "always" alone, in
+      // the mode or not. Before, a person's `"*": "allow"` settled such a call before the table was asked, and an agent
+      // holding the server password posted a forged pane result (204). Only a call nobody would be asked about is refused
+      // here: one that asks still reaches the gate, which refuses it in the mode (X `own_api`), and with the mode off the
+      // person is asked about that very call (U10, rel127-47k). The pane's own post comes through the desktop bridge over
+      // HTTP and never reaches `ask`.
+      if (!needsAsk) {
+        const personOnly = yield* Effect.gen(function* () {
+          const instance = yield* InstanceState.context
+          const workdir = input.metadata.workdir
+          const cwd = typeof workdir === "string" && path.isAbsolute(workdir) ? workdir : instance.directory
+          // 1.3.5 row BK-B1 (CS-3, review N10): a reader that throws fails closed. Nobody would be asked about this call,
+          // so a call whose shape cannot be read is refused as own_api with the same audit line, logged once; before, the
+          // rule that allowed it stood.
+          return yield* Effect.try({
+            try: () => personOnlyCall({ permission: input.permission, metadata: input.metadata, cwd }),
+            catch: String,
+          }).pipe(
+            Effect.catch((error) =>
+              Effect.logError("could not read a call for person-only routes", { permission: input.permission, error }).pipe(
+                Effect.as({} as ReturnType<typeof personOnlyCall>),
+              ),
+            ),
+          )
+        })
+        if (personOnly) {
+          yield* recordQuiet(input, { action: "deny", shipped: true, category: "own_api" })
+          return yield* refusedByMode("own_api", personOnly.reason)
+        }
       }
 
       if (!needsAsk && !standing) {

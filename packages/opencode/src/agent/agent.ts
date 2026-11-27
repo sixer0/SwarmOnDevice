@@ -15,9 +15,13 @@ import PROMPT_EXPLORE from "./prompt/explore.txt"
 import PROMPT_SUMMARY from "./prompt/summary.txt"
 import PROMPT_TITLE from "./prompt/title.txt"
 import PROMPT_PLANNER from "./prompt/planner.txt"
+import PROMPT_ANALYST from "./prompt/analyst.txt"
+import PROMPT_ARCHITECT from "./prompt/architect.txt"
 import PROMPT_VERIFIER from "./prompt/verifier.txt"
 import PROMPT_DATA_COLLECTOR from "./prompt/data-collector.txt"
 import PROMPT_DOCUMENT_WRITER from "./prompt/document-writer.txt"
+import PROMPT_INIT_CHECK from "./prompt/init-check.txt"
+import { InitCheck } from "@/command/init-check"
 import { Permission } from "@/permission"
 import { AutonomyTable } from "@/permission/autonomy-table"
 import { DATUM_STUDIO_MCP, DatumStudioMcp } from "@/mcp/datum-studio"
@@ -285,8 +289,27 @@ const layer = Layer.effect(
           },
           planner: {
             name: "planner",
-            description: `Plans and analyses without changing code: states the intent, writes a blueprint or spec, or analyses collected findings and recommends. Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for intent, blueprint, analysis and spec steps. Also the role called request-translator, task-architect, data-analyst, pm-analyst or pm-planner in workflow texts.`,
+            description: `Plans without changing code: restates a request as intent with a proposed grade and workflow type, or turns the approved analysis into a tracked plan. Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for intent and plan steps. Also the role called request-translator, project-planner or pm-planner in workflow texts.`,
             prompt: PROMPT_PLANNER,
+            permission: Permission.merge(defaults, user, specialist(markdownOnly)),
+            options: {},
+            mode: "subagent",
+            native: true,
+          },
+          // 1.3.6 row 11 (register 9.1 / L1, U4): analyst and architect take planner's permission recipe exactly, never wider.
+          analyst: {
+            name: "analyst",
+            description: `Analyses without changing code: turns collected findings into requirements, findings, options and a recommendation, in the role asked for (data, product, business, system, market, document or PM analysis). Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for analysis steps after collection. Also the role called data-analyst, product-analyst, business-analyst, system-analyst, market-analyst, document-analyst or pm-analyst in workflow texts.`,
+            prompt: PROMPT_ANALYST,
+            permission: Permission.merge(defaults, user, specialist(markdownOnly)),
+            options: {},
+            mode: "subagent",
+            native: true,
+          },
+          architect: {
+            name: "architect",
+            description: `Designs without changing code: breaks a request into blueprint rows, chooses a solution and writes the HLD, or writes the LLD, blueprint diagrams and workflow specs. Reads the project and may write Markdown documents only. Shell for inspection commands only (read-only shell: ls, head, git log ...); no web tools. Use for breakdown and design steps. Also the role called task-architect, solution-architect or system-designer in workflow texts.`,
+            prompt: PROMPT_ARCHITECT,
             permission: Permission.merge(defaults, user, specialist(markdownOnly)),
             options: {},
             mode: "subagent",
@@ -296,8 +319,10 @@ const layer = Layer.effect(
             name: "verifier",
             description: `Checks finished work against its criteria and reports pass or fail with evidence: runs tests and checks, reviews a diff, a test report or the security of a change. Never edits code; it may write Markdown files (its report) after asking, and its shell commands still ask. No web tools. Use after implementation and before a gate or a report. Reads images (vision): it can check a rendered page, a figure or a screenshot by eye. Can act as a blind judge: it compares two sides given without project context and without knowing which side is the candidate. Also the role called verifier, senior-code-reviewer, security-review or pm-verifier, and test-expert when tests are run rather than written.`,
             prompt: PROMPT_VERIFIER,
-            // 1.2.8 AC-HN17 (D-H3 a, N8-393): it may write Markdown (its report) with an ask, as planner and data-collector
-            // do; every other file stays its own deny. Not editing the artefact it verifies stays guidance in its prompt.
+            // 1.2.8 AC-HN17 (D-H3 a, N8-393): it may write Markdown (its report) with an ask, as planner, analyst, architect
+            // and data-collector do; every other file stays its own deny. Not editing the artefact it verifies stays guidance
+            // in its prompt. 1.3.7 row 38 (C3b, security ruling a, R-15): no interpreter joins the read roles' shell class;
+            // `python3 -I -m json.tool <file>` was not built (pinned by rel137-c3b-interpreter-not-built.test.ts).
             permission: Permission.merge(defaults, user, specialist(markdownOnly)),
             options: {},
             mode: "subagent",
@@ -320,6 +345,35 @@ const layer = Layer.effect(
             options: {},
             mode: "subagent",
             native: true,
+          },
+          // 1.3.5 row IN-5 (U21, C71): the check at the end of /init. Hidden (the /init template names it) and read only:
+          // the rules after `user` deny everything but reading the project and the init_check tool, so neither a
+          // person's baseline "ask" nor a standing grant gives it a write, a shell, a task or the web. U20: it can only
+          // report; the /init session drops the lines it lists through the block guard.
+          [InitCheck.AGENT]: {
+            name: InitCheck.AGENT,
+            description: `Runs the check at the end of /init: finds lines of the /init block and init notes that repeat or contradict the person's own instructions and notes. Reads only. Started by /init.`,
+            prompt: PROMPT_INIT_CHECK,
+            permission: Permission.merge(
+              defaults,
+              user,
+              Permission.fromConfig(
+                {
+                  "*": "deny",
+                  read: { "*": "allow", "*.env": "deny", "*.env.*": "deny", "*.env.example": "allow" },
+                  grep: "allow",
+                  glob: "allow",
+                  list: "allow",
+                  init_check: "allow",
+                  external_directory: "deny",
+                },
+                { shipped: true },
+              ),
+            ),
+            options: {},
+            mode: "subagent",
+            native: true,
+            hidden: true,
           },
           compaction: {
             name: "compaction",

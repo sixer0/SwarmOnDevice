@@ -30,7 +30,7 @@
  * for all figures of the request (labels-verified-raise.ts). Then the person's decision renders that revision through
  * the path of an agent's `studio_render` (`renderAfterSignOff`: the vendored render service `renderScope`, wrapped by
  * row 154's `renderVerifyWrapper`, so the outputs are verified and recorded, and row 68's hook copies them into
- * `<project>/deliverables/<mission>/` and lists them on the row as `latest`). The render is the person's action: its
+ * `<project>/docs/<mission>/11_deliverables/` and lists them on the row as `latest`). The render is the person's action: its
  * job's requester is `user:mission-control` (as the revision's `created_by`), the records' `verifiedBy` is
  * `studio_render/user:mission-control`, and the host log line and the reply name the decision.
  * Before row 150 the revision was never rendered: the row's deliverables kept the older revision (control sheet still

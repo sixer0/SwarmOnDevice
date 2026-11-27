@@ -22,6 +22,7 @@ import {
 type UndoDialogKey =
   | "desktop.menu.undoLastUpdate"
   | "desktop.patch.cancel"
+  | "desktop.patch.ok"
   | "desktop.patch.undo.confirm.message"
   | "desktop.patch.undo.confirm.detail"
   | "desktop.patch.undo.confirm.undo"
@@ -73,7 +74,7 @@ export function createUndoLastUpdate(deps: UndoLastUpdateDeps) {
       .catch(() => undefined)
 
   const notice = (type: "error" | "warning" | "info", message: string, detail?: string) =>
-    show({ type, message, ...(detail === undefined ? {} : { detail }), buttons: [t("desktop.patch.cancel")] })
+    show({ type, message, ...(detail === undefined ? {} : { detail }), buttons: [t("desktop.patch.ok")] })
 
   const run = async (): Promise<UndoOutcome> => {
     const resourcesPath = deps.resourcesPath()

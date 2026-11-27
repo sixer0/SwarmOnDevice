@@ -1,6 +1,6 @@
 ---
 name: datum-house-style
-version: "Rev A (Manual Penulisan PT GSP XXX/GSP/STD/XI/2026 Rev A: ID 2 November 2026, EN 3 November 2026)"
+version: "Rev A with Rev B precedence (Manual Penulisan PT GSP XXX/GSP/STD/XI/2026 Rev A: ID 2 November 2026, EN 3 November 2026; Manual Penulisan Bahasa Indonesia GSP XXX/GSP/STD/XI/2026 Rev B: 17 November 2026)"
 description: >-
   DATUM, the GSP house style, Rev A. The form authority for every GSP document and drawing,
   following the GSP Writing Manual Rev A (Manual Penulisan PT GSP, ID 2 Nov 2026 / EN 3 Nov 2026).
@@ -57,6 +57,8 @@ never with another interpreter, and never write inside the skill folder.
 ID edition rules Indonesian documents and that English text follows the separate English rules,
 ID p.6.]
 
+**Rev B precedence (owner decision, 18 November 2026).** For Indonesian documents, Manual Penulisan Bahasa Indonesia Rev B (17 November 2026) wins over Rev A on five points: provenance glyphs and Admiralty grades are printed only for external sources (a vendor's claim, a published book or article), in every document, and never for the team's own data; the colophon carries no sentence about the document; prose names no VAT rate; a classification level is never invented; no sentence talks about the document itself. Sections 5, 10 and 15 say how. Language rules for prose and chat are in the skill gsp-document-prose.
+
 ---
 
 ## 1 · Routing in Swarm (decision D-C)
@@ -83,7 +85,7 @@ brought to Rev A in Swarm 1.2.0. They are not the delivery route for DOCX, HTML,
 ## 2 · The governing rule, levels and authority
 
 **Put on the page only evidence and the apparatus that proves it** (DT-01a, ID p.6 / EN p.6).
-Apparatus is what makes a claim checkable: the source line, the provenance mark, the
+Apparatus is what makes a claim checkable: the source line, the provenance mark (printed for external sources only, section 10), the
 derivation block, the requirement ID, the evidence rail (ID p.6).
 
 | Level | Meaning | If broken (Table 1.1, ID p.6 / EN p.6) |
@@ -134,7 +136,7 @@ use the safe default: internal GSP, tier NOTA, ANRI scheme (ID p.9 / EN none).
 
 **Tier (DT-02, ID p.10 / EN p.10).** Set the tier before building. NOTA is the default.
 Climbing a tier must be justified; staying never. A package (kajian, RAB, schedule) climbs
-together, at one gate, in one pass. NOTA keeps provenance marks and the register.
+together, at one gate, in one pass. NOTA keeps provenance marks in its data and the register; it prints them for external sources only (section 10).
 
 | Tier | Form | Gate steps (ID p.80 / EN p.83) | When |
 |---|---|---|---|
@@ -171,19 +173,19 @@ that program syntax requires: Python modules, variables, placeholders (KD-06) an
 | Workbook sheet | capitals, hyphen, max 31 characters | `HITUNG-KABEL` | `HITUNG_KABEL` |
 | Table and figure ID | word, space, number | `Tabel 4.1` | `Tabel_4.1`, `g2` |
 | Engineering identifier | hyphen | `REQ-FO-05` | `REQ_FO_05` |
-| Document file | `<Judul> <nomor> Rev<X> rev<N>`: title, number with hyphens, letter revision, numeric revision | `Rencana Anggaran Biaya 008-GSP-RAB-VIII-2026 RevA rev12.pdf` (ID p.71; ` rev<N>` per U15) | `RAB_final_v2.xlsx` |
+| Document file | `<Judul> <nomor> Rev <X>.<NNN>`: title, number with hyphens, issue letter, Studio revision number in three digits | `Rencana Anggaran Biaya 008-GSP-RAB-VIII-2026 Rev A.012.pdf` (ID p.71; label `Rev C.012` since Swarm 1.3.5) | `RAB_final_v2.xlsx` |
 
 Build the file name from the same string as the caption or title (Figure 2.2, ID p.11 / EN p.11).
-A delivered file is named `<Judul> <nomor> Rev<X> rev<N>.<ext>`: `Rev<X>` is the letter revision
-of the document, ` rev<N>` is the numeric revision Studio stored for it (`... RevD rev11.pdf`,
-then `... RevD rev12.pdf`). Studio appends ` rev<N>` to every file it renders; keep it, never
-strip or rename it.
+A delivered file is named `<Judul> <nomor> Rev <X>.<NNN>.<ext>`: `<X>` is the issue letter of
+the document (A to Z), `<NNN>` is the revision number Studio stored for it, three digits and
+wider above 999 (`... Rev D.011.pdf`, then `... Rev D.012.pdf`). Studio builds this name for every file it renders and prints the same `C.012` after the REV or REVISI label on the cover, spine and register block; keep it, never strip or rename it. Files delivered in the older form `Rev<X> rev<N>` stay valid.
+**Issue letter (owner decision U17).** The letter belongs to the person: never change `meta.rev`; Studio refuses it with `DOC_REV_PERSON_ONLY` and stores nothing. Once the current letter has been issued (a Final revision of that letter whose release status is PASS), you may propose the next letter: ask with studio_mission_request_decision, context `doc_rev_issue document=<id> from=<letter> to=<next letter>`, options approve and decline, and wait for the answer. A letter not yet issued is refused with `DOC_REV_NOT_ISSUED`. The new letter keeps the running number: `Rev B.013` follows `Rev A.012`.
 
 **Number (DT-04a, ID p.12 / EN p.12).** Take it from the Register Induk before building. If the
 register is out of reach, use `XXX/GSP/<KODE>/<BULAN>/<TAHUN>` in the document and its hyphen
 form in the file name, with the document's own code and month, note it, and hold release until
-the real number is taken. Revisions raise the Rev, never the number: Draf 1, Draf 2, then RevA,
-no decimals. Every issued file carries a revision history block.
+the real number is taken. Revisions raise the Rev, never the number: Draf 1, Draf 2, then Rev A,
+no decimals in the letter (the `.012` of `Rev A.012` is Studio's revision number). Every issued file carries a revision history block.
 
 **Pattern (DT-04b, ID p.15 / EN p.15).** `005/GSP/KT/VIII/2026`: Roman month, no classification
 prefix (no SR, R, T or B in front). Type codes are a closed list (Table 3.1, ID p.15 / EN p.15):
@@ -203,9 +205,7 @@ can loosen them (ID p.13 / EN p.13). Full text: `references/01-kepatuhan-klasifi
 
 - **Classification by recipient (DT-28a, ID p.13 / EN p.13).** Kemhan and TNI have no TERBATAS;
   Polri, civil bodies, BIN, BNPT and internal GSP do (lint 18).
-- **Choose the level without asking (DT-28b, ID p.13 / EN p.13):** first the RAHASIA floor for
-  installation, case and personal data; then the client's level if not below the floor; then
-  the recipient scheme by content. When unsure between two, take the higher and mark △.
+- **Choosing the level (Rev B KP-04, KP-06, KP-13; replaces DT-28b).** Take the level from the brief or from the recipient's own ruling, named in the recipient's scheme. Never invent a level, and never pick the higher of two on your own. When neither gives a level and the content needs no mark, the owner sets it: Studio needs a level on every document, so ask the person which level to enter. When the content clearly needs a mark under KP-06 (plans, coordinates, IP addresses, weak points of a military installation), stop and ask; without a person, use the KP-06 floor and hold release.
 - **Marking (DT-28c to DT-28e, ID p.14 / EN p.14-15):** capitals on its own line under the number;
   in DATUM documents also at the right of the running head and in the right cell of the
   register block; classification text in **seal #6E1420, bold, never alert**; urgency (derajat)
@@ -214,7 +214,7 @@ can loosen them (ID p.13 / EN p.13). Full text: `references/01-kepatuhan-klasifi
 - **Regulations (DT-29a, Table 3.2, ID p.15 / EN p.15):** cite only the "Cite" column.
 - **VAT (DT-31a, ID p.17 / EN p.18):** PPN 12 % on DPP nilai lain 11/12 of the subtotal, computed
   only in the recapitulation; unit prices exclude VAT; DPP, PPN and total round down to whole
-  rupiah (Derivation 3.7a). Prose may say "termasuk PPN 11 % efektif".
+  rupiah (Derivation 3.7a). Cover letters, executive summaries, minutes and messages say only "sudah termasuk PPN". The RAB narrative, the recapitulation and the price offer (SPH) state the effective rate with its explanation, "PPN 11 % efektif (12 % × 11/12)", and show the computation in one derivation line; never write "PPN 12 %" over the whole price (Rev B AN-21).
 - **Stamp duty (DT-29b, ID p.17 / EN p.18):** "meterai Rp 10.000" (UU No. 10 Tahun 2020).
 - **Letters to government bodies (DT-32, ID p.16 / EN p.16):** the recipient's Tata Naskah Dinas,
   Arial 12, black ink including the classification. The report it carries stays DATUM.
@@ -373,7 +373,8 @@ edition keeps the logo black ink, once (Table 8.1, EN p.51). Indonesian document
    `{type}, {subject}, {language}, rev. {rev}, {month} {year}` (ID p.90).
 6. **Issue Stamp**: in the colophon, bold seal: `// 20261102 ID T — TERBITAN 1`, i.e. date,
    language, classification letter (B, T, R, SR), issue number (Table 6.2, Annex A.5, ID p.37,
-   p.90). EN: `// 20261103 EN T — ISSUE 1` (EN p.56).
+   p.90). EN: `// 20261103 EN T — ISSUE 1` (EN p.56). Route:
+   fill the cover slot: studio_slot_fill slot "cover", payload {type: "cover", colophon: {left: {text}, right: {text}}} (cover.data.colophon); chapter import cannot.
 
 ---
 
@@ -389,10 +390,12 @@ Full grammar: `references/03-tabel-gambar-apparatus.md`.
 | ◈ | DITURUNKAN / DERIVED | computed from measured inputs; derivation shown | signal #B45309 |
 | ◇ | PEMASOK / VENDOR | vendor datasheet claim, not independently verified | ink400 #6B7783 |
 | △ | ASUMSI / ASSUMED | assumption with an ID and an impact statement | alert #9B1C1C |
+| ◫ | PUSTAKA / PUBLISHED | figure or statement from a source published to the public (book, article, standard, public report); cite author or publisher, title, edition or date, page or URL | ink400 #6B7783 |
+
+Studio prints only ◇ PEMASOK and ◫ PUSTAKA. TERUKUR, DITURUNKAN and ASUMSI stay in the data (Studio still requires them, DATUM-11) and are not printed.
 
 - **One mark per load-bearing number, at its home** (the table or derivation where it is stated).
-  In tables, derivations, SOURCE lines and the rail the glyph always carries its label; in prose
-  the glyph may stand alone after the key has appeared once (DT-21, check 11, ID p.38 / EN p.39).
+  In tables, derivations, SOURCE lines and the rail the glyph always carries its label (DT-21, check 11, ID p.38 / EN p.39); in prose the glyph may stand alone after the key has appeared once, for PEMASOK and PUSTAKA only (see "External sources" below).
 - **One mark per clause**; move extra marks to the rail or table row, never delete them (DT-22,
   ID p.38 / EN p.40).
 - **Number binding (DT-23, ID p.40 / EN p.41).** Every load-bearing number is taken from the
@@ -402,9 +405,8 @@ Full grammar: `references/03-tabel-gambar-apparatus.md`.
   including reserves and factors; close with what happens if the assumption fails. ID form
   `Turunan <bab>.<urut><huruf>` (Turunan 7.5a); intermediate lines show one more decimal than
   the result.
-- **Admiralty digraph (DT-25, ID p.39 / EN p.40).** Every external claim carries a two-character
-  grade (NATO AJP-2.1, STANAG 2511), letter and digit judged separately. Example
-  `◇ PEMASOK [C3] · lembar data OEM rev 4`.
+- **Admiralty grade (DT-25, ID p.39 / EN p.40).** Every PEMASOK and PUSTAKA claim carries a two-character grade in its source (NATO AJP-2.1, STANAG 2511), letter and digit judged separately, in every document, for example `◇ PEMASOK [C3] · lembar data OEM rev 4` or `◫ PUSTAKA [B2] · <penulis>, <judul>, <tahun>, hlm. 12`. The team's own data carries no grade.
+- **External sources (owner decisions U12, U16).** Marks and grades describe where a claim comes from, and they are printed only when it comes from outside: ◇ PEMASOK for a vendor's claim, ◫ PUSTAKA for a published public source. Measured, derived and assumed figures of the team keep their mark as data and are not printed; say their certainty in words ("hasil uji", "perkiraan"). This holds for every document, internal or external. For a list of the team's own documents use an ordinary table, not the source-register table (DATUM-22 asks every source-register row for a grade).
 - **Likelihood words (DT-26, ID p.39 / EN p.41)** from the seven ICD 203 terms; not for GSP
   schedule commitments; a computed probability is written as a number with its basis.
 - **Assumption register (DT-27a, ID p.41 / EN p.42)** at the end of the chapter or in an annex,
@@ -519,9 +521,7 @@ Full text: `references/06-lint.md`.
 - **38 checks, four stages** (Table 13.1, ID p.80 / EN p.81-82): call site, build, file, eye.
   **The file lint runs 27 of the 38, so its report reads 27/27, never 38/38** (ID p.79 / EN p.81).
 - **Colophon (DT-42c, ID p.82 / EN p.85).** No production traces in reader-facing text: no
-  builder, lint, skill, machine status, file path, markup or edition history. State the
-  document's status in one honest colophon sentence ("Dokumen ini lulus pemeriksaan bentuk dan
-  dinilai dua juri."). Instruments and inspection tools (forensic software, meters) are named
+  builder, lint, skill, machine status, file path, markup or edition history. Sentences about the document, its checking or its status do not appear in the reader's text, the colophon included; they go in the hand-over note to the person (Rev B SD-20, SD-23, LM-11). The colophon carries the entity, the NIB and the Issue Stamp (section 9 item 6) only. Instruments and inspection tools (forensic software, meters) are named
   with their versions.
 - **Output verification (Swarm, decision U24).** Every `studio_render` answer carries a
   verification report (`verification` in its structured content). Each output is
@@ -583,6 +583,8 @@ EN p.93-97).
 | Electrical, instrumentation, security or military symbols; line types; IEC 81346 | `references/09-simbol-standar.md` |
 | Anything else, or a doubt about the wording | `references/rev-a/manual_id.txt`, `manual_en.txt` |
 
+Where a reference file repeats a rule that sections 5, 10 or 15 changed for Rev B, this file wins.
+
 ---
 
 ## Perubahan dari v1.7
@@ -620,7 +622,7 @@ listed here and marked [v1.7, Rev A silent] above are kept as they were.
 | S25 | §13 headline six: "no question-form headings" | Check 4 fails only a heading that ends with "?"; question-word openings go to the call-site guard | Table 13.1, ID p.80, p.79 / EN p.81 |
 | S26 | §13 headline six: "≤ 3 em-dashes per 1 000 words" | ID: both — and – count, ≤ 3 per 1 000 words, 0 in headings; fixed boilerplate not counted | TB-09, ID p.19 / EN p.32 |
 | S27 | §14 carve-out: existing Python modules only | DT-12 does not apply to program-syntax names: Python modules, variables, placeholders, JSON keys | ID p.11 / EN p.11 |
-| S28 | §14 file name without revision | File name carries the revision (`... 008-GSP-RAB-VIII-2026 RevA.xlsx`); NOTA files are title + ISO date | Figure 2.2, Table 2.3, ID p.11, p.71 / EN p.11, p.73 |
+| S28 | §14 file name without revision | File name carries the revision (`... 008-GSP-RAB-VIII-2026 Rev A.012.xlsx`); NOTA files are title + ISO date | Figure 2.2, Table 2.3, ID p.11, p.71 / EN p.11, p.73 |
 | S29 | §15 position in the arsenal (Claude sibling skills, LOKUS and KRONIK) | Replaced by §0 and `references/07` (Swarm routing note) | Decision C34 |
 | S30 | No colophon rule | DT-42c: no production traces in reader-facing text | ID p.82 / EN p.85 |
 

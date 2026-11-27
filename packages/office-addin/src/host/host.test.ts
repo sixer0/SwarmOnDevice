@@ -441,6 +441,34 @@ describe("Excel executor", () => {
     expect(await excelHost().read("whole")).toMatchObject({ ok: true, address: "Sheet1!A1:B2", values: [["h", ""], ["", 5]] })
   })
 
+  // 1.3.5 BK-D2 (C22): only the OFFICE_SELECTION_MAX_CELLS block is loaded, whole rows from the top.
+  test("C22: a 1 000 x 50 selection loads at most 200 cells; address and size are the whole selection", async () => {
+    installOffice(["ExcelApi 1.1"])
+    const sheet = installExcel({ selection: [0, 0, 1_000, 50], cells: { A1: "h", AX4: 4, A5: "not loaded" } })
+    const read = await excelHost().read("selection")
+    expect(read).toMatchObject({ ok: true, address: "Sheet1!A1:AX1000", rowCount: 1_000, columnCount: 50 })
+    const values = (read as { values: unknown[][] }).values
+    expect(values).toHaveLength(4)
+    expect(values.every((row) => row.length === 50)).toBe(true)
+    expect(values[3][49]).toBe(4)
+    const loads = sheet.ops.filter((op) => op[0] === "load" && String(op[2]).includes("values"))
+    expect(loads).toEqual([["load", "Sheet1!A1:AX4", "values"]])
+    const memory = memoryExcelHost({ selection: { rowIndex: 0, columnIndex: 0, rowCount: 1_000, columnCount: 50 }, cells: { A1: "h", AX4: 4, A5: "not loaded" } })
+    expect(await memory.read("selection")).toEqual(read)
+  })
+
+  test("C22: a selection wider than the cap loads one row of 200 cells; a small one loads whole", async () => {
+    installOffice(["ExcelApi 1.1"])
+    const wide = installExcel({ selection: [2, 0, 3, 300] })
+    const read = await excelHost().read("selection")
+    expect(read).toMatchObject({ ok: true, rowCount: 3, columnCount: 300 })
+    expect((read as { values: unknown[][] }).values).toEqual([Array.from({ length: 200 }, () => "")])
+    expect(wide.ops.filter((op) => op[0] === "load" && op[2] === "values")).toEqual([["load", "Sheet1!A3:GR3", "values"]])
+    const small = installExcel({ selection: [1, 1, 1, 2], cells: { B2: 5, C2: "t" } })
+    await excelHost().read("selection")
+    expect(small.ops.filter((op) => op[0] === "load" && op[2] === "values")).toEqual([["load", "Sheet1!B2:C2", "values"]])
+  })
+
   test("multi-area selection: selectionUnsupported; ExcelApi 1.1 missing is refused", async () => {
     installOffice(["ExcelApi 1.1"])
     installExcel({ selection: [0, 0, 1, 1], multi: true })

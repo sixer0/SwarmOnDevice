@@ -173,23 +173,27 @@ for (const channel of channels) {
 // ROW 55 (NR-09 / research 03e C4-1): the Electron fuse lockdown shipped in every channel.
 // Key names are the app-builder-lib FuseOptionsV1 surface (configuration.d.ts:475-505), which
 // electron-builder forwards to @electron/fuses; a rename upstream would fail this assertion.
-test("ships the Electron fuse hardening block in every channel", async () => {
-  const previous = process.env.OPENCODE_CHANNEL
-  process.env.OPENCODE_CHANNEL = "prod"
-  const module = await import("./electron-builder.config.ts?fuses")
-  const config = module.default as Configuration
-  if (previous === undefined) delete process.env.OPENCODE_CHANNEL
-  else process.env.OPENCODE_CHANNEL = previous
+// 1.3.8 row 115a (H138-19 B1, U29, RC-13): enableCookieEncryption is off for the macOS target only;
+// Windows and Linux keep it on, and every other fuse is the same on all three targets.
+for (const [target, cookies] of [
+  [undefined, false],
+  ["darwin-arm64", false],
+  ["linux-x64", true],
+  ["win32-x64", true],
+] as const) {
+  test(`ships the Electron fuse hardening block for target ${target ?? "unset (darwin)"} (row 115a, RC-13)`, async () => {
+    const config = await importTarget(`fuses-${target ?? "unset"}`, target)
 
-  expect(config.electronFuses).toEqual({
-    runAsNode: false,
-    enableNodeOptionsEnvironmentVariable: false,
-    enableNodeCliInspectArguments: false,
-    enableEmbeddedAsarIntegrityValidation: true,
-    onlyLoadAppFromAsar: true,
-    enableCookieEncryption: true,
+    expect(config.electronFuses).toEqual({
+      runAsNode: false,
+      enableNodeOptionsEnvironmentVariable: false,
+      enableNodeCliInspectArguments: false,
+      enableEmbeddedAsarIntegrityValidation: true,
+      onlyLoadAppFromAsar: true,
+      enableCookieEncryption: cookies,
+    })
   })
-})
+}
 
 // ROW 55 (NR-09 / research 03e C4-3): entitlements minimised to the three keys an ad-hoc,
 // hardened Electron build actually needs. Each removed key is justified in
@@ -720,8 +724,9 @@ test("electron-vite builds the datum-studio-host entry and resolves its host mod
 for (const channel of channels) {
   test(`carries the swarm-patch release and slot for ${channel.channel} (SP-BC)`, async () => {
     const config = await importConfig(`swarm-patch=${channel.channel}`, channel.channel)
-    expect(SWARM_RELEASE).toBe("1.3.4")
-    expect(config.mac?.extendInfo).toEqual({ SwarmRelease: "1.3.4" })
+    // 1.3.7 row 45 (moved in row 116): release bump 1.3.7 -> 1.3.8 (1.3.8 row 51); 1.3.9 row 56 -> 1.3.9.
+    expect(SWARM_RELEASE).toBe("1.3.9")
+    expect(config.mac?.extendInfo).toEqual({ SwarmRelease: "1.3.9" })
     expect(config.mac).not.toHaveProperty("bundleShortVersion")
     expect(config.mac).not.toHaveProperty("bundleVersion")
     expect(config.files).toContain("!resources/swarm-patch{,/**/*}")
@@ -757,9 +762,10 @@ for (const channel of channels) {
   })
 }
 
-test("package.json version equals the release 1.3.4 (U4)", async () => {
+// 1.3.7 row 45 (moved in row 116): release bump 1.3.7 -> 1.3.8 (1.3.8 row 51); 1.3.9 row 56: 1.3.8 -> 1.3.9.
+test("package.json version equals the release 1.3.9 (U4)", async () => {
   const pkg = await Bun.file(path.join(import.meta.dir, "package.json")).json()
-  expect(pkg.version).toBe("1.3.4")
+  expect(pkg.version).toBe("1.3.9")
   expect(pkg.version).toBe(SWARM_RELEASE)
 })
 

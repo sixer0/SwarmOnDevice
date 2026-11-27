@@ -368,8 +368,9 @@ function gitLook(sub: string, args: readonly string[]) {
 export const DROP_ERRORS = / 2>\/dev\/null$/
 
 // 1.2.7 U4 + N-1 (K7-05, SR §3.2 "U4 read class" and OP-2): the read and diagnostic shell class. One source for the read
-// roles (`planner`, `data-collector`) and for looks at Swarm's own state, so the two cannot drift. It is the 1.2.6 look
-// grammar (`protectedLook`, `probe`, `gitReads`) plus the additions below, and nothing else: no second list (SR7-20).
+// roles (`planner`, `analyst`, `architect`, `data-collector`) and for looks at Swarm's own state, so the two cannot
+// drift. It is the 1.2.6 look grammar (`protectedLook`, `probe`, `gitReads`) plus the additions below, and nothing
+// else: no second list (SR7-20).
 
 /** N7-115: the programs of the read class. Each still has to pass its own argument rules (`readClassPaths`). */
 export const READ_SHELL_COMMANDS: ReadonlySet<string> = new Set([...READS.keys(), "git", "mdls", "pdftotext", "unzip", "graft"])
@@ -379,7 +380,7 @@ export const READ_SHELL_COMMANDS: ReadonlySet<string> = new Set([...READS.keys()
  * `ROLE_SHELL_OUTSIDE_READ_TEXT` (N7-054) ahead of a person's "always", a task grant or user config. Defined here, where
  * the permission check can import it, and re-exported from `agent/agent.ts`.
  */
-export const READ_SHELL_ROLES: ReadonlySet<string> = new Set(["planner", "data-collector"])
+export const READ_SHELL_ROLES: ReadonlySet<string> = new Set(["planner", "analyst", "architect", "data-collector"])
 // A run of short flags (`-bc`), which has the letter when any of them is it.
 const shortHas = (word: string, letter: string) => /^-[A-Za-z0-9]+$/.test(word) && word.slice(1).includes(letter)
 

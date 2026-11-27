@@ -41,6 +41,7 @@ const ID_0009 = "20261117000000_datum_mission_row_contract" // 1.3.3 row 5: miss
 const ID_0010 = "20261117120000_datum_revision_retention" // 1.3.3 row 82: revision retention
 const ID_0011 = "20261117180000_datum_purge_fk_indexes" // 1.3.3 row 144: purge foreign-key indexes
 const ID_0005 = "20261108000000_datum_mission_gsp_tiers" // row 166: GSP AI model tiers
+const BUILTIN_MISSION_TYPES_1_3_5_SHA256 = "f811045932f275204f5c909d07f36280e506ce6f5f19c80c73dc512c9f4b2ca3" // 1.3.6 row 23 (spec D P2): the 1.3.5 four stay frozen
 const logs: StoreLogEntry[] = []
 const opened: SqliteStudioStore[] = []
 let tick = 1_800_000_000_000
@@ -104,8 +105,9 @@ describe("migration 0003 and the contract files", () => {
     expect(sha256Hex(MIGRATION_0003_SPEC_SQL)).toBe(MIGRATION_0003_SPEC_SHA256)
     expect(sha256Hex(canonicalJson(MISSION_SCHEMA_V1))).toBe(MISSION_SCHEMA_V1_SHA256)
     expect(sha256Hex(canonicalJson(BUILTIN_MISSION_TYPES))).toBe(BUILTIN_MISSION_TYPES_SHA256)
-    expect(MIGRATIONS.map((m) => m.id)).toEqual([ID_0001, ID_0002, ID_0003, ID_0004, ID_0005, ID_0006, ID_0007, ID_0008, ID_0009, ID_0010, ID_0011]) // 1.3.3 row 144: + 0011
-    expect(latestSchemaId()).toBe(ID_0011)
+    expect(sha256Hex(canonicalJson(BUILTIN_MISSION_TYPES.slice(0, 4)))).toBe(BUILTIN_MISSION_TYPES_1_3_5_SHA256) // 1.3.6 row 23 (P2): design@1 appended, old four unchanged
+    expect(MIGRATIONS.map((m) => m.id)).toEqual([ID_0001, ID_0002, ID_0003, ID_0004, ID_0005, ID_0006, ID_0007, ID_0008, ID_0009, ID_0010, ID_0011, "20261123000000_datum_mission_integrity"]) // 1.3.3 row 144: + 0011; 1.3.7 row 33: + 0012 (moved in row 116)
+    expect(latestSchemaId()).toBe("20261123000000_datum_mission_integrity") // 1.3.7 row 33: 0012 is the latest (moved in row 116)
     for (const t of BUILTIN_MISSION_TYPES) expect(checkMissionSchema("root", t)).toEqual([])
     const db = openSqlite(join(RUN, "main", "datum-studio.sqlite"), { readonly: true })
     try {
@@ -116,13 +118,16 @@ describe("migration 0003 and the contract files", () => {
         "mission_decision_request",
         "mission_document",
         "mission_event",
+        "mission_extension", // 1.3.7 row 33: 0012 adds mission_extension, mission_open_item, mission_row_child (moved in row 116)
         "mission_finding",
         "mission_fts",
         "mission_lock",
         "mission_message",
+        "mission_open_item",
         "mission_report",
         "mission_row",
         "mission_row_checkpoint",
+        "mission_row_child",
         "mission_row_dep",
         "mission_session",
         "mission_snapshot",
@@ -130,8 +135,8 @@ describe("migration 0003 and the contract files", () => {
         "mission_type_phase",
       ])
       const pinned = db.all<{ id: string; version: number; n: number }>("SELECT t.id, t.version, (SELECT count(*) FROM mission_type_phase p WHERE p.type_id = t.id AND p.type_version = t.version) AS n FROM mission_type t ORDER BY t.id")
-      expect(pinned.map((p) => `${p.id}@${p.version}:${p.n}`)).toEqual(["debug@1:4", "document@1:4", "feature-release@1:5", "research@1:4"])
-      expect(db.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'schema_version'")!.value).toBe(ID_0011) // 1.3.3 row 144: + 0011
+      expect(pinned.map((p) => `${p.id}@${p.version}:${p.n}`)).toEqual(["debug@1:4", "design@1:5", "document@1:4", "feature-release@1:5", "research@1:4"])
+      expect(db.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'schema_version'")!.value).toBe("20261123000000_datum_mission_integrity") // 1.3.3 row 144: + 0011; 1.3.7 row 33: + 0012 (moved in row 116)
       console.log(`[row119a] runtime=${isBun ? "bun" : "node " + process.versions.node + " electron " + (process.versions.electron ?? "-")} driver=${db.driver} sqlite=${db.get<{ v: string }>("select sqlite_version() v")!.v} tables=${tables.length}`)
     } finally {
       db.close()
@@ -171,8 +176,9 @@ describe("mission types and phases (U20)", () => {
     ["debug", "reproduce", "reproduce", ["reproduce", "diagnose", "fix", "verify"]],
     ["feature-release", "implementation", "implementation", ["identification", "research", "implementation", "verification", "release"]],
     ["document", "draft", "draft", ["brief", "draft", "review", "publish"]],
+    ["design", "hld", "draft", ["identification", "analysis", "hld", "lld", "review"]], // 1.3.6 row 23 (P5)
   ]
-  test("one mission of each of the 4 types reads back its own phases in order", async () => {
+  test("one mission of each of the 5 types reads back its own phases in order", async () => {
     for (const [type, phase, kind, phases] of cases) {
       const id = `2026-11-07_type-${type}`
       const out = await tx((t) => M.create(t, mission(id, type, [row("1", phase, kind)])))
@@ -183,7 +189,7 @@ describe("mission types and phases (U20)", () => {
       expect(got.derived.phases.find((p) => p.id === phase)!.rows).toEqual(["1"])
       console.log(`[row119a] type ${type}: phases ${got.derived.phases.map((p) => `${p.order}.${p.id}(${p.name.id}/${p.name.en})`).join(" -> ")}`)
     }
-    expect(M.listTypes().map((t) => t.id)).toEqual(["debug", "document", "feature-release", "research"])
+    expect(M.listTypes().map((t) => t.id)).toEqual(["debug", "design", "document", "feature-release", "research"])
   })
 
   test("research has no implementation, debug has no research; unknown phase or type refused", async () => {
@@ -249,7 +255,9 @@ describe("approve, dependencies and status transitions", () => {
     const ok = await tx((t) => M.updateRows(t, FR, [{ id: "3", status: "running" }]))
     expect(ok.changed).toEqual(["3"])
     expect(M.get(FR)!.mission.status).toBe("running") // approved -> running with the first running row
-    await tx((t) => M.updateRows(t, FR, [{ id: "1", status: "running" }, { id: "1", status: "needs-review" }, { id: "1", status: "done" }]))
+    // 1.3.7 (TM-1a, pin_debt l.78, B2 DONE_WITHOUT_START): the start and the close are two jobs
+    await tx((t) => M.updateRows(t, FR, [{ id: "1", status: "running" }]))
+    await tx((t) => M.updateRows(t, FR, [{ id: "1", status: "needs-review" }, { id: "1", status: "done" }]))
     const r2 = await tx((t) => M.updateRows(t, FR, [{ id: "2", status: "running" }]))
     expect(r2.ready).toEqual([])
     const g = M.get(FR)!
@@ -267,20 +275,23 @@ describe("approve, dependencies and status transitions", () => {
     await refused("dep on unknown row", tx((t) => M.updateRows(t, FR, [{ id: "4", set: { deps: ["77:B"] } }], { decision: "C1" })), "DEP_UNKNOWN")
     const cyc = await refused("B cycle", tx((t) => M.updateRows(t, FR, [{ id: "1", set: { deps: ["4:B"] } }], { decision: "C1" })), "DEP_CYCLE")
     expect(cyc.cycle).toEqual(["1", "4", "2", "1"])
-    await refused("structural change without decision", tx((t) => M.updateRows(t, FR, [{ id: "4", set: { title: "Review all" } }])), "DECISION_REQUIRED")
+    // 1.3.7 (TM-1a, pin_debt l.77, B5): title is locked after approval (ROW_REWRITE_REFUSED with or without a decision),
+    // so the structural change that needs a decision is a settable field: verification.
+    await refused("locked field after approval", tx((t) => M.updateRows(t, FR, [{ id: "4", set: { title: "Review all" } }], { decision: "C1" })), "ROW_REWRITE_REFUSED")
+    await refused("structural change without decision", tx((t) => M.updateRows(t, FR, [{ id: "4", set: { verification: "review of all rows passes" } }])), "DECISION_REQUIRED")
     await refused("add row after approval without decision", tx((t) => M.updateRows(t, FR, [{ id: "5", add: row("5", "release", "release") }])), "DECISION_REQUIRED")
     await tx((t) => M.updateRows(t, FR, [{ id: "5", add: row("5", "release", "release", { deps: ["4:B"] }) }], { decision: "C1" }))
     await refused("drop a row others B-depend on", tx((t) => M.updateRows(t, FR, [{ id: "4", status: "dropped", note: "not needed" }], { decision: "C1" })), "DEP_DROPPED")
     await refused("drop without note", tx((t) => M.updateRows(t, FR, [{ id: "5", status: "dropped" }], { decision: "C1" })), "SCHEMA_INVALID")
-    const changed = await tx((t) => M.updateRows(t, FR, [{ id: "4", set: { title: "Review rows 2 and 3" }, note: "scope narrowed" }], { decision: "C1" }))
+    const changed = await tx((t) => M.updateRows(t, FR, [{ id: "4", set: { verification: "review of rows 2 and 3 passes" }, note: "scope narrowed" }], { decision: "C1" }))
     expect(changed.changed).toEqual(["4"])
     const r4 = M.get(FR)!.mission.rows.find((r) => r.id === "4")!
-    expect([r4.title, r4.note, r4.decision]).toEqual(["Review rows 2 and 3", "scope narrowed", "C1"])
+    expect([r4.verification, r4.note, r4.decision]).toEqual(["review of rows 2 and 3 passes", "scope narrowed", "C1"])
   })
 
   test("invalid transitions are STATUS_TRANSITION {from, to, allowed}; paused mission: no row may go running", async () => {
     const d1 = await refused("row pending -> done", tx((t) => M.updateRows(t, FR, [{ id: "4", status: "done" }])), "STATUS_TRANSITION")
-    expect(d1).toEqual({ row: "4", from: "pending", to: "done", allowed: ["running", "blocked", "dropped"] })
+    expect(d1).toEqual({ row: "4", from: "pending", to: "done", allowed: ["running", "blocked", "dropped"], via: "running" }) // 1.3.8 row 59: one status between
     const d2 = await refused("mission running -> draft", tx((t) => M.setStatus(t, FR, "draft")), "STATUS_TRANSITION")
     expect(d2).toEqual({ from: "running", to: "draft", allowed: ["paused", "done", "cancelled"] })
     const draftOnly = await refused("mission draft -> running", tx((t) => M.setStatus(t, "2026-11-07_empty", "running")), "STATUS_TRANSITION")
@@ -291,16 +302,11 @@ describe("approve, dependencies and status transitions", () => {
     await tx((t) => M.setStatus(t, FR, "running"))
     const open = await refused("done with open rows", tx((t) => M.setStatus(t, FR, "done")), "MISSION_ROWS_OPEN")
     expect(open.rows).toEqual(["4", "5"])
-    await tx((t) =>
-      M.updateRows(t, FR, [
-        { id: "4", status: "running" },
-        { id: "4", status: "needs-review" },
-        { id: "4", status: "done" },
-        { id: "5", status: "running" },
-        { id: "5", status: "needs-review" },
-        { id: "5", status: "done" },
-      ]),
-    )
+    // 1.3.7 (TM-1a, pin_debt l.78, B2 DONE_WITHOUT_START): each row is closed in a later job than its start
+    await tx((t) => M.updateRows(t, FR, [{ id: "4", status: "running" }]))
+    await tx((t) => M.updateRows(t, FR, [{ id: "4", status: "needs-review" }, { id: "4", status: "done" }]))
+    await tx((t) => M.updateRows(t, FR, [{ id: "5", status: "running" }]))
+    await tx((t) => M.updateRows(t, FR, [{ id: "5", status: "needs-review" }, { id: "5", status: "done" }]))
     const done = await tx((t) => M.setStatus(t, FR, "done"))
     expect([done.from, done.to]).toEqual(["running", "done"])
     await refused("write to a done mission", tx((t) => M.recordDecision(t, FR, { id: "C2", by: "controller", date: "2026-11-07", text: "late" })), "MISSION_CLOSED")
@@ -356,8 +362,13 @@ const RS = "2026-11-07_research-c57"
 
 describe("C57 entities", () => {
   test("a decision request with two options + recommended blocks its row until answered once", async () => {
-    await tx((t) => M.create(t, mission(RS, "research", [row("1", "research", "research"), row("2", "synthesis", "synthesis", { deps: ["1:C"] })], { decisions: [U1] }), PERSON))
+    // 1.3.7 (TM-1a, pin_debt l.114, PV-02): a synthesis row depends :B on its research row, so the research row is
+    // finished first (start, then close in a later job); the open request is then the only thing that holds row 2.
+    await tx((t) => M.create(t, mission(RS, "research", [row("1", "research", "research"), row("2", "synthesis", "synthesis", { deps: ["1:B"] })], { decisions: [U1] }), PERSON))
     await tx((t) => M.approve(t, RS, "U1"))
+    await tx((t) => M.updateRows(t, RS, [{ id: "1", status: "running" }]))
+    await tx((t) => M.updateRows(t, RS, [{ id: "1", status: "done", note: "sources collected" }]))
+    expect(M.get(RS)!.derived.ready).toEqual(["2"])
     const req = await tx((t) =>
       M.requestDecision(
         t,
@@ -377,7 +388,7 @@ describe("C57 entities", () => {
       ),
     )
     expect([req.status, req.recommended, req.blockingRows]).toEqual(["open", "A", ["2"]])
-    expect(M.get(RS)!.derived.ready).toEqual(["1"])
+    expect(M.get(RS)!.derived.ready).toEqual([]) // TM-1a: was ["1"] (row 1 open under :C); row 2 is held by the request
     await refused("blocked row starts while the request is open", tx((t) => M.updateRows(t, RS, [{ id: "2", status: "running" }])), "DECISION_PENDING")
     await refused("answer with an option not offered", tx((t) => M.answerDecision(t, RS, "D-07", { option: "C", by: "user", decisionId: "U2" })), "OPTION_UNKNOWN")
     await refused("request with one option", tx((t) => M.requestDecision(t, RS, { id: "D-08", question: "q", options: [{ id: "A", label: "a", consequence: "c" }] })), "SCHEMA_INVALID")
@@ -405,7 +416,7 @@ describe("C57 entities", () => {
     ])
     const got = M.get(RS)!.derived
     expect([got.checkpoints["2"]!.n, got.checkpoints["2"]!.m]).toEqual([3, 4])
-    expect(got.progress).toEqual({ done: 0, total: 2 }) // mission progress is rows, not checkpoints
+    expect(got.progress).toEqual({ done: 1, total: 2 }) // mission progress is rows, not checkpoints (TM-1a: row 1 is done, row 2 at 3/4 is not)
     const msgs = M.listMessages(RS)
     expect(msgs.map((m) => `${m.from}>${m.to}:${m.kind}:${m.text}`)).toEqual([
       "controller>agent:instruction:Use source A only",
@@ -594,14 +605,14 @@ describe("migration 0003 on an existing 0002 store", () => {
     const after = counts(file)
     console.log(`[row119a] 0002 -> 0003 counts before ${JSON.stringify(before)}`)
     console.log(`[row119a] 0002 -> 0003 counts after  ${JSON.stringify(after)}`)
-    expect({ ...after, migration: after.migration! - 9 }).toEqual({ ...before, revision_prune: 0 }) // 1.3.3 row 144: + 0011 (indexes only), 1.3.3 row 82: + 0010 and its empty mark table, row 149: + 0004, row 166: + 0005, row 188: + 0006, 1.2.6 row 86: + 0007, 1.2.8 row 45b: + 0008, 1.3.3 row 5: + 0009
+    expect({ ...after, migration: after.migration! - 10 }).toEqual({ ...before, revision_prune: 0 }) // 1.3.7 row 33: + 0012 (moved in row 116), 1.3.3 row 144: + 0011 (indexes only), 1.3.3 row 82: + 0010 and its empty mark table, row 149: + 0004, row 166: + 0005, row 188: + 0006, 1.2.6 row 86: + 0007, 1.2.8 row 45b: + 0008, 1.3.3 row 5: + 0009
     expect(contentSha(file)).toBe(shaBefore)
     const r = openSqlite(file, { readonly: true })
     try {
-      expect(r.all<{ id: string }>("SELECT id FROM migration ORDER BY id").map((x) => x.id)).toEqual([ID_0001, ID_0002, ID_0003, ID_0004, ID_0005, ID_0006, ID_0007, ID_0008, ID_0009, ID_0010, ID_0011]) // 1.3.3 row 144: + 0011
-      expect(r.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'schema_version'")!.value).toBe(ID_0011)
+      expect(r.all<{ id: string }>("SELECT id FROM migration ORDER BY id").map((x) => x.id)).toEqual([ID_0001, ID_0002, ID_0003, ID_0004, ID_0005, ID_0006, ID_0007, ID_0008, ID_0009, ID_0010, ID_0011, "20261123000000_datum_mission_integrity"]) // 1.3.3 row 144: + 0011; 1.3.7 row 33: + 0012 (moved in row 116)
+      expect(r.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'schema_version'")!.value).toBe("20261123000000_datum_mission_integrity") // 1.3.7 row 33 (moved in row 116)
       expect(r.get<{ value: string }>("SELECT value FROM store_meta WHERE key = 'created_by_release'")!.value).toBe("1.2.0-pre119")
-      expect(Number(r.get<{ n: number }>("SELECT count(*) AS n FROM mission_type")!.n)).toBe(4)
+      expect(Number(r.get<{ n: number }>("SELECT count(*) AS n FROM mission_type")!.n)).toBe(5) // 1.3.6 row 23 (P6): + design@1
       expect(Number(r.get<{ n: number }>("SELECT count(*) AS n FROM mission")!.n)).toBe(0)
       expect(r.get<{ integrity_check: string }>("PRAGMA integrity_check")!.integrity_check).toBe("ok")
       expect(r.all("PRAGMA foreign_key_check")).toEqual([])
@@ -609,9 +620,9 @@ describe("migration 0003 on an existing 0002 store", () => {
       r.close()
     }
     const again = await openStore("upgrade")
-    expect(again.missions.listTypes().length).toBe(4)
+    expect(again.missions.listTypes().length).toBe(5) // 1.3.6 row 23 (P7): + design@1
     await again.close()
-    expect(counts(file).migration).toBe(11) // 1.3.3 row 144: + 0011, 1.3.3 row 82: + 0010, row 149: + 0004, row 166: + 0005, row 188: + 0006, 1.2.6 row 86: + 0007, 1.2.8 row 45b: + 0008, 1.3.3 row 5: + 0009
+    expect(counts(file).migration).toBe(12) // 1.3.7 row 33: + 0012 (moved in row 116), 1.3.3 row 144: + 0011, 1.3.3 row 82: + 0010, row 149: + 0004, row 166: + 0005, row 188: + 0006, 1.2.6 row 86: + 0007, 1.2.8 row 45b: + 0008, 1.3.3 row 5: + 0009
   })
 })
 

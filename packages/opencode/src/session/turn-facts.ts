@@ -20,27 +20,39 @@ export const METADATA_KEY = "turnFacts"
 export interface Volatile {
   /** `new Date().toDateString()` */
   date: string
+  /**
+   * Row 35 (C1a): the session directory, stated as `Project folder: <dir>` so relative paths have a known start.
+   * Optional so a caller without a folder (and the pure tests of row 112) keeps its block; never stated as gone.
+   */
+  folder?: string
   /** routing lines that depend on a connected MCP server (the researcher line, spec 161 F3) */
   routing?: string
   /** `<installed_tools>` block (system.ts installedTools), filtered by the MCP servers connected now */
   tools?: string
   /** `<mcp_instructions>` block (system.ts mcp) */
   mcp?: string
+  /**
+   * 1.3.8 row 82 (H138-09, U23): the session-start historical-data line (MissionFacts.backfillFact), root sessions
+   * only; counts and ids, never paths. Written on the first turn and again only when it changes.
+   */
+  backfill?: string
 }
 export type Key = keyof Volatile
 /** @internal test seam */
 export type Emitted = Partial<Record<Key, string | null>>
 
-const ORDER: readonly Key[] = ["date", "routing", "tools", "mcp"]
+const ORDER: readonly Key[] = ["date", "folder", "routing", "tools", "mcp", "backfill"]
 
-const GONE: Record<Exclude<Key, "date">, string> = {
+const GONE: Record<Exclude<Key, "date" | "folder">, string> = {
   routing: "<agent_routing_update>\n- researcher: not available now.\n</agent_routing_update>",
   tools: "<installed_tools>\n  none now\n</installed_tools>",
   mcp: "<mcp_instructions>\n  none now\n</mcp_instructions>",
+  backfill: "Historical data: nothing to ask now.",
 }
 
 const write = (key: Key, value: string) => {
   if (key === "date") return `Today's date: ${value}`
+  if (key === "folder") return `Project folder: ${value}`
   if (key === "routing") return `<agent_routing_update>\n${value}\n</agent_routing_update>`
   return value
 }
@@ -97,8 +109,12 @@ export function seen(messages: readonly SessionV1.WithParts[]): Emitted {
   return out
 }
 
-/** The block for this turn: every fact whose value differs from what is in view, then the fact line. */
-export function render(input: { seen: Emitted; now: Volatile; line: string }) {
+/**
+ * The block for this turn: every fact whose value differs from what is in view, then the fact line, then `extra`.
+ * Row 109 (SB2 2.5): `extra` holds per-message lines (the open decision requests line), written every turn they apply
+ * after the context line. They are not `Volatile`: nothing is remembered in the metadata, so no "gone" text exists.
+ */
+export function render(input: { seen: Emitted; now: Volatile; line: string; extra?: readonly string[] }) {
   const emitted: Emitted = {}
   const lines: string[] = []
   for (const key of ORDER) {
@@ -106,7 +122,8 @@ export function render(input: { seen: Emitted; now: Volatile; line: string }) {
     const before = input.seen[key]
     if (value === undefined) {
       // Never stated, or already stated as gone: nothing to say. Stated before and gone now: say so.
-      if (before === undefined || before === null || key === "date") continue
+      // The date and the folder always have a value when known; an absent one is not news (row 35).
+      if (before === undefined || before === null || key === "date" || key === "folder") continue
       emitted[key] = null
       lines.push(GONE[key])
       continue
@@ -115,7 +132,7 @@ export function render(input: { seen: Emitted; now: Volatile; line: string }) {
     emitted[key] = value
     lines.push(write(key, value))
   }
-  return { text: [`<${TAG}>`, ...lines, input.line, `</${TAG}>`].join("\n"), emitted }
+  return { text: [`<${TAG}>`, ...lines, input.line, ...(input.extra ?? []), `</${TAG}>`].join("\n"), emitted }
 }
 
 export * as TurnFacts from "./turn-facts"

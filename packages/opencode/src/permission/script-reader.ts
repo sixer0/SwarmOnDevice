@@ -97,6 +97,7 @@ export function isReady() {
  * Test seam (1.1.1 F12a, m33): swap the loader and the warning sink, starting from nothing; `restore` puts back what was
  * there, a ready reader included.
  */
+/** @internal test seam */
 export const testing = {
   replace(next: { loader?: () => Promise<Ready>; warn?: (error: unknown) => void }) {
     const saved = { ready, pending, failedAt, loader, warn }

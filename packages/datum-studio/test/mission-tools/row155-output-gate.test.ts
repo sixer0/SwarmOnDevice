@@ -11,6 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { PERSON_KEY, personCaller } from "./_attested-person.ts"
 import { giveProjectCopy } from "../mc8-deliverable-gate/_project-copy.ts"
+import { writeRowOutput } from "./_row-output.ts"
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -94,11 +95,12 @@ const setRow = (id: string, status: string, extra: Record<string, unknown> = {})
 /** pending -> running -> needs-review (the path a controller's accept starts from). */
 async function toReview(id: string) {
   expect(code(await setRow(id, "running"))).toBe("OK")
+  writeRowOutput(PROJECT, M, id) // 1.3.7 TM-1b: the declared output exists before the row closes
   expect(code(await setRow(id, "needs-review"))).toBe("OK")
 }
 
 function row(id: string) {
-  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass", review: "gate" }
+  return { id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass", review: "gate" }
 }
 
 /** The §7.1 output set of a document's current revision, from row 149's store read. */
@@ -235,12 +237,13 @@ describe("row 155: row done gate (guard on)", () => {
     expect(code(done)).toBe("OK")
   })
 
-  test("B12: deliverable created, never rendered -> refused NOT_RENDERED", async () => {
+  test("B12: deliverable created (empty), never rendered -> refused NOT_RENDERED; no project copy is due yet", async () => {
     docC = await deliverable("row-3-laporan", "Laporan row 3")
-    // 1.3.3 row 70 (MC-8): a never-rendered document has no project copy, so needs-review is now refused (this step
-    // succeeded before); the row goes running -> done with a note instead, and the output gate's refusal is unchanged.
+    // 1.3.7 FX-7 (C77): no copy is due before a render, so needs-review passes (1.3.3 row 70 refused it). Done is still
+    // refused: an unrendered revision closes only on passed write checks, and an empty created document fails them.
     expect(code(await setRow("3", "running"))).toBe("OK")
-    expect(code(await setRow("3", "needs-review"))).toBe("DELIVERABLE_NOT_IN_PROJECT")
+    expect(code(await setRow("3", "needs-review"))).toBe("OK")
+    writeRowOutput(PROJECT, M, "3") // 1.3.7 TM-1b: the row's declared output exists before it closes
     const r = await call("studio_mission_update_row", { mission: M, rows: [{ id: "3", status: "done", note: "checked: render not made yet" }] })
     quote("row 3 done, not rendered", { code: r.code, details: r.error?.details })
     expect(code(r)).toBe("OUTPUT_UNVERIFIED")
@@ -277,8 +280,7 @@ describe("row 155: guard off (store reopened with missionGuard: false)", () => {
     await stop()
     await start(false)
     expect(store.missionGuardEnabled).toBe(false)
-    // 1.3.3 row 70: row 3 stayed running (B12); with the guard off needs-review has no project-copy check either.
-    expect(code(await setRow("3", "needs-review"))).toBe("OK")
+    // 1.3.7 FX-7: row 3 is in needs-review since B12 (no copy due before a render); its declared output was written there.
     const r = await setRow("3", "done")
     quote("row 3 done, guard off", { code: code(r) })
     expect(code(r)).toBe("OK")

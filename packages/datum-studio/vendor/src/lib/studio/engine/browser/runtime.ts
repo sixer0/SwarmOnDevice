@@ -25,7 +25,7 @@
  * (fail closed with BROWSER_UNAVAILABLE): HTML screenshots (`previewHtml`; previews open in the
  * Swarm file tabs, spec §8) and print-media emulation.
  */
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -703,13 +703,100 @@ function timeoutAfter(ms: number, op: string): { promise: Promise<never>; cancel
   return { promise, cancel: () => timer !== undefined && clearTimeout(timer) };
 }
 
+/** Prefix of every per-operation work folder in the temp root (1.3.5 T-13 named the inline literal). */
+const RENDER_WORKDIR_PREFIX = "datum-studio-render-";
+/** 1.3.5 work folder: `datum-studio-render-p<owner pid>-` + the 6-character mkdtemp suffix. */
+const RENDER_WORKDIR_OWNED_PATTERN = /^datum-studio-render-p(\d+)-[A-Za-z0-9]{6}$/;
+/** Pre-1.3.5 work folder: no owner in the name. */
+const RENDER_WORKDIR_LEGACY_PATTERN = /^datum-studio-render-[A-Za-z0-9]{6}$/;
+/** An unmarked folder older than this has no live owner (a page operation is capped at STUDIO_CHROMIUM_TIMEOUT_MS). */
+const RENDER_WORKDIR_LEGACY_MAX_AGE_MS = 86_400_000;
+/**
+ * 1.3.5 F-5 (N16): a `p<pid>` folder older than this is removed even when the pid answers alive or EPERM: the pid
+ * has been reused by an unrelated process, since an operation removes its folder in `finally`. Never this process's.
+ */
+const RENDER_WORKDIR_OWNED_MAX_AGE_MS = 7 * 86_400_000;
+
+/** Sweep log callback; the host passes its persistent store log, the default is the browser log sink. */
+type RenderWorkdirSweepLog = (level: "info" | "warn", message: string, context?: Record<string, unknown>) => void;
+
+/** True unless `kill(pid, 0)` says the process does not exist (ESRCH). EPERM = exists, owned by someone else. */
+function ownerAlive(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return true;
+  if (pid === process.pid) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException)?.code !== "ESRCH";
+  }
+}
+
+/**
+ * 1.3.5 (T-13): remove the render work folders a dead process left in the temp root. Called once by the host
+ * when the store opens, right after `failInterruptedRenderJobs()`. Rules, per `datum-studio-render-*` directory:
+ *   - `p<pid>`-marked, owner dead (ESRCH) -> removed;
+ *   - `p<pid>`-marked, owner alive or EPERM -> kept (another Swarm or test run may be rendering), unless older than
+ *     7 days (F-5: the pid was reused) -> removed;
+ *   - `p<pid>`-marked with this process's pid -> always kept;
+ *   - unmarked (pre-1.3.5) and older than 24 h -> removed; younger -> kept;
+ *   - anything else (files, symlinks, other names) -> untouched.
+ * Never throws: an entry that cannot be inspected or removed is logged (warn) and skipped. Logs one info line
+ * `render workdir sweep: removed <n>` and returns the removed names.
+ */
+export function sweepRenderWorkdirs(log?: RenderWorkdirSweepLog): string[] {
+  const emit: RenderWorkdirSweepLog = (level, message, context) => {
+    try {
+      if (log) log(level, message, context);
+      else logBrowser(level, message, { op: "sweepRenderWorkdirs" });
+    } catch {
+      // A failing log sink must not break the sweep.
+    }
+  };
+  const removed: string[] = [];
+  let root = "";
+  let names: string[] = [];
+  try {
+    root = os.tmpdir();
+    names = readdirSync(root).filter((n) => n.startsWith(RENDER_WORKDIR_PREFIX));
+  } catch (e) {
+    emit("warn", "render workdir sweep: temp root not readable", { code: (e as NodeJS.ErrnoException)?.code });
+    emit("info", "render workdir sweep: removed 0", { removed: 0 });
+    return removed;
+  }
+  const now = Date.now();
+  for (const name of names.sort()) {
+    try {
+      const owned = RENDER_WORKDIR_OWNED_PATTERN.exec(name);
+      const legacy = !owned && RENDER_WORKDIR_LEGACY_PATTERN.test(name);
+      if (!owned && !legacy) continue;
+      const full = path.join(root, name);
+      const st = lstatSync(full);
+      if (!st.isDirectory()) continue;
+      const pid = owned ? Number(owned[1]) : 0;
+      const age = now - st.mtimeMs;
+      const orphan = owned
+        ? pid !== process.pid && (!ownerAlive(pid) || age > RENDER_WORKDIR_OWNED_MAX_AGE_MS)
+        : age > RENDER_WORKDIR_LEGACY_MAX_AGE_MS;
+      if (!orphan) continue;
+      rmSync(full, { recursive: true, force: true });
+      removed.push(name);
+    } catch (e) {
+      emit("warn", `render workdir sweep: could not remove ${name}`, { code: (e as NodeJS.ErrnoException)?.code });
+    }
+  }
+  emit("info", `render workdir sweep: removed ${removed.length}`, { removed: removed.length });
+  return removed;
+}
+
 /** Run one page operation under the semaphore; the work folder is always removed. */
 export async function withSandboxedPage<T>(op: string, opts: PageOptions, fn: (s: PageSession) => Promise<T>): Promise<T> {
   return withLock(async () => {
     const timeoutMs = opts.timeoutMs ?? STUDIO_CHROMIUM_TIMEOUT_MS;
     const started = Date.now();
     await ensureBrowser();
-    const workdir = mkdtempSync(path.join(os.tmpdir(), "datum-studio-render-"));
+    // 1.3.5 (T-13): the owner pid is in the name, so `sweepRenderWorkdirs` can tell an orphan from a live folder.
+    const workdir = mkdtempSync(path.join(os.tmpdir(), `${RENDER_WORKDIR_PREFIX}p${process.pid}-`));
     const t = timeoutAfter(timeoutMs, op);
     try {
       const work = fn({ page: new BridgePage(op, opts, workdir), blocked: () => 0 });

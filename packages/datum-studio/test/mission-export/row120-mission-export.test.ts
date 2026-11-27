@@ -15,7 +15,8 @@ import path from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { MISSION_CONTROL_KEY_HEADER, PERSON_KEY } from "../mission-tools/_attested-person.ts"
-import { BLUEPRINT_HEADER, DECISIONS_HEADER, PROFILE_HEADER, droppedRow, readBlueprint, readDecisions, toMissionRow, type HandRow, type ImportNote } from "./hand-written.ts"
+import { writeRowOutput } from "../mission-tools/_row-output.ts"
+import { BLUEPRINT_HEADER, DECISIONS_HEADER, PROFILE_HEADER, droppedRow, expectedBpLine, numberedOutput, readBlueprint, readDecisions, toMissionRow, type HandRow, type ImportNote } from "./hand-written.ts"
 
 const PKG = path.resolve(import.meta.dir, "..", "..")
 const VENDOR = path.join(PKG, "vendor")
@@ -163,12 +164,25 @@ function doneOrder(rows: Array<{ id: string; deps: string[] }>, seed: Iterable<s
   for (const id of seed) visit(id)
   return out
 }
-const toDone = (id: string) => [
-  { id, status: "running" },
-  { id, status: "needs-review" },
-  { id, status: "done" },
-]
-const chunks = <T>(a: T[], n: number): T[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, (i + 1) * n))
+/**
+ * pending -> running -> [declared output written] -> needs-review -> done. 1.3.7 (B2): the output file named by the row
+ * must exist, non-empty, and be newer than the row's start, so the start is its own call and the file is written after it.
+ * The path is the row's Expected Output with the numbered folder, under docs/<mission>/ in the project.
+ */
+const GATE_ROWS = new Set<string>()
+let gateRequestSeq = 0
+async function closeRow(mission: string, id: string) {
+  await ok(swarm, "studio_mission_update_row", { mission, rows: [{ id, status: "running" }] })
+  writeRowOutput(PROJECT, mission, id, numberedOutput(handById.get(id)!.bp[3]!))
+  // 1.3.7 FX-8 (C77): a gate row closes only after a decision recorded by the person: a request naming it in
+  // blockingRows, answered by the person's own client (as the FX-8 tests' cardAnswer). The gate rows (kind gate, e.g. 14 and 18) are collected from the mission rows.
+  if (GATE_ROWS.has(id)) {
+    const req = `D-${++gateRequestSeq}`
+    await ok(swarm, "studio_mission_request_decision", { mission, request: { id: req, question: `Gerbang ${id} lulus?`, options: [{ id: "pass", label: "Lulus", consequence: "Gerbang ditutup" }, { id: "hold", label: "Tahan", consequence: "Gerbang tetap terbuka" }], blockingRows: [id] } })
+    await ok(person, "studio_mission_answer_decision", { mission, request: req, option: "pass", by: "user", decisionId: `U${900 + gateRequestSeq}` })
+  }
+  await ok(swarm, "studio_mission_update_row", { mission, rows: [{ id, status: "needs-review" }, { id, status: "done" }] })
+}
 
 beforeAll(async () => {
   setEnv()
@@ -242,9 +256,11 @@ describe.skipIf(!HAVE_TASK)("row 120: slice mission (9 rows + dropped 38, 5 deci
       },
     })
     await ok(swarm, "studio_mission_approve", { mission: SLICE, decision: "U14" })
+    await closeRow(SLICE, "72")
+    await closeRow(SLICE, "73")
     await ok(swarm, "studio_mission_update_row", {
       mission: SLICE,
-      rows: [...toDone("72"), ...toDone("73"), { id: "74", status: "running", acquire: ["heavy-host"] }, { id: "90", status: "blocked", note: "waits for the clone review input" }],
+      rows: [{ id: "74", status: "running", acquire: ["heavy-host"] }, { id: "90", status: "blocked", note: "waits for the clone review input" }],
     })
     const w = await ok(swarm, "studio_mission_export", { mission: SLICE, write: true })
     files = w.files
@@ -255,6 +271,7 @@ describe.skipIf(!HAVE_TASK)("row 120: slice mission (9 rows + dropped 38, 5 deci
       `docs/${SLICE}/status_tasks.md`,
       `docs/${SLICE}/09_decisions/decisions.md`,
       `docs/${SLICE}/delegation_progress_report.md`,
+      `docs/${SLICE}/README.md`, // 1.3.7 row 66 (moved in row 116): the default export is all five files, README.md last (spec D X-04)
     ])
     for (const f of files) {
       const abs = path.join(PROJECT, f.path)
@@ -270,7 +287,7 @@ describe.skipIf(!HAVE_TASK)("row 120: slice mission (9 rows + dropped 38, 5 deci
     const md = files[0]!.markdown as string
     const genBp = tableAfter(md, BLUEPRINT_HEADER)
     const genPf = tableAfter(md, PROFILE_HEADER)
-    const handBp = [handText(bp.headerLines.bp[0]!), handText(bp.headerLines.bp[0]! + 1), ...SLICE_ROWS.map((id) => handById.get(id)!.bpLine.line)]
+    const handBp = [handText(bp.headerLines.bp[0]!), handText(bp.headerLines.bp[0]! + 1), ...SLICE_ROWS.map((id) => expectedBpLine(handById.get(id)!.bpLine.line))]
     const handPf = [handText(bp.headerLines.profile[0]!), handText(bp.headerLines.profile[0]! + 1), ...SLICE_ROWS.map((id) => gspTiers(handById.get(id)!.profileLine!.line))]
     const d1 = diff("slice_blueprint", handBp, genBp)
     const d2 = diff("slice_profile", handPf, genPf)
@@ -436,8 +453,9 @@ describe("row 120: this task's whole blueprint and decisions as one mission (§1
       },
     })
     await ok(swarm, "studio_mission_approve", { mission: FULL, decision: "U14" })
+    for (const r of rows) if ((r as S).kind === "gate") GATE_ROWS.add(r.id)
     const order = doneOrder(rows, sizeless)
-    for (const part of chunks(order.flatMap(toDone), 198)) await ok(swarm, "studio_mission_update_row", { mission: FULL, rows: part })
+    for (const id of order) await closeRow(FULL, id)
     await ok(swarm, "studio_mission_update_row", { mission: FULL, decision: "C19", rows: sizeless.map((id) => ({ id, set: { size: null } })) })
     const w = await ok(swarm, "studio_mission_export", { mission: FULL, files: ["blueprint", "status", "decisions"] })
     ;[blueprint, statusMd, decisionsMd] = w.files.map((f: S) => f.markdown)
@@ -451,10 +469,10 @@ describe("row 120: this task's whole blueprint and decisions as one mission (§1
     const genById = new Map(gen.map((l) => [lineId(l), l]))
     const ids = bp.rows.map((r) => r.id)
     expect([...genById.keys()]).toEqual(ids)
-    const differ = ids.filter((id) => genById.get(id) !== handById.get(id)!.bpLine.line)
+    const differ = ids.filter((id) => genById.get(id) !== expectedBpLine(handById.get(id)!.bpLine.line))
     const d = diff(
       "full_blueprint",
-      bp.rows.map((r) => r.bpLine.line),
+      bp.rows.map((r) => expectedBpLine(r.bpLine.line)),
       gen,
     )
     quote(`full blueprint: ${ids.length - differ.length} of ${ids.length} lines byte-equal; differ`, differ)
@@ -465,7 +483,7 @@ describe("row 120: this task's whole blueprint and decisions as one mission (§1
     expect(differ).toEqual(lagging)
     for (const id of differ) {
       const g = genById.get(id)!.split(" | ")
-      const h = handById.get(id)!.bpLine.line.split(" | ")
+      const h = expectedBpLine(handById.get(id)!.bpLine.line).split(" | ")
       expect(g.filter((c, i) => c !== h[i]).length).toBe(1) // one cell
       expect(g.findIndex((c, i) => c !== h[i])).toBe(4) // Depends On
     }
@@ -500,7 +518,8 @@ describe("row 120: this task's whole blueprint and decisions as one mission (§1
     const gen = tableAfter(decisionsMd, DECISIONS_HEADER)
     const hand = [...dec.header.map((h) => h.line), ...dec.decisions.map((x) => x.line.line)]
     const d = diff("full_decisions", hand, gen)
-    const genById = new Map(gen.slice(2).map((l) => [lineId(l), l]))
+    // 1.3.7 FX-8: the fixture's own gate-closing decisions (U901.., recorded by closeRow) are not hand-written ones.
+    const genById = new Map(gen.slice(2).map((l) => [lineId(l), l] as [string, string]).filter(([id]) => !/^U9\d\d$/.test(id) || dec.decisions.some((x) => x.id === id)))
     const missing = dec.decisions.filter((x) => !genById.has(x.id)).map((x) => x.id)
     const differing = dec.decisions.filter((x) => genById.has(x.id) && genById.get(x.id) !== x.line.line).map((x) => x.id)
     quote(`full decisions: ${dec.decisions.length - missing.length - differing.length} of ${dec.decisions.length} lines byte-equal; missing`, missing)

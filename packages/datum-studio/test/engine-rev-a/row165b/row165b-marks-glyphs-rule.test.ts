@@ -7,6 +7,8 @@
 //          system face (Menlo-Regular in the bundled PDFs).
 //  F113-8 (CP-23, ID p.53 DT-13f): the DOCX Datum Rule lead grows with the sheet as the PDF lead does
 //          (width x sheet / sheets, `datumRuleLeadMm`), instead of a fixed 9 mm on every chapter.
+// Swarm 1.3.5 row PU-2 (U12, U16, spec 04 §2.3 S4-10): only PEMASOK and PUSTAKA print a rail glyph. Case 01 has PEMASOK
+// rail lines (the colour pin keeps them); case 05 has only internal rail marks, so its rails print no glyph at all.
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import path from "node:path"
@@ -26,7 +28,9 @@ async function render(name: (typeof CASES)[number]) {
   return out
 }
 
-const MARK_HEX: Record<string, string> = { TERUKUR: "#101418", DITURUNKAN: "#b45309", PEMASOK: "#6b7783", ASUMSI: "#9b1c1c" }
+const MARK_HEX: Record<string, string> = { TERUKUR: "#101418", DITURUNKAN: "#b45309", PEMASOK: "#6b7783", ASUMSI: "#9b1c1c", PUSTAKA: "#6b7783" }
+const PRINTED = new Set(["PEMASOK", "PUSTAKA"])
+const WITH_PRINTED_RAIL: ReadonlySet<string> = new Set(["case01.json"])
 
 /** `<span class="st-rail-glyph ..." style="..." data-mark="X">` in document order. */
 function railGlyphSpans(html: string): Array<{ mark: string; style: string; tag: string }> {
@@ -47,23 +51,26 @@ describe("row 165B F113-1: HTML/PDF rail glyph colours as the DOCX rail", () => 
     test(`${name}: every rail glyph carries its mark colour`, async () => {
       const { html } = await render(name)
       const spans = railGlyphSpans(html)
-      expect(spans.length).toBeGreaterThan(0)
+      if (WITH_PRINTED_RAIL.has(name)) expect(spans.length).toBeGreaterThan(0)
+      else expect(spans).toEqual([])
+      for (const s of spans) expect(PRINTED.has(s.mark)).toBe(true)
       for (const s of spans) expect({ mark: s.mark, colour: colourOf(s.style) }).toEqual({ mark: s.mark, colour: MARK_HEX[s.mark] })
     })
 
     test(`${name}: DOCX rail glyph colours are the same per mark (parity source)`, async () => {
       const { docx } = await render(name)
       const xml = kit.docXml(docx)
-      const glyphs: Record<string, string> = { "■": "TERUKUR", "◈": "DITURUNKAN", "◇": "PEMASOK", "△": "ASUMSI" }
+      const glyphs: Record<string, string> = { "■": "TERUKUR", "◈": "DITURUNKAN", "◇": "PEMASOK", "△": "ASUMSI", "◫": "PUSTAKA" }
       const seen = new Set<string>()
       // Rail glyph runs: DejaVu Sans run whose text is exactly one mark glyph, followed by a label run " <label>".
-      for (const m of xml.matchAll(/<w:r>(?:(?!<\/w:r>).)*?<w:t[^>]*>([■◈◇△])<\/w:t><\/w:r><w:r>(?:(?!<\/w:r>).)*?<w:t[^>]*> [A-Z]/gs)) {
+      for (const m of xml.matchAll(/<w:r>(?:(?!<\/w:r>).)*?<w:t[^>]*>([■◈◇△◫])<\/w:t><\/w:r><w:r>(?:(?!<\/w:r>).)*?<w:t[^>]*> [A-Z]/gs)) {
         const run = m[0].slice(0, m[0].indexOf("</w:r>"))
         const c = /<w:color w:val="([0-9A-Fa-f]{6})"/.exec(run)?.[1]
         expect(`#${(c ?? "").toLowerCase()}`).toBe(MARK_HEX[glyphs[m[1]]])
         seen.add(m[1])
       }
-      expect(seen.size).toBeGreaterThan(0)
+      for (const g of seen) expect(PRINTED.has(glyphs[g])).toBe(true)
+      expect(seen.size > 0).toBe(WITH_PRINTED_RAIL.has(name))
     })
   }
 })

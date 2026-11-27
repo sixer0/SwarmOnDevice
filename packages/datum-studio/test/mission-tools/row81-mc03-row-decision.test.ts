@@ -24,7 +24,7 @@ afterAll(async () => {
 const M = store.missions
 
 type S = Record<string, any>
-const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `implementation/${id}.md`, verification: "tests pass" })
+const row = (id: string) => ({ id, phase: "implementation", kind: "implementation", title: `Row ${id}`, agent: "coder-execution", model: { tier: "thinker" }, deps: [], size: "S", status: "pending", output: `05_implementation/${id}.md`, verification: "tests pass" })
 const SESSION = { sessionId: "mcp-81", agentId: "swarm", fileRoot: "/private/tmp/claude-501/row81" }
 const decision = (id: string) => ({ id, by: "user", date: "2026-11-12", text: `decision ${id}` })
 

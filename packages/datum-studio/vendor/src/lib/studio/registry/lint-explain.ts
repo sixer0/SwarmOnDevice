@@ -14,12 +14,56 @@
  *
  * Pure: no I/O, never throws.
  */
+import { STUDIO_TIERS } from "../contract/enums";
 import { getLintDef } from "./lint";
+import { getSectionType } from "./sections";
+import { isSlotSectionType } from "./slots";
+
+/**
+ * Swarm 1.3.5 row 27 (T-16, register §10.8): how an agent satisfies each non-slot section key a tier plan can require
+ * (D16). One table for the D16 detail (`; isi: <hint>`, engine/lint/structure/checks-d.ts d16) and the
+ * studio_template_get line `wajib tier <TIER> di luar slot: ...` (scripts/studio/mcp/doc-tools.ts). Keys without an
+ * entry (evidenceRail: its finding already carries its own reason) keep their message unchanged. Present-key rules:
+ * checks-d.ts presentSectionKeys.
+ */
+const NON_SLOT_FILL_HINTS: Readonly<Record<string, string>> = {
+  issueStampColophon:
+    'fill the cover slot: studio_slot_fill slot "cover", payload {type: "cover", colophon: {left: {text}, right: {text}}} (cover.data.colophon); chapter import cannot',
+  sealBand: "automatic with the cover (fill or keep the cover slot)",
+  datumRule: "automatic with the cover (fill or keep the cover slot)",
+  spineString: "automatic with the cover (fill or keep the cover slot)",
+  runningHead: "automatic in chapters; do not set chapter header/footer mode to another value",
+  registerBlock: "automatic in chapters; do not set chapter header/footer mode to another value",
+  derivation: 'add a block of type "derivation" in a chapter',
+  registerTable: 'add a block of type "registerTable" in a chapter',
+};
+
+/** The fill hint of a non-slot section key (own keys only), or undefined. */
+export function nonSlotFillHint(key: string): string | undefined {
+  return Object.hasOwn(NON_SLOT_FILL_HINTS, key) ? NON_SLOT_FILL_HINTS[key] : undefined;
+}
+
+/**
+ * Required section keys per tier that are not skeleton slots (what D16 demands beyond the slots), from a template
+ * version's `sectionPlan` read as untrusted JSON. Only the three tiers and registered section keys are kept (the result is
+ * printed as tool text), tiers with none are left out, and anything malformed reads as none.
+ */
+export function requiredNonSlotByTier(sectionPlan: unknown): Record<string, string[]> {
+  if (typeof sectionPlan !== "object" || sectionPlan === null || Array.isArray(sectionPlan)) return {};
+  return Object.fromEntries(
+    Object.entries(sectionPlan as Record<string, unknown>).flatMap(([tier, entry]) => {
+      if (!(STUDIO_TIERS as readonly string[]).includes(tier)) return [];
+      const required = typeof entry === "object" && entry !== null ? (entry as { required?: unknown }).required : undefined;
+      const keys = Array.isArray(required) ? required.filter((k): k is string => typeof k === "string" && getSectionType(k) !== undefined && !isSlotSectionType(k)) : [];
+      return keys.length > 0 ? [[tier, keys]] : [];
+    }),
+  );
+}
 
 /** What the check code inspects, in plain words (source: the check functions named in the header). */
 const INSPECTS: Readonly<Record<string, string>> = {
   D16:
-    "compares the template's section plan for the document tier with the document: every required section key that is not a slot must be present and no forbidden one may be present; each required table preset of the tier (for example the reconciliation table at SERAH) must sit on a block in an active repeatable slot. Slots themselves are judged by SLOT_CONTENT_MISSING. The finding names the missing or forbidden section key or preset. Fix: add that section or table preset (or choose the tier the content is written for).",
+    "compares the template's section plan for the document tier with the document: every required section key that is not a slot must be present and no forbidden one may be present; each required table preset of the tier (for example the reconciliation table at SERAH) must sit on a block in an active repeatable slot. Slots themselves are judged by SLOT_CONTENT_MISSING. The finding names the missing or forbidden section key or preset, and for a missing key that has a fill route it ends with \"; isi: <how to fill it>\" (studio_template_get lists the same per tier). Fix: follow that route (issueStampColophon: the cover slot payload colophon {left, right}, which chapter import cannot produce), add the table preset, or choose the tier the content is written for.",
   D17:
     "looks for the first-page identity statement: either the automatic cover carries an identityString, or a paragraph with role \"identity\" exists in the front matter or in the first chapter. It checks presence only, not wording. Fix: add one paragraph with role identity (what the document is, who wrote it, what it is needed for, one measured anchor) at the start; in Markdown put <!-- role: identity --> on its own line just before that paragraph. Not run when the template sets doc.identityStatement.required = false.",
   D18:
@@ -37,6 +81,23 @@ const INSPECTS: Readonly<Record<string, string>> = {
   "DATUM-33": "compares the printed height of every figure and image with the text block height of the sheet (247 mm by default).",
   "DATUM-37":
     "measures the rendered HTML at the sheet size: on paged documents any element past the right edge or below the page register of its sheet fails; on flow documents any element past the right edge of the layout width fails. When a flow document was laid out narrower than the sheet (for example a scrollbar took width), right-edge overflows within the missing width cannot be judged and the check is NOT_RUN (FLOW_LAYOUT_UNMEASURABLE), never PASS. Fix: the named element (label, address) is wider than the sheet; reduce its width (table columns, figure size, long unbroken text).",
+  // Swarm 1.3.8 row 54c (reconciliation K-07): the F11 kind codes, read from the spec checks in engine/diagram/core/spec.ts.
+  "DATUM-42":
+    "reads interlocks[] of an sld diagram: each entry names two known nodes (not the same one, not a pair already listed), both with a switching symbol (iec:breaker, changeover, contactor, disconnector, switch), on the same level with no node between them in node order. Fix: move the interlock to two neighbouring switching devices of one level.",
+  "DATUM-43":
+    "runs on a ranked sld (interlocks, an iec:busbar symbol without shape bus, or a node feeding the first rail): class.row on every node or on none; every power connector (kind other than control) goes down one or more levels; a rail is alone on its level. Fix: sources above, rail on its own row, loads below; give every node class.row or none.",
+  "DATUM-44":
+    "reads fragments[] of a sequence diagram: first and last are message numbers 1..n (n = connectors in order), last not before first, splits only on alt and par with each at after first and at most last. Fix: count the messages from 1 and use those numbers.",
+  "DATUM-45":
+    "compares every pair of sequence fragments: two fragments either nest (one covers the other's messages) or share no message, and no fragment sits inside more than 2 others (3 levels). Fix: split or widen the fragments so they nest.",
+  "DATUM-46":
+    "looks for a guard text on every alt operand (the fragment and each split), on opt and on loop; par needs none. Fix: write the condition printed as [guard] (else is allowed on the last alt operand).",
+  "DATUM-47":
+    "reads a gatetree diagram as a tree: exactly one node without a parent, every other node exactly one parent, every node reachable from the root (no cycle), connectors between known nodes, every connector label empty. Fix: one goal at the root, parent -> child connectors with label \"\".",
+  "DATUM-48":
+    "reads the gates of a gatetree: every node with 2 or more children has gate_type and/or, no node with fewer has one; prob only on leaves, on all of them or none. Fix: add the missing gate_type or prob, or remove it from the node named.",
+  "DATUM-49":
+    "notice on an elevation rack (units given): every run of U that no node covers is named, because the manual wants a blanking panel node in every empty U. It never refuses the figure. Fix: add a node \"Panel penutup\" for the run, or leave it if the gap is intended.",
 };
 
 /** Plain explanation of a lint rule (registry entry + what the check inspects); null for an id the registry does not know. */

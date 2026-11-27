@@ -269,11 +269,11 @@ describe("P-01a task tool", () => {
         ["data-collector", "bun test"],
         // A read role takes no grant at all, even inside its read class (U4: it never widens it).
         ["planner", "ls"],
-        // Role aliases resolve first: task-architect runs as planner.
+        // Role aliases resolve first: task-architect runs as architect (row 35).
         ["task-architect", "bun test"],
       ] as const) {
         const { result, children } = yield* runTask(role, { bash: [command] })
-        const shownRole = role === "task-architect" ? "planner" : role
+        const shownRole = role === "task-architect" ? "architect" : role
         expect([role, command, failure(result)]).toEqual([
           role,
           command,

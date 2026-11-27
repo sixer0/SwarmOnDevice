@@ -107,7 +107,7 @@ describe('S13: entri EN tabel teks (register research/31 §4)', () => {
   });
 
   it('label aparatus satu tabel: HTML (huruf campur) dan DOCX (kapital) dari entri yang sama', () => {
-    expect(apparatusText('ID')).toMatchObject({ source: 'Sumber', provenance: 'Provenans', key: 'Kunci', derivation: 'Turunan' });
+    expect(apparatusText('ID')).toMatchObject({ source: 'Sumber', provenance: 'Provenans', key: 'Keterangan', derivation: 'Turunan' });
     expect(apparatusText('EN')).toMatchObject({ source: 'Source', provenance: 'Provenance', key: 'Key', derivation: 'Derivation' });
     expect(APPARATUS_TEXT.source.ID.toUpperCase()).toBe('SUMBER');
   });
@@ -173,14 +173,15 @@ function enDoc(): Record<string, any> {
               caption: t('Transformer oil temperature'),
               columns: [{ role: 'text' }, { role: 'numeral', unit: '°C' }],
               rows: [{ kind: 'header', cells: [t('Unit'), t('Temperature')] }, { cells: [t('TD-1'), t('68')] }],
-              source: { text: 'Field measurement 2026-10-20', provenance: ['TERUKUR'] },
+              // Swarm 1.3.5 row PU-2: PEMASOK (printed) so the Provenance key still prints; TERUKUR is data only.
+              source: { text: 'Field measurement 2026-10-20', provenance: ['PEMASOK'] },
             },
             {
               type: 'chart',
               code: 'P-01',
               data: { shape: 'categorical', points: [{ label: 'A', value: 1 }, { label: 'B', value: 2 }] },
               caption: t('Outage hours per unit'),
-              source: { text: 'Field log', provenance: ['TERUKUR'] },
+              source: { text: 'Field log', provenance: ['PEMASOK'] },
               keyRow: t('Bar = outage hours'),
             },
             {
@@ -220,7 +221,7 @@ const FORBIDDEN = [
   'Tabel',
   'Gambar',
   'SUMBER',
-  'KUNCI',
+  'KETERANGAN',
   'PROVENANS',
   'MEMENUHI',
   'Turunan',

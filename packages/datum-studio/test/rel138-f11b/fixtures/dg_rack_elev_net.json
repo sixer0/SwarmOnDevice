@@ -1,0 +1,67 @@
+{
+  "$schema": "studio.diagram/v1",
+  "family": "rack",
+  "id": "21.3",
+  "title": "Rak jaringan R07 setinggi 12U dilihat dari muka belakang, dengan dua rentang U kosong yang belum ditutup panel.",
+  "classification": "BIASA",
+  "width_mm": 128,
+  "apparatus": "figure",
+  "labels_verified": true,
+  "sources": [
+    "Contoh ilustrasi GSP menurut pola M603 Gambar 21.3, diperkecil ke 12U; data rekaan untuk pengajaran."
+  ],
+  "units": 12,
+  "rack_face": "rear",
+  "nodes": [
+    {
+      "id": "pp",
+      "label": "Panel tambal PP07",
+      "sub": "24 port Cat6A",
+      "u": 12,
+      "size": 1,
+      "kg": 2,
+      "class": {}
+    },
+    {
+      "id": "sw",
+      "label": "Sakelar akses SW07",
+      "sub": "48× 10G · 0,3 kW",
+      "u": 11,
+      "size": 1,
+      "kw": 0.3,
+      "kg": 6,
+      "class": {}
+    },
+    {
+      "id": "fw",
+      "label": "Firewall FW07",
+      "sub": "setengah kedalaman",
+      "u": 10,
+      "size": 1,
+      "half_depth": true,
+      "kw": 0.15,
+      "kg": 4,
+      "class": {}
+    },
+    {
+      "id": "srv",
+      "label": "Server pemantauan MON07",
+      "sub": "2U · 0,45 kW",
+      "u": 6,
+      "size": 2,
+      "kw": 0.45,
+      "kg": 22,
+      "class": {}
+    },
+    {
+      "id": "ups",
+      "label": "UPS 3 kVA UPS07",
+      "sub": "2U · 38 kg",
+      "u": 1,
+      "size": 2,
+      "kg": 38,
+      "class": {}
+    }
+  ],
+  "edges": []
+}

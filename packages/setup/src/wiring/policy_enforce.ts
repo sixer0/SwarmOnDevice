@@ -54,6 +54,7 @@ export interface PolicyEnforceOptions {
 }
 
 /** Resolve PC-PATH-16 through row 81's tilde expansion (paths.ts untouched). */
+/** @internal test seam */
 export const policyPath = (): string => expandTilde(PATHS.POLICY)
 
 /**

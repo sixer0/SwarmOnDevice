@@ -4,7 +4,8 @@
  * Akar = `STUDIO_WORKSPACE_ROOT` (default `data/studio-workspace`, KT-03);
  * tidak pernah menulis `SHARED_WORKSPACE` produksi (`getStudioEnv` melempar
  * `STORAGE_ROOT_FORBIDDEN`). Tata letak:
- * `docs/<YYYY-MM-DD>_<misi>/studio/<nomor-berkas>/rev-<n>/<Judul> <nomor-berkas> Rev<X>.<ext>`.
+ * `docs/<YYYY-MM-DD>_<misi>/studio/<nomor-berkas>/rev-<n>/<Judul> <nomor-berkas> Rev <X>.<NNN>.<ext>`
+ * (1.3.5 RV-1a label; older `Rev<X>` / `Rev<X> rev<N>` names stay valid).
  *
  * Tanda tangan kontrak I42: `docDir`, `datumFileName`, `writeOutput`,
  * `resolveSafe`, `assertMissionRefs`. Ekspor tambahan untuk S51/S53/S57:

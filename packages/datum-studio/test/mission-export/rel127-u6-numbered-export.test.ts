@@ -114,12 +114,13 @@ describe("rel127 U-6 (a): a new mission export writes the numbered folders", () 
       `docs/${M}/status_tasks.md`,
       `docs/${M}/09_decisions/decisions.md`,
       `docs/${M}/delegation_progress_report.md`,
+      `docs/${M}/README.md`, // 1.3.7 row 66 (moved in row 116): the default export is all five files (spec D X-04, SD-8)
     ])
     expect(w.folderLayout).toBe("numbered")
     expect(w._text).toContain("(folders: numbered)")
     for (const f of w.files) expect(readFileSync(path.join(PROJECT, f.path), "utf8")).toBe(f.markdown)
     // exactly those files; no unnumbered folder and no empty phase folder is created
-    expect(tree(path.join(PROJECT, "docs", M))).toEqual(["01_identification", "01_identification/02_structured_rows.md", "09_decisions", "09_decisions/decisions.md", "delegation_progress_report.md", "status_tasks.md"])
+    expect(tree(path.join(PROJECT, "docs", M))).toEqual(["01_identification", "01_identification/02_structured_rows.md", "09_decisions", "09_decisions/decisions.md", "README.md", "delegation_progress_report.md", "status_tasks.md"]) // 1.3.7 row 66: + README.md (moved in row 116)
   })
 
   test("a mission folder with other unnumbered folders but no 1.2.6 export is numbered; its files are untouched", async () => {
@@ -170,6 +171,7 @@ describe("rel127 U-6 (b): a 1.2.6 unnumbered export keeps its layout; nothing re
       `docs/${M}/status_tasks.md`,
       `docs/${M}/decisions/decisions.md`,
       `docs/${M}/delegation_progress_report.md`,
+      `docs/${M}/README.md`, // 1.3.7 row 66 (moved in row 116): README.md sits at docs/<m>/ in both layouts (spec D X-04)
     ])
     expect(existsSync(path.join(dir, "01_identification"))).toBe(false)
     expect(existsSync(path.join(dir, "09_decisions"))).toBe(false)
@@ -220,8 +222,9 @@ describe("rel127 U-6 (c): the folder constants", () => {
   test("MISSION_DOC_FOLDERS equals the Q3 list in order; EXPORT_PATHS numbered; LEGACY_EXPORT_PATHS frozen 1.2.6", async () => {
     const r = (await import("../../src/mcp-host/mission/export/render.ts")) as S
     expect(r.MISSION_DOC_FOLDERS).toEqual(Q3)
-    expect(r.EXPORT_PATHS).toEqual({ blueprint: "01_identification/02_structured_rows.md", status: "status_tasks.md", decisions: "09_decisions/decisions.md", delegation: "delegation_progress_report.md" })
-    expect(r.LEGACY_EXPORT_PATHS).toEqual({ blueprint: "identification/02_structured_rows.md", status: "status_tasks.md", decisions: "decisions/decisions.md", delegation: "delegation_progress_report.md" })
+    // 1.3.7 row 66 (moved in row 116): + readme: "README.md" in both maps (spec D X-04)
+    expect(r.EXPORT_PATHS).toEqual({ blueprint: "01_identification/02_structured_rows.md", status: "status_tasks.md", decisions: "09_decisions/decisions.md", delegation: "delegation_progress_report.md", readme: "README.md" })
+    expect(r.LEGACY_EXPORT_PATHS).toEqual({ blueprint: "identification/02_structured_rows.md", status: "status_tasks.md", decisions: "decisions/decisions.md", delegation: "delegation_progress_report.md", readme: "README.md" })
     const idx = (await import("../../src/mcp-host/mission/export/index.ts")) as S
     expect(idx.MISSION_DOC_FOLDERS).toBe(r.MISSION_DOC_FOLDERS)
   })
@@ -242,10 +245,62 @@ describe("rel127 U-6 (d): the guide and both skill texts name the numbered layou
     // the light layout of swarm-workflow (ruling R-3) and the deliverables folder
     expect(texts["swarm-workflow.md"]).toContain("01_identification/plan.md")
     expect(texts["swarm-workflow.md"]).toContain("10_report/report.md")
-    // 1.3.3 row 153 (S5): one deliverable folder, deliverables/<mission-id>/ in the project; not a numbered docs/ folder.
-    expect(texts["swarm-workflow.md"]).toContain("deliverables/<mission-id>/")
-    expect(texts["swarm-workflow.md"]).not.toContain("11_deliverables")
-    expect(texts["mission-control.md"]).toContain('studio_file_verify, downloadDir "docs/<mission>/11_deliverables"')
+    // 1.3.3 row 153 (S5): one deliverable folder. 1.3.7 row 76 (SD T-01, moved in row 116): that folder is now the numbered
+    // docs/<mission>/11_deliverables/ (swarm-workflow.md docs/ section); the legacy deliverables/<mission-id>/ is no longer named
+    expect(texts["swarm-workflow.md"]).toContain("puts final files (PDF, DOCX, HTML) in 11_deliverables/")
+    expect(texts["swarm-workflow.md"]).not.toContain("deliverables/<mission-id>/")
+    // 1.3.7 row 111 (SD T-02/T-03, moved in row 116): final files now live in 11_deliverables, so the 1.3.6 "extra copy beside
+    // the export via studio_file_verify downloadDir" sentence is gone; the text names the render copy into that folder instead
+    expect(texts["mission-control.md"]).toContain("Final files live in docs/<mission-id>/11_deliverables/, copied there by datum-studio_studio_render after a verified render")
     expect(texts.guide).toContain("01_identification")
+  })
+})
+
+// Swarm 1.3.7 row 64 (B9, spec D 3.8 X-01, X-02): the export never writes, overwrites, backs up or lists anything under
+// docs/<mission>/11_deliverables/. X-01 is a guard on the exporter's rendered list (red first: the guard did not exist);
+// X-02 is CHAR today (the four export paths never name that folder) and pins it through the real tool.
+describe("rel137 row 64 X-01: the exporter refuses a rendered path under 11_deliverables/", () => {
+  test("rel137_x01_guard_refuses_deliverables_paths_PATH_OUTSIDE_ROOT", async () => {
+    const ex = (await import("../../src/mcp-host/mission/export/exporter.ts")) as S
+    expect(typeof ex.assertExportOutsideDeliverables).toBe("function")
+    for (const bad of ["11_deliverables/a.pdf", "./11_deliverables/README.md", "11_deliverables", "11_Deliverables/x.md", "status/../11_deliverables/x.md", "11_deliverables\\x.md"]) {
+      let code = "none"
+      try {
+        ex.assertExportOutsideDeliverables([{ path: "status_tasks.md" }, { path: bad }])
+      } catch (e) {
+        code = (e as S).code
+      }
+      expect(`${bad}: ${code}`).toBe(`${bad}: PATH_OUTSIDE_ROOT`)
+    }
+  })
+
+  test("rel137_x01_guard_accepts_the_four_export_paths_and_the_legacy_ones", async () => {
+    const ex = (await import("../../src/mcp-host/mission/export/exporter.ts")) as S
+    const r = (await import("../../src/mcp-host/mission/export/render.ts")) as S
+    const all = [...Object.values(r.EXPORT_PATHS), ...Object.values(r.LEGACY_EXPORT_PATHS), "10_report/11_deliverables.md"].map((p) => ({ path: p as string }))
+    expect(() => ex.assertExportOutsideDeliverables(all)).not.toThrow()
+  })
+})
+
+describe("rel137 row 64 X-02: 11_deliverables/ keeps identical bytes, mtimes and no .bak/ across export", () => {
+  test("rel137_x02_deliverables_untouched_after_write_and_overwrite", async () => {
+    const M = "2026-11-23_x02-deliverables"
+    await createMission(M)
+    const del = path.join(PROJECT, "docs", M, "11_deliverables")
+    mkdirSync(del, { recursive: true })
+    const A = Buffer.from("%PDF-1.7 synthetic final file\n")
+    const B = Buffer.from("PK synthetic docx bytes\n")
+    writeFileSync(path.join(del, "012-X Rev A.001.pdf"), A)
+    writeFileSync(path.join(del, "012-X Rev A.001.docx"), B)
+    const snap = () => tree(del).map((n) => ({ n, bytes: readFileSync(path.join(del, n)).toString("base64"), mtimeMs: lstatSync(path.join(del, n)).mtimeMs }))
+    const before = snap()
+    const w1 = await ok(swarm, "studio_mission_export", { mission: M, write: true })
+    expect(w1.files.some((f: S) => String(f.path).includes("11_deliverables"))).toBe(false)
+    expect(snap()).toEqual(before)
+    const w2 = await ok(swarm, "studio_mission_export", { mission: M, write: true, overwrite: true })
+    expect(w2.files.some((f: S) => String(f.path).includes("11_deliverables"))).toBe(false)
+    expect(snap()).toEqual(before)
+    expect(existsSync(path.join(del, ".bak"))).toBe(false)
+    expect(tree(del)).toEqual(["012-X Rev A.001.docx", "012-X Rev A.001.pdf"])
   })
 })

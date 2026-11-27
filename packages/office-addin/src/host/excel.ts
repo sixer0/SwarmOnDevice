@@ -5,7 +5,7 @@
 // ever named (FR-15).
 import { OFFICE_CONTEXT_WHOLE } from "../constants"
 import { completeWrite, prepareWrite, type Refusal, type WriteAction } from "../excel"
-import type { ContextScope } from "../state/prompt"
+import { selectionCap, type ContextScope } from "../state/prompt"
 import { errorDetail, failWith, refusedTarget, unsupported, type ExcelChanged, type ExcelHost } from "./types"
 
 // Reads the selection, then plans the write: target, refusals, assignments (FR-02:
@@ -59,6 +59,23 @@ async function plan(context: Excel.RequestContext, action: WriteAction, reply: s
   }
 }
 
+/**
+ * 1.3.5 row 39: the one assignment point of the agent value write and the pane Revert
+ * (`../actions/excel.ts`), kept in this adapter file by U-LINT-02. The caller orders the
+ * calls (every numberFormat before the values, SEC-23 c); a numberFormat is applied to a
+ * one-cell range; `null` in values leaves that cell unchanged (S5 AC-S5-8).
+ */
+export function assignAgentRange(
+  range: Excel.Range,
+  assignment: { property: "numberFormat"; value: string } | { property: "values"; value: (string | number | boolean | null | undefined)[][] },
+) {
+  if (assignment.property === "numberFormat") {
+    range.numberFormat = [[assignment.value]]
+    return
+  }
+  range.values = assignment.value
+}
+
 export function excelHost(): ExcelHost {
   const supported = () => Office.context.requirements.isSetSupported("ExcelApi", "1.1")
   return {
@@ -79,7 +96,15 @@ export function excelHost(): ExcelHost {
         if (located && scope !== OFFICE_CONTEXT_WHOLE)
           return { ok: false as const, code: "office.error.selectionUnsupported" as const, detail: located }
         if (located) return { ok: false as const, code: "office.error.readFailed" as const, detail: located }
-        range.load("values")
+        // C22 (1.3.5 BK-D2): a selection loads only the block the prompt keeps (whole rows from
+        // the top within OFFICE_SELECTION_MAX_CELLS; ExcelApi 1.1 getCell/getBoundingRect, as in
+        // plan()), never the whole selection. address and size stay the selection's.
+        const cap = selectionCap(range.rowCount, range.columnCount)
+        const block =
+          scope === OFFICE_CONTEXT_WHOLE || (cap.rows === range.rowCount && cap.columns === range.columnCount)
+            ? range
+            : range.getCell(0, 0).getBoundingRect(range.getCell(cap.rows - 1, cap.columns - 1))
+        block.load("values")
         await context.sync()
         return {
           ok: true as const,
@@ -88,7 +113,7 @@ export function excelHost(): ExcelHost {
           address: range.address,
           rowCount: range.rowCount,
           columnCount: range.columnCount,
-          values: range.values,
+          values: block.values,
         }
       }).catch(failWith("office.error.readFailed"))
     },

@@ -1,6 +1,7 @@
 // Swarm 1.3.3 row 90 (SK-1): the bundled gsp-diagram-standard skill states only what the engine does.
 // - The tested examples A and B in SKILL.md are the row 89 fixtures byte for byte (as JSON) and still pass both paths
-//   at `text` with no defect; example C (PoE tree) is refused at `text` and passes at `full` (decision C29).
+//   at `text` with no defect; example C (PoE tree) was refused at `text` and passed at `full` (decision C29). Since
+//   1.3.7 row 42b it builds at both widths, and SKILL.md says so (row 123-G, C70).
 // - Text rules of the brief: no "pairing reconstructed", no font-dir field in the frame guide (C31), no `tool {json}`
 //   call form, every `datum-studio_studio_*` name is a Studio tool, the capacity resource is the published one.
 import { useStudioEnv } from "../ported/_env"
@@ -71,15 +72,29 @@ describe("row 90: tested examples in the skill", () => {
     }
   })
 
-  test("C is refused at text and builds with no defect at full", () => {
+  // 1.3.7 row 123-A: row 42b (C39, C45) gives a layered tier above tierCapacity two-column nodes, so the four-node leaf
+  // tier of example C now fits at text (results.md 3_poe_budget: REFUSED DATUM-37-sheet -> BUILT 128 mm, defects []).
+  // An intended capacity gain; the SKILL.md sentence for C is stale and goes to the skill owner (file_requests.md).
+  test("C builds with no defect at text (1.3.7 row 42b) and at full", () => {
     for (const p of [out.cText.document, out.cText.preview]) {
-      expect(p.refusal?.code).toBe("FIGURE_OVER_CAPACITY")
-      expect(p.refusal?.checkId).toBe("DATUM-37-sheet")
+      expect(p.refusal).toBeNull()
+      expect(p.svg).not.toBeNull()
+      expect(p.defects).toEqual([])
     }
     for (const p of [out.cFull.document, out.cFull.preview]) {
       expect(p.refusal).toBeNull()
       expect(p.defects).toEqual([])
     }
+  })
+
+  // 1.3.7 row 123-G (C70): the skill text for C matches the engine (builds at both widths), not the 1.3.3 refusal.
+  test("the SKILL.md text for C says it builds at text and at full", () => {
+    const at = SKILL.indexOf("\nC. ")
+    expect(at).toBeGreaterThan(-1)
+    const c = SKILL.slice(at, SKILL.indexOf("\n## ", at))
+    expect(c).toContain('lolos bersih pada `text` dan pada `width: "full"`')
+    expect(c).not.toContain("lolos bersih dengan `width: \"full\"`")
+    expect(c).toContain("sebelumnya contoh ini ditolak `DATUM-37-sheet` pada `text`")
   })
 })
 

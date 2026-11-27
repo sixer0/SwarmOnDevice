@@ -7,8 +7,11 @@ import {
   LIVE_MS,
   BACKGROUND_MS,
   READ_TIMEOUT_MS,
+  SLOW_LIVE_MS,
   createMissionControl,
   createMissionPoller,
+  decisionTargetOf,
+  missionPollFacts,
   missionSourceOf,
   pollModeOf,
   type MissionControlState,
@@ -447,5 +450,193 @@ describe("createMissionControl", () => {
     // INTENT 1.2.7 row 58d (F-6): hidden window, map open -> discover (list only), so the Agents entry is known.
     expect(pollModeOf({ docVisible: false, watching: false, mapOpen: true })).toBe("discover")
     expect(pollModeOf({ docVisible: false, watching: false, mapOpen: false })).toBe("stopped")
+  })
+})
+
+// 1.3.7 row 138 (RC-20, masterplan/01_specs_reconciliation.md): with the map closed the missions keep being listed so
+// the composer indicator and mission notices have data; a waiting mission is read every 5 s; nothing polls when no
+// row of the table asks for it.
+describe("row 138: RC-20 poll mode with the map closed", () => {
+  const closed = (docVisible: boolean, openRequest: boolean, alerts: boolean, linked: boolean) =>
+    pollModeOf({ docVisible, watching: false, mapOpen: false, openRequest, alerts, linked })
+
+  test("truth table: every combination of window, open request, alerts and linked missions", () => {
+    // [visible, open request, alerts, linked] -> mode (RC-20 rows 2-5)
+    const table: Array<[boolean, boolean, boolean, boolean, string]> = [
+      [true, true, false, false, "decisions"],
+      [true, true, false, true, "decisions"],
+      [true, true, true, false, "decisions"],
+      [true, true, true, true, "decisions"],
+      [true, false, true, false, "discover"],
+      [true, false, true, true, "discover"],
+      [true, false, false, true, "discover"],
+      [true, false, false, false, "stopped"],
+      [false, true, false, false, "discover"],
+      [false, true, false, true, "discover"],
+      [false, true, true, false, "discover"],
+      [false, true, true, true, "discover"],
+      [false, false, true, false, "discover"],
+      [false, false, true, true, "discover"],
+      // hidden, linked, no alerts, no open request: no "discover" row matches (row 138 decision C138-1)
+      [false, false, false, true, "stopped"],
+      [false, false, false, false, "stopped"],
+    ]
+    for (const [visible, open, alerts, linked, mode] of table)
+      expect({ visible, open, alerts, linked, mode: closed(visible, open, alerts, linked) }).toEqual({
+        visible,
+        open,
+        alerts,
+        linked,
+        mode: mode as never,
+      })
+  })
+
+  test("truth table row 1: map open or watching is unchanged by the new inputs", () => {
+    for (const docVisible of [true, false])
+      for (const extra of [true, false]) {
+        const more = { alerts: extra, openRequest: extra, linked: extra }
+        expect(pollModeOf({ docVisible, watching: true, mapOpen: true, ...more })).toBe(
+          pollModeOf({ docVisible, watching: true, mapOpen: true }),
+        )
+        expect(pollModeOf({ docVisible, watching: false, mapOpen: true, ...more })).toBe(
+          pollModeOf({ docVisible, watching: false, mapOpen: true }),
+        )
+      }
+  })
+
+  test("missionPollFacts and decisionTargetOf", () => {
+    expect(missionPollFacts([])).toEqual({ linked: false, openRequest: false })
+    expect(missionPollFacts([{ openDecisions: 0 }])).toEqual({ linked: true, openRequest: false })
+    expect(missionPollFacts([{ openDecisions: 0 }, { openDecisions: 2 }])).toEqual({ linked: true, openRequest: true })
+    const items = [
+      { id: "a", openRequests: [] },
+      { id: "b", openRequests: ["D-1"] },
+      { id: "c", openRequests: ["D-2"] },
+    ]
+    expect(decisionTargetOf(items, "c")).toBe("c")
+    expect(decisionTargetOf(items, "a")).toBe("b")
+    expect(decisionTargetOf(items, undefined)).toBe("b")
+    expect(decisionTargetOf([{ id: "a", openRequests: [] }], "a")).toBeUndefined()
+  })
+
+  const waiting = (id: string, requests: string[], updatedAt = "t1"): MissionListItemWire => ({
+    ...item(id, "running", updatedAt),
+    openRequests: requests,
+  })
+
+  function setupFiles(items: () => MissionListItemWire[]) {
+    const clock = fakeTimers()
+    const fake = fakeSource(items)
+    const files: string[] = []
+    const states: MissionControlState[] = []
+    const poller = createMissionPoller({
+      source: fake.source,
+      directory: () => "/repo",
+      sessions: () => SES,
+      lang: () => "en",
+      listFiles: async (path) => {
+        files.push(path)
+        return []
+      },
+      onState: (s) => states.push(s),
+      timers: clock.timers,
+    })
+    return { clock, fake, files, poller, last: () => states.at(-1)! }
+  }
+
+  const count = (calls: string[], prefix: string) => calls.filter((c) => c.startsWith(prefix)).length
+
+  test("map closed + alerts on -> list mode: 4 list calls per minute, no get, visible or hidden", async () => {
+    for (const docVisible of [true, false]) {
+      const { clock, fake, files, poller } = setupFiles(() => [item("m", "running")])
+      poller.setMode(pollModeOf({ docVisible, watching: false, mapOpen: false, alerts: true }))
+      expect(poller.mode()).toBe("discover")
+      await flush()
+      for (let t = 0; t < 4; t++) await clock.advance(DISCOVER_MS)
+      // t = 0, 15, 30, 45 s in the first minute; the t = 60 s list opens the next minute
+      expect(count(fake.calls, "list:")).toBe(5)
+      expect(count(fake.calls, "get:")).toBe(0)
+      expect(files).toEqual([])
+      poller.dispose()
+    }
+  })
+
+  test("map closed + alerts off + no linked mission -> nothing polls, visible or hidden (0 calls per minute)", async () => {
+    for (const docVisible of [true, false]) {
+      const { clock, fake, poller } = setupFiles(() => [item("m", "running")])
+      poller.setMode(pollModeOf({ docVisible, watching: false, mapOpen: false, alerts: false, linked: false }))
+      expect(poller.mode()).toBe("stopped")
+      await flush()
+      await clock.advance(60_000)
+      expect(fake.calls).toEqual([])
+      expect(clock.pending()).toEqual([])
+      poller.dispose()
+    }
+  })
+
+  test("hidden window: a waiting mission is listed only (discover), never read with get", async () => {
+    const { clock, fake, poller } = setupFiles(() => [waiting("m", ["D-1"])])
+    poller.setMode(pollModeOf({ docVisible: false, watching: false, mapOpen: false, openRequest: true }))
+    expect(poller.mode()).toBe("discover")
+    await flush()
+    await clock.advance(DISCOVER_MS)
+    expect(fake.calls).toEqual(["list:/repo", "list:/repo"])
+    poller.dispose()
+  })
+
+  test("decisions: list every 15 s, get of the waiting mission every 5 s, no folder lookups", async () => {
+    const { clock, fake, files, poller, last } = setupFiles(() => [item("a", "running"), waiting("b", ["D-1"])])
+    poller.setMode(pollModeOf({ docVisible: true, watching: false, mapOpen: false, openRequest: true }))
+    expect(poller.mode()).toBe("decisions")
+    await flush()
+    expect(fake.calls).toEqual(["list:/repo", "get:b"])
+    expect(last().selected).toBe("b")
+    expect(last().mission?.id).toBe("b")
+    expect(clock.pending()).toEqual([SLOW_LIVE_MS])
+    await clock.advance(SLOW_LIVE_MS)
+    expect(fake.calls.slice(2)).toEqual(["get:b"])
+    await clock.advance(SLOW_LIVE_MS)
+    await clock.advance(SLOW_LIVE_MS)
+    expect(fake.calls.slice(3)).toEqual(["get:b", "list:/repo", "get:b"])
+    // one minute: lists at 0, 15, 30, 45 s; gets every 5 s
+    for (let t = 15_000; t < 55_000; t += SLOW_LIVE_MS) await clock.advance(SLOW_LIVE_MS)
+    expect(count(fake.calls, "list:")).toBe(4)
+    expect(count(fake.calls, "get:b")).toBe(12)
+    expect(count(fake.calls, "get:a")).toBe(0)
+    expect(files).toEqual([])
+    poller.dispose()
+  })
+
+  test("decisions: the request answered -> no get, back to the 15 s list cadence", async () => {
+    let requests = ["D-1"]
+    const { clock, fake, poller } = setupFiles(() => [waiting("m", requests)])
+    poller.setMode("decisions")
+    await flush()
+    expect(fake.calls).toEqual(["list:/repo", "get:m"])
+    requests = []
+    // the cached list still holds the request until the next list (15 s)
+    for (let i = 0; i < 3; i++) await clock.advance(SLOW_LIVE_MS)
+    expect(fake.calls.slice(-1)).toEqual(["list:/repo"])
+    expect(clock.pending()).toEqual([DISCOVER_MS])
+    const before = fake.calls.length
+    await clock.advance(DISCOVER_MS)
+    expect(fake.calls.slice(before)).toEqual(["list:/repo"])
+    poller.dispose()
+  })
+
+  test("decisions -> live: the mission is read again with its folder lookups; refresh() lists at once", async () => {
+    const { fake, files, poller, last } = setupFiles(() => [waiting("m", ["D-1"])])
+    poller.setMode("decisions")
+    await flush()
+    poller.refresh()
+    await flush()
+    expect(fake.calls).toEqual(["list:/repo", "get:m", "list:/repo", "get:m"])
+    expect(files).toEqual([])
+    poller.setMode("live")
+    await flush()
+    expect(fake.calls.slice(-2)).toEqual(["list:/repo", "get:m"])
+    expect(files).toEqual(["docs/m"])
+    expect(last().mission?.id).toBe("m")
+    poller.dispose()
   })
 })

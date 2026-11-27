@@ -43,7 +43,7 @@ describe('D-288 baris KUNCI satu aparatus', () => {
   it('compose: blok diagram ber-legend selalu membawa baris KUNCI dari legend dan menandai spec keyRowOnPage', () => {
     const withKey = mapBlock(diagramBlockV2(true), 'p1', CTX) as DiagramBlock;
     const without = mapBlock(diagramBlockV2(false), 'p2', CTX) as DiagramBlock;
-    const want = { runs: [{ t: 'KUNCI  ' }, { t: LEGEND.join('  ·  ') }] };
+    const want = { runs: [{ t: 'KETERANGAN  ' }, { t: LEGEND.join('  ·  ') }] };
     expect(withKey.keyRow).toEqual(want);
     expect(without.keyRow).toEqual(want);
     expect((withKey.spec as { keyRowOnPage?: boolean }).keyRowOnPage).toBe(true);
@@ -54,7 +54,8 @@ describe('D-288 baris KUNCI satu aparatus', () => {
 
   it('mesin: tanpa keyRow halaman, legenda tetap digambar sebagai baris KEY di SVG', () => {
     const r = buildDiagramSvg(withLegend(), { release: true });
-    expect(r.svg).toContain('KEY  ');
+    // 1.3.7 row 116 (row 96 F3): a sampled key prints "KEY" as its own text before the first sample
+    expect(r.svg).toMatch(/>KEY(?: {2}|<\/text><g data-key-sample=)/);
     expect(drawsSvgKeyRow(withLegend())).toBe(true);
     expect(footLines(withLegend())).toBe(1);
   });
@@ -63,6 +64,7 @@ describe('D-288 baris KUNCI satu aparatus', () => {
     const plain = buildDiagramSvg(withLegend(), { release: true });
     const page = buildDiagramSvg(withLegend({ keyRowOnPage: true }), { release: true });
     expect(page.svg).not.toContain('KEY  ');
+    expect(page.svg).not.toContain('data-band="key"'); // 1.3.7 row 116 (row 96 F3): no sampled key band either
     expect(page.svg).toContain('DATUM-APPARATUS-REQUIRED');
     expect(plain.heightMm - page.heightMm).toBeCloseTo(LATTICE_Y, 6);
     expect(footLines(withLegend({ keyRowOnPage: true }))).toBe(0);
